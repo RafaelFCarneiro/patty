@@ -115,8 +115,9 @@ payment), `docs/architecture.md` invariant 8, `docs/canonical/*`.
    `totalBelowPaid(paid)`.
 2. **Logic** (`logic/bill.ts`, pure, declarative): `paymentsOf(bill, transactions, cardAccountId)`,
    `settlement(total, payments, decimals)` → `{ paidAmount, remaining, partiallyPaid }`, `planBillPayment`
-   with the chosen amount and the derived key (`logic/idempotency.ts`'s `joinUnambiguously`), choosing the payment to undo (the only payment
-   without `paymentId`; refused with `paymentIdRequired` when there are several, Decision 8), and the guard that a composition change keeps `paidAmount ≤ total`.
+   with the chosen amount and the derived key (`logic/idempotency.ts`'s `joinUnambiguously`), choosing the payment
+   to undo (the only payment without `paymentId`; refused with `paymentIdRequired` when there are several, Decision
+   8), and the guard that a composition change keeps `paidAmount ≤ total`.
 3. **Controllers** (`controllers/credit-card/bill.ts`): `payBill` reads the bill, its payments and the total,
    decides through the logic, and writes the transfer plus the bill update (status `paid` only when remaining
    reaches 0) in one batch, with a version check on the bill so two concurrent payments cannot overpay

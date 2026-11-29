@@ -25,7 +25,7 @@ Dispatch these agents (`.claude/agents/`), each on `git diff origin/main...HEAD`
 - `patty-surface-reviewer`
 - `patty-docs-reviewer`
 
-Run all five. A docs-only diff (no `src/`, `test/` or `ui/` change) may run only the docs and quality reviewers; the
+Run all five. A docs-only diff (every changed file is Markdown, none under `skills/` or `ui/`, which ship in the package) may run only the docs and quality reviewers; the
 hand-back then names the skipped verifiers as a deviation.
 
 If the PR has review comments, also dispatch `patty-review-triage`.

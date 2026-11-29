@@ -1,8 +1,8 @@
 # Feature Design 023: Investment holdings and market valuation
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — step 1 done (#281); step 2 next (#318) ·
-**Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced
-external data, read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same currency),
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — step 1 done (#281);
+step 2 next (#318) · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced external data,
+read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same currency),
 ADR-028 (read-side correlation in controllers) and ADR-029 (domain-derived idempotency).
 
 ## Context
