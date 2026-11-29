@@ -11,7 +11,8 @@ Review the branch checked out in the working tree against `origin/main`.
 
 - `git --no-optional-locks log --oneline origin/main..HEAD` shows only this branch's commits; if a squashed
   predecessor's commits are still underneath, stop and ask for a rebase onto `origin/main`.
-- `git --no-optional-locks status --short` is clean, or the uncommitted changes are named in the review.
+- `git --no-optional-locks status --short` must be clean; otherwise stop and ask for the intended changes to be
+  committed before running this review, so every verifier sees them in `git diff origin/main...HEAD`.
 - Never fetch, check out or commit in the person's working tree from a review.
 
 ## 2. Verifiers, in parallel

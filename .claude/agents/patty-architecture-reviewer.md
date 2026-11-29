@@ -13,8 +13,9 @@ repo, tenancy map), `docs/write-path.md`. Then read `git diff origin/main...HEAD
 Check:
 
 1. **Layering.** `logic/` is pure (no I/O, no clock or env reads, no import of `diplomat/` or `controllers/`);
-   `diplomat/*` only parses, delegates and translates; one diplomat does not import another (composition-root wiring
-   lives in `src/composition/`); controllers read gather → decide (a pure `logic/` function) → persist.
+   `diplomat/*` only parses, delegates and translates; cross-diplomat imports follow the dependency table and its
+   documented exceptions in `docs/architecture.md`; composition-root wiring lives in `src/composition/`.
+   Controllers read gather → decide (a pure `logic/` function) → persist.
 2. **Types.** Types live in `models/` (the one exception is `controllers/deps.ts`). No `type` or `interface` in
    `logic/` or `controllers/`; no hand-written duplicate of a zod-inferred type.
 3. **Engine boundary.** Nothing re-implements what `@rfc0/effect-runner` owns (the runner, retries, version
@@ -22,9 +23,9 @@ Check:
    belong in the package instead (a mechanism with a PATTY-specific predicate is a package candidate).
 4. **Reads.** A repo queries only its own table (a label-only `LEFT JOIN` is fine); correlation is a controller plus a
    pure rule. A repo factory only binds the scope; each query is a named function.
-5. **Writes.** A flow returns `{ persist, response }` and never writes. Two flows that can race on the same
-   aggregate write (or `check`) it under the version they read before reading what they decide on. Idempotency keys
-   are domain-derived (`logic/idempotency.ts` `keyOf`).
+5. **Writes.** A flow returns `{ persist, response }` and never writes. Competing changes to derived aggregate state
+   must write the aggregate under the version read before dependent reads; two `check`s cannot serialize them.
+   Use `check` for unchanged dependencies. Idempotency keys are domain-derived (`logic/idempotency.ts` `keyOf`).
 6. **Tenancy.** Every owned-table query and write is scoped to the caller; a new owned table has `user_id`, a scoped
    repo and applier, a row in the isolation suite and a line in the tenancy map.
 

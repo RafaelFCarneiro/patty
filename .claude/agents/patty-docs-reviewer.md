@@ -18,8 +18,8 @@ Check:
    the design. Status moves to Done on merge.
 3. **Mirror.** A change to `CLAUDE.md`'s rules or Definition of Done is mirrored into
    `.github/copilot-instructions.md`.
-4. **Style.** Docs are brief and current-only: no history ("previously", "an earlier cut"), no ADR numbers in
-   `CLAUDE.md` rule text, lines within 120 columns, Prettier clean.
+4. **Style.** Living reference docs are brief and current-only; ADRs and feature designs retain relevant decision
+   context and history. No ADR numbers in `CLAUDE.md` rule text, lines within 120 columns, Prettier clean.
 5. **Release.** The squash title is a Conventional Commit that gives the right version; `!` / `BREAKING CHANGE:` only
    when a user must change something that cannot be detected for them.
 6. **PR description.** It states what changed, why, any visible change, any data change or migration (and its backup),
