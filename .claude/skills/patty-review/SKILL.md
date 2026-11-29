@@ -10,7 +10,7 @@ Review the branch checked out in the working tree against `origin/main`.
 ## 1. Branch hygiene
 
 - `git --no-optional-locks log --oneline origin/main..HEAD` shows only this branch's commits; if a squashed
-  predecessor's commits are still underneath, stop and ask for a rebase onto `origin/main`.
+  predecessor's commits are still underneath, stop and ask for `git rebase --onto origin/main <predecessor's last commit>` (`docs/process/workflow.md` § Working in worktrees), never a plain rebase.
 - `git --no-optional-locks status --short` must be clean; otherwise stop and ask for the intended changes to be
   committed before running this review, so every verifier sees them in `git diff origin/main...HEAD`.
 - Never fetch, check out or commit in the person's working tree from a review.

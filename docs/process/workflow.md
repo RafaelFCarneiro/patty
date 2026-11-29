@@ -40,8 +40,27 @@ The loop every change goes through, who does each step, and when to stop. The ru
     environment and restarts the clients.
 12. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
 
-Branch hygiene: once the previous PR is squash-merged, rebase onto `origin/main` before the next push, so its
-original commits are not carried along. Keep PRs domain-sized; large PRs draw more review rounds.
+## Working in worktrees
+
+Each task gets its own worktree, created from the latest `main` and removed once its PR is merged, so branches never
+stack and no rebase is needed. The main checkout (`~/dev/patty`) stays on `main` as the clean view; worktrees live in
+`~/dev/patty.worktrees/<task>`.
+
+```bash
+cd ~/dev/patty && git fetch origin
+git worktree add ../patty.worktrees/<task> -b <type>/<task> origin/main
+cd ../patty.worktrees/<task> && npm install      # node_modules is per worktree
+# … the implementer works here; reviews read this folder …
+cd ~/dev/patty && git worktree remove ../patty.worktrees/<task> && git branch -d <type>/<task> && git pull
+```
+
+Local ignored files (`.claude/settings.local.json`, `.env`) are not copied into a worktree. Two worktrees running
+`npm run dev` at once need different ports (`PORT=…`). Keep PRs domain-sized; large PRs draw more review rounds.
+
+**If a branch was stacked by mistake** (started from another PR that is then squash-merged), a plain
+`git rebase origin/main` would replay that PR's original commits onto the squash. Move only this branch's own commits:
+`git rebase --onto origin/main <last commit of the predecessor> <branch>`, check that
+`git log --oneline origin/main..HEAD` lists only them, then push with `--force-with-lease`.
 
 ## What every review checks
 

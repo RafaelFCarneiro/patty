@@ -20,7 +20,9 @@ unit and integration tests; neither touches your real database.
 
 ## Making the change
 
-- Work on a branch off the latest `main` (`type/short-description`), never on `main`.
+- Work on a branch off the latest `main` (`type/short-description`), never on `main`. A worktree per task keeps
+  this simple: `git worktree add ../patty.worktrees/<task> -b <type>/<task> origin/main`, removed once merged
+  ([`docs/process/workflow.md`](docs/process/workflow.md#working-in-worktrees)).
 - Follow the rules in [`CLAUDE.md`](CLAUDE.md): the layering, types in `models/`, constants over literals, declarative
   style, comments only where code and tests cannot say it.
 - Ship tests with every behavior change; a fix comes with a test that fails without it.
