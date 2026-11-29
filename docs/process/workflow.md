@@ -11,22 +11,22 @@ The loop every change goes through, who does each step, and when to stop. The ru
 | **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA |
 | **Verifier agents** | `.claude/agents/`, run by `/patty-review` | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
-| **Rafael** | — | Validates designs, carries prompts between sessions, creates branches and PRs, merges, approves releases, decides scope |
+| **Maintainer** | Rafael Carneiro | Validates designs, carries prompts between sessions, creates branches and PRs, merges, approves releases, decides scope |
 
 ## The loop
 
 1. **Design.** The planner writes the feature design and/or ADR. It states, for the domain: its create, read, update
    and delete (or the exception and why), its MCP tools and their REST routes, and how a dashboard reads it.
-2. **Validate.** Rafael reviews and accepts the design.
+2. **Validate.** The maintainer reviews and accepts the design.
 3. **Prompt.** The planner writes one implementation prompt for the branch (documents to read first, steps, tests,
-   gate). Rafael gives it to the implementer.
+   gate). The maintainer gives it to the implementer.
 4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate and
    `/patty-review`, fixes what it finds, and ends with a list of **deviations and known limits** (anything it did
    differently from the design, or left open).
 5. **Deep review.** The planner reviews the branch: fit with the goal, the rules, the tests, the docs, the PR
    description, and the implementer's deviations list (each one is fixed in code or written into the design). The
    findings come back as **one** fix prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
-6. **Copilot review.** Rafael requests it on the PR.
+6. **Copilot review.** The maintainer requests it on the PR.
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
    **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a
    reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner.
@@ -35,7 +35,7 @@ The loop every change goes through, who does each step, and when to stop. The ru
    shell, a shared rule), never call site by call site.
 9. **Re-review.** When a fix round was large, the planner reviews again (back to step 5).
 10. **Merge and release.** Squash with a Conventional Commit title (it decides the version); the design's status moves
-    to Done. Rafael approves the staged npm version and the `release` environment and restarts the clients.
+    to Done. The maintainer approves the staged npm version and the `release` environment and restarts the clients.
 11. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
 
 Branch hygiene: once the previous PR is squash-merged, rebase onto `origin/main` before the next push, so its
