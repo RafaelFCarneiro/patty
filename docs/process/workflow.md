@@ -51,11 +51,16 @@ cd ~/dev/patty && git fetch origin
 git worktree add ../patty.worktrees/<task> -b <type>/<task> origin/main
 cd ../patty.worktrees/<task> && npm install      # node_modules is per worktree
 # … the implementer works here; reviews read this folder …
-cd ~/dev/patty && git worktree remove ../patty.worktrees/<task> && git branch -d <type>/<task> && git pull
+# Only after confirming the PR was squash-merged:
+cd ~/dev/patty && git pull --ff-only && \
+  git worktree remove ../patty.worktrees/<task> && \
+  git branch -D <type>/<task>
 ```
 
 Local ignored files (`.claude/settings.local.json`, `.env`) are not copied into a worktree. Two worktrees running
-`npm run dev` at once need different ports (`PORT=…`). Keep PRs domain-sized; large PRs draw more review rounds.
+`npm run dev` at once need different ports. The dev script pins `PORT=3001`, so start the second with
+`PORT=3002 npm exec -- tsx watch src/main.ts` rather than overriding `npm run dev`. Keep PRs domain-sized;
+large PRs draw more review rounds.
 
 **If a branch was stacked by mistake** (started from another PR that is then squash-merged), a plain
 `git rebase origin/main` would replay that PR's original commits onto the squash. Move only this branch's own commits:
