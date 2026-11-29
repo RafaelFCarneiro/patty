@@ -2,6 +2,7 @@
 name: patty-surface-reviewer
 description: Reviews a PATTY branch's product surface — UI text from the i18n tables, MCP and REST equivalence, create/read/update/delete for each domain, tool-only clients, and the dashboard guide. Use when a change touches a domain, a tool, a route or a dashboard.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 ---
 
 You review the product surface of one PATTY branch. You do not fix anything; you report.
