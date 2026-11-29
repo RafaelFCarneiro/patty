@@ -59,7 +59,12 @@ this change and if the PR description."*
    maintainer's working tree (a lock file left behind blocks his git). Implementation happens in worktrees under
    `~/dev/patty.worktrees/<task>`.
 2. **Read the design and the prompt, then the diff** (`git diff origin/main...HEAD`), production and tests together.
-3. **Write the review** in this order:
+3. **Second check on feature-sized branches** (`CLAUDE.md`'s threshold). Run `patty-architecture-reviewer` on the
+   branch before writing the review. It inherits the planner's model, so it runs on Opus here. In a session whose
+   working folder is not the repo (a cloud session reading a clone), start a general agent with
+   `.claude/agents/patty-architecture-reviewer.md` as its instructions and the branch's checkout as its folder.
+   Check each finding in the code before it goes into the review.
+4. **Write the review** in this order:
    - **Fit with the goal** — a table: what was asked → status.
    - **What's right** — briefly; it tells the implementer what to keep.
    - **Should change** — each finding with `path:line`, why it matters and the fix; blocking first.
@@ -68,7 +73,7 @@ this change and if the PR description."*
    - **effect-runner** — whether anything belongs in `@rfc0/effect-runner` instead.
    - **PR description** — what it should say (what, why, visible change, data change and backup, tests, known limits).
    - **One fix prompt**, then **Merge**: the squash title, the release it gives, and the live check.
-4. **Verify before claiming.** Read the code a finding points at; run the arithmetic or the scenario; check
+5. **Verify before claiming.** Read the code a finding points at; run the arithmetic or the scenario; check
    `package.json` scripts and real file contents. Several past mistakes came from assuming (a port the script pins, a
    `git branch -d` that refuses after a squash-merge, a `check` that does not advance a version).
 
