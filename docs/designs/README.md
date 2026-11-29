@@ -19,9 +19,9 @@ guide a coding agent follows to build the feature. To kick off implementation, p
 *"Implement the feature in `docs/designs/NNN-…md` — follow its Implementation prompt."*
 
 **Every Implementation prompt's `### Finish` step must require the Definition of Done** (CLAUDE.md): the agent
-runs the self-review pass, the gate (`lint && typecheck && test:all && build && format:check`) and `/patty-review`,
-and reports the result and its deviations and known limits before every push — initial delivery and each PR-fix
-push. This is the standing convention; don't restate the whole checklist in each prompt, just require it.
+runs the self-review pass and the gate (`lint && typecheck && test:all && build && format:check`) before every push —
+initial delivery and each PR-fix push — plus `/patty-review` when the change is feature-sized (the threshold in
+`CLAUDE.md`), and reports the result and its deviations and known limits. This is the standing convention; don't restate the whole checklist in each prompt, just require it.
 
 **Each doc carries an Implementation status** in its header — delivery state, distinct from the design's
 acceptance: `Not started` · `In progress` · `Done` · `Blocked`. The implementing PR updates it (→ `In progress`

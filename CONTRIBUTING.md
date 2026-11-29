@@ -34,8 +34,8 @@ unit and integration tests; neither touches your real database.
 ### With an AI assistant
 
 The repository ships its review agents in [`.claude/agents/`](.claude/agents/). With Claude Code, commit your work
-locally and run `/patty-review` before pushing; fix what it reports and end your PR description with any deviations
-from the design and the limits you left open.
+locally and run `/patty-review` before pushing a feature-sized change (the threshold is in `CLAUDE.md`); fix what it
+reports and end your PR description with any deviations from the design and the limits you left open.
 
 ## Opening the PR
 

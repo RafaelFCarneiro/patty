@@ -20,9 +20,9 @@ The loop every change goes through, who does each step, and when to stop. The ru
 2. **Validate.** The maintainer reviews and accepts the design.
 3. **Prompt.** The planner writes one implementation prompt for the branch (documents to read first, steps, tests,
    gate). The maintainer gives it to the implementer.
-4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate and
-   `/patty-review`, fixes what it finds, and ends with a list of **deviations and known limits** (anything it did
-   differently from the design, or left open).
+4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate (and
+   `/patty-review` for a feature-sized change, as `CLAUDE.md` defines it), fixes what it finds, and ends with a list of
+   **deviations and known limits** (anything it did differently from the design, or left open).
 5. **Deep review.** The planner reviews the branch: fit with the goal, the rules, the tests, the docs, the PR
    description, and the implementer's deviations list (each one is fixed in code or written into the design). The
    findings come back as **one** fix prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
@@ -34,9 +34,11 @@ The loop every change goes through, who does each step, and when to stop. The ru
    is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared place (the
    shell, a shared rule), never call site by call site.
 9. **Re-review.** When a fix round was large, the planner reviews again (back to step 5).
-10. **Merge and release.** Squash with a Conventional Commit title (it decides the version); the design's status moves
-    to Done. The maintainer approves the staged npm version and the `release` environment and restarts the clients.
-11. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
+10. **Merge.** Squash with a Conventional Commit title (it decides the version); the design's status moves to Done. A
+    merge with no releasing commit (`docs:`, `chore:`, `test:` …) ends the loop here.
+11. **Release.** When the merge produces a version, the maintainer approves the staged npm version and the `release`
+    environment and restarts the clients.
+12. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
 
 Branch hygiene: once the previous PR is squash-merged, rebase onto `origin/main` before the next push, so its
 original commits are not carried along. Keep PRs domain-sized; large PRs draw more review rounds.
