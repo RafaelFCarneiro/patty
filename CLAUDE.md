@@ -56,6 +56,12 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 - A repo queries only its own aggregate's table; correlating aggregates is controller orchestration plus a pure rule in `logic/`. A label-only `LEFT JOIN` is fine. A repo factory only binds the caller's scope; each query is a named function.
 - Fastify handlers use `reply.send()` consistently — never mixed with a bare `return`.
 
+### Product surface
+
+- Every visible UI text comes from the dashboard's or shell's i18n table (en, pt, es), never written in one language; the guard test (`test/unit/ui/dashboard-i18n.test.ts`) enforces it.
+- A feature or domain ships with MCP and REST equivalence: each tool has its REST route (and the reverse), so a dashboard can be built for it. A deliberate exception (a session-only flow, an agent-only workflow) is named in `docs/architecture.md` § Tool surface.
+- A domain offers create, read, update and delete. An exception (an append-only history, an engine-managed table) is stated in the feature design with the reason.
+
 ### Writes: functional core, imperative shell
 
 - A write flow returns `{ persist, response }` as data and never writes; only the shell's effect runner executes it. Read `docs/write-path.md` before touching any write path.
@@ -116,4 +122,5 @@ Read the file itself before generating code; update it in the same change that a
 | `docs/demo.md` | The sample-data demo instance. |
 | `docs/mcp-tools.md`, `docs/mcp-clients.md` | MCP tool contract (every new tool: schema, error codes, example); connecting clients. |
 | `docs/ui.md`, `docs/releasing.md` | The `/ui` surface; release and distribution. |
+| `docs/process/workflow.md` | How a change goes from design to release: roles, the review checks, when to stop. The verifier agents are in `.claude/agents/`, run together by `/patty-review`. |
 | `docs/adr/`, `docs/designs/` | An ADR is a cross-cutting, hard-to-reverse decision (write it with the `engineering:architecture` skill); never contradict an accepted one without a new one. A feature (a capability and how it is built) gets a design in `docs/designs/` (format in its README); its status line moves with its change. |
