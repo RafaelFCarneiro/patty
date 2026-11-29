@@ -1,0 +1,49 @@
+---
+name: patty-review
+description: Runs PATTY's full review of the current branch — architecture, quality, tests, product surface and docs verifier agents in parallel — and merges their findings into one review and one unified fix prompt. Use before pushing a feature-sized change and before merging any PR.
+---
+
+# PATTY review
+
+Review the branch checked out in the working tree against `origin/main`.
+
+## 1. Branch hygiene
+
+- `git --no-optional-locks log --oneline origin/main..HEAD` shows only this branch's commits; if a squashed
+  predecessor's commits are still underneath, stop and ask for `git rebase --onto origin/main <predecessor's last commit>` (`docs/process/workflow.md` § Working in worktrees), never a plain rebase.
+- `git --no-optional-locks status --short` must be clean; otherwise stop and ask for the intended changes to be
+  committed before running this review, so every verifier sees them in `git diff origin/main...HEAD`.
+- Never fetch, check out or commit in the person's working tree from a review.
+
+## 2. Verifiers, in parallel
+
+Dispatch these agents (`.claude/agents/`), each on `git diff origin/main...HEAD`:
+
+- `patty-architecture-reviewer`
+- `patty-quality-reviewer`
+- `patty-test-reviewer`
+- `patty-surface-reviewer` — when a domain, tool, route or dashboard changes
+- `patty-docs-reviewer`
+
+If the PR has review comments, also dispatch `patty-review-triage`.
+
+## 3. Your own reading
+
+The agents check rules. You also check **fit**: does the change do what its design or prompt asked, no more, and does
+old behavior stay unchanged unless the design says otherwise? Read the design and the prompt, then the diff.
+
+## 4. One review, one prompt
+
+Merge the findings, drop duplicates, and verify each one against the code before keeping it (agents can be wrong).
+Write:
+
+1. **Fit with the goal** — a table: what was asked → status.
+2. **What's right** — briefly; it tells the implementer what to keep.
+3. **Should change** — each finding with `path:line`, why it matters and the fix. Blocking first.
+4. **Nits** — safe to leave.
+5. **Comments** — keep/remove table for new comments.
+6. **One fix prompt** — every change in one prompt, ending with the gate
+   (`npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check`).
+7. **Merge** — the squash title, the release it gives, and the live check after release.
+
+Apply `docs/process/workflow.md` § When to stop: when only bounded edge cases remain, recommend merging with replies.

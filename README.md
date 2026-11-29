@@ -209,6 +209,15 @@ Integration tests run against an ephemeral in-process libSQL database, exercise 
 | [`docs/canonical/`](docs/canonical/) | Agnostic principles: diplomatic architecture, functional core / imperative shell, code quality, code style |
 | [`docs/adr/`](docs/adr/) | Architecture Decision Records |
 | [`CLAUDE.md`](CLAUDE.md) | Agent and contributor conventions |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute: issues, designs, the gate, PRs and reviews |
+| [`docs/process/workflow.md`](docs/process/workflow.md) | The development loop: roles, review checks, when to stop |
+
+---
+
+## Contributing
+
+Contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md): open an issue first, then follow the
+gate and the review steps there.
 
 ---
 

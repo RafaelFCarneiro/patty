@@ -4,7 +4,9 @@ dist/
 *.log
 .DS_Store
 .fuse_hidden*
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/skills/
 coverage/
 
 # SQLite database files (encrypted at rest — never commit the file itself)
