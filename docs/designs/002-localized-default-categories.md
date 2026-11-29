@@ -48,7 +48,7 @@ translation **catalog** (a slug-keyed map in `logic/`) was the wrong tool: it cr
 4. **Locale preference is AI-determined, stored, env-overridable, `en` cold-start.** A single-row **`settings`**
    table holds `locale` (`pt | es | en`) + `locale_source` (`default | inferred | explicit`) — this is *user
    state*, not seed. The **AI agent is the primary setter**: it infers the user's language and calls
-   **`set_locale`**. `FINTRACK_LOCALE` overrides at startup. Resolution: `FINTRACK_LOCALE ?? settings.locale ??
+   **`set_locale`**. `PATTY_LOCALE` overrides at startup. Resolution: `PATTY_LOCALE ?? settings.locale ??
    'en'`. Two guardrails (in the `set_locale` tool description):
    - **Anti-churn:** switch only on a *clear, sustained* language change — not isolated words, merchant names,
      or proper nouns. Don't oscillate.
@@ -120,7 +120,7 @@ than the JSON column with no current need; revisit only if cross-locale name sea
   `docs/mcp-tools.md`.
 - **Clean-slate, no remap migration.** No production data exists. We do **not** rewrite FKs; the English seed
   applies to a fresh DB. The existing dev DB is reset out of band via the manual `scripts/reset-local-db.sh`
-  (deletes `fintrack.db` + `-wal`/`-shm`). **Dropping the DB is an explicit manual dev convenience — never a
+  (deletes `patty.db` + `-wal`/`-shm`). **Dropping the DB is an explicit manual dev convenience — never a
   default pattern, never wired into `dev`/`test`/CI, never an automated migration.**
 - **Invariant:** identity is the slug/id; display name is `names?.[locale] ?? name`; code and merchant rules key
   on the id, never a localized name.
@@ -163,7 +163,7 @@ than the JSON column with no current need; revisit only if cross-locale name sea
    embed in unrelated words; add both keys when a specific must beat a generic and rely on the longer-key
    tiebreak.
 5. **Locale** (`config.ts` + `settings` table): single-row `settings` holding `locale` (`pt|es|en`) and
-   `locale_source` (`default|inferred|explicit`); small repo. `FINTRACK_LOCALE` overrides; effective locale =
+   `locale_source` (`default|inferred|explicit`); small repo. `PATTY_LOCALE` overrides; effective locale =
    `env ?? settings.locale ?? 'en'`. **`set_locale`** (writes locale + source) with the two guardrails in its
    description — (a) anti-churn; (b) respect `explicit`. Agent calls mark `inferred`; a direct user request
    marks `explicit`. **`get_preferences`** exposes locale + source.

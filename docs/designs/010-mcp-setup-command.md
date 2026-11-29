@@ -13,7 +13,7 @@
 
 ## Context
 
-Connecting FinTrack's MCP server to an AI client requires editing a JSON config file whose
+Connecting PATTY's MCP server to an AI client requires editing a JSON config file whose
 path, root key, and entry shape vary by client. The manual steps are documented in
 `docs/mcp-clients.md`, but they introduce friction and copy-paste error surface:
 
@@ -29,17 +29,17 @@ The goal: one command per client, safe to re-run, cross-platform (macOS, Linux, 
 
 ## Decision
 
-Add a `setup` subcommand to the existing `fintrack` binary:
+Add a `setup` subcommand to the existing `patty` binary:
 
 ```bash
-npx @rafaelfcarneiro/fintrack@latest setup <tool>
+npx @rfc0/patty@latest setup <tool>
 ```
 
 - **Branching happens before `loadConfig()`** in `main.ts` — no env-var parsing, no DB
   open, no keychain access. Setup is a pure filesystem operation, completely isolated from
   the server startup path.
 - **Writes are idempotent merges.** The command reads the existing config (or `{}` if the
-  file is absent), merges `fintrack` under the appropriate root key, and writes back with
+  file is absent), merges `patty` under the appropriate root key, and writes back with
   2-space indent. Running it twice on the same client is safe.
 - **No server needs to be running.** The subcommand exits immediately after writing; it does
   not start the MCP server.
@@ -64,7 +64,7 @@ Most clients share the `mcpServers` root key:
 ```json
 {
   "mcpServers": {
-    "fintrack": { "command": "npx", "args": ["-y", "@rafaelfcarneiro/fintrack@latest"] }
+    "patty": { "command": "npx", "args": ["-y", "@rfc0/patty@latest"] }
   }
 }
 ```
@@ -73,7 +73,7 @@ VS Code requires an additional `type` field and uses `servers` (not `mcpServers`
 ```json
 {
   "servers": {
-    "fintrack": { "type": "stdio", "command": "npx", "args": ["-y", "@rafaelfcarneiro/fintrack@latest"] }
+    "patty": { "type": "stdio", "command": "npx", "args": ["-y", "@rfc0/patty@latest"] }
   }
 }
 ```
@@ -90,7 +90,7 @@ VS Code requires an additional `type` field and uses `servers` (not `mcpServers`
 
 ## Options Considered
 
-### `npx @rafaelfcarneiro/fintrack@latest setup <tool>` — **chosen**
+### `npx @rfc0/patty@latest setup <tool>` — **chosen**
 
 Ships inside the existing package. Zero extra dependencies. Cross-platform (Node.js handles
 path differences). The branching in `main.ts` keeps it completely decoupled from server
@@ -139,7 +139,7 @@ fallback covers discoverability.
    imports). Export:
    - `STDIO_ENTRY` and `VSCODE_ENTRY` — the config entry shapes (constants, not literals).
    - `mergeMcpServersKey(existing, entry)` — pure function: returns a new config object with
-     `existing.mcpServers.fintrack` set to `entry`; preserves all other top-level keys and
+     `existing.mcpServers.patty` set to `entry`; preserves all other top-level keys and
      other `mcpServers` entries; treats a non-object `mcpServers` value as empty.
    - `mergeServersKey(existing, entry)` — same but under the `servers` key (VS Code shape).
    - `runSetup(tool: string | undefined): void` — dispatches to per-client handlers based on
@@ -176,7 +176,7 @@ fallback covers discoverability.
 ### Tests
 
 - **Unit (`test/unit/setup.test.ts`)** — test the pure merge functions only (no FS):
-  - `mergeMcpServersKey`: empty config, existing entries preserved, fintrack overwritten
+  - `mergeMcpServersKey`: empty config, existing entries preserved, patty overwritten
     (idempotent), top-level keys preserved, non-object `mcpServers` treated as empty.
   - `mergeServersKey`: same cases for the VS Code shape.
   - Assert `STDIO_ENTRY` uses `npx` + the published package name.

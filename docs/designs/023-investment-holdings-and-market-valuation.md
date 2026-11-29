@@ -1,7 +1,7 @@
 # Feature Design 023: Investment holdings and market valuation
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — step 1 in review
-(`feat/investment-holdings`, #281) · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — step 1 done (#281); step 2 next (#318) ·
+**Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced
 external data, read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same currency),
 ADR-028 (read-side correlation in controllers) and ADR-029 (domain-derived idempotency).
 
@@ -113,7 +113,7 @@ recorded market moves are not money and should be deleted before converting, or 
 The remembered cash (below) is the previous `initialBalance`, so deleting the last event restores the account exactly.
 Accounts that are not converted keep today's balance-only behavior.
 
-The conversion is **reversible**, and its state belongs to the **account**, not to any one opening: `accounts.cash_before_holdings` remembers the `initialBalance` the account held before it held positions (null when none was remembered). `open_position` always writes the account (an update, so its version moves even when the cash stays) and, when `cash_before_holdings` is null and the opening changes `initialBalance`, remembers the balance it is replacing; later openings keep what is remembered. Deleting an opening is allowed in any order and always writes the account too; only when the deleted event is the account's **last** investment event does `initialBalance` become `cash_before_holdings` (if not null), which is then cleared, in the same batch — the response says so with `restoredCash`. Because every opening and every deletion updates the same account version, a concurrent sibling opening and a deletion conflict and retry, so the remembered cash can never be given back while a position it stood for is still held. Deleting the last event does overwrite a later edit of `initialBalance` with the remembered value — the agent adjusts it afterwards with `update_account` if needed. Deleting any other event type never touches the account. (An earlier cut stored `replaced_cash` per opening and refused deleting an opening that had replaced cash while others remained; it could deadlock two openings that both changed the cash, and it left a race with a concurrent sibling, so the state moved to the account.) The account's `type` and `currency` are pinned while it has investment events, since the remembered cash and the holdings are tied to them. **One opening per position is enforced by the database**, not only by the flow's pre-check: a partial unique index on `(user_id, account_id, asset_id) WHERE type = 'opening'`; a concurrent second `open_position` that loses the race is retried by the engine (`VersionConflict`) and re-reads the winner's opening: an identical request is answered as the same opening (`created: false`), a different one gets the ordinary "already has an opening" validation error, never a 500.
+The conversion is **reversible**, and its state belongs to the **account**, not to any one opening: `accounts.cash_before_holdings` remembers the `initialBalance` the account held before it held positions (null when none was remembered). `open_position` always writes the account (an update, so its version moves even when the cash stays) and, when `cash_before_holdings` is null and the opening changes `initialBalance`, remembers the balance it is replacing; later openings keep what is remembered. Deleting an opening is allowed in any order and always writes the account too; only when the deleted event is the account's **last** investment event does `initialBalance` become `cash_before_holdings` (if not null), which is then cleared, in the same batch — the response says so with `restoredCash`. Because every opening and every deletion updates the same account version, a concurrent sibling opening and a deletion conflict and retry, so the remembered cash can never be given back while a position it stood for is still held. Deleting the last event does overwrite a later edit of `initialBalance` with the remembered value — the agent adjusts it afterwards with `update_account` if needed. Once step 2 adds the other event types, every investment event deletion writes the account too, and the account's last event of any type restores `cash_before_holdings`; step 1 has only openings, so it applies this to openings. (An earlier cut stored `replaced_cash` per opening and refused deleting an opening that had replaced cash while others remained; it could deadlock two openings that both changed the cash, and it left a race with a concurrent sibling, so the state moved to the account.) The account's `type` and `currency` are pinned while it has investment events, since the remembered cash and the holdings are tied to them. **One opening per position is enforced by the database**, not only by the flow's pre-check: a partial unique index on `(user_id, account_id, asset_id) WHERE type = 'opening'`; a concurrent second `open_position` that loses the race is retried by the engine (`VersionConflict`) and re-reads the winner's opening: an identical request is answered as the same opening (`created: false`), a different one gets the ordinary "already has an opening" validation error, never a 500.
 
 ## MCP surface
 
@@ -201,8 +201,7 @@ Implement this design in the steps of its Plan, one branch each, behind the full
    with holdings; tenancy rows (shared assets and prices, owned events). Tests per behavior; `docs/mcp-tools.md`.
 2. **`feat/investment-events`** — `buy`/`sell`/`split` with cash legs and the balance rule, `record_dividend`
    (`transactions.asset_id`), realized P&L; deleting any investment event updates the account, and the account's last
-   event restores `cash_before_holdings`. Touches the balance rule and the schema: also run the independent
-   verification subagent.
+   event restores `cash_before_holdings`. Touches the balance rule and the schema: also run /patty-review.
 3. **`feat/investment-performance`** — `get_investment_performance`, `reconcile_holdings`, an investments dashboard.
 
 Constraints throughout: positions are derived, never stored; a missing price or rate is `null` and excluded, never 0;
@@ -210,4 +209,5 @@ a price change never writes a transaction; effects are described by the flows an
 
 ### Finish (every push)
 Run the Definition of Done (CLAUDE.md): the self-review pass + the gate
-(`lint && typecheck && test:all && build`), and report the result before pushing.
+(`lint && typecheck && test:all && build && format:check`), and report the result before pushing. Feature-sized: also
+run /patty-review.

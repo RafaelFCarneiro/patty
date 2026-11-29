@@ -42,6 +42,8 @@ deviations and known limits.
 On PR review comments: run patty-review-triage first; fix only the valid ones and reply to the rest.
 ```
 
+When a prompt changes what the design says, the design is updated in the same branch.
+
 **Fix prompt** — `On <branch>, before merge:` followed by numbered items, each with the file, the change and the test,
 ending with the gate. Optional items are marked "Optional".
 

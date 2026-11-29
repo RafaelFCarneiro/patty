@@ -50,7 +50,7 @@ In every case the enum **value** is the stable identity (stored, filtered on, ke
 2. **Identity unchanged; add a derived display label.** Each enum value stays as-is everywhere (DB, filters,
    tool inputs). The relevant **read views** gain the localized `*Label` field from the table above. Nothing
    that keys on the enum changes.
-3. **Resolved at read time via the active locale** (`FINTRACK_LOCALE ?? settings.locale ?? 'en'`, same as
+3. **Resolved at read time via the active locale** (`PATTY_LOCALE ?? settings.locale ?? 'en'`, same as
    category names). The controller (or the view-assembly boundary) reads the effective locale and fills the
    `*Label`. Switching locale reflows all labels with no migration.
 4. **No schema change, no migration.** Labels are code, not data — nothing stored. Adding/adjusting a

@@ -1,7 +1,7 @@
 # Feature Design 024: Tool-only clients
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** Done on
-`feat/tool-only-clients` (pending merge) · **Date:** 2026-11-21 · Extends ADR-025 (one named definition per tool, resource and
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** Done (#286); Plan step 8 later (#319) ·
+**Date:** 2026-11-21 · Extends ADR-025 (one named definition per tool, resource and
 prompt) and Feature Designs 018 (reference resources), 019 (workflow prompts) and ADR-013/027 (dashboards).
 
 ## Context
@@ -103,4 +103,4 @@ Implement the feature in this document, in the Plan's order, on `feat/tool-only-
 ### Finish (every push)
 Run the Definition of Done (CLAUDE.md): the self-review pass + the gate
 (`lint && typecheck && test:all && build && format:check`), and report the result before pushing. Feature-sized: also
-run the independent verification subagent.
+run /patty-review.
