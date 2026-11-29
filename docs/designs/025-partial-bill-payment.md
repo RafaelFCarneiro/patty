@@ -146,8 +146,8 @@ payment), `docs/architecture.md` invariant 8, `docs/canonical/*`.
 7. **Tests**: a payment below the total leaves the bill `closed` with `partiallyPaid`, then a second one makes
    it `paid`; no `amount` pays the remaining; an amount above remaining is refused; a repeat with the same
    inputs is idempotent and a `discriminator` records a second identical payment; revert without `paymentId`
-   undoes the only payment and, with several, refuses listing the ids, and from `paid` returns to `closed`; a purchase on a partly paid
-   bill raises `remaining`; deleting one that would drop the total below `paidAmount` is refused; two
+   undoes the only payment and, with several, refuses listing the ids, and from `paid` returns to `closed`; a
+   purchase on a partly paid bill raises `remaining`; deleting one that would drop the total below `paidAmount` is refused; two
    concurrent payments cannot together exceed the total; the payer's and the card account's balances after
    each step; `delete_credit_card` removes every payment; the migration keeps existing paid bills paid with
    their payment listed, including one whose transfer had no `bill_id` (linked only through the dropped column);
