@@ -103,7 +103,7 @@ All of them, one line each with a pointer to the invariant that carries the mech
 
 ## Git and PR workflow
 
-`main` is protected — never commit or push to it. Branch off the latest `main` (`type/short-description`), commit with Conventional Commits (`type(scope): description`; types `feat`, `fix`, `docs`, `refactor`, `test`, `chore`), push, and open a PR with `gh pr create --base main`. CI and review gate the merge.
+`main` is protected — never commit or push to it. Branch off the latest `main` (`type/short-description`), commit with Conventional Commits (`type(scope): description`; types `feat`, `fix`, `docs`, `refactor`, `test`, `chore`), push the branch; the maintainer opens the PR (`docs/process/workflow.md`). CI and review gate the merge.
 
 - **Breaking changes**: mark `!` / `BREAKING CHANGE:` only when a user must change something and it cannot be detected for them — an MCP tool or REST contract removed or changed incompatibly, a CLI command or flag removed, or data needing a manual step. A configuration value that now fails at startup with a message saying what to use instead is a `fix:` with a `Note:` paragraph. Check the squash-merge title before merging: it decides the version.
 - **PR comments**: triage them first (`patty-review-triage`; `docs/process/workflow.md` steps 7–8): fix only the valid ones. Then reply to every open review comment with `gh api graphql` `addPullRequestReviewThreadReply` (the REST replies endpoint is unreliable), citing the fixing SHA or the rule, test or bound that answers it. Do it without being asked.

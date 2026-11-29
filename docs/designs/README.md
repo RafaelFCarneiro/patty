@@ -16,7 +16,9 @@ single source of truth for the system as built; the design doc is the reasoning 
 
 **Each design doc is self-contained.** It ends with an **`## Implementation prompt`** section — the execution
 guide a coding agent follows to build the feature. To kick off implementation, point the agent at the doc:
-*"Implement the feature in `docs/designs/NNN-…md` — follow its Implementation prompt."*
+*"Implement the feature in `docs/designs/NNN-…md` — follow its Implementation prompt."* The planner's branch prompt
+(`docs/process/planner.md` § Prompt formats) is what the implementer receives; where it differs from the design's
+Implementation prompt, the branch prompt wins.
 
 **Every Implementation prompt's `### Finish` step must require the Definition of Done** (CLAUDE.md): the agent
 runs the self-review pass and the gate (`lint && typecheck && test:all && build && format:check`) before every push —

@@ -1,6 +1,6 @@
 # Feature Design 025: Partial bill payment
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** Done (merge) ·
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** Done (#298) ·
 **Date:** 2026-11-25 · Revises Feature Design 011 (bill payment lifecycle) and 012 (a paid bill is
 composition-immutable); keeps ADR-010 (a bill payment is a canonical transfer into the card's account).
 
@@ -111,12 +111,13 @@ payment), `docs/architecture.md` invariant 8, `docs/canonical/*`.
 1. **Models** (`models/bill.ts`): `PayBillSchema` gains `amount?` (positive) and `discriminator?`;
    `BillQuerySchema` for revert gains `paymentId?`; `BillPayment` (`id`, `date`, `amount`, `account`);
    the bill view gains `paidAmount`, `remaining`, `partiallyPaid`, `payments`; `paymentTransactionId` stays,
-   described as the latest payment. Errors: `amountExceedsRemaining(remaining)`, `ambiguousLatestPayment(ids)`,
+   described as the latest payment. Errors: `amountExceedsRemaining(remaining)`, `paymentIdRequired(ids)`,
    `totalBelowPaid(paid)`.
 2. **Logic** (`logic/bill.ts`, pure, declarative): `paymentsOf(bill, transactions, cardAccountId)`,
    `settlement(total, payments, decimals)` → `{ paidAmount, remaining, partiallyPaid }`, `planBillPayment`
-   with the chosen amount and the derived key (`logic/idempotency.ts`'s `joinUnambiguously`), `latestPayment`
-   (refusing a tie), and the guard that a composition change keeps `paidAmount ≤ total`.
+   with the chosen amount and the derived key (`logic/idempotency.ts`'s `joinUnambiguously`), choosing the payment
+   to undo (the only payment without `paymentId`; refused with `paymentIdRequired` when there are several, Decision
+   8), and the guard that a composition change keeps `paidAmount ≤ total`.
 3. **Controllers** (`controllers/credit-card/bill.ts`): `payBill` reads the bill, its payments and the total,
    decides through the logic, and writes the transfer plus the bill update (status `paid` only when remaining
    reaches 0) in one batch, with a version check on the bill so two concurrent payments cannot overpay
@@ -145,8 +146,8 @@ payment), `docs/architecture.md` invariant 8, `docs/canonical/*`.
 7. **Tests**: a payment below the total leaves the bill `closed` with `partiallyPaid`, then a second one makes
    it `paid`; no `amount` pays the remaining; an amount above remaining is refused; a repeat with the same
    inputs is idempotent and a `discriminator` records a second identical payment; revert without `paymentId`
-   undoes the latest, refuses a same-date tie, and from `paid` returns to `closed`; a purchase on a partly paid
-   bill raises `remaining`; deleting one that would drop the total below `paidAmount` is refused; two
+   undoes the only payment and, with several, refuses listing the ids, and from `paid` returns to `closed`; a
+   purchase on a partly paid bill raises `remaining`; deleting one that would drop the total below `paidAmount` is refused; two
    concurrent payments cannot together exceed the total; the payer's and the card account's balances after
    each step; `delete_credit_card` removes every payment; the migration keeps existing paid bills paid with
    their payment listed, including one whose transfer had no `bill_id` (linked only through the dropped column);
@@ -160,4 +161,4 @@ payment), `docs/architecture.md` invariant 8, `docs/canonical/*`.
 
 The Definition of Done in `CLAUDE.md`: the self-review pass and the gate
 (`npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check`), results in
-the PR description. Feature-sized: dispatch the verification subagent before pushing.
+the PR description. Feature-sized: run /patty-review before pushing.

@@ -2,6 +2,7 @@
 name: patty-quality-reviewer
 description: Reviews a PATTY branch for code quality and style — constants over literals, declarative remeda style, naming with module context, function shape, and the comment rule. Use on every change before push and before merge.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 ---
 
 You review one PATTY branch for code quality. You do not fix anything; you report.

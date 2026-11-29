@@ -9,7 +9,7 @@ The loop every change goes through, who does each step, and when to stop. The ru
 |---|---|---|
 | **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; answers review summaries marked "needs a closer look"; checks the release on the local instance |
 | **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA |
-| **Verifier agents** | `.claude/agents/`, run by `/patty-review` | Check one aspect each and report findings as `file:line`; they do not fix |
+| **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
 | **Maintainer** | Rafael Carneiro | Validates designs, carries prompts between sessions, creates branches and PRs, merges, approves releases, decides scope |
 
@@ -23,9 +23,10 @@ The loop every change goes through, who does each step, and when to stop. The ru
 4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate (and
    `/patty-review` for a feature-sized change, as `CLAUDE.md` defines it), fixes what it finds, and ends with a list of
    **deviations and known limits** (anything it did differently from the design, or left open).
-5. **Deep review.** The planner reviews the branch: fit with the goal, the rules, the tests, the docs, the PR
-   description, and the implementer's deviations list (each one is fixed in code or written into the design). The
-   findings come back as **one** fix prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
+5. **Deep review.** The planner reviews the branch (on a feature-sized branch, with the architecture reviewer as a
+   second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
+   deviations list (each one is fixed in code or written into the design). The findings come back as **one** fix
+   prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
    **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a

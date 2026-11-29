@@ -3,7 +3,7 @@
 **Type:** Feature design (a capability + technical assessment) · **Design status:** Accepted ·
 **Implementation status:** Done · **Date:** 2026-07-25 · PLAN Phase 3 (MCP resources). **Read-only** —
 exposes existing reference/taxonomy data as MCP resources; no entity, no write flow. Mirrors the existing
-`fintrack://openapi` resource registration.
+`patty://openapi` resource registration.
 
 > **Implementation status**: `Not started` · `In progress` · `Done` · `Blocked`. **One PR**:
 > `feat/mcp-reference-resources`.
@@ -13,23 +13,23 @@ exposes existing reference/taxonomy data as MCP resources; no entity, no write f
 An agent resolving natural-language input ("R$32 uber ontem", "move it to Alimentação") needs the user's
 *vocabulary* — which categories, accounts, and merchants exist — to resolve names and classify. Today it gets
 that only by calling `list_categories`/`list_accounts` tools (a round-trip per turn). MCP **resources** expose
-that reference data so a client can read it directly, without a tool call — the same mechanism FinTrack already
-uses for `fintrack://openapi` (`server.registerResource(name, uri, meta, handler)`, static URI, JSON contents).
+that reference data so a client can read it directly, without a tool call — the same mechanism PATTY already
+uses for `patty://openapi` (`server.registerResource(name, uri, meta, handler)`, static URI, JSON contents).
 
-PLAN scopes three: `fintrack://categories`, `fintrack://accounts`, `fintrack://merchants/top`.
+PLAN scopes three: `patty://categories`, `patty://accounts`, `patty://merchants/top`.
 
 ## Decision
 
-Register five read-only resources — the three below required by PLAN, plus `fintrack://tags` and
-`fintrack://credit-cards` (§ "Also trivially available") — reusing existing read paths where they exist and
+Register five read-only resources — the three below required by PLAN, plus `patty://tags` and
+`patty://credit-cards` (§ "Also trivially available") — reusing existing read paths where they exist and
 adding one new query.
 
-1. **`fintrack://categories`** — top-level categories with their display name (locale-resolved, ADR-009) and
+1. **`patty://categories`** — top-level categories with their display name (locale-resolved, ADR-009) and
    `kind` (expense/income/both). Reuses `listCategories` (`controllers/categories.ts`) — same data
    `list_categories` returns (top-level only; sub-categories are their own tool/resource-shaped data, not
    included here), so the resource and the tool never disagree.
-2. **`fintrack://accounts`** — accounts with `name`, `type`, `currency`. Reuses `listAccounts`.
-3. **`fintrack://merchants/top`** — the user's most-transacted merchants with their dominant category, so the
+2. **`patty://accounts`** — accounts with `name`, `type`, `currency`. Reuses `listAccounts`.
+3. **`patty://merchants/top`** — the user's most-transacted merchants with their dominant category, so the
    agent recognises recurring vocabulary ("iFood → Alimentação"). **Needs one new read query**
    (`MerchantsRepo.top(limit)` — today the repo has only `matchCandidates`): group **effective, non-transfer**
    transactions by `merchant_key`, count them, resolve each merchant's most-frequent category, order by count
@@ -38,10 +38,10 @@ adding one new query.
    the per-currency grouping a spend total would force).
 
 **Shape & mechanics:** static URIs (no params), `mimeType: application/json`, `contents: [{ uri, mimeType, text:
-JSON }]` — the `fintrack://openapi` pattern. Handlers are thin: call the controller/query, serialize. Locale
+JSON }]` — the `patty://openapi` pattern. Handlers are thin: call the controller/query, serialize. Locale
 flows through `listCategories` already (localized display names).
 
-**Also trivially available, and included:** `fintrack://tags` and `fintrack://credit-cards` — both have `list`
+**Also trivially available, and included:** `patty://tags` and `patty://credit-cards` — both have `list`
 queries and are transaction vocabulary too; near-zero cost, same pattern. The PLAN's three above are the
 required core; these two round it out to the five actually registered.
 
@@ -65,21 +65,21 @@ required core; these two round it out to the five actually registered.
 
 ## Testing
 
-- Each resource returns the expected JSON shape and matches its tool counterpart (`fintrack://categories` ≡
-  `list_categories`, `fintrack://accounts` ≡ `list_accounts`).
+- Each resource returns the expected JSON shape and matches its tool counterpart (`patty://categories` ≡
+  `list_categories`, `patty://accounts` ≡ `list_accounts`).
 - `merchants/top`: ordered by transaction count desc, respects the limit, dominant category correct, excludes
   transfers, effective-only; a merchant with no category resolves gracefully.
-- Locale: `fintrack://categories` display names honour the resolved locale.
+- Locale: `patty://categories` display names honour the resolved locale.
 
 ## Implementation prompt
 
-One PR, behind the full gate. Mirror the `fintrack://openapi` `registerResource` call in
+One PR, behind the full gate. Mirror the `patty://openapi` `registerResource` call in
 `src/diplomat/mcp/server.ts`.
 
-- Register `fintrack://categories` (reuse `listCategories`), `fintrack://accounts` (reuse `listAccounts`), and
-  recommended `fintrack://tags` / `fintrack://credit-cards` (reuse their `list`s).
+- Register `patty://categories` (reuse `listCategories`), `patty://accounts` (reuse `listAccounts`), and
+  recommended `patty://tags` / `patty://credit-cards` (reuse their `list`s).
 - Add `MerchantsRepo.top(limit)` (the frequency + dominant-category query) + a `topMerchants` read controller +
-  the `fintrack://merchants/top` resource.
+  the `patty://merchants/top` resource.
 - Each handler serializes to JSON `contents`; static URIs; `application/json`.
 - Docs (`docs/mcp-tools.md`, `docs/architecture.md`), PLAN progress.
 

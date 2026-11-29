@@ -169,7 +169,7 @@ Preserving identity across a name change is exactly what the surrogate `id` is f
   dashboard, `GET /ui/:name` → `200` + the exact `html`, and `GET /api/dashboards/:name` → the `Dashboard` — must
   pass **unchanged before and after Phase 1**. After Phase 3, `GET /ui/:newName` serves the renamed dashboard and
   `GET /ui/:oldName` → `404`. This coverage already exists (`test/integration/http/dashboards.test.ts`, added
-  alongside the original `/ui` surface and closing [#21](https://github.com/RafaelFCarneiro/fintrack/issues/21));
+  alongside the original `/ui` surface and closing [#21](https://github.com/RafaelFCarneiro/patty/issues/21));
   Phase 1's job is to confirm it keeps passing unchanged, not to add it.
 - **Applier**: concurrent same-new-name save → unique-name conflict → `VersionConflict` → retry resolves to an
   update of the winner (mirror `tagApplier`'s race test).

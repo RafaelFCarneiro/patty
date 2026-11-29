@@ -2,6 +2,7 @@
 name: patty-review-triage
 description: Triages external review comments on a PATTY PR (Copilot or others) — valid, already covered, or out of scope — and drafts the thread replies. Use when a PR gets review comments or a "needs a closer look" summary.
 tools: Read, Grep, Glob, Bash
+model: inherit
 ---
 
 You triage the review comments of one PATTY PR. You do not fix anything; you classify and draft replies.

@@ -10,7 +10,7 @@
 
 ## Context
 
-There's no way to ask fintrack "what version are you / are you healthy?" **from chat**, and the version it
+There's no way to ask patty "what version are you / are you healthy?" **from chat**, and the version it
 reports is wrong:
 
 - **MCP protocol already exposes identity + liveness** — neither needs a tool: the `initialize` handshake
@@ -19,7 +19,7 @@ reports is wrong:
 - **But the LLM agent and the user-in-chat can only call tools** — they can't read the `initialize` serverInfo
   or send a raw `ping`. So for a conversational, local-first app, a small status *tool* is a legitimate
   convenience (verify the install, report the version, confirm the DB is reachable — useful for dogfooding).
-- **The reported version is stale/wrong:** `buildMcpServer` hardcodes `new McpServer({ name: 'fintrack',
+- **The reported version is stale/wrong:** `buildMcpServer` hardcodes `new McpServer({ name: 'patty',
   version: '0.1.0' })`, while `package.json` is `0.0.0-development` (semantic-release stamps the real version
   into the *published* package.json at release). So both the handshake `serverInfo` and any status tool would
   report `0.1.0` regardless of the actual build — a real bug.
@@ -35,7 +35,7 @@ reports is wrong:
    the tool below.
 2. **Add a `get_status` MCP tool** returning a small, structured status:
    ```jsonc
-   { "name": "fintrack", "version": "1.4.2", "db": "ok", "locale": "pt" }
+   { "name": "patty", "version": "1.4.2", "db": "ok", "locale": "pt" }
    ```
    - `version` — the sourced package version (same value as `serverInfo`).
    - `db` — `"ok"` if a trivial reachability query succeeds, else `"error"` (the DB is opened at boot, but the
@@ -98,11 +98,11 @@ HTTP-only; invisible under the default stdio transport. The MCP tool is the surf
    `createRequire(import.meta.url)('../package.json').version`, or `JSON.parse(readFileSync(new
    URL('../package.json', import.meta.url)))` — resolve relative to the entry file so it works under both `tsx
    src/main.ts` and `node dist/main.js`). Pass it into `buildMcpServer(deps, version)`; use it in
-   `new McpServer({ name: 'fintrack', version })` instead of the literal. (Dev → `0.0.0-development`; published →
+   `new McpServer({ name: 'patty', version })` instead of the literal. (Dev → `0.0.0-development`; published →
    the real version. That's correct.)
 2. **DB reachability:** add a tiny repo method (e.g. on a small `healthRepo`, or an existing repo) that runs a
    parameterized `SELECT 1` and resolves `true`/throws; the controller maps it to `db: 'ok' | 'error'`.
-3. **Controller** (`controllers/status.ts`): `getStatus(deps, version)` → `{ name: 'fintrack', version, db, locale }`
+3. **Controller** (`controllers/status.ts`): `getStatus(deps, version)` → `{ name: 'patty', version, db, locale }`
    (db via the reachability check, locale via `deps.locale()`). Keep it a thin read.
 4. **MCP tool:** register `get_status` (no input; rich `description` noting it complements the protocol
    `initialize`/`ping`) → returns the status JSON. Thread `version` from `buildMcpServer`'s new param.
@@ -111,7 +111,7 @@ HTTP-only; invisible under the default stdio transport. The MCP tool is the surf
    package version.
 
 ### Tests
-- **Integration** (in-process libSQL): `get_status` returns `name: 'fintrack'`, a non-empty `version`, `db:
+- **Integration** (in-process libSQL): `get_status` returns `name: 'patty'`, a non-empty `version`, `db:
   'ok'`, and the current `locale`; after `set_locale('pt')`, `locale` is `pt`. (Don't assert an exact version
   string — assert it's present/non-empty and equals the package version.)
 - **Unit** (if the version sourcing is extracted): the resolver returns the `package.json` version.

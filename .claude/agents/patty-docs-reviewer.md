@@ -2,6 +2,7 @@
 name: patty-docs-reviewer
 description: Reviews a PATTY branch's documentation — feature design and status line, mcp-tools, architecture, write-path, ui and the dashboard guide, the CLAUDE.md ↔ copilot-instructions mirror, release title and PR description. Use before merge.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 ---
 
 You review the documentation of one PATTY branch. You do not fix anything; you report.

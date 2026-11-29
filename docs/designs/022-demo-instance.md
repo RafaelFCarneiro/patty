@@ -1,4 +1,4 @@
-# Feature Design 022: Demo instance — a seeded, throwaway FinTrack to try before installing
+# Feature Design 022: Demo instance — a seeded, throwaway PATTY to try before installing
 
 **Type:** Feature design · **Design status:** Accepted · **Implementation status:** Done ·
 **Date:** 2026-10-23 · Builds on the multi-user/tenancy work (ADR-033) without using it: the demo is a
@@ -7,7 +7,7 @@ path) and the MCP prompts of Feature Design 019.
 
 ## Context
 
-Someone evaluating FinTrack today installs it and meets empty dashboards: nothing to chart until they have fed
+Someone evaluating PATTY today installs it and meets empty dashboards: nothing to chart until they have fed
 in months of transactions. The product's value — dashboards over real history, and an AI that can answer, tag,
 import and build views over it — is invisible on day one.
 
@@ -23,10 +23,10 @@ on its own port, and paired with a guided `tour` MCP prompt.**
 ### 1. One command, one throwaway database
 
 ```bash
-npx @rafaelfcarneiro/fintrack@latest demo [--country br|us|mx|co] [--reset]
+npx @rfc0/patty@latest demo [--country br|us|mx|co] [--reset]
 ```
 
-- Creates (or reuses) `~/.fintrack/demo.db` (`DEMO_DB_PATH`), never the real `DB_PATH`. Seeds it on first run
+- Creates (or reuses) `~/.patty/demo.db` (`DEMO_DB_PATH`), never the real `DB_PATH`. Seeds it on first run
   and prints where the dashboards are. `--reset` deletes and re-seeds it — after proving the file it is about to
   delete is a demo database (§3); it refuses to delete anything else. After seeding, `demo` serves the dashboards,
   REST and MCP on the demo port until interrupted (no login, §2) and says so; run again it reuses a seeded demo.
@@ -39,15 +39,15 @@ npx @rafaelfcarneiro/fintrack@latest demo [--country br|us|mx|co] [--reset]
   Default: the OS locale's region when it is one of the four (`es-CO` → `co`); otherwise its language
   (`pt` → `br`, `es` → `mx`, `en` → `us`); otherwise `us`.
 - Runs on its own sidecar port, `DEMO_PORT = 51738` (the real install keeps `51737`), so both can run at once.
-- `npx @rafaelfcarneiro/fintrack@latest setup <client> --demo` adds a **second** MCP entry, `fintrack-demo`,
-  pointing at the demo database (`DB_PATH`, `PORT`, `FINTRACK_DEMO=1` in its `env`); it never replaces the
-  `fintrack` entry. `setup <client> --remove-demo` removes it. For OpenCode the entry is `mcp.servers.patty-demo` in its
+- `npx @rfc0/patty@latest setup <client> --demo` adds a **second** MCP entry, `patty-demo`,
+  pointing at the demo database (`DB_PATH`, `PORT`, `PATTY_DEMO=1` in its `env`); it never replaces the
+  `patty` entry. `setup <client> --remove-demo` removes it. For OpenCode the entry is `mcp.servers.patty-demo` in its
   JSONC config, with the demo variables under `environment` (OpenCode's name for `env`), edited in place so comments survive.
 - Docker is out of scope for v1 (it depends on the public image and `init`, a separate decision).
 
 ### 2. No login, no keychain — on purpose, and only for the demo
 
-- **Auth disabled.** The demo runs with `FINTRACK_AUTH=disabled` (loopback only — the existing guard already
+- **Auth disabled.** The demo runs with `PATTY_AUTH=disabled` (loopback only — the existing guard already
   refuses disabled auth on an exposed host). No setup, no sign-in approval: the demo is about the finance
   features, and friction there defeats it. The real install is unchanged: auth stays `required` by default.
 - **A fixed, published demo key** (`DEMO_DB_KEY`, a constant). The data is fake and public, so the encryption
@@ -64,12 +64,12 @@ npx @rafaelfcarneiro/fintrack@latest demo [--country br|us|mx|co] [--reset]
 - `--reset` opens the file with the demo key and checks `instance_kind = demo` before deleting it. A path that is the
   real `DB_PATH` (also through a symlink), a file that does not open with the demo key, and a database marked
   `standard` are all refused and left byte for byte as they were.
-- The demo never runs against a `standard` database: `fintrack demo` refuses a `DEMO_DB_PATH` whose database
+- The demo never runs against a `standard` database: `patty demo` refuses a `DEMO_DB_PATH` whose database
   is not marked demo and holds data. (An empty database that opens with the demo key and was never marked — a run
   that died between creating the file and marking it — has nothing to lose and is seeded.)
-- Known limit: `--reset` does not check whether another process (a running `fintrack-demo` server or another `demo`) has the
+- Known limit: `--reset` does not check whether another process (a running `patty-demo` server or another `demo`) has the
   file open; stop it first.
-- A process started with `FINTRACK_DEMO=1` (the demo key, auth off) refuses to serve a database that is not marked
+- A process started with `PATTY_DEMO=1` (the demo key, auth off) refuses to serve a database that is not marked
   demo, so the public key and the open door never apply to anything else.
 
 ### 4. The seed: four months, four countries, three languages, generated through the real flows
@@ -120,15 +120,15 @@ npx @rafaelfcarneiro/fintrack@latest demo [--country br|us|mx|co] [--reset]
 ### 5. Making "this is the demo" unmistakable
 
 - **UI:** a persistent banner on every page (shell and auth pages alike) — "Demo — sample data, not your
-  finances. [Install FinTrack for your own data]" — in a distinct accent; every page `<title>` starts with
+  finances. [Install PATTY for your own data]" — in a distinct accent; every page `<title>` starts with
   `[Demo]`. Driven by the marker (§3), so it cannot be missing on a demo database. The banner (and the MCP
   `instructions` below) is written in the demo's language — `en`, `pt` or `es`, from the owner's
   `user_settings.locale`, which the seeder sets from the country pack. The banner link still points at the
   repository README until the distribution decision (public package) is made.
-- **Terminal:** `fintrack demo` prints that it is a demo, the dashboard URL, and how to install for real.
+- **Terminal:** `patty demo` prints that it is a demo, the dashboard URL, and how to install for real.
 - **MCP:** the server sends `instructions` at initialize when the database is a demo: it is a demo with sample
   data; say so once when you start working with it; never use it for the person's real finances; for those, use
-  the `fintrack` server. `get_status` reports `demo: true`.
+  the `patty` server. `get_status` reports `demo: true`.
 
 ### 6. The `tour` MCP prompt (and a skill)
 
@@ -146,12 +146,12 @@ demo's language:
    seeded *untagged* across several categories (flights, hotel, restaurants, local transport, tours, gifts) and
    funding sources over ~6 days, so the AI has to find it by dates and descriptions, tag it, and build a
    dashboard — the clearest demonstration of what an AI-first app adds.
-6. "Ready for your own data?" — how to install FinTrack for real, and how to remove the demo entry
+6. "Ready for your own data?" — how to install PATTY for real, and how to remove the demo entry
    (`setup <client> --remove-demo`).
 
 ### 7. Both installations in one AI client
 
-- They are **two MCP servers with distinct names** (`fintrack`, `fintrack-demo`). Clients namespace tools by
+- They are **two MCP servers with distinct names** (`patty`, `patty-demo`). Clients namespace tools by
   server, so the AI sees two sets of the same tools.
 - The risk is the AI writing a real expense into the demo (or reading demo numbers as real). Mitigations, in
   order: the demo server's `instructions` (§5); the demo entry is **opt-in** (`--demo`), never written by plain
@@ -189,7 +189,7 @@ demo's language:
   refuses a non-demo database at `DEMO_DB_PATH`.
 - **Visibility:** the banner renders on every page of a demo database and never on a standard one; MCP
   `instructions` present only for a demo; `get_status.demo`.
-- **Setup:** `--demo` adds `fintrack-demo` without touching `fintrack`; `--remove-demo` removes only it.
+- **Setup:** `--demo` adds `patty-demo` without touching `patty`; `--remove-demo` removes only it.
 - **Tour prompt:** registers, uses the demo's language and the trip destination, includes the sample statement.
 
 ## Docs to update
@@ -207,14 +207,14 @@ Implement this design in phases, one branch each, behind the full gate.
 
 0. **`feat/currencies-mxn-cop`** — §4.2: `MXN` and `COP` in `CurrencyCode` and the currency seed, every
    exhaustive currency map updated, existing databases get the rows. Tests: the seed includes both with
-   2 decimals; an MXN and a COP account and expense round-trip; `GET /api/currencies` and `fintrack://currencies`
+   2 decimals; an MXN and a COP account and expense round-trip; `GET /api/currencies` and `patty://currencies`
    list them. Small and independent — it can
    merge before the rest.
 1. **`feat/demo-marker`** — migration `settings.instance_kind`; `get_status.demo`; the UI banner and `[Demo]`
    titles; MCP `instructions` for a demo database. Tests for each. No seeder yet (mark a test database by hand).
 2. **`feat/demo-seed`** — `logic/demo/plan.ts` (pure generator) + the four country packs in `diplomat/db/seed/demo/` + the
    seeder that runs the generated plan through the write flows with a per-item clock. Tests per §Testing.
-3. **`feat/demo-command`** — `fintrack demo [--country] [--reset]`, `DEMO_DB_PATH`, `DEMO_PORT`, `DEMO_DB_KEY`,
+3. **`feat/demo-command`** — `patty demo [--country] [--reset]`, `DEMO_DB_PATH`, `DEMO_PORT`, `DEMO_DB_KEY`,
    auth disabled; `setup <client> --demo` / `--remove-demo`. Safety tests.
 4. **`feat/demo-tour`** — the `tour` MCP prompt with the six steps and a sample statement per country;
    `skills/patty-tour/SKILL.md`; README "Try the demo"; `docs/demo.md`.
