@@ -544,4 +544,37 @@ describe('budget.html follows the PATTY language', () => {
       expect(html.split(`</i> ${label}`).length - 1).toBe(2);
     });
   });
+
+  describe('the trend chart of a superseded load', () => {
+    const answerAfter = (requested: string[]) => (url: string) => {
+      requested.push(url);
+      return later(20).then(() => ({ ok: true, json: () => Promise.resolve({ items: [] }) }));
+    };
+
+    it('stops after the budget fetch: no transaction fetch starts', async () => {
+      const { sandbox, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+      const requested: string[] = [];
+      sandbox.fetch = answerAfter(requested);
+      const pending = sandbox.renderTrendChart(2026, 6);
+      supersede();
+      await pending;
+      expect(requested).toEqual([expect.stringContaining('/api/budgets/status')]);
+      expect(charts).toEqual([]);
+    });
+
+    it('stops after the transaction fetch: no chart is created and the replacement chart stays', async () => {
+      const { sandbox, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+      const requested: string[] = [];
+      sandbox.fetch = answerAfter(requested);
+      const replacement = { destroy() {} };
+      const pending = sandbox.renderTrendChart(2026, 6);
+      await later(30);
+      supersede();
+      sandbox.trendChart = replacement;
+      await pending;
+      expect(requested).toHaveLength(2);
+      expect(charts).toEqual([]);
+      expect(sandbox.trendChart).toBe(replacement);
+    });
+  });
 });
