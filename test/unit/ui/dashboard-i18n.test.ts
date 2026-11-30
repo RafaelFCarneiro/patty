@@ -16,7 +16,7 @@ const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'overview',
 // Category names the backend seeds; they are data keys of a lookup, not text the page shows.
 const SEEDED_DATA_KEYS = ['Educação', 'Saúde', 'Empréstimos p/ Terc'];
 
-const TABLE_START = 'var TRANSLATIONS = {';
+const TABLE_START = 'const TRANSLATIONS = {';
 const TABLE_END = '\n};\n';
 const LETTER = /\p{L}/u;
 const PORTUGUESE_ACCENT = /[áàâãéêíóôõúçÁÂÃÉÊÍÓÔÕÚÇ]/;
@@ -24,7 +24,7 @@ const PORTUGUESE_WORD =
   /\b(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro|Jan|Fev|Abr|Ago|Dez|Selecionar|Cartão|Cartões|Fatura|Faturas|Lançamento|Lançamentos|Descrição|Categoria|Valor|Passada|Atual|Futura|Nenhum|Nenhuma|Erro|Salvar|Cancelar|Adicionar|Excluir|Confirmar|Limite|Pagar|Pago|Paga|Aberta|Fechada|Pagamento|Observação|Reverter|Restante)\b/;
 const TRANSLATABLE_ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'alt'];
 const VOID_TAGS = new Set(['input', 'br', 'img', 'hr', 'meta', 'link', 'source']);
-const CALL_SITES = /\b(showToast|confirm|alert)\(/g;
+const CALL_SITES = /\b(showToast|toast|confirm|alert)\(/g;
 const ASSIGNMENT_SITES = /\.(textContent|innerHTML|placeholder|title)\s*\+?=\s*(?=['"`])/g;
 const OPEN_QUOTES = new Set(["'", '"', '`']);
 
@@ -164,10 +164,12 @@ describe('the guard catches hard-coded text', () => {
     expect(markupViolations('<select><option value="1">Janeiro</option></select>')).toHaveLength(1);
     expect(markupViolations('<label data-i18n="k"><i></i> Salvar</label><input placeholder="0,00">')).toEqual([]);
     expect(markupViolations('<input data-i18n-placeholder="k" placeholder="Ex: casa">')).toEqual([]);
-    expect(scriptViolations('<script>showToast("Erro ao salvar", "error")</script>')).toHaveLength(1);
+    expect(scriptViolations('<script>window.PATTY.toast("Erro ao salvar", "error")</script>')).toHaveLength(1);
     expect(scriptViolations('<script>el.innerHTML = `<b>Total</b> ${x}`;</script>')).toHaveLength(1);
     expect(
-      scriptViolations("<script>showToast(t('k'), 'error'); el.textContent = `${t('k')} (${n})`;</script>"),
+      scriptViolations(
+        "<script>window.PATTY.toast(text.t('k'), 'error'); el.textContent = `${text.fill('k', { n })}`;</script>",
+      ),
     ).toEqual([]);
     expect(portugueseViolations('<script>const label = cond ? `${a}` : `${count} lançamentos`;</script>')).toHaveLength(
       1,
@@ -188,29 +190,29 @@ describe('cards.html follows the PATTY language', () => {
   const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const toastIn = async (tag: string) => {
-    const { sandbox, document } = loadFragment('cards', { locale: tag });
+    const { sandbox, scope, toasts } = loadFragment('cards', { locale: tag });
     sandbox.fetch = () => Promise.reject(new Error('offline'));
-    await sandbox.fetchInitialData();
-    return document.getElementById('toast-box').innerHTML as string;
+    await scope.fetchInitialData();
+    return toasts.map((toast) => toast.message).join('\n');
   };
 
   const deleteConfirmationIn = async (tag: string) => {
     const { sandbox } = loadFragment('cards', { locale: tag });
     const asked: string[] = [];
     sandbox.confirm = (message: string) => (asked.push(message), false);
-    await sandbox.deleteTx('tx-1', 'Coffee');
+    await sandbox.cardsPage.deleteTx('tx-1', 'Coffee');
     return asked[0] as string;
   };
 
   it('ships en, pt and es entries for every key the page asks for', () => {
-    const { sandbox } = loadFragment('cards');
+    const { scope } = loadFragment('cards');
     const keys = new Set([
       ...[...dashboardSource('cards').matchAll(/data-i18n(?:-placeholder)?="(\w+)"/g)].map((match) => match[1]),
-      ...[...dashboardSource('cards').matchAll(/\bt(?:Fill)?\('(\w+)'/g)].map((match) => match[1]),
+      ...[...dashboardSource('cards').matchAll(/\btext\.(?:t|fill)\('(\w+)'/g)].map((match) => match[1]),
     ]);
     const missing = ['en', 'pt', 'es'].flatMap((locale) =>
       [...keys]
-        .filter((key): key is string => key !== undefined && !(key in sandbox.TRANSLATIONS[locale]))
+        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
         .map((key) => `${locale}.${key}`),
     );
     expect(missing).toEqual([]);
@@ -222,15 +224,15 @@ describe('cards.html follows the PATTY language', () => {
   });
 
   it('falls back to English when the shell gives no language', () => {
-    expect(loadFragment('cards').sandbox.currentLocale).toBe('en');
+    const { scope } = loadFragment('cards');
+    expect(scope.text.t(HEADER_KEY)).toBe(scope.TRANSLATIONS.en[HEADER_KEY]);
   });
 
   it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
-    const { sandbox } = loadFragment('cards', { locale: tag });
-    const table = sandbox.TRANSLATIONS[key];
-    expect(sandbox.currentLocale).toBe(key);
-    expect(sandbox.t(HEADER_KEY)).toBe(table[HEADER_KEY]);
-    expect(sandbox.t(FORM_LABEL_KEY)).toBe(table[FORM_LABEL_KEY]);
+    const { scope } = loadFragment('cards', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    expect(scope.text.t(HEADER_KEY)).toBe(table[HEADER_KEY]);
+    expect(scope.text.t(FORM_LABEL_KEY)).toBe(table[FORM_LABEL_KEY]);
     expect(await toastIn(tag)).toContain(table.toast_load_error);
     expect(await deleteConfirmationIn(tag)).toBe(table.confirm_delete_charge.replace('{description}', 'Coffee'));
   });
@@ -239,17 +241,17 @@ describe('cards.html follows the PATTY language', () => {
     const [en, pt, es] = LANGUAGES.map(([tag]) => tag);
     const distinct = async (read: (tag: string) => Promise<string> | string) =>
       new Set(await Promise.all([en, pt, es].map((tag) => read(tag as string)))).size;
-    expect(await distinct((tag) => loadFragment('cards', { locale: tag }).sandbox.t(HEADER_KEY))).toBe(3);
-    expect(await distinct((tag) => loadFragment('cards', { locale: tag }).sandbox.t(FORM_LABEL_KEY))).toBe(3);
+    expect(await distinct((tag) => loadFragment('cards', { locale: tag }).scope.text.t(HEADER_KEY))).toBe(3);
+    expect(await distinct((tag) => loadFragment('cards', { locale: tag }).scope.text.t(FORM_LABEL_KEY))).toBe(3);
     expect(await distinct(toastIn)).toBe(3);
     expect(await distinct(deleteConfirmationIn)).toBe(3);
   });
 
   describe('text built from data', () => {
     const populated = () => {
-      const { sandbox, document } = loadFragment('cards', { locale: 'en-US' });
-      sandbox.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
-      sandbox.currentBill = {
+      const { scope, document } = loadFragment('cards', { locale: 'en-US' });
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      scope.currentBill = {
         bill: { status: 'open', payments: [] },
         total: 30,
         transactions: [
@@ -273,22 +275,22 @@ describe('cards.html follows the PATTY language', () => {
           },
         ],
       };
-      return { sandbox, document };
+      return { scope, document };
     };
 
     it('renders a populated bill and finds a payment by its translated category name', () => {
-      const { sandbox, document } = populated();
-      sandbox.renderTransactionsTable();
+      const { scope, document } = populated();
+      scope.renderTransactionsTable();
       expect(document.getElementById('items-2026-06-01').innerHTML).toContain('Uncategorized');
       expect(document.getElementById('items-2026-06-02').innerHTML).toContain('Payment');
       expect(document.getElementById('bill-txs-list').innerHTML).toContain('Tuesday');
 
-      sandbox.searchTerm = 'payment';
-      sandbox.renderTransactionsTable();
+      scope.searchTerm = 'payment';
+      scope.renderTransactionsTable();
       expect(document.getElementById('no-tx-msg').style.display).toBe('none');
 
-      sandbox.searchTerm = 'zzz';
-      sandbox.renderTransactionsTable();
+      scope.searchTerm = 'zzz';
+      scope.renderTransactionsTable();
       expect(document.getElementById('no-tx-msg').innerHTML).toContain('No results found for &quot;zzz&quot;.');
     });
 
@@ -296,12 +298,12 @@ describe('cards.html follows the PATTY language', () => {
       const { sandbox } = loadFragment('cards', { locale: 'en-US' });
       const asked: string[] = [];
       sandbox.confirm = (message: string) => (asked.push(message), false);
-      await sandbox.deleteTx('tx-1', 'Coffee $& $$');
+      await sandbox.cardsPage.deleteTx('tx-1', 'Coffee $& $$');
       expect(asked[0]).toContain('"Coffee $& $$"');
     });
 
     it('drops a bill answer that arrives after another card was selected', async () => {
-      const { sandbox } = loadFragment('cards', { locale: 'en-US' });
+      const { sandbox, scope } = loadFragment('cards', { locale: 'en-US' });
       const first = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
       const second = { id: 'card-2', name: 'Visa', currency: 'BRL' };
       const totals = [later(20).then(() => 1), Promise.resolve(2)];
@@ -310,119 +312,119 @@ describe('cards.html follows the PATTY language', () => {
           ok: true,
           json: () => Promise.resolve({ bill: { status: 'open', payments: [] }, transactions: [], total }),
         }));
-      sandbox.activeCard = first;
-      const stale = sandbox.loadBillDetails();
-      sandbox.activeCard = second;
-      await sandbox.loadBillDetails();
+      scope.activeCard = first;
+      const stale = scope.loadBillDetails();
+      scope.activeCard = second;
+      await scope.loadBillDetails();
       await stale;
-      expect(sandbox.currentBill.total).toBe(2);
+      expect(scope.currentBill.total).toBe(2);
     });
 
     it('leaves a replacement fragment alone when an old request answers after the dashboard was reloaded', async () => {
-      const { sandbox, supersede } = loadFragment('cards', { locale: 'pt-BR' });
-      sandbox.categories = [];
+      const { sandbox, scope, supersede } = loadFragment('cards', { locale: 'pt-BR' });
+      scope.categories = [];
       sandbox.fetch = (url: string) =>
         later(20).then(() => ({
           ok: true,
           json: () => Promise.resolve(url === '/api/categories' ? [{ id: 'cat-1', name: 'Comida' }] : []),
         }));
-      const pending = sandbox.fetchInitialData();
+      const pending = scope.fetchInitialData();
       supersede();
       await pending;
-      expect(sandbox.categories).toEqual([]);
+      expect(scope.categories).toEqual([]);
     });
 
     it('shows no error and clears no loading indicator for a load that outlived its fragment', async () => {
-      const { sandbox, document, supersede } = loadFragment('cards', { locale: 'en-US' });
+      const { sandbox, scope, toasts, supersede } = loadFragment('cards', { locale: 'en-US' });
       const cleared: string[] = [];
-      sandbox.billLoading.classList.remove = () => cleared.push('bill');
-      sandbox.txLoading.classList.remove = () => cleared.push('tx');
-      sandbox.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      scope.billLoading.classList.remove = () => cleared.push('bill');
+      scope.txLoading.classList.remove = () => cleared.push('tx');
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
       sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
 
-      const initial = sandbox.fetchInitialData();
-      const bill = sandbox.loadBillDetails();
+      const initial = scope.fetchInitialData();
+      const bill = scope.loadBillDetails();
       supersede();
       await Promise.all([initial, bill]);
 
-      expect(document.getElementById('toast-box').innerHTML).toBe('');
+      expect(toasts).toEqual([]);
       expect(cleared).toEqual([]);
     });
 
     it('keeps the replacement cards when a card reload answers after the dashboard was reloaded', async () => {
-      const { sandbox, supersede } = loadFragment('cards', { locale: 'en-US' });
-      sandbox.creditCards = [];
+      const { sandbox, scope, supersede } = loadFragment('cards', { locale: 'en-US' });
+      scope.creditCards = [];
       sandbox.fetch = () =>
         later(20).then(() => ({ ok: true, json: () => Promise.resolve([{ id: 'card-1', name: 'Nubank' }]) }));
-      const pending = sandbox.loadCreditCards();
+      const pending = scope.loadCreditCards();
       supersede();
       await pending;
-      expect(sandbox.creditCards).toEqual([]);
+      expect(scope.creditCards).toEqual([]);
     });
 
     it('reports a write that completes after a reload without touching the replacement dashboard', async () => {
-      const { sandbox, document, supersede } = loadFragment('cards', { locale: 'en-US' });
+      const { sandbox, scope, toasts, supersede } = loadFragment('cards', { locale: 'en-US' });
       const requested: string[] = [];
       const cleared: string[] = [];
-      sandbox.billLoading.classList.remove = () => cleared.push('bill');
+      scope.billLoading.classList.remove = () => cleared.push('bill');
       sandbox.confirm = () => true;
-      sandbox.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
       sandbox.fetch = (url: string) => {
         requested.push(url);
         return later(20).then(() => ({ ok: true, json: () => Promise.resolve({}) }));
       };
 
-      const pending = sandbox.deleteTx('tx-1', 'Coffee');
+      const pending = sandbox.cardsPage.deleteTx('tx-1', 'Coffee');
       supersede();
       await pending;
 
-      expect(document.getElementById('toast-box').innerHTML).toContain('Transaction &quot;Coffee&quot; deleted');
+      expect(toasts.map((toast) => toast.message)).toEqual(['Transaction "Coffee" deleted successfully!']);
       expect(requested).toEqual(['/api/credit-cards/transactions/tx-1?confirm=true']);
       expect(cleared).toEqual([]);
     });
 
     it('records and reports a payment that completes after a reload, leaving the replacement alone', async () => {
-      const { sandbox, document, supersede } = loadFragment('cards', { locale: 'en-US' });
+      const { sandbox, scope, toasts, document, supersede } = loadFragment('cards', { locale: 'en-US' });
       const requested: string[] = [];
       const cleared: string[] = [];
-      sandbox.billLoading.classList.remove = () => cleared.push('bill');
-      sandbox.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
-      sandbox.payTarget = { key: 'card-1:2026-6', token: 'token', card: 'Nubank', month: 6, year: 2026 };
+      scope.billLoading.classList.remove = () => cleared.push('bill');
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      scope.payTarget = { key: 'card-1:2026-6', token: 'token', card: 'Nubank', month: 6, year: 2026 };
       document.getElementById('pay-amount').value = '10';
       sandbox.fetch = (url: string) => {
         requested.push(url);
         return later(20).then(() => ({ ok: true, json: () => Promise.resolve({}) }));
       };
 
-      const pending = sandbox.handlePaySubmit({ preventDefault() {} });
+      const pending = sandbox.cardsPage.handlePaySubmit({ preventDefault() {} });
       supersede();
       await pending;
 
-      expect(document.getElementById('toast-box').innerHTML).toContain('Nubank');
+      expect(toasts.map((toast) => toast.message).join()).toContain('Nubank');
       expect(sandbox.pattyCardsPay.attempts['card-1:2026-6']).toBeUndefined();
       expect(requested).toEqual(['/api/bills/pay']);
       expect(cleared).toEqual([]);
     });
 
     it('drops a bill answer that arrives after the month changed', async () => {
-      const { sandbox, document } = loadFragment('cards', { locale: 'en-US' });
-      sandbox.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      const { sandbox, scope, document } = loadFragment('cards', { locale: 'en-US' });
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
       const answers = [later(20).then(() => 1), Promise.resolve(2)];
       sandbox.fetch = () =>
         (answers.shift() as Promise<number>).then((total) => ({
           ok: true,
           json: () => Promise.resolve({ bill: { status: 'open', payments: [] }, transactions: [], total }),
         }));
-      const stale = sandbox.loadBillDetails();
+      const stale = scope.loadBillDetails();
       document.getElementById('month-select').value = '8';
-      await sandbox.loadBillDetails();
+      await scope.loadBillDetails();
       await stale;
-      expect(sandbox.currentBill.total).toBe(2);
+      expect(scope.currentBill.total).toBe(2);
     });
 
     it('reads anything but an integer month 1-12 as empty text', () => {
-      const { sandbox } = loadFragment('cards', { locale: 'en-US' });
-      expect([undefined, 0, 13, -1, 6.5, '6'].map((month) => sandbox.monthLabel(month))).toEqual([
+      const { scope } = loadFragment('cards', { locale: 'en-US' });
+      expect([undefined, 0, 13, -1, 6.5, '6'].map((month) => scope.monthLabel(month))).toEqual([
         '',
         '',
         '',
@@ -430,8 +432,8 @@ describe('cards.html follows the PATTY language', () => {
         '',
         '',
       ]);
-      expect(sandbox.monthLabel(6)).toBe('June');
-      expect(loadFragment('cards', { locale: 'es' }).sandbox.monthLabel(6)).toBe('Junio');
+      expect(scope.monthLabel(6)).toBe('June');
+      expect(loadFragment('cards', { locale: 'es' }).scope.monthLabel(6)).toBe('Junio');
     });
   });
 });
@@ -445,25 +447,25 @@ describe('budget.html follows the PATTY language', () => {
   const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const errorStateIn = async (tag: string) => {
-    const { sandbox, document } = loadFragment('budget', { locale: tag });
+    const { sandbox, scope, document } = loadFragment('budget', { locale: tag });
     sandbox.fetch = () => Promise.resolve({ ok: false });
-    sandbox.formatMultiCurrency = () => {
+    scope.formatMultiCurrency = () => {
       throw new Error('boom');
     };
-    await sandbox.loadDashboardData();
+    await scope.loadDashboardData();
     return document.getElementById('income-categories-list').innerHTML as string;
   };
 
   it('ships en, pt and es entries for every key the page asks for', () => {
-    const { sandbox } = loadFragment('budget');
+    const { scope } = loadFragment('budget');
     const source = dashboardSource('budget');
     const keys = new Set([
       ...[...source.matchAll(/data-i18n="(\w+)"/g)].map((match) => match[1]),
-      ...[...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g)].map((match) => match[1]),
     ]);
     const missing = ['en', 'pt', 'es'].flatMap((locale) =>
       [...keys]
-        .filter((key): key is string => key !== undefined && !(key in sandbox.TRANSLATIONS[locale]))
+        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
         .map((key) => `${locale}.${key}`),
     );
     expect(missing).toEqual([]);
@@ -474,16 +476,16 @@ describe('budget.html follows the PATTY language', () => {
   });
 
   it('falls back to English when the shell gives no language', () => {
-    expect(loadFragment('budget').sandbox.currentLocale).toBe('en');
+    const { scope } = loadFragment('budget');
+    expect(scope.text.t('header_title')).toBe(scope.TRANSLATIONS.en.header_title);
   });
 
   it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
-    const { sandbox } = loadFragment('budget', { locale: tag });
-    const table = sandbox.TRANSLATIONS[key];
-    expect(sandbox.currentLocale).toBe(key);
-    expect(sandbox.t('header_title')).toBe(table.header_title);
-    expect(sandbox.t('reference_label')).toBe(table.reference_label);
-    expect(sandbox.tFill('kpi_converted_excluded', { n: 2 })).toBe(table.kpi_converted_excluded.replace('{n}', '2'));
+    const { scope } = loadFragment('budget', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    expect(scope.text.t('header_title')).toBe(table.header_title);
+    expect(scope.text.t('reference_label')).toBe(table.reference_label);
+    expect(scope.text.fill('kpi_converted_excluded', { n: 2 })).toBe(table.kpi_converted_excluded.replace('{n}', '2'));
     expect(await errorStateIn(tag)).toContain(table.error_loading_income);
   });
 
@@ -491,16 +493,16 @@ describe('budget.html follows the PATTY language', () => {
     const tags = LANGUAGES.map(([tag]) => tag);
     const distinct = async (read: (tag: string) => Promise<string> | string) =>
       new Set(await Promise.all(tags.map((tag) => read(tag)))).size;
-    expect(await distinct((tag) => loadFragment('budget', { locale: tag }).sandbox.t('header_title'))).toBe(3);
-    expect(await distinct((tag) => loadFragment('budget', { locale: tag }).sandbox.t('reference_label'))).toBe(3);
+    expect(await distinct((tag) => loadFragment('budget', { locale: tag }).scope.text.t('header_title'))).toBe(3);
+    expect(await distinct((tag) => loadFragment('budget', { locale: tag }).scope.text.t('reference_label'))).toBe(3);
     expect(await distinct(errorStateIn)).toBe(3);
   });
 
   it('leaves a replacement fragment alone when a load answers after the dashboard was reloaded', async () => {
-    const { sandbox, document, supersede } = loadFragment('budget', { locale: 'en-US' });
+    const { sandbox, scope, document, supersede } = loadFragment('budget', { locale: 'en-US' });
     sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
     const list = document.getElementById('income-categories-list');
-    const pending = sandbox.loadDashboardData();
+    const pending = scope.loadDashboardData();
     list.innerHTML = 'replacement';
     supersede();
     await pending;
@@ -508,16 +510,16 @@ describe('budget.html follows the PATTY language', () => {
   });
 
   it('starts the currency selector on the base currency the shell gives', () => {
-    const { sandbox, document } = loadFragment('budget', { locale: 'en-US' });
+    const { sandbox, scope, document } = loadFragment('budget', { locale: 'en-US' });
     sandbox.PATTY.baseCurrency = 'USD';
-    sandbox.initCurrencySelector();
+    scope.initCurrencySelector();
     expect(document.getElementById('currency-select').value).toBe('USD');
-    expect(sandbox.currentDisplayCurrency).toBe('USD');
+    expect(scope.currentDisplayCurrency).toBe('USD');
   });
 
   it('keeps uncategorized transactions apart from a real category named like their label', () => {
-    const { sandbox, document } = loadFragment('budget', { locale: 'pt-BR' });
-    const label = sandbox.t('cat_uncategorized');
+    const { sandbox, scope, document } = loadFragment('budget', { locale: 'pt-BR' });
+    const label = scope.text.t('cat_uncategorized');
     const tx = (categoryName?: string) => ({
       type: 'income',
       amount: 10,
@@ -530,7 +532,7 @@ describe('budget.html follows the PATTY language', () => {
         ok: true,
         json: () => Promise.resolve(url.startsWith('/api/transactions') ? { items: [tx(label), tx(undefined)] } : {}),
       });
-    return sandbox.loadDashboardData().then(() => {
+    return scope.loadDashboardData().then(() => {
       const html = document.getElementById('income-categories-list').innerHTML as string;
       expect(html.split(`</i> ${label}`).length - 1).toBe(2);
     });
@@ -543,10 +545,10 @@ describe('budget.html follows the PATTY language', () => {
     };
 
     it('stops after the budget fetch: no transaction fetch starts', async () => {
-      const { sandbox, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
       const requested: string[] = [];
       sandbox.fetch = answerAfter(requested);
-      const pending = sandbox.renderTrendChart(2026, 6);
+      const pending = scope.renderTrendChart(2026, 6);
       supersede();
       await pending;
       expect(requested).toEqual([expect.stringContaining('/api/budgets/status')]);
@@ -554,18 +556,18 @@ describe('budget.html follows the PATTY language', () => {
     });
 
     it('stops after the transaction fetch: no chart is created and the replacement chart stays', async () => {
-      const { sandbox, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
       const requested: string[] = [];
       sandbox.fetch = answerAfter(requested);
       const replacement = { destroy() {} };
-      const pending = sandbox.renderTrendChart(2026, 6);
+      const pending = scope.renderTrendChart(2026, 6);
       await later(30);
       supersede();
-      sandbox.trendChart = replacement;
+      scope.trendChart = replacement;
       await pending;
       expect(requested).toHaveLength(2);
       expect(charts).toEqual([]);
-      expect(sandbox.trendChart).toBe(replacement);
+      expect(scope.trendChart).toBe(replacement);
     });
   });
 });
@@ -581,29 +583,30 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
     new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
 
-  const toastOf = (document: ReturnType<typeof loadFragment>['document']) => document.getElementById('toast-container');
   const loadFailureIn = async (tag: string) => {
-    const { sandbox, document } = loadFragment(name, { locale: tag });
+    const { sandbox, scope, toasts } = loadFragment(name, { locale: tag });
     sandbox.fetch = () => Promise.resolve({ ok: false });
-    await (name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards());
-    return toastOf(document).innerHTML as string;
+    await (name === 'tags' ? scope.loadTagsData() : scope.loadDashboards());
+    return toasts.map((toast) => toast.message).join('\n');
   };
   const deleteConfirmationIn = async (tag: string) => {
     const { sandbox } = loadFragment(name, { locale: tag });
     const asked: string[] = [];
     sandbox.confirm = (message: string) => (asked.push(message), false);
-    await (name === 'tags' ? sandbox.handleDeleteTag('tag-1', 'work') : sandbox.deleteDashboard('overview'));
+    await (name === 'tags'
+      ? sandbox.tagsPage.handleDeleteTag('tag-1', 'work')
+      : sandbox.dashboardsPage.deleteDashboard('overview'));
     return asked[0] as string;
   };
   const emptyStateIn = (tag: string) => {
-    const { sandbox, document } = loadFragment(name, { locale: tag });
+    const { scope, document } = loadFragment(name, { locale: tag });
     if (name === 'tags') {
-      sandbox.tagsList = [];
-      sandbox.renderTagsList();
+      scope.tagsList = [];
+      scope.renderTagsList();
       return document.getElementById('tags-list').innerHTML as string;
     }
-    sandbox.dashboards = [];
-    sandbox.renderDashboardList();
+    scope.dashboards = [];
+    scope.renderDashboardList();
     return document.getElementById('dashboard-list').innerHTML as string;
   };
   const emptyKey = name === 'tags' ? 'empty_tags_message' : 'empty_dashboards';
@@ -612,29 +615,29 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   const confirmName = name === 'tags' ? 'work' : 'overview';
 
   it('has the same keys in en, pt and es, so no text is missing a language', () => {
-    const { sandbox } = loadFragment(name);
-    const english = Object.keys(sandbox.TRANSLATIONS.en).sort();
-    expect(TABLE_LANGUAGES.map((key) => Object.keys(sandbox.TRANSLATIONS[key]).sort())).toEqual([
+    const { scope } = loadFragment(name);
+    const english = Object.keys(scope.TRANSLATIONS.en).sort();
+    expect(TABLE_LANGUAGES.map((key) => Object.keys(scope.TRANSLATIONS[key]).sort())).toEqual([
       english,
       english,
       english,
     ]);
-    expect(Object.values(sandbox.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
+    expect(Object.values(scope.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
   });
 
   it('ships en, pt and es entries for every key the page asks for', () => {
-    const { sandbox } = loadFragment(name);
+    const { scope } = loadFragment(name);
     const source = dashboardSource(name);
     const keys = new Set(
       [
         ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
-        ...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g),
+        ...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g),
         ...[...source.matchAll(/capture\(\[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? '').matchAll(/'(\w+)'/g)]),
       ].map((match) => match[1]),
     );
     const missing = TABLE_LANGUAGES.flatMap((locale) =>
       [...keys]
-        .filter((key): key is string => key !== undefined && !(key in sandbox.TRANSLATIONS[locale]))
+        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
         .map((key) => `${locale}.${key}`),
     );
     expect(missing).toEqual([]);
@@ -647,13 +650,13 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   });
 
   it('falls back to English when the shell gives no language', () => {
-    expect(loadFragment(name).sandbox.currentLocale).toBe('en');
+    const { scope } = loadFragment(name);
+    expect(scope.text.t(emptyKey)).toBe(scope.TRANSLATIONS.en[emptyKey]);
   });
 
   it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
-    const { sandbox } = loadFragment(name, { locale: tag });
-    const table = sandbox.TRANSLATIONS[key];
-    expect(sandbox.currentLocale).toBe(key);
+    const { scope } = loadFragment(name, { locale: tag });
+    const table = scope.TRANSLATIONS[key];
     expect(await loadFailureIn(tag)).toContain(table[loadErrorKey]);
     expect(await deleteConfirmationIn(tag)).toBe(table[confirmKey].replace('{name}', confirmName));
     expect(emptyStateIn(tag)).toContain(table[emptyKey]);
@@ -666,11 +669,11 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   });
 
   it('leaves a replacement fragment alone when a load answers after the dashboard was reloaded', async () => {
-    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const { sandbox, scope, document, supersede } = loadFragment(name, { locale: 'en-US' });
     const list = document.getElementById(name === 'tags' ? 'tags-list' : 'dashboard-list');
     sandbox.fetch = () =>
       later(20).then(() => ({ ok: true, json: () => Promise.resolve([{ id: 't', name: 'stale' }]) }));
-    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    const pending = name === 'tags' ? scope.loadTagsData() : scope.loadDashboards();
     list.innerHTML = 'replacement';
     supersede();
     await pending;
@@ -678,36 +681,34 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   });
 
   it('shows no error and clears no loading indicator for a load that outlived its fragment', async () => {
-    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const { sandbox, scope, toasts, supersede } = loadFragment(name, { locale: 'en-US' });
     const cleared: string[] = [];
-    sandbox.listLoading.classList.remove = () => cleared.push('list');
+    scope.listLoading.classList.remove = () => cleared.push('list');
     sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
-    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    const pending = name === 'tags' ? scope.loadTagsData() : scope.loadDashboards();
     supersede();
     await pending;
-    expect(toastOf(document).innerHTML).toBe('');
+    expect(toasts).toEqual([]);
     expect(cleared).toEqual([]);
   });
 });
 
 describe('tags.html and dashboards.html texts built from data', () => {
   it('fills the created-tag toast in the page language and keeps the name verbatim', async () => {
-    const { sandbox, document } = loadFragment('tags', { locale: 'es' });
+    const { sandbox, toasts, document } = loadFragment('tags', { locale: 'es' });
     document.getElementById('tag-name').value = 'viaje $&';
     sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-    await sandbox.handleCreateTag({ preventDefault() {} });
-    expect(document.getElementById('toast-container').innerHTML).toContain(
-      '¡Etiqueta &quot;viaje $&amp;&quot; creada con éxito!',
-    );
+    await sandbox.tagsPage.handleCreateTag({ preventDefault() {} });
+    expect(toasts.map((toast) => toast.message)).toEqual(['¡Etiqueta "viaje $&" creada con éxito!']);
   });
 
   it('words a duplicate tag in the page language', async () => {
-    const { sandbox, document } = loadFragment('tags', { locale: 'pt-BR' });
+    const { sandbox, toasts, document } = loadFragment('tags', { locale: 'pt-BR' });
     document.getElementById('tag-name').value = 'work';
     sandbox.fetch = () =>
       Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: { code: 'duplicate_name' } }) });
-    await sandbox.handleCreateTag({ preventDefault() {} });
-    expect(document.getElementById('toast-container').innerHTML).toContain('Esta tag já existe.');
+    await sandbox.tagsPage.handleCreateTag({ preventDefault() {} });
+    expect(toasts.map((toast) => toast.message)).toEqual(['Esta tag já existe.']);
   });
 
   it('words any other refusal, or a body that is not JSON, as a create error', async () => {
@@ -716,23 +717,23 @@ describe('tags.html and dashboards.html texts built from data', () => {
       () => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('not json')) }),
     ];
     for (const answer of answers) {
-      const { sandbox, document } = loadFragment('tags', { locale: 'en-US' });
+      const { sandbox, toasts, document } = loadFragment('tags', { locale: 'en-US' });
       document.getElementById('tag-name').value = 'work';
       sandbox.fetch = answer;
-      await sandbox.handleCreateTag({ preventDefault() {} });
-      const shown = document.getElementById('toast-container').innerHTML as string;
+      await sandbox.tagsPage.handleCreateTag({ preventDefault() {} });
+      const shown = toasts.map((toast) => toast.message).join('\n');
       expect(shown).toContain('Error creating the tag.');
       expect(shown).not.toContain('already exists');
     }
   });
 
   it('dates a dashboard with the shell formatter and words an unknown date in the page language', () => {
-    const { sandbox, document } = loadFragment('dashboards', { locale: 'es' });
-    sandbox.dashboards = [
+    const { scope, document } = loadFragment('dashboards', { locale: 'es' });
+    scope.dashboards = [
       { name: 'a', updatedAt: '2026-06-01T12:00:00Z' },
       { name: 'b', updatedAt: null },
     ];
-    sandbox.renderDashboardList();
+    scope.renderDashboardList();
     const html = document.getElementById('dashboard-list').innerHTML as string;
     expect(html).toContain('[es] 2026-06-01T12:00:00Z');
     expect(html).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('es'));
@@ -742,7 +743,7 @@ describe('tags.html and dashboards.html texts built from data', () => {
   it('names the dashboard in the source modal title in the page language', async () => {
     const { sandbox, document } = loadFragment('dashboards', { locale: 'pt-BR' });
     sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) });
-    await sandbox.viewDashboardHtml('overview');
+    await sandbox.dashboardsPage.viewDashboardHtml('overview');
     expect(document.getElementById('modal-code-title').innerHTML).toContain('Código Fonte: overview.html');
   });
 });
@@ -763,24 +764,30 @@ describe('tags.html and dashboards.html answer every action in the page language
     page: string;
     name: string;
     answer: unknown;
-    run: (sandbox: any, document: any) => Promise<unknown>;
+    run: (fragment: ReturnType<typeof loadFragment>, document: any) => Promise<unknown>;
     toast: string;
     fetches?: false;
     loading?: 'formLoading';
   };
   const withName = (document: any, value: string) => (document.getElementById('tag-name').value = value);
-  const upload = (sandbox: any, document: any) => {
+  const upload = ({ sandbox, scope }: ReturnType<typeof loadFragment>, document: any) => {
     document.getElementById('dash-name').value = 'overview';
-    sandbox.uploadedHtmlContent = '<p>x</p>';
-    return sandbox.handleUploadDashboard(submit);
+    scope.uploadedHtmlContent = '<p>x</p>';
+    return sandbox.dashboardsPage.handleUploadDashboard(submit);
   };
   const ACTIONS: Action[] = [
-    { page: 'tags', name: 'load fails', answer: refused, run: (s) => s.loadTagsData(), toast: 'toast_load_error' },
+    {
+      page: 'tags',
+      name: 'load fails',
+      answer: refused,
+      run: ({ scope }) => scope.loadTagsData(),
+      toast: 'toast_load_error',
+    },
     {
       page: 'tags',
       name: 'load offline',
       answer: offline,
-      run: (s) => s.loadTagsData(),
+      run: ({ scope }) => scope.loadTagsData(),
       toast: 'toast_load_network_error',
     },
     {
@@ -788,56 +795,56 @@ describe('tags.html and dashboards.html answer every action in the page language
       name: 'empty name',
       fetches: false,
       answer: refused,
-      run: (s, d) => (withName(d, '  '), s.handleCreateTag(submit)),
+      run: ({ sandbox: s }, d) => (withName(d, '  '), s.tagsPage.handleCreateTag(submit)),
       toast: 'toast_name_required',
     },
     {
       page: 'tags',
       name: 'create succeeds',
       answer: { ok: true, json: () => Promise.resolve([]) },
-      run: (s, d) => (withName(d, 'work'), s.handleCreateTag(submit)),
+      run: ({ sandbox: s }, d) => (withName(d, 'work'), s.tagsPage.handleCreateTag(submit)),
       toast: 'toast_success_tag_created',
     },
     {
       page: 'tags',
       name: 'create fails',
       answer: refused,
-      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      run: ({ sandbox: s }, d) => (withName(d, 'a'), s.tagsPage.handleCreateTag(submit)),
       toast: 'toast_create_error',
     },
     {
       page: 'tags',
       name: 'create offline',
       answer: offline,
-      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      run: ({ sandbox: s }, d) => (withName(d, 'a'), s.tagsPage.handleCreateTag(submit)),
       toast: 'toast_create_network_error',
     },
     {
       page: 'tags',
       name: 'delete succeeds',
       answer: { ok: true, json: () => Promise.resolve([]) },
-      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.tagsPage.handleDeleteTag('t1', 'work')),
       toast: 'toast_success_tag_deleted',
     },
     {
       page: 'tags',
       name: 'delete fails',
       answer: refused,
-      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.tagsPage.handleDeleteTag('t1', 'work')),
       toast: 'toast_delete_error',
     },
     {
       page: 'tags',
       name: 'delete offline',
       answer: offline,
-      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.tagsPage.handleDeleteTag('t1', 'work')),
       toast: 'toast_delete_network_error',
     },
     {
       page: 'dashboards',
       name: 'list offline',
       answer: offline,
-      run: (s) => s.loadDashboards(),
+      run: ({ scope }) => scope.loadDashboards(),
       toast: 'toast_list_network_error',
     },
     {
@@ -845,7 +852,10 @@ describe('tags.html and dashboards.html answer every action in the page language
       name: 'no file',
       fetches: false,
       answer: refused,
-      run: (s, d) => ((d.getElementById('dash-name').value = 'a'), s.handleUploadDashboard(submit)),
+      run: ({ sandbox: s }, d) => (
+        (d.getElementById('dash-name').value = 'a'),
+        s.dashboardsPage.handleUploadDashboard(submit)
+      ),
       toast: 'toast_file_required',
     },
     {
@@ -876,45 +886,45 @@ describe('tags.html and dashboards.html answer every action in the page language
       page: 'dashboards',
       name: 'source fails',
       answer: refused,
-      run: (s) => s.viewDashboardHtml('overview'),
+      run: ({ sandbox: s }) => s.dashboardsPage.viewDashboardHtml('overview'),
       toast: 'toast_code_error',
     },
     {
       page: 'dashboards',
       name: 'source offline',
       answer: offline,
-      run: (s) => s.viewDashboardHtml('overview'),
+      run: ({ sandbox: s }) => s.dashboardsPage.viewDashboardHtml('overview'),
       toast: 'toast_code_network_error',
     },
     {
       page: 'dashboards',
       name: 'delete succeeds',
       answer: { ok: true, json: () => Promise.resolve([]) },
-      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.dashboardsPage.deleteDashboard('overview')),
       toast: 'toast_delete_success',
     },
     {
       page: 'dashboards',
       name: 'delete fails with an error object',
       answer: refused,
-      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.dashboardsPage.deleteDashboard('overview')),
       toast: 'toast_delete_error',
     },
     {
       page: 'dashboards',
       name: 'delete offline',
       answer: offline,
-      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      run: ({ sandbox: s }) => ((s.confirm = () => true), s.dashboardsPage.deleteDashboard('overview')),
       toast: 'toast_delete_network_error',
     },
     {
       page: 'dashboards',
       name: 'download succeeds',
       answer: accepted,
-      run: (s) => (
+      run: ({ sandbox: s }) => (
         (s.Blob = class {}),
         (s.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
-        s.downloadDashboard('overview')
+        s.dashboardsPage.downloadDashboard('overview')
       ),
       toast: 'toast_download_started',
     },
@@ -922,44 +932,45 @@ describe('tags.html and dashboards.html answer every action in the page language
       page: 'dashboards',
       name: 'download fails',
       answer: refused,
-      run: (s) => s.downloadDashboard('overview'),
+      run: ({ sandbox: s }) => s.dashboardsPage.downloadDashboard('overview'),
       toast: 'toast_download_error',
     },
     {
       page: 'dashboards',
       name: 'download offline',
       answer: offline,
-      run: (s) => s.downloadDashboard('overview'),
+      run: ({ sandbox: s }) => s.dashboardsPage.downloadDashboard('overview'),
       toast: 'toast_download_network_error',
     },
   ];
   const toastFor = (action: Action, tag: string) => {
-    const { sandbox, document } = loadFragment(action.page, { locale: tag });
-    document.createElement = () => ({ ...makeStubElement(), click() {} });
-    sandbox.fetch = typeof action.answer === 'function' ? action.answer : () => Promise.resolve(action.answer);
-    return { sandbox, document };
+    const fragment = loadFragment(action.page, { locale: tag });
+    fragment.document.createElement = () => ({ ...makeStubElement(), click() {} });
+    fragment.sandbox.fetch = typeof action.answer === 'function' ? action.answer : () => Promise.resolve(action.answer);
+    return fragment;
   };
+  const subjectOf = (action: Action) => (action.page === 'tags' ? 'work' : 'overview');
+  const messagesOf = (fragment: ReturnType<typeof loadFragment>) => fragment.toasts.map((toast) => toast.message);
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
-      const { sandbox, document } = toastFor(action, tag);
-      await action.run(sandbox, document);
-      const subject = action.page === 'tags' ? 'work' : 'overview';
-      const text = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
-      expect(document.getElementById('toast-container').innerHTML as string).toContain(text);
+      const fragment = toastFor(action, tag);
+      await action.run(fragment, fragment.document);
+      const expected = fragment.scope.TRANSLATIONS[key][action.toast].replace('{name}', subjectOf(action));
+      expect(messagesOf(fragment).join('\n')).toContain(expected);
     });
   });
 
   it.each(ACTIONS.filter((action) => action.fetches !== false))(
     "$page: $name leaves the replacement dashboard's loading indicator alone when it answers late",
     async (action) => {
-      const { sandbox, document, supersede } = loadFragment(action.page, { locale: 'en-US' });
+      const fragment = loadFragment(action.page, { locale: 'en-US' });
       const cleared: string[] = [];
-      sandbox[action.loading ?? 'listLoading'].classList.remove = () => cleared.push('loading');
+      fragment.scope[action.loading ?? 'listLoading'].classList.remove = () => cleared.push('loading');
       const answer = action.answer;
-      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
-      const pending = action.run(sandbox, document);
-      supersede();
+      fragment.sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(fragment, fragment.document);
+      fragment.supersede();
       await pending;
       expect(cleared).toEqual([]);
     },
@@ -969,21 +980,18 @@ describe('tags.html and dashboards.html answer every action in the page language
     it.each(ACTIONS.filter((action) => action.name.includes('succeeds')))(
       '$page: $name reports once, raises no error and goes on to its follow-up',
       async (action) => {
-        const { sandbox, document } = loadFragment(action.page, { locale: tag });
-        document.createElement = () => ({ ...makeStubElement(), click() {} });
+        const fragment = loadFragment(action.page, { locale: tag });
+        fragment.document.createElement = () => ({ ...makeStubElement(), click() {} });
         const errors: unknown[][] = [];
-        sandbox.console.error = (...args: unknown[]) => errors.push(args);
+        fragment.sandbox.console.error = (...args: unknown[]) => errors.push(args);
         const requested: string[] = [];
-        sandbox.fetch = (url: string, init?: { method?: string }) => (
+        fragment.sandbox.fetch = (url: string, init?: { method?: string }) => (
           requested.push(`${init?.method ?? 'GET'} ${url}`),
           Promise.resolve(action.answer)
         );
-        await action.run(sandbox, document);
-        const subject = action.page === 'tags' ? 'work' : 'overview';
-        const success = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
-        const toasts = document.getElementById('toast-container').children as { innerHTML: string }[];
-        expect(toasts).toHaveLength(1);
-        expect(toasts[0]?.innerHTML).toContain(success);
+        await action.run(fragment, fragment.document);
+        const success = fragment.scope.TRANSLATIONS[key][action.toast].replace('{name}', subjectOf(action));
+        expect(messagesOf(fragment)).toEqual([success]);
         expect(errors).toEqual([]);
         const list = action.page === 'tags' ? '/api/tags' : '/api/dashboards';
         expect(requested.filter((request) => request === `GET ${list}`)).toHaveLength(
@@ -996,19 +1004,16 @@ describe('tags.html and dashboards.html answer every action in the page language
   it.each(ACTIONS.filter((action) => action.fetches !== false && !/^(load|list|source)/.test(action.name)))(
     "$page: $name still reports in its own words when the next dashboard's script replaced the page",
     async (action) => {
-      const { sandbox, document, replaceWith } = loadFragment(action.page, { locale: 'en-US' });
-      document.createElement = () => ({ ...makeStubElement(), click() {} });
-      const own = sandbox.TRANSLATIONS.en[action.toast] as string;
+      const fragment = loadFragment(action.page, { locale: 'en-US' });
+      fragment.document.createElement = () => ({ ...makeStubElement(), click() {} });
+      const own = fragment.scope.TRANSLATIONS.en[action.toast] as string;
       const answer = action.answer;
-      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
-      const pending = action.run(sandbox, document);
-      replaceWith(action.page === 'tags' ? 'dashboards' : 'tags');
+      fragment.sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(fragment, fragment.document);
+      fragment.replaceWith(action.page === 'tags' ? 'dashboards' : 'tags');
       await pending;
-      const expected = own
-        .replace(/[.*+?^$()|[\]\\]/g, '\\$&')
-        .replaceAll('"', '&quot;')
-        .replace('{name}', '.+?');
-      const shown = document.getElementById('toast-container').innerHTML as string;
+      const expected = own.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{name}', '.+?');
+      const shown = messagesOf(fragment).join('\n');
       expect(shown).toMatch(new RegExp(expected));
       expect(shown).not.toMatch(/toast_/);
     },
@@ -1018,13 +1023,13 @@ describe('tags.html and dashboards.html answer every action in the page language
     ['the answer', 0],
     ['its body', 5],
   ])('does not open the source modal when %s arrives after the dashboard was reloaded', async (_late, reloadAfter) => {
-    const { sandbox, document, supersede } = loadFragment('dashboards', { locale: 'en-US' });
+    const { sandbox, scope, document, supersede } = loadFragment('dashboards', { locale: 'en-US' });
     const opened: string[] = [];
-    sandbox.openModal = (id: string) => opened.push(id);
+    scope.openModal = (id: string) => opened.push(id);
     const body = () => later(20).then(() => ({ html: '<p>x</p>' }));
     sandbox.fetch = () =>
       reloadAfter === 0 ? later(20).then(() => accepted) : Promise.resolve({ ok: true, json: body });
-    const pending = sandbox.viewDashboardHtml('overview');
+    const pending = sandbox.dashboardsPage.viewDashboardHtml('overview');
     await later(reloadAfter);
     supersede();
     await pending;
@@ -1032,25 +1037,12 @@ describe('tags.html and dashboards.html answer every action in the page language
     expect(opened).toEqual([]);
   });
 
-  it('keeps dollar-sign tokens and escapes markup in a dashboard name', async () => {
-    const { sandbox, document } = loadFragment('dashboards', { locale: 'en-US' });
+  it('keeps dollar-sign tokens and the markup of a dashboard name verbatim in the toast', async () => {
+    const { sandbox, toasts } = loadFragment('dashboards', { locale: 'en-US' });
     sandbox.confirm = () => true;
     sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-    await sandbox.deleteDashboard('a $& <b>');
-    expect(document.getElementById('toast-container').innerHTML).toContain('&quot;a $&amp; &lt;b&gt;&quot;');
-  });
-
-  it.each(['tags', 'dashboards'])('%s: a toast dismisses itself without throwing', async (page) => {
-    const { sandbox, document } = loadFragment(page, { locale: 'en-US' });
-    const dismissals: (() => void)[] = [];
-    sandbox.setTimeout = (callback: () => void) => dismissals.push(callback);
-    sandbox.showToast('done');
-    expect(dismissals).toHaveLength(1);
-    expect(() => {
-      dismissals.shift()?.();
-      dismissals.shift()?.();
-    }).not.toThrow();
-    expect(document.getElementById('toast-container').children).toHaveLength(1);
+    await sandbox.dashboardsPage.deleteDashboard('a $& <b>');
+    expect(toasts.map((toast) => toast.message)).toEqual(['Dashboard "a $& <b>" deleted successfully!']);
   });
 
   describe.each([
@@ -1065,8 +1057,8 @@ describe('tags.html and dashboards.html answer every action in the page language
     } as Record<string, (node: MarkupNode) => string | undefined>;
 
     it.each(LANGUAGES)('is written in the language of %s when the page loads', (tag, key) => {
-      const { sandbox, markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
-      const table = sandbox.TRANSLATIONS[key];
+      const { scope, markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
+      const table = scope.TRANSLATIONS[key];
       const checked = (kinds as string[]).flatMap((kind) =>
         markupNodes
           .filter((node) => kind in node.attributes)
@@ -1090,13 +1082,73 @@ describe('tags.html and dashboards.html answer every action in the page language
 
   it('dates a dashboard with the shell formatter in every language', () => {
     const dateIn = (tag: string) => {
-      const { sandbox, document } = loadFragment('dashboards', { locale: tag });
-      sandbox.dashboards = [{ name: 'a', updatedAt: '2026-06-01T12:00:00Z' }];
-      sandbox.renderDashboardList();
+      const { scope, document } = loadFragment('dashboards', { locale: tag });
+      scope.dashboards = [{ name: 'a', updatedAt: '2026-06-01T12:00:00Z' }];
+      scope.renderDashboardList();
       return document.getElementById('dashboard-list').innerHTML as string;
     };
     expect(dateIn('pt-BR')).toContain('[pt-BR] 2026-06-01T12:00:00Z');
     expect(dateIn('pt-BR')).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('pt-BR'));
     expect(dateIn('en-US')).toContain('[en-US] 2026-06-01T12:00:00Z');
+  });
+});
+
+describe('a request that outlives its page keeps that page’s own words', () => {
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const answerLate = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
+  const messagesOf = (toasts: { message: string }[]) => toasts.map((toast) => toast.message);
+
+  it.each([
+    ['tags', 'en-US', 'en'],
+    ['dashboards', 'en-US', 'en'],
+    ['tags', 'pt-BR', 'pt'],
+    ['dashboards', 'es', 'es'],
+  ])(
+    'cards: a deleted charge, with %s replacing the page (%s), is reported in Cards own words',
+    async (next, locale, language) => {
+      const { sandbox, scope, toasts, replaceWith } = loadFragment('cards', { locale });
+      sandbox.confirm = () => true;
+      scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+      sandbox.fetch = answerLate;
+
+      const pending = sandbox.cardsPage.deleteTx('tx-1', 'Coffee');
+      replaceWith(next);
+      await pending;
+
+      expect(messagesOf(toasts)).toEqual([
+        scope.TRANSLATIONS[language].toast_charge_deleted.replace('{description}', 'Coffee'),
+      ]);
+    },
+  );
+
+  it('cards: a payment that completes after both other dashboards ran still names the card', async () => {
+    const { sandbox, scope, toasts, document, replaceWith } = loadFragment('cards', { locale: 'pt-BR' });
+    scope.activeCard = { id: 'card-1', name: 'Nubank', currency: 'BRL' };
+    scope.payTarget = { key: 'card-1:2026-6', token: 'token', card: 'Nubank', month: 6, year: 2026 };
+    document.getElementById('pay-amount').value = '10';
+    sandbox.fetch = answerLate;
+
+    const pending = sandbox.cardsPage.handlePaySubmit({ preventDefault() {} });
+    replaceWith('tags');
+    replaceWith('dashboards');
+    await pending;
+
+    expect(messagesOf(toasts)).toEqual([scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank')]);
+  });
+
+  it('budget: a load failing after both other dashboards ran leaves the page untouched, in its own words', async () => {
+    const { sandbox, scope, document, replaceWith } = loadFragment('budget', { locale: 'pt-BR' });
+    const list = document.getElementById('income-categories-list');
+    sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
+
+    const pending = scope.loadDashboardData();
+    replaceWith('tags');
+    replaceWith('dashboards');
+    await pending;
+
+    expect(list.innerHTML).toContain(scope.TRANSLATIONS.pt.loading_incomes);
+    expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_income);
+    expect(scope.text.t('error_loading_income')).toBe(scope.TRANSLATIONS.pt.error_loading_income);
+    expect(scope.categoryLabel(scope.UNCATEGORIZED_KEY)).toBe(scope.TRANSLATIONS.pt.cat_uncategorized);
   });
 });

@@ -696,33 +696,6 @@
             margin-top: 1.5rem;
         }
 
-        /* Toast system (.toast-container/.toast base: ui/app.css, #164) */
-        .toast {
-            color: var(--text-main);
-            border-left: 4px solid var(--accent-primary);
-            backdrop-filter: blur(12px);
-            min-width: 300px;
-            animation: slideIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-            position: relative;
-        }
-        .toast.success { border-left-color: var(--income-color); }
-        .toast.error { border-left-color: var(--expense-color); }
-
-        .toast-close {
-            position: absolute; right: 10px; top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-dark); cursor: pointer; font-size: 0.8rem;
-        }
-        .toast-close:hover { color: var(--text-main); }
-
-        @keyframes slideIn {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
-        }
-        @keyframes fadeOut {
-            to { opacity: 0; transform: translateY(20px); }
-        }
-
         /* Top workspace layout grid */
         .top-workspace-grid {
             display: grid;
@@ -1184,10 +1157,10 @@
                 <span data-i18n="cards_select_prompt">Selecione um Cartão de Crédito</span>
             </div>
             <div style="display:flex; gap: 0.5rem;">
-                <button class="btn-mini-add" id="btn-edit-card" onclick="openEditCardModal()" style="background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); color: #fff; display: none;">
+                <button class="btn-mini-add" id="btn-edit-card" onclick="cardsPage.openEditCardModal()" style="background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); color: #fff; display: none;">
                     <i class="fa-solid fa-pen-to-square"></i> <span data-i18n="btn_edit_card">Editar Cartão</span>
                 </button>
-                <button class="btn-mini-add" onclick="openAddCardModal()">
+                <button class="btn-mini-add" onclick="cardsPage.openAddCardModal()">
                     <i class="fa-solid fa-plus"></i> <span data-i18n="new_card">Novo Cartão</span>
                 </button>
             </div>
@@ -1213,9 +1186,9 @@
                     </div>
                     <!-- Past / Current / Future Tabs (Centered below title) -->
                     <div class="bill-cycle-tabs" id="bill-tabs" style="margin: 0 auto; width: 100%; max-width: 320px; padding: 2px; gap: 2px; display: flex; justify-content: center;">
-                        <button class="bill-tab" id="tab-past" onclick="selectBillType('past')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_past">Passada</button>
-                        <button class="bill-tab active" id="tab-current" onclick="selectBillType('current')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_current">Atual</button>
-                        <button class="bill-tab" id="tab-future" onclick="selectBillType('future')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_future">Futura</button>
+                        <button class="bill-tab" id="tab-past" onclick="cardsPage.selectBillType('past')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_past">Passada</button>
+                        <button class="bill-tab active" id="tab-current" onclick="cardsPage.selectBillType('current')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_current">Atual</button>
+                        <button class="bill-tab" id="tab-future" onclick="cardsPage.selectBillType('future')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_future">Futura</button>
                     </div>
                 </div>
 
@@ -1249,10 +1222,10 @@
 
                 <!-- Bill Actions -->
                 <div class="compact-bill-actions">
-                    <button class="btn-action-primary" id="btn-pay-bill" onclick="openPayModal()" style="padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
+                    <button class="btn-action-primary" id="btn-pay-bill" onclick="cardsPage.openPayModal()" style="padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
                         <i class="fa-solid fa-money-bill-transfer"></i> <span data-i18n="btn_pay_bill">Pagar Fatura</span>
                     </button>
-                    <button class="btn-action-secondary" id="btn-revert-pay" onclick="revertBillPayment()" style="display: none; padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
+                    <button class="btn-action-secondary" id="btn-revert-pay" onclick="cardsPage.revertBillPayment()" style="display: none; padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
                         <i class="fa-solid fa-undo"></i> <span data-i18n="revert_confirm">Reverter</span>
                     </button>
                 </div>
@@ -1275,15 +1248,15 @@
                     <!-- Sort controls inside header -->
                     <div class="sort-controls">
                         <span data-i18n="sort_by">Ordenar:</span>
-                        <span class="sort-link active" onclick="toggleSort('date')" id="sort-link-date" data-i18n="col_date">Data</span>
+                        <span class="sort-link active" onclick="cardsPage.toggleSort('date')" id="sort-link-date" data-i18n="col_date">Data</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="toggleSort('description')" id="sort-link-description" data-i18n="col_desc">Descrição</span>
+                        <span class="sort-link" onclick="cardsPage.toggleSort('description')" id="sort-link-description" data-i18n="col_desc">Descrição</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="toggleSort('category')" id="sort-link-category" data-i18n="col_category">Categoria</span>
+                        <span class="sort-link" onclick="cardsPage.toggleSort('category')" id="sort-link-category" data-i18n="col_category">Categoria</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="toggleSort('amount')" id="sort-link-amount" data-i18n="col_value">Valor</span>
+                        <span class="sort-link" onclick="cardsPage.toggleSort('amount')" id="sort-link-amount" data-i18n="col_value">Valor</span>
                     </div>
-                    <button class="btn-mini-add" onclick="openAddTxModal()">
+                    <button class="btn-mini-add" onclick="cardsPage.openAddTxModal()">
                         <i class="fa-solid fa-plus"></i> <span data-i18n="new_charge">Novo Lançamento</span>
                     </button>
                 </div>
@@ -1293,7 +1266,7 @@
             <div class="tx-filter-row" style="margin-bottom: 1.25rem; width: 100%;">
                 <div class="search-box-wrapper" style="position: relative; display: flex; align-items: center; width: 100%;">
                     <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; color: var(--text-muted); font-size: 0.9rem; pointer-events: none;"></i>
-                    <input type="text" id="tx-search-input" data-i18n-placeholder="tx_search_placeholder" placeholder="Buscar por descrição, categoria, tags ou observações..." oninput="handleTxSearch(this.value)" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 0.5rem 1rem 0.5rem 2.5rem; color: var(--text-main); font-size: 0.85rem; width: 100%; box-sizing: border-box; transition: all 0.25s ease; outline: none;" onfocus="this.style.borderColor='var(--accent-primary)'; this.style.background='rgba(255, 255, 255, 0.07)'; this.style.boxShadow='0 0 0 3px rgba(139, 92, 246, 0.15)';" onblur="this.style.borderColor='rgba(255, 255, 255, 0.08)'; this.style.background='rgba(255, 255, 255, 0.04)'; this.style.boxShadow='none';">
+                    <input type="text" id="tx-search-input" data-i18n-placeholder="tx_search_placeholder" placeholder="Buscar por descrição, categoria, tags ou observações..." oninput="cardsPage.handleTxSearch(this.value)" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 0.5rem 1rem 0.5rem 2.5rem; color: var(--text-main); font-size: 0.85rem; width: 100%; box-sizing: border-box; transition: all 0.25s ease; outline: none;" onfocus="this.style.borderColor='var(--accent-primary)'; this.style.background='rgba(255, 255, 255, 0.07)'; this.style.boxShadow='0 0 0 3px rgba(139, 92, 246, 0.15)';" onblur="this.style.borderColor='rgba(255, 255, 255, 0.08)'; this.style.background='rgba(255, 255, 255, 0.04)'; this.style.boxShadow='none';">
                 </div>
             </div>
 
@@ -1311,12 +1284,12 @@
     <!-- MODAL: ADD TRANSACTION -->
     <div class="modal-overlay" id="modal-add-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="closeModal('modal-add-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-add-tx')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-plus"></i>
                 <span data-i18n="new_charge">Novo Lançamento</span>
             </div>
-            <form id="form-add-tx" onsubmit="handleAddTxSubmit(event)">
+            <form id="form-add-tx" onsubmit="cardsPage.handleAddTxSubmit(event)">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
@@ -1362,7 +1335,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-add-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-add-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_add">Adicionar</button>
                 </div>
             </form>
@@ -1371,22 +1344,22 @@
     <!-- MODAL: ADD CREDIT CARD -->
     <div class="modal-overlay" id="modal-add-card">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="closeModal('modal-add-card')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-add-card')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-credit-card"></i>
                 <span data-i18n="modal_add_card_title">Novo Cartão de Crédito</span>
             </div>
-            <form id="form-add-card" onsubmit="handleAddCardSubmit(event)">
+            <form id="form-add-card" onsubmit="cardsPage.handleAddCardSubmit(event)">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
                             <label for="card-add-name" data-i18n="label_card_name">Nome do Cartão</label>
-                            <input type="text" id="card-add-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="updateCardPreview()" required>
+                            <input type="text" id="card-add-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="cardsPage.updateCardPreview()" required>
                         </div>
                         <div class="form-group">
                             <label for="card-add-limit" data-i18n="label_limit">Limite</label>
-                            <input type="number" step="0.01" min="1" id="card-add-limit" class="form-control" placeholder="0,00" oninput="updateCardPreview()" required>
+                            <input type="number" step="0.01" min="1" id="card-add-limit" class="form-control" placeholder="0,00" oninput="cardsPage.updateCardPreview()" required>
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
@@ -1401,7 +1374,7 @@
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="card-add-currency" data-i18n="label_currency">Moeda</label>
-                                <select id="card-add-currency" class="form-control select-custom" onchange="updateCardPreview()">
+                                <select id="card-add-currency" class="form-control select-custom" onchange="cardsPage.updateCardPreview()">
                                     <!-- Populated from the currency metadata -->
                                 </select>
                             </div>
@@ -1423,7 +1396,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-add-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-add-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_create_card">Criar Cartão</button>
                 </div>
             </form>
@@ -1433,22 +1406,22 @@
     <!-- MODAL: EDIT CREDIT CARD -->
     <div class="modal-overlay" id="modal-edit-card">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="closeModal('modal-edit-card')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-edit-card')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-credit-card"></i>
                 <span data-i18n="modal_edit_card_title">Editar Cartão de Crédito</span>
             </div>
-            <form id="form-edit-card" onsubmit="handleEditCardSubmit(event)">
+            <form id="form-edit-card" onsubmit="cardsPage.handleEditCardSubmit(event)">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
                             <label for="card-edit-name" data-i18n="label_card_name">Nome do Cartão</label>
-                            <input type="text" id="card-edit-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="updateCardEditPreview()" required>
+                            <input type="text" id="card-edit-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="cardsPage.updateCardEditPreview()" required>
                         </div>
                         <div class="form-group">
                             <label for="card-edit-limit" data-i18n="label_limit">Limite</label>
-                            <input type="number" step="0.01" min="1" id="card-edit-limit" class="form-control" placeholder="0,00" oninput="updateCardEditPreview()" required>
+                            <input type="number" step="0.01" min="1" id="card-edit-limit" class="form-control" placeholder="0,00" oninput="cardsPage.updateCardEditPreview()" required>
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
@@ -1485,7 +1458,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-edit-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-edit-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_save">Salvar</button>
                 </div>
             </form>
@@ -1495,12 +1468,12 @@
     <!-- MODAL: REASSIGN BILL -->
     <div class="modal-overlay" id="modal-reassign">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-reassign')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-reassign')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-calendar-days"></i>
                 <span data-i18n="reassign_title">Mudar Fatura do Lançamento</span>
             </div>
-            <form id="form-reassign" onsubmit="handleReassignSubmit(event)">
+            <form id="form-reassign" onsubmit="cardsPage.handleReassignSubmit(event)">
                 <input type="hidden" id="reassign-tx-id">
                 <div class="form-group">
                     <label data-i18n="label_description">Lançamento</label>
@@ -1514,7 +1487,7 @@
                     </select>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-reassign')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-reassign')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_save_change">Salvar Alteração</button>
                 </div>
             </form>
@@ -1524,18 +1497,18 @@
     <!-- MODAL: REVERT BILL PAYMENT -->
     <div class="modal-overlay" id="modal-revert-payment">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-revert-payment')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-revert-payment')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-undo"></i>
                 <span data-i18n="revert_modal_title">Reverter Pagamento</span>
             </div>
-            <form id="form-revert-payment" onsubmit="handleRevertSubmit(event)">
+            <form id="form-revert-payment" onsubmit="cardsPage.handleRevertSubmit(event)">
                 <div class="form-group">
                     <label for="revert-payment" data-i18n="revert_payment_label">Pagamento a reverter</label>
                     <select id="revert-payment" class="form-control" required></select>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-revert-payment')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-revert-payment')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="revert_confirm">Reverter</button>
                 </div>
             </form>
@@ -1545,12 +1518,12 @@
     <!-- MODAL: PAY BILL -->
     <div class="modal-overlay" id="modal-pay-bill">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-pay-bill')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-pay-bill')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-money-bill-transfer"></i>
                 <span data-i18n="btn_pay_bill">Pagar Fatura</span>
             </div>
-            <form id="form-pay-bill" onsubmit="handlePaySubmit(event)">
+            <form id="form-pay-bill" onsubmit="cardsPage.handlePaySubmit(event)">
                 <div class="form-group">
                     <label data-i18n="pay_card_bill_label">Cartão / Fatura</label>
                     <div id="pay-card-name" style="font-weight:600; font-size:1.1rem; color:#fff;">-</div>
@@ -1575,7 +1548,7 @@
                     <input type="date" id="pay-date" class="form-control" required>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-pay-bill')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-pay-bill')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" id="btn-pay-submit" style="width:auto;" data-i18n="pay_confirm">Confirmar Pagamento</button>
                 </div>
             </form>
@@ -1585,12 +1558,12 @@
     <!-- MODAL: CONFIRM TRANSACTION -->
     <div class="modal-overlay" id="modal-confirm-tx">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-confirm-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-confirm-tx')"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-check" style="color: var(--income-color);"></i>
                 <span data-i18n="modal_confirm_tx_title">Confirmar Lançamento</span>
             </div>
-            <form id="form-confirm-tx" onsubmit="handleConfirmSubmit(event)">
+            <form id="form-confirm-tx" onsubmit="cardsPage.handleConfirmSubmit(event)">
                 <input type="hidden" id="confirm-tx-id">
                 <div class="form-group">
                     <label data-i18n="label_description">Lançamento</label>
@@ -1605,7 +1578,7 @@
                     <input type="number" id="confirm-tx-amount" step="0.01" min="0.01" class="form-control" required>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-confirm-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-confirm-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_confirm">Confirmar</button>
                 </div>
             </form>
@@ -1613,11 +1586,31 @@
     </div>
 
     <!-- Toast Container -->
-    <div class="toast-container" id="toast-box"></div>
-
-    
-
 <script>
+(function () {
+window.cardsPage = {
+    closeModal: closeModal,
+    confirmTx: confirmTx,
+    deleteTx: deleteTx,
+    handleAddCardSubmit: handleAddCardSubmit,
+    handleAddTxSubmit: handleAddTxSubmit,
+    handleConfirmSubmit: handleConfirmSubmit,
+    handleEditCardSubmit: handleEditCardSubmit,
+    handlePaySubmit: handlePaySubmit,
+    handleReassignSubmit: handleReassignSubmit,
+    handleRevertSubmit: handleRevertSubmit,
+    handleTxSearch: handleTxSearch,
+    openAddCardModal: openAddCardModal,
+    openAddTxModal: openAddTxModal,
+    openEditCardModal: openEditCardModal,
+    openPayModal: openPayModal,
+    openReassignModal: openReassignModal,
+    revertBillPayment: revertBillPayment,
+    selectBillType: selectBillType,
+    toggleSort: toggleSort,
+    updateCardEditPreview: updateCardEditPreview,
+    updateCardPreview: updateCardPreview,
+};
 // State
         var creditCards = [];
         var activeCard = null; // Card Object
@@ -1654,36 +1647,6 @@
         var defaultYear = parseInt(params.get('year')) || now.getFullYear();
         monthSelect.value = String(defaultMonth);
         yearSelect.value = String(defaultYear);
-
-        // Toast system helper
-        function showToast(message, type = 'info') {
-            const toastBox = document.getElementById('toast-box');
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            
-            let iconClass = 'fa-circle-info';
-            if (type === 'success') iconClass = 'fa-circle-check';
-            if (type === 'error') iconClass = 'fa-circle-exclamation';
-
-            toast.innerHTML = `
-                <i class="fa-solid ${iconClass}"></i>
-                <span>${escapeHtml(message)}</span>
-                <i class="fa-solid fa-xmark toast-close"></i>
-            `;
-            
-            toast.querySelector('.toast-close').addEventListener('click', () => {
-                toast.style.animation = 'fadeOut 0.3s forwards';
-                setTimeout(() => toast.remove(), 300);
-            });
-
-            toastBox.appendChild(toast);
-            setTimeout(() => {
-                if (toast.parentNode) {
-                    toast.style.animation = 'fadeOut 0.3s forwards';
-                    setTimeout(() => toast.remove(), 300);
-                }
-            }, 4000);
-        }
 
         // Modals management
         function openModal(id) {
@@ -1728,7 +1691,7 @@
             const futureCycle = getBillCycleInfo('future', m, y);
 
             const shortMonth = (month) => monthName(month, 'short');
-            const tabLabel = (key, month) => tFill(key, { month: shortMonth(month) });
+            const tabLabel = (key, month) => text.fill(key, { month: shortMonth(month) });
 
             document.getElementById('tab-past').textContent = tabLabel('bill_tab_past_month', pastCycle.month);
             document.getElementById('tab-current').textContent = tabLabel('bill_tab_current_month', m);
@@ -1849,7 +1812,7 @@
                 }
             } catch (err) {
                 console.error("Error loading initial data", err);
-                if (isActiveFragment()) showToast(t('toast_load_error'), 'error');
+                if (isActiveFragment()) window.PATTY.toast(text.t('toast_load_error'), 'error');
             }
         }
 
@@ -1948,18 +1911,18 @@
 
                 div.innerHTML = `
                     <div class="card-header-mock">
-                        <div class="card-name-mock">${escapeHtml(c.name)}</div>
+                        <div class="card-name-mock">${window.PATTY.escapeHtml(c.name)}</div>
                         <div style="font-size:0.75rem; font-weight:700; opacity:0.8; letter-spacing:0.05em;">${mockupType}</div>
                     </div>
                     <div class="card-number-mock">${lastDigits}</div>
                     <div class="card-chip"></div>
                     <div class="card-footer-mock">
                         <div>
-                            <div class="card-holder-mock" data-i18n="card_label">${t('card_label')}</div>
-                            <div class="card-holder-name">${escapeHtml(String(c.name).toUpperCase())}</div>
+                            <div class="card-holder-mock" data-i18n="card_label">${text.t('card_label')}</div>
+                            <div class="card-holder-name">${window.PATTY.escapeHtml(String(c.name).toUpperCase())}</div>
                         </div>
                         <div class="card-limit-mock">
-                            <div class="card-limit-label" data-i18n="label_limit">${t('label_limit')}</div>
+                            <div class="card-limit-label" data-i18n="label_limit">${text.t('label_limit')}</div>
                             <div class="card-limit-value">${fmtLimit}</div>
                         </div>
                     </div>
@@ -2021,7 +1984,7 @@
                         total: 0
                     };
                 } else {
-                    throw new Error(t('bill_connection_error'));
+                    throw new Error(text.t('bill_connection_error'));
                 }
 
                 if (!isLatest()) return false;
@@ -2031,7 +1994,7 @@
                 return true;
             } catch (err) {
                 console.error("Error loading bill details", err);
-                if (isLatest()) showToast(t('toast_bill_error'), 'error');
+                if (isLatest()) window.PATTY.toast(text.t('toast_bill_error'), 'error');
                 return false;
             } finally {
                 if (isActiveFragment() && request === billRequest) {
@@ -2047,7 +2010,7 @@
 
             const b = currentBill.bill || {};
             const status = b.status || 'open';
-            const statusLabel = t(`status_${status}`);
+            const statusLabel = text.t(`status_${status}`);
 
             // Set badge status text & class
             billStatusBadge.className = `bill-status-badge ${status}`;
@@ -2066,7 +2029,7 @@
             billDueDate.textContent = fmtDate(b.dueDate);
 
             // Total Amount
-            document.getElementById('bill-total-label').textContent = tFill('bill_total_label', { currency: activeCard.currency });
+            document.getElementById('bill-total-label').textContent = text.fill('bill_total_label', { currency: activeCard.currency });
 
             const fmtAmount = window.formatMoney(currentBill.total || 0, activeCard.currency);
 
@@ -2088,7 +2051,7 @@
             document.getElementById('bill-paid-row').style.display = hasPayment ? 'flex' : 'none';
             document.getElementById('bill-remaining-row').style.display = hasPayment ? 'flex' : 'none';
             document.getElementById('bill-paid-val').textContent = hasPayment
-                ? t('bill_paid_of').replace('{paid}', format(paidAmount)).replace('{total}', format(currentBill.total || 0))
+                ? text.t('bill_paid_of').replace('{paid}', format(paidAmount)).replace('{total}', format(currentBill.total || 0))
                 : '';
             document.getElementById('bill-remaining-val').textContent = hasPayment ? format(b.remaining || 0) : '';
         }
@@ -2117,11 +2080,11 @@
                 
                 if (sortColumn === col) {
                     link.className = 'sort-link active';
-                    const label = t(SORT_LABEL_KEYS[col]);
+                    const label = text.t(SORT_LABEL_KEYS[col]);
                     link.innerHTML = `${label} ${sortDirection === 'asc' ? '▲' : '▼'}`;
                 } else {
                     link.className = 'sort-link';
-                    const label = t(SORT_LABEL_KEYS[col]);
+                    const label = text.t(SORT_LABEL_KEYS[col]);
                     link.innerHTML = label;
                 }
             });
@@ -2161,29 +2124,29 @@
                 'Empréstimos p/ Terc': { icon: 'fa-hand-holding-dollar', color: '#64748b', bg: 'rgba(100, 116, 139, 0.1)', text: '#cbd5e1' }
             };
 
-            let catName = tx.categoryName || t('cat_uncategorized');
+            let catName = tx.categoryName || text.t('cat_uncategorized');
             let colColors = categoryMap[catName] || { icon: 'fa-receipt', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.1)', text: '#d8b4fe' };
 
             // Special overrides for payments
             if (isIncome) {
-                catName = t('cat_payment');
+                catName = text.t('cat_payment');
                 colColors = { icon: 'fa-credit-card', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)', text: '#6ee7b7' };
             }
 
             const isPaid = currentBill.bill && currentBill.bill.status === 'paid';
             const actionButtons = isPaid 
-                ? `<span style="font-size:0.75rem; color:var(--text-dark); font-style:italic; min-width: 80px; text-align: center;">${t('bill_paid_notice')}</span>`
+                ? `<span style="font-size:0.75rem; color:var(--text-dark); font-style:italic; min-width: 80px; text-align: center;">${text.t('bill_paid_notice')}</span>`
                 : `
                     <div class="tx-item-actions">
                         ${tx.status === 'pending' ? `
-                        <button class="action-btn btn-confirm-icon" title="${t('action_confirm')}" onclick="confirmTx('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
+                        <button class="action-btn btn-confirm-icon" title="${text.t('action_confirm')}" onclick="cardsPage.confirmTx('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
                             <i class="fa-solid fa-check"></i>
                         </button>
                         ` : ''}
-                        <button class="action-btn btn-change-icon" title="${t('tx_move_bill')}" onclick="openReassignModal('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
+                        <button class="action-btn btn-change-icon" title="${text.t('tx_move_bill')}" onclick="cardsPage.openReassignModal('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
                             <i class="fa-solid fa-calendar-days"></i>
                         </button>
-                        <button class="action-btn btn-delete-icon" title="${t('action_delete')}" onclick="deleteTx('${tx.id}', '${escapeJsAttr(tx.description)}')">
+                        <button class="action-btn btn-delete-icon" title="${text.t('action_delete')}" onclick="cardsPage.deleteTx('${tx.id}', '${escapeJsAttr(tx.description)}')">
                             <i class="fa-solid fa-trash-can"></i>
                         </button>
                     </div>
@@ -2200,7 +2163,7 @@
             // Compile tags HTML
             const tagsHtml = tx.tags && tx.tags.length > 0 
                 ? `<div style="display:flex; gap: 4px; flex-wrap:wrap; margin-top: 2px;">
-                    ${tx.tags.map(tag => `<span class="badge-cat" style="font-size:0.65rem; padding:0.5px 3px; border-radius:3px; color:#c084fc; border-color:rgba(192, 132, 252, 0.2); background:rgba(192, 132, 252, 0.05);"><i class="fa-solid fa-tag" style="font-size:0.55rem;"></i> ${escapeHtml(tag)}</span>`).join('')}
+                    ${tx.tags.map(tag => `<span class="badge-cat" style="font-size:0.65rem; padding:0.5px 3px; border-radius:3px; color:#c084fc; border-color:rgba(192, 132, 252, 0.2); background:rgba(192, 132, 252, 0.05);"><i class="fa-solid fa-tag" style="font-size:0.55rem;"></i> ${window.PATTY.escapeHtml(tag)}</span>`).join('')}
                    </div>` 
                 : '';
 
@@ -2220,7 +2183,7 @@
                             <i class="fa-solid ${colColors.icon}"></i>
                         </div>
                         <div class="tx-item-details">
-                            <span class="tx-item-desc">${escapeHtml(tx.description)}</span>
+                            <span class="tx-item-desc">${window.PATTY.escapeHtml(tx.description)}</span>
                             <div class="tx-item-meta">
                                 ${tagsHtml}
                             </div>
@@ -2229,7 +2192,7 @@
                     <!-- Category badge in the middle to prevent tag/category confusion -->
                     <div class="tx-item-category-middle" style="width: 155px; flex-shrink: 0; text-align: left; display: flex; align-items: center; gap: 6px;">
                         <span class="badge-cat" style="background: ${colColors.bg}; border-color: ${colColors.bg}; color: ${colColors.text}; font-size: 0.7rem; font-weight: 500; padding: 1px 6px;">
-                            ${escapeHtml(catName)}
+                            ${window.PATTY.escapeHtml(catName)}
                         </span>
                         ${inlineDateHtml}
                     </div>
@@ -2243,7 +2206,7 @@
                 <div class="tx-item-drawer">
                     <div class="tx-item-drawer-inner">
                         <i class="fa-solid fa-comment-dots" style="color: var(--accent-primary); margin-right: 8px; margin-top: 2px;"></i>
-                        <span>${escapeHtml(tx.note)}</span>
+                        <span>${window.PATTY.escapeHtml(tx.note)}</span>
                     </div>
                 </div>
                 ` : ''}
@@ -2264,7 +2227,7 @@
                     const descMatch = tx.description.toLowerCase().includes(searchTerm);
                     // Special override for payment category name
                     const isIncome = tx.type === 'transfer' || tx.type === 'income';
-                    const catName = (isIncome ? t('cat_payment') : (tx.categoryName || t('cat_uncategorized'))).toLowerCase();
+                    const catName = (isIncome ? text.t('cat_payment') : (tx.categoryName || text.t('cat_uncategorized'))).toLowerCase();
                     const catMatch = catName.includes(searchTerm);
                     const noteMatch = tx.note ? tx.note.toLowerCase().includes(searchTerm) : false;
                     const tagsMatch = tx.tags ? tx.tags.some(tag => tag.toLowerCase().includes(searchTerm)) : false;
@@ -2275,8 +2238,8 @@
             if (filteredTxs.length === 0) {
                 noTxMsg.style.display = 'block';
                 noTxMsg.innerHTML = searchTerm 
-                    ? `<i class="fa-solid fa-magnifying-glass"></i> ${escapeHtml(tFill('no_search_results', { term: searchTerm }))}`
-                    : `<i class="fa-regular fa-folder-open"></i> ${t('no_bill_transactions')}`;
+                    ? `<i class="fa-solid fa-magnifying-glass"></i> ${window.PATTY.escapeHtml(text.fill('no_search_results', { term: searchTerm }))}`
+                    : `<i class="fa-regular fa-folder-open"></i> ${text.t('no_bill_transactions')}`;
                 document.getElementById('bill-txs-list').style.display = 'none';
                 return;
             }
@@ -2296,8 +2259,8 @@
                     valA = a.description.toLowerCase();
                     valB = b.description.toLowerCase();
                 } else if (sortColumn === 'category') {
-                    valA = (a.categoryName || t('cat_uncategorized')).toLowerCase();
-                    valB = (b.categoryName || t('cat_uncategorized')).toLowerCase();
+                    valA = (a.categoryName || text.t('cat_uncategorized')).toLowerCase();
+                    valB = (b.categoryName || text.t('cat_uncategorized')).toLowerCase();
                 } else if (sortColumn === 'amount') {
                     valA = a.amount;
                     valB = b.amount;
@@ -2344,7 +2307,7 @@
                     
                     // Formats for group header
                     const dateObj = new Date(dateKey + 'T12:00:00');
-                    const formattedDate = dateObj.toLocaleDateString(currentLocale, { weekday: 'long', day: 'numeric', month: 'long' });
+                    const formattedDate = dateObj.toLocaleDateString(window.PATTY.locale, { weekday: 'long', day: 'numeric', month: 'long' });
                     const capitalizedDate = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
                     
                     const count = group.txs.length;
@@ -2357,7 +2320,7 @@
                     dayGroupDiv.innerHTML = `
                         <div class="day-group-header">
                             <span class="day-group-date"><i class="fa-solid fa-calendar-day"></i> ${capitalizedDate}</span>
-                            <span class="day-group-summary">${tFill(count === 1 ? 'tx_count_one' : 'tx_count_many', { count })} • <span class="day-group-sum-val">${groupTotalStr}</span></span>
+                            <span class="day-group-summary">${text.fill(count === 1 ? 'tx_count_one' : 'tx_count_many', { count })} • <span class="day-group-sum-val">${groupTotalStr}</span></span>
                         </div>
                         <div class="day-group-items" id="items-${dateKey}"></div>
                     `;
@@ -2397,7 +2360,7 @@
 
             // Populate Bill cycle options (Past, Current, Future relative)
             const cycleSelect = document.getElementById('add-bill-cycle');
-            cycleSelect.innerHTML = `<option value="auto" data-i18n="bill_cycle_auto">${t('bill_cycle_auto')}</option>`;
+            cycleSelect.innerHTML = `<option value="auto" data-i18n="bill_cycle_auto">${text.t('bill_cycle_auto')}</option>`;
             
             const optionsCycles = [
                 getBillCycleInfo('past', refMonth, refYear),
@@ -2471,14 +2434,14 @@
 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.hint || errRes.error?.message || t('purchase_create_fallback'));
+                    throw new Error(errRes.error?.hint || errRes.error?.message || text.t('purchase_create_fallback'));
                 }
 
-                showToast(tFill('toast_purchase_added', { description: desc }), 'success');
+                window.PATTY.toast(text.fill('toast_purchase_added', { description: desc }), 'success');
                 if (isActiveFragment()) await loadBillDetails();
             } catch (err) {
                 console.error("Add transaction error", err);
-                showToast(tFill('toast_purchase_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_purchase_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     txLoading.classList.remove('active');
@@ -2508,7 +2471,7 @@
             const select = document.getElementById(selectId);
             select.innerHTML = codes.map(code => {
                 const label = meta[code] ? `${code} (${meta[code].symbol})` : code;
-                return `<option value="${escapeHtml(code)}">${escapeHtml(label)}</option>`;
+                return `<option value="${window.PATTY.escapeHtml(code)}">${window.PATTY.escapeHtml(label)}</option>`;
             }).join('');
             select.value = selected;
             applyCurrencyPrecision(
@@ -2524,7 +2487,7 @@
             
             // Populate payment account select
             const payAccSelect = document.getElementById('card-add-payment-account');
-            payAccSelect.innerHTML = `<option value="" data-i18n="select_placeholder">${t('select_placeholder')}</option>`;
+            payAccSelect.innerHTML = `<option value="" data-i18n="select_placeholder">${text.t('select_placeholder')}</option>`;
             payAccSelect.style.color = 'var(--text-muted)';
             const filteredAccounts = accounts.filter(acc => acc.type === 'checking' || acc.type === 'savings');
             filteredAccounts.forEach(acc => {
@@ -2560,7 +2523,7 @@
             const nameInput = document.getElementById('card-add-name');
             const limitInput = document.getElementById('card-add-limit');
             
-            const name = nameInput.value || t('label_card_name');
+            const name = nameInput.value || text.t('label_card_name');
             const limitVal = parseFloat(limitInput.value) || 0;
             const currency = document.getElementById('card-add-currency').value || window.DEFAULT_CURRENCY;
             applyCurrencyPrecision(['card-add-limit'], currency);
@@ -2611,18 +2574,18 @@
             
             previewEl.innerHTML = `
                 <div class="card-header-mock">
-                    <div class="card-name-mock">${escapeHtml(name)}</div>
+                    <div class="card-name-mock">${window.PATTY.escapeHtml(name)}</div>
                     <div style="font-size:0.75rem; font-weight:700; opacity:0.8; letter-spacing:0.05em;">${brand}</div>
                 </div>
                 <div class="card-number-mock">•••• ${lastDigitsVal}</div>
                 <div class="card-chip"></div>
                 <div class="card-footer-mock">
                     <div>
-                        <div class="card-holder-mock" data-i18n="card_label">${t('card_label')}</div>
-                        <div class="card-holder-name">${escapeHtml(String(name).toUpperCase())}</div>
+                        <div class="card-holder-mock" data-i18n="card_label">${text.t('card_label')}</div>
+                        <div class="card-holder-name">${window.PATTY.escapeHtml(String(name).toUpperCase())}</div>
                     </div>
                     <div class="card-limit-mock">
-                        <div class="card-limit-label" data-i18n="label_limit">${t('label_limit')}</div>
+                        <div class="card-limit-label" data-i18n="label_limit">${text.t('label_limit')}</div>
                         <div class="card-limit-value">${fmtLimit}</div>
                     </div>
                 </div>
@@ -2665,10 +2628,10 @@
                 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.message || t('card_create_fallback'));
+                    throw new Error(errRes.error?.message || text.t('card_create_fallback'));
                 }
                 
-                showToast(tFill('toast_card_created', { name }), 'success');
+                window.PATTY.toast(text.fill('toast_card_created', { name }), 'success');
                 
                 // Reload cards and select the new one!
                 const freshCardsRes = await fetch('/api/credit-cards');
@@ -2684,7 +2647,7 @@
                 }
             } catch (err) {
                 console.error("Create credit card error", err);
-                showToast(tFill('toast_card_create_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_card_create_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     billLoading.classList.remove('active');
@@ -2705,7 +2668,7 @@
 
             // Populate payment account select
             const payAccSelect = document.getElementById('card-edit-payment-account');
-            payAccSelect.innerHTML = `<option value="" data-i18n="select_placeholder">${t('select_placeholder')}</option>`;
+            payAccSelect.innerHTML = `<option value="" data-i18n="select_placeholder">${text.t('select_placeholder')}</option>`;
             payAccSelect.style.color = 'var(--text-muted)';
             
             // Filter accounts of same currency
@@ -2742,7 +2705,7 @@
             const nameInput = document.getElementById('card-edit-name');
             const limitInput = document.getElementById('card-edit-limit');
             
-            const name = nameInput.value || t('label_card_name');
+            const name = nameInput.value || text.t('label_card_name');
             const limitVal = parseFloat(limitInput.value) || 0;
             const currency = document.getElementById('card-edit-currency').value || window.DEFAULT_CURRENCY;
             
@@ -2792,18 +2755,18 @@
             
             previewEl.innerHTML = `
                 <div class="card-header-mock">
-                    <div class="card-name-mock">${escapeHtml(name)}</div>
+                    <div class="card-name-mock">${window.PATTY.escapeHtml(name)}</div>
                     <div style="font-size:0.75rem; font-weight:700; opacity:0.8; letter-spacing:0.05em;">${brand}</div>
                 </div>
                 <div class="card-number-mock">•••• ${lastDigitsVal}</div>
                 <div class="card-chip"></div>
                 <div class="card-footer-mock">
                     <div>
-                        <div class="card-holder-mock" data-i18n="card_label">${t('card_label')}</div>
-                        <div class="card-holder-name">${escapeHtml(String(name).toUpperCase())}</div>
+                        <div class="card-holder-mock" data-i18n="card_label">${text.t('card_label')}</div>
+                        <div class="card-holder-name">${window.PATTY.escapeHtml(String(name).toUpperCase())}</div>
                     </div>
                     <div class="card-limit-mock">
-                        <div class="card-limit-label" data-i18n="label_limit">${t('label_limit')}</div>
+                        <div class="card-limit-label" data-i18n="label_limit">${text.t('label_limit')}</div>
                         <div class="card-limit-value">${fmtLimit}</div>
                     </div>
                 </div>
@@ -2847,10 +2810,10 @@
 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.message || t('card_update_fallback'));
+                    throw new Error(errRes.error?.message || text.t('card_update_fallback'));
                 }
 
-                showToast(tFill('toast_card_updated', { name }), 'success');
+                window.PATTY.toast(text.fill('toast_card_updated', { name }), 'success');
 
                 // Reload cards and reselect the updated one
                 await loadCreditCards();
@@ -2863,7 +2826,7 @@
                 }
             } catch (err) {
                 console.error("Failed to edit card:", err);
-                showToast(tFill('toast_card_update_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_card_update_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     billLoading.classList.remove('active');
@@ -2944,14 +2907,14 @@
 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.message || t('reassign_fallback'));
+                    throw new Error(errRes.error?.message || text.t('reassign_fallback'));
                 }
 
-                showToast(t('toast_reassigned'), 'success');
+                window.PATTY.toast(text.t('toast_reassigned'), 'success');
                 if (isActiveFragment()) await loadBillDetails();
             } catch (err) {
                 console.error("Reassignment error", err);
-                showToast(tFill('toast_reassign_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_reassign_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     txLoading.classList.remove('active');
@@ -3003,14 +2966,14 @@
 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.message || t('confirm_fallback'));
+                    throw new Error(errRes.error?.message || text.t('confirm_fallback'));
                 }
 
-                showToast(tFill('toast_charge_confirmed', { description }), 'success');
+                window.PATTY.toast(text.fill('toast_charge_confirmed', { description }), 'success');
                 if (isActiveFragment()) await loadBillDetails();
             } catch (err) {
                 console.error("Confirmation error:", err);
-                showToast(tFill('toast_confirm_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_confirm_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     txLoading.classList.remove('active');
@@ -3021,7 +2984,7 @@
 
         // Delete Transaction
         async function deleteTx(id, description) {
-            if (!confirm(tFill('confirm_delete_charge', { description }))) {
+            if (!confirm(text.fill('confirm_delete_charge', { description }))) {
                 return;
             }
 
@@ -3034,13 +2997,13 @@
                     method: 'DELETE'
                 });
 
-                if (!res.ok) throw new Error(t('delete_fallback'));
+                if (!res.ok) throw new Error(text.t('delete_fallback'));
 
-                showToast(tFill('toast_charge_deleted', { description }), 'success');
+                window.PATTY.toast(text.fill('toast_charge_deleted', { description }), 'success');
                 if (isActiveFragment()) await loadBillDetails();
             } catch (err) {
                 console.error("Deletion error:", err);
-                showToast(tFill('toast_delete_error', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('toast_delete_error', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) {
                     txLoading.classList.remove('active');
@@ -3060,7 +3023,7 @@
             document.getElementById('pay-card-name').textContent = activeCard.name;
             
             const b = currentBill.bill || {};
-            document.getElementById('pay-bill-cycle').textContent = tFill('pay_cycle_label', { month: monthLabel(b.month), year: b.year });
+            document.getElementById('pay-bill-cycle').textContent = text.fill('pay_cycle_label', { month: monthLabel(b.month), year: b.year });
 
             const remaining = b.remaining === undefined ? currentBill.total || 0 : b.remaining;
             document.getElementById('pay-bill-total').textContent = window.formatMoney(remaining, activeCard.currency);
@@ -3119,14 +3082,10 @@
         var payInFlight = paySession.inFlight;
         var PAY_OUTCOME = { done: 'done', refused: 'refused', unsettled: 'unsettled' };
 
-        function tFill(key, values) {
-            return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
-        }
-
         // The month's name in the page language; anything but an integer 1-12 reads as empty text, never an exception or another year's month.
         function monthName(month, style) {
             if (!Number.isInteger(month) || month < 1 || month > 12) return '';
-            const name = new Intl.DateTimeFormat(currentLocale, { month: style }).format(new Date(2000, month - 1, 1));
+            const name = new Intl.DateTimeFormat(window.PATTY.locale, { month: style }).format(new Date(2000, month - 1, 1));
             return name.charAt(0).toUpperCase() + name.slice(1);
         }
 
@@ -3208,7 +3167,7 @@
                 });
                 if (res.ok) return { outcome: PAY_OUTCOME.done };
                 const errRes = await res.json().catch(() => ({}));
-                const message = (errRes.error && errRes.error.message) || t('pay_error_fallback');
+                const message = (errRes.error && errRes.error.message) || text.t('pay_error_fallback');
                 const refused = res.status >= 400 && res.status < 500;
                 return { outcome: refused ? PAY_OUTCOME.refused : PAY_OUTCOME.unsettled, message };
             } catch (err) {
@@ -3223,21 +3182,21 @@
         // Reports the result; true when the attempt is settled (recorded or refused) and its entry is gone.
         function concludeAttempt(attempt, result) {
             if (result.outcome === PAY_OUTCOME.unsettled) {
-                showToast(`${t('pay_pending_kept')} (${result.message})`, 'error');
+                window.PATTY.toast(`${text.t('pay_pending_kept')} (${result.message})`, 'error');
                 return false;
             }
             clearUnfinishedPayment(attempt.key, attempt.token);
             if (result.outcome === PAY_OUTCOME.done) {
-                showToast(tFill('toast_payment_recorded', { card: attempt.card }), 'success');
+                window.PATTY.toast(text.fill('toast_payment_recorded', { card: attempt.card }), 'success');
             } else {
-                showToast(tFill('pay_error_toast', { message: result.message }), 'error');
+                window.PATTY.toast(text.fill('pay_error_toast', { message: result.message }), 'error');
             }
             return true;
         }
 
         async function concludePending(attempt) {
-            if (payInFlight[attempt.key]) return showToast(t('pay_in_progress'), 'info');
-            showToast(t('pay_concluding'), 'info');
+            if (payInFlight[attempt.key]) return window.PATTY.toast(text.t('pay_in_progress'), 'info');
+            window.PATTY.toast(text.t('pay_concluding'), 'info');
             billLoading.classList.add('active');
             // The outcome is always recorded and reported; only the page and its state are left alone once the
             // dashboard was reloaded under the request.
@@ -3305,7 +3264,7 @@
         async function submitRevert(paymentId) {
             const b = currentBill.bill || {};
 
-            if (!confirm(tFill('revert_confirm_text', { card: activeCard.name, month: b.month, year: b.year }))) {
+            if (!confirm(text.fill('revert_confirm_text', { card: activeCard.name, month: b.month, year: b.year }))) {
                 return;
             }
 
@@ -3326,27 +3285,17 @@
 
                 if (!res.ok) {
                     const errRes = await res.json();
-                    throw new Error(errRes.error?.message || t('revert_error_fallback'));
+                    throw new Error(errRes.error?.message || text.t('revert_error_fallback'));
                 }
 
-                showToast(t('revert_success'), 'success');
+                window.PATTY.toast(text.t('revert_success'), 'success');
                 if (isActiveFragment()) await loadBillDetails();
             } catch (err) {
                 console.error("Revert payment error", err);
-                showToast(tFill('revert_error_toast', { message: err.message }), 'error');
+                window.PATTY.toast(text.fill('revert_error_toast', { message: err.message }), 'error');
             } finally {
                 if (isActiveFragment()) billLoading.classList.remove('active');
             }
-        }
-
-        // HTML escaping
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;")
-                      .replace(/</g, "&lt;")
-                      .replace(/>/g, "&gt;")
-                      .replace(/"/g, "&quot;")
-                      .replace(/'/g, "&#039;");
         }
 
         // JS escaping
@@ -3358,7 +3307,7 @@
         // JS-escaped result closes that gap too.
         function escapeJsAttr(str) {
             if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         }
 
         // Event listeners for month/year change
@@ -3374,7 +3323,7 @@
         // Bootstrap App
         
 // Translation engine and dictionaries
-var TRANSLATIONS = {
+const TRANSLATIONS = {
     en: {
         // Sidebar Menu
         tooltip_overview: "Overview",
@@ -4235,51 +4184,21 @@ var TRANSLATIONS = {
     }
 };
 
-// The page language comes from the shell (window.PATTY.locale, a BCP-47 tag) once, at render; a language change
-// reloads the dashboard, so nothing here refreshes it in place.
-var LOCALE_BY_TAG = { 'pt-BR': 'pt', es: 'es', 'en-US': 'en' };
-var currentLocale = LOCALE_BY_TAG[window.PATTY && window.PATTY.locale] || 'en';
+const text = window.PATTY.i18n(TRANSLATIONS);
 
-// Helper to translate in JS
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
-}
 
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    
-    // 1. Static texts
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) {
-            const icon = el.querySelector('i');
-            if (icon) {
-                const iconOuter = icon.outerHTML;
-                el.innerHTML = iconOuter + ' ' + tDict[key];
-            } else {
-                el.textContent = tDict[key];
-            }
-        }
-    });
+// What the shell's text.translate() does not cover: tooltips, the month and heatmap selects, and the custom selects.
+function translateWidgets() {
+    const translated = key => {
+        const word = text.t(key);
+        return word === key ? null : word;
+    };
 
-    // 2. Placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) {
-            el.placeholder = tDict[key];
-        }
-    });
-
-    // 3. Tooltips
     document.querySelectorAll('[data-i18n-tooltip]').forEach(el => {
-        const key = el.getAttribute('data-i18n-tooltip');
-        if (tDict[key]) {
-            el.setAttribute('data-tooltip', tDict[key]);
-        }
+        const word = translated(el.getAttribute('data-i18n-tooltip'));
+        if (word) el.setAttribute('data-tooltip', word);
     });
-    
-    // 4. Translate select months
+
     const monthSelects = [
         document.getElementById('month-select'),
         document.getElementById('start-month-select')
@@ -4288,27 +4207,20 @@ function translatePage() {
         if (monthSelect) {
             const monthKeys = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
             Array.from(monthSelect.options).forEach((opt, idx) => {
-                const key = monthKeys[idx];
-                if (tDict[key]) {
-                    opt.textContent = tDict[key];
-                }
+                const word = translated(monthKeys[idx]);
+                if (word) opt.textContent = word;
             });
         }
     });
 
-    // 5. Translate projection months select options (3, 6, 9, 12 months)
     const hmSelect = document.getElementById('heatmap-months-select');
     if (hmSelect) {
         Array.from(hmSelect.options).forEach(opt => {
-            const val = opt.value;
-            const key = `months_${val}`;
-            if (tDict[key]) {
-                opt.textContent = tDict[key];
-            }
+            const word = translated(`months_${opt.value}`);
+            if (word) opt.textContent = word;
         });
     }
 
-    // Automatically initialize/refresh custom selects on all pages
     if (typeof initCustomSelects === 'function') {
         initCustomSelects();
     }
@@ -4439,7 +4351,8 @@ function initCustomSelects() {
             disableMobile: true
         });
         
-        translatePage();
+        text.translate();
+        translateWidgets();
 
 // ADR-027 Live-update listener
 window.onAppDataChanged = function(entities) {
@@ -4451,5 +4364,5 @@ window.onAppDataChanged = function(entities) {
         fetchInitialData();
     }
 };
-
+})();
 </script>

@@ -23,12 +23,12 @@ const bill = (overrides: Record<string, unknown> = {}) => ({
 });
 
 const render = (billFields: Record<string, unknown>, total = 100) => {
-  const { sandbox, document } = loadFragment('cards');
-  sandbox.activeCard = card;
-  sandbox.currentBill = { bill: bill(billFields), cardName: card.name, transactions: [], total };
-  sandbox.renderBillSummary();
+  const { sandbox, scope, document } = loadFragment('cards');
+  scope.activeCard = card;
+  scope.currentBill = { bill: bill(billFields), cardName: card.name, transactions: [], total };
+  scope.renderBillSummary();
   const format = sandbox.formatMoney as (value: number, code: string) => string;
-  return { sandbox, document, money: (value: number) => format(value, 'BRL') };
+  return { sandbox, scope, document, money: (value: number) => format(value, 'BRL') };
 };
 
 describe('cards.html bill summary with a partial payment', () => {
@@ -89,10 +89,10 @@ describe('cards.html payment rows', () => {
   });
 
   it('clears the previous bill’s amounts when the shown bill has no payment', () => {
-    const { sandbox, document } = render({ paidAmount: 40, remaining: 60, payments: [{ id: 'tx-1' }] });
-    sandbox.currentBill = { bill: bill(), cardName: card.name, transactions: [], total: 100 };
+    const { scope, document } = render({ paidAmount: 40, remaining: 60, payments: [{ id: 'tx-1' }] });
+    scope.currentBill = { bill: bill(), cardName: card.name, transactions: [], total: 100 };
 
-    sandbox.renderBillSummary();
+    scope.renderBillSummary();
 
     expect(document.getElementById('bill-paid-val').textContent).toBe('');
     expect(document.getElementById('bill-remaining-val').textContent).toBe('');
@@ -101,10 +101,10 @@ describe('cards.html payment rows', () => {
 
 describe('cards.html pay form', () => {
   it('opens with the remaining amount as the amount to pay now', () => {
-    const { sandbox, document, money } = render({ paidAmount: 40, remaining: 60 });
-    sandbox.accounts = [];
+    const { sandbox, scope, document, money } = render({ paidAmount: 40, remaining: 60 });
+    scope.accounts = [];
 
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
 
     expect(document.getElementById('pay-amount').value).toBe('60');
     expect(document.getElementById('pay-bill-total').textContent).toBe(money(60));
@@ -113,9 +113,9 @@ describe('cards.html pay form', () => {
 
 describe('cards.html pay request', () => {
   const requestBody = (fields: Record<string, unknown>) => {
-    const { sandbox } = render({});
+    const { scope } = render({});
     const bound = { card: 'Nubank', month: 6, year: 2026, account: 'Checking', date: '2026-06-10' };
-    return JSON.parse(JSON.stringify(sandbox.payBillBody({ ...bound, ...fields })));
+    return JSON.parse(JSON.stringify(scope.payBillBody({ ...bound, ...fields })));
   };
 
   it('carries the payment token as the discriminator', () => {
@@ -130,15 +130,15 @@ describe('cards.html pay request', () => {
   });
 
   it('disables the amount field for a non-positive remainder and enables it again otherwise', () => {
-    const { sandbox, document } = render({ remaining: -5 }, 95);
-    sandbox.accounts = [];
+    const { sandbox, scope, document } = render({ remaining: -5 }, 95);
+    scope.accounts = [];
 
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
     const input = document.getElementById('pay-amount');
     expect([input.disabled, input.required, input.value]).toEqual([true, false, '']);
 
-    sandbox.currentBill = { ...sandbox.currentBill, bill: bill({ remaining: 60 }) };
-    sandbox.openPayModal();
+    scope.currentBill = { ...scope.currentBill, bill: bill({ remaining: 60 }) };
+    sandbox.cardsPage.openPayModal();
     expect([input.disabled, input.required, input.value]).toEqual([false, true, '60']);
   });
 });
@@ -152,23 +152,23 @@ describe('cards.html payment revert', () => {
   it('lets the person choose among several payments, latest first', () => {
     const { sandbox, document } = render({ paidAmount: 100, remaining: 0, status: 'paid', payments });
 
-    sandbox.revertBillPayment();
+    sandbox.cardsPage.revertBillPayment();
 
     const options = Array.from(document.getElementById('revert-payment').children) as { value: string }[];
     expect(options.map((o) => o.value)).toEqual(['tx-2', 'tx-1']);
   });
 
   it('sends the chosen payment id', async () => {
-    const { sandbox } = render({ paidAmount: 100, remaining: 0, status: 'paid', payments });
+    const { sandbox, scope } = render({ paidAmount: 100, remaining: 0, status: 'paid', payments });
     const sent: unknown[] = [];
     sandbox.confirm = () => true;
-    sandbox.loadBillDetails = async () => undefined;
+    scope.loadBillDetails = async () => undefined;
     sandbox.fetch = async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
       return { ok: true, json: async () => ({}) };
     };
 
-    await sandbox.submitRevert('tx-1');
+    await scope.submitRevert('tx-1');
 
     expect(sent).toEqual([{ card: 'Nubank', month: 6, year: 2026, paymentId: 'tx-1' }]);
   });
@@ -183,12 +183,12 @@ describe('cards.html unfinished payments', () => {
   const open = (
     storage: { getItem(k: string): string | null; setItem(k: string, v: string): void } = makeSessionStorage(),
   ) => {
-    const { sandbox, document, reload } = loadFragment('cards', { sessionStorage: storage });
+    const { sandbox, scope, document, reload } = loadFragment('cards', { sessionStorage: storage });
     const sent: Sent[] = [];
     const prepare = () => {
-      sandbox.activeCard = card;
-      sandbox.accounts = [];
-      sandbox.loadBillDetails = async () => undefined;
+      scope.activeCard = card;
+      scope.accounts = [];
+      scope.loadBillDetails = async () => undefined;
     };
     prepare();
     const navigateBack = () => {
@@ -202,41 +202,41 @@ describe('cards.html unfinished payments', () => {
       return { ok: false, status: reply === 'refused' ? 400 : 503, json: async () => ({ error: { message: 'boom' } }) };
     };
     const show = (shown: ReturnType<typeof bill>) => {
-      sandbox.currentBill = { bill: shown, cardName: card.name, transactions: [], total: 100 };
+      scope.currentBill = { bill: shown, cardName: card.name, transactions: [], total: 100 };
     };
     const submit = (fill: Record<string, string> = {}) => {
       const account = document.getElementById('pay-account');
       account.value = account.value || 'Checking';
       Object.entries(fill).forEach(([id, value]) => (document.getElementById(id).value = value));
-      return sandbox.handlePaySubmit({ preventDefault: () => undefined });
+      return sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
     };
     const pay = async (shown: ReturnType<typeof bill>, reply: Reply, fill: Record<string, string> = {}) => {
       sandbox.fetch = answer(reply);
       show(shown);
-      await sandbox.openPayModal();
+      await sandbox.cardsPage.openPayModal();
       await submit(fill);
       return sent[sent.length - 1] as Sent;
     };
     const reopen = async (shown: ReturnType<typeof bill>, reply: Reply) => {
       sandbox.fetch = answer(reply);
       show(shown);
-      await sandbox.openPayModal();
+      await sandbox.cardsPage.openPayModal();
     };
-    return { sandbox, document, sent, answer, show, submit, pay, reopen, navigateBack };
+    return { sandbox, scope, document, sent, answer, show, submit, pay, reopen, navigateBack };
   };
   const kept = (storage: ReturnType<typeof makeSessionStorage>) =>
     Object.keys(JSON.parse(storage.getItem('patty.cards.payAttempts') ?? '{}'));
 
   it('reopening a bill with an unfinished payment resends it unchanged before a new payment is offered', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, sent, pay, reopen, submit } = open(storage);
+    const { scope, sent, pay, reopen, submit } = open(storage);
     const lost = await pay(billA, 'network', { 'pay-amount': '70' });
 
     await reopen(billA, 'ok');
 
     expect(sent[1]).toEqual(lost);
     expect(kept(storage)).toEqual([]);
-    expect(sandbox.payTarget).not.toBeNull();
+    expect(scope.payTarget).not.toBeNull();
     await submit({ 'pay-amount': '30' });
     expect(sent[2]?.discriminator).not.toBe(lost.discriminator);
     expect(sent[2]?.amount).toBe(30);
@@ -244,24 +244,24 @@ describe('cards.html unfinished payments', () => {
 
   it('a 4xx on the resend clears the attempt (nothing was recorded) and offers a new payment', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, sent, pay, reopen } = open(storage);
+    const { scope, sent, pay, reopen } = open(storage);
     await pay(billA, 'network');
 
     await reopen(billA, 'refused');
 
     expect(sent).toHaveLength(2);
     expect(kept(storage)).toEqual([]);
-    expect((sandbox.payTarget as { token: string }).token).not.toBe(sent[0]?.discriminator);
+    expect((scope.payTarget as { token: string }).token).not.toBe(sent[0]?.discriminator);
   });
 
   it('a network error on the resend keeps the attempt and does not open the form', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, sent, pay, reopen } = open(storage);
+    const { scope, sent, pay, reopen } = open(storage);
     const lost = await pay(billA, 'network');
 
     await reopen(billA, 'network');
     expect(kept(storage)).toEqual(['card-1:2026-6']);
-    expect(sandbox.payTarget).toBeNull();
+    expect(scope.payTarget).toBeNull();
 
     await reopen(billA, 'server');
     expect(kept(storage)).toEqual(['card-1:2026-6']);
@@ -288,12 +288,12 @@ describe('cards.html unfinished payments', () => {
       return new Promise((resolve) => (finishA = resolve));
     };
     show(billA);
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
     const inFlightA = submit();
     expect(document.getElementById('btn-pay-bill').disabled).toBe(true);
 
     show(billB);
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
     finishA({ ok: true, status: 200, json: async () => ({}) });
     await inFlightA;
     sandbox.fetch = answer('ok');
@@ -311,7 +311,7 @@ describe('cards.html unfinished payments', () => {
       return new Promise(() => undefined);
     };
     show(billA);
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
 
     void submit();
     void submit();
@@ -323,7 +323,7 @@ describe('cards.html unfinished payments', () => {
     const { sandbox, sent, answer, show, submit } = open();
     sandbox.fetch = answer('ok');
     show(billA);
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
 
     show(billB);
     await submit();
@@ -344,11 +344,11 @@ describe('cards.html unfinished payments', () => {
 
   it('drops the entry of a bill that shows as settled', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, show, pay } = open(storage);
+    const { scope, show, pay } = open(storage);
     await pay(billA, 'network');
 
     show(bill({ status: 'paid', paidAmount: 100, remaining: 0 }));
-    sandbox.renderBillSummary();
+    scope.renderBillSummary();
 
     expect(kept(storage)).toEqual([]);
   });
@@ -369,26 +369,29 @@ describe('cards.html unfinished payments', () => {
   });
 
   it('takes the revert confirmation and the pay error toast from the i18n table, by locale', async () => {
-    const { sandbox, sent, show, pay } = open();
     const texts: string[] = [];
-    sandbox.confirm = (text: string) => (texts.push(text), false);
-    const toasts: string[] = [];
-    sandbox.showToast = (text: string) => void toasts.push(text);
-    show(billA);
+    const toastsOf: string[] = [];
+    const run = async (locale: string) => {
+      const { sandbox, scope, toasts } = loadFragment('cards', { locale });
+      sandbox.confirm = (text: string) => (texts.push(text), false);
+      scope.activeCard = card;
+      scope.accounts = [];
+      scope.currentBill = { bill: billA, cardName: card.name, transactions: [], total: 100 };
+      await scope.submitRevert('tx-1');
+      sandbox.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'boom' } }) });
+      await sandbox.cardsPage.openPayModal();
+      await sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+      toastsOf.push(toasts[0]?.message ?? '');
+    };
 
-    sandbox.currentLocale = 'en';
-    await sandbox.submitRevert('tx-1');
-    await pay(billA, 'refused');
-    sandbox.currentLocale = 'pt';
-    await sandbox.submitRevert('tx-1');
-    await pay(billA, 'refused');
+    await run('en-US');
+    await run('pt-BR');
 
-    expect(sent).toHaveLength(2);
     expect(texts).toEqual([
       'Do you really want to revert the payment on the Nubank bill (6/2026)?',
       'Deseja realmente reverter o pagamento da fatura de Nubank (6/2026)?',
     ]);
-    expect(toasts).toEqual(['Error paying the bill: boom', 'Erro ao pagar fatura: boom']);
+    expect(toastsOf).toEqual(['Error paying the bill: boom', 'Erro ao pagar fatura: boom']);
   });
 
   it('keeps the unsaved attempt when the page is navigated away from and back to, without storage', async () => {
@@ -411,23 +414,23 @@ describe('cards.html unfinished payments', () => {
 
   it('does not resend a payment in flight after navigating back; its late answer clears only itself', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, sent, show, submit, navigateBack } = open(storage);
+    const { sandbox, scope, sent, show, submit, navigateBack } = open(storage);
     let finish: (value: unknown) => void = () => undefined;
     sandbox.fetch = async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
       return new Promise((resolve) => (finish = resolve));
     };
     show(billA);
-    sandbox.openPayModal();
+    sandbox.cardsPage.openPayModal();
     const inFlight = submit();
 
     navigateBack();
     show(billA);
-    await sandbox.openPayModal();
+    await sandbox.cardsPage.openPayModal();
     expect(sent).toHaveLength(1);
 
     const newer = { ...sent[0], token: 'newer', key: 'card-1:2026-6' };
-    sandbox.saveUnfinishedPayment('card-1:2026-6', newer);
+    scope.saveUnfinishedPayment('card-1:2026-6', newer);
     finish({ ok: false, status: 400, json: async () => ({ error: { message: 'late' } }) });
     await inFlight;
 

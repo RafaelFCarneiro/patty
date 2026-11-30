@@ -13,7 +13,7 @@ Read first: `CLAUDE.md` § Rules › Product surface, `docs/architecture.md` § 
 Check:
 
 1. **i18n.** Every visible text a dashboard or the shell adds comes from its i18n table with en, pt and es entries
-   (`data-i18n`, `t(...)`, `tFill(...)`): labels, options, placeholders, titles, empty and error states, toasts,
+   (`data-i18n`, `text.t(...)`, `text.fill(...)` from `window.PATTY.i18n`): labels, options, placeholders, titles, empty and error states, toasts,
    `confirm`/`alert`. The language comes from `window.PATTY.locale`, the base currency from
    `window.PATTY.baseCurrency`; no dashboard fetches them itself. `test/unit/ui/dashboard-i18n.test.ts` passes and
    `NOT_YET_TRANSLATED` only shrinks.

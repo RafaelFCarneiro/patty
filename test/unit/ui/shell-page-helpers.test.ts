@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { bootShellHelpers, makeStubElement, type StubElement } from './fragment-sandbox.js';
+
+// The helpers ui/app.js hands every dashboard through window.PATTY: i18n(table), escapeHtml and toast, run from the
+// real shell booted against stubbed endpoints.
+const TABLE = {
+  en: {
+    greeting: 'Hello',
+    cost: 'Paid {amount} for {item} ({item})',
+    title_key: 'Title',
+    hint: 'Hint',
+    label: 'Label',
+  },
+  pt: { greeting: 'Olá', cost: 'Pagou {amount} por {item}', title_key: 'Título', hint: 'Dica', label: 'Rótulo' },
+  es: { greeting: 'Hola', cost: 'Pagó {amount} por {item}', title_key: 'Título', hint: 'Pista', label: 'Etiqueta' },
+};
+
+type Node = {
+  attributes: Record<string, string>;
+  textContent: string;
+  innerHTML: string;
+  getAttribute: (name: string) => string | null;
+  setAttribute: (name: string, value: string) => void;
+  querySelector: () => unknown;
+};
+
+const nodeWith = (attributes: Record<string, string>, icon?: string): Node => ({
+  attributes: { ...attributes },
+  textContent: '',
+  innerHTML: '',
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
+  },
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  },
+  querySelector: () => (icon ? { outerHTML: icon } : null),
+});
+
+const rootOf = (nodes: Node[]) => ({
+  querySelectorAll: (selector: string) => nodes.filter((node) => selector.slice(1, -1) in node.attributes),
+});
+
+describe('PATTY.i18n', () => {
+  it.each([
+    ['en', 'Hello'],
+    ['pt', 'Olá'],
+    ['es', 'Hola'],
+  ])('reads the table in the shell language %s', async (language, greeting) => {
+    const shell = await bootShellHelpers(language);
+    expect(shell.i18n(TABLE).t('greeting')).toBe(greeting);
+  });
+
+  it('falls back to English when the shell language has no table', async () => {
+    const shell = await bootShellHelpers('fr');
+    expect(shell.i18n(TABLE).t('greeting')).toBe('Hello');
+  });
+
+  it('falls back to English when the page has no table for the shell language', async () => {
+    const shell = await bootShellHelpers('pt');
+    expect(shell.i18n({ en: TABLE.en }).t('greeting')).toBe('Hello');
+  });
+
+  it('returns the key itself for a key the table lacks, including names of Object.prototype', async () => {
+    const shell = await bootShellHelpers('en');
+    const { t } = shell.i18n(TABLE);
+    expect([t('missing'), t('toString'), t('constructor')]).toEqual(['missing', 'toString', 'constructor']);
+  });
+
+  it('is bound to the table and language it was created with, whatever is created after', async () => {
+    const english = await bootShellHelpers('en');
+    const portuguese = await bootShellHelpers('pt');
+    const first = english.i18n(TABLE);
+    const other = portuguese.i18n({ en: { greeting: 'Other' }, pt: { greeting: 'Outro' } });
+    expect([first.t('greeting'), other.t('greeting')]).toEqual(['Hello', 'Outro']);
+  });
+
+  it('fills every placeholder of a name and keeps dollar-sign tokens of a value verbatim', async () => {
+    const { i18n } = await bootShellHelpers('en');
+    expect(i18n(TABLE).fill('cost', { amount: '$&', item: '$$ $1' })).toBe('Paid $& for $$ $1 ($$ $1)');
+  });
+
+  it('leaves a placeholder without a value as it is, and does not read inherited names', async () => {
+    const { i18n } = await bootShellHelpers('pt');
+    expect(i18n(TABLE).fill('cost', { amount: 5 })).toBe('Pagou 5 por {item}');
+    expect(i18n({ en: { k: '{toString}' } }).fill('k', {})).toBe('{toString}');
+  });
+
+  describe('translate', () => {
+    it('writes the text, placeholder, title and aria-label the markup asks for, in the shell language', async () => {
+      const { i18n } = await bootShellHelpers('es');
+      const text = nodeWith({ 'data-i18n': 'greeting' });
+      const placeholder = nodeWith({ 'data-i18n-placeholder': 'hint' });
+      const title = nodeWith({ 'data-i18n-title': 'title_key' });
+      const label = nodeWith({ 'data-i18n-aria-label': 'label' });
+
+      i18n(TABLE).translate(rootOf([text, placeholder, title, label]));
+
+      expect(text.textContent).toBe('Hola');
+      expect(placeholder.attributes.placeholder).toBe('Pista');
+      expect(title.attributes.title).toBe('Título');
+      expect(label.attributes['aria-label']).toBe('Etiqueta');
+    });
+
+    it('keeps the icon of an element and leaves an unknown key alone', async () => {
+      const { i18n } = await bootShellHelpers('pt');
+      const withIcon = nodeWith({ 'data-i18n': 'greeting' }, '<i class="fa-solid fa-x"></i>');
+      const unknown = nodeWith({ 'data-i18n': 'missing', 'data-i18n-title': 'missing' });
+      unknown.textContent = 'kept';
+      unknown.attributes.title = 'kept too';
+
+      i18n(TABLE).translate(rootOf([withIcon, unknown]));
+
+      expect(withIcon.innerHTML).toBe('<i class="fa-solid fa-x"></i> Olá');
+      expect([unknown.textContent, unknown.attributes.title]).toEqual(['kept', 'kept too']);
+    });
+  });
+});
+
+describe('PATTY.escapeHtml', () => {
+  it('escapes the five characters that break out of text and attributes, and reads nothing as empty text', async () => {
+    const { escapeHtml } = await bootShellHelpers('en');
+    expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
+      '&lt;a href=&quot;x&quot; title=&#039;y&#039;&gt;&amp;&lt;/a&gt;',
+    );
+    expect([escapeHtml(undefined), escapeHtml(null), escapeHtml(0)]).toEqual(['', '', '0']);
+  });
+});
+
+describe('PATTY.toast', () => {
+  const stubbed = async () => {
+    const shown: StubElement[] = [];
+    const container = { ...makeStubElement(), appendChild: (child: StubElement) => void shown.push(child) };
+    const timers: (() => void)[] = [];
+    const shell = await bootShellHelpers('en', { container, timer: (callback) => timers.push(callback) });
+    return { shell, shown, timers };
+  };
+
+  it('renders an escaped message of the given kind into the shell container, success by default', async () => {
+    const { shell, shown } = await stubbed();
+    shell.toast('Saved <b>"x"</b>');
+    shell.toast('Failed', 'error');
+    expect(shown.map((toast) => toast.className)).toEqual(['toast success', 'toast error']);
+    expect(shown[0]?.innerHTML).toContain('<span>Saved &lt;b&gt;&quot;x&quot;&lt;/b&gt;</span>');
+    expect(shown[1]?.innerHTML).toContain('fa-circle-exclamation');
+  });
+
+  it('dismisses itself: fades out, then removes the toast, and tolerates the dismissal running twice', async () => {
+    const { shell, shown, timers } = await stubbed();
+    const removed: string[] = [];
+    shell.toast('done');
+    const toast = shown[0] as StubElement;
+    toast.remove = () => void removed.push('removed');
+    expect(timers).toHaveLength(1);
+
+    timers.shift()?.();
+    expect(String((toast.style as Record<string, unknown>).animation)).toContain('toast-out');
+    expect(timers).toHaveLength(1);
+    expect(() => {
+      timers.shift()?.();
+      timers.length = 0;
+    }).not.toThrow();
+    expect(removed).toEqual(['removed']);
+  });
+});

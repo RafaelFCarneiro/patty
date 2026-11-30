@@ -74,6 +74,18 @@
   var currentLocale = 'en';
   var HTML_LANG_BY_LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
   var DEFAULT_HTML_LANG = 'en-US';
+  var DEFAULT_LANGUAGE = 'en';
+  var TOAST_CONTAINER_ID = 'shell-toast-container';
+  var TOAST_KIND_SUCCESS = 'success';
+  var TOAST_ICONS = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
+  var TOAST_VISIBLE_MS = 3500;
+  var TOAST_FADE_MS = 400;
+  var HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  var I18N_ATTRIBUTES = [
+    ['data-i18n-placeholder', 'placeholder'],
+    ['data-i18n-title', 'title'],
+    ['data-i18n-aria-label', 'aria-label'],
+  ];
   var EMPTY_VALUE = '—';
   var DATE_COMPONENT_OPTIONS = [
     'year',
@@ -162,6 +174,75 @@
     return HTML_LANG_BY_LOCALE[currentLocale] || DEFAULT_HTML_LANG;
   }
 
+  function escapeHtml(text) {
+    if (text === null || text === undefined) return '';
+    return String(text).replace(/[&<>"']/g, function (char) {
+      return HTML_ESCAPES[char];
+    });
+  }
+
+  function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  // The language a page's table is read in: the shell's own, when the table family knows it.
+  function pageLanguage() {
+    return hasOwn(HTML_LANG_BY_LOCALE, currentLocale) ? currentLocale : DEFAULT_LANGUAGE;
+  }
+
+  // A page's translation helpers, bound to its own table and to the language at the moment it asks: a request
+  // that outlives its page still reads that page's words, whatever dashboard is on screen by then.
+  function createI18n(table) {
+    var words = table[pageLanguage()] || table[DEFAULT_LANGUAGE] || {};
+    function t(key) {
+      return hasOwn(words, key) ? words[key] : key;
+    }
+    function fill(key, values) {
+      return t(key).replace(/\{(\w+)\}/g, function (placeholder, name) {
+        return hasOwn(values, name) ? String(values[name]) : placeholder;
+      });
+    }
+    function translate(root) {
+      var scope = root || document;
+      scope.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n');
+        if (!hasOwn(words, key)) return;
+        var icon = el.querySelector('i');
+        if (icon) el.innerHTML = icon.outerHTML + ' ' + words[key];
+        else el.textContent = words[key];
+      });
+      I18N_ATTRIBUTES.forEach(function (pair) {
+        scope.querySelectorAll('[' + pair[0] + ']').forEach(function (el) {
+          var key = el.getAttribute(pair[0]);
+          if (hasOwn(words, key)) el.setAttribute(pair[1], words[key]);
+        });
+      });
+    }
+    return { t: t, fill: fill, translate: translate };
+  }
+
+  // One shell-owned container, so a message shows whichever dashboard is on screen when a write completes.
+  function showToast(message, kind) {
+    var container = document.getElementById(TOAST_CONTAINER_ID);
+    if (!container) return;
+    var toastKind = kind || TOAST_KIND_SUCCESS;
+    var toast = document.createElement('div');
+    toast.className = 'toast ' + toastKind;
+    toast.innerHTML =
+      '<i class="fa-solid ' +
+      (TOAST_ICONS[toastKind] || TOAST_ICONS.info) +
+      '"></i><span>' +
+      escapeHtml(message) +
+      '</span>';
+    container.appendChild(toast);
+    setTimeout(function () {
+      toast.style.animation = 'toast-out ' + TOAST_FADE_MS + 'ms ease forwards';
+      setTimeout(function () {
+        toast.remove();
+      }, TOAST_FADE_MS);
+    }, TOAST_VISIBLE_MS);
+  }
+
   function isMissingNumber(value) {
     return value === null || value === undefined || Number.isNaN(Number(value));
   }
@@ -220,15 +301,17 @@
       get locale() {
         return htmlLang();
       },
-      // A function that stays true only while the dashboard load that took it is still the one on screen: a
-      // fragment's top-level variables are shared with the next load of the page, so after an await it checks
-      // this before touching the page or those variables.
+      // A function that stays true only while the dashboard load that took it is still the one on screen: after an
+      // await a fragment checks it before touching the page, which a reload of the same dashboard has replaced.
       current: function () {
         var ticket = loadTicket;
         return function () {
           return ticket === loadTicket;
         };
       },
+      i18n: createI18n,
+      escapeHtml: escapeHtml,
+      toast: showToast,
       get baseCurrency() {
         return window.BASE_CURRENCY || window.DEFAULT_CURRENCY;
       },

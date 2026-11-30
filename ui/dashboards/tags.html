@@ -118,49 +118,6 @@
             box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
         }
 
-        /* Toast Notifications (.toast-container/.toast base: ui/app.css, #164) */
-        .toast-container {
-            bottom: 24px;
-            right: 24px;
-            gap: 8px;
-            z-index: 1100;
-        }
-
-        .toast {
-            background: #0d0f1a;
-            padding: 0.85rem 1.25rem;
-            font-size: 0.82rem;
-            font-weight: 600;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-            transform: translateY(20px);
-            opacity: 0;
-            animation: fadeInUp 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-            max-width: 320px;
-        }
-
-        .toast.error {
-            border-left: 3px solid var(--expense-color);
-        }
-
-        .toast.error i {
-            color: var(--expense-color);
-        }
-
-        .toast.success {
-            border-left: 3px solid var(--income-color);
-        }
-
-        .toast.success i {
-            color: var(--income-color);
-        }
-
-        @keyframes fadeInUp {
-            to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes fadeOut {
-            to { opacity: 0; transform: translateY(20px); }
-        }
-
         /* Premium Tag Capsules Grid layout */
         .tags-grid-container {
             display: grid;
@@ -257,14 +214,14 @@
                 <div class="panel-title">
                     <i class="fa-solid fa-tags"></i> <span data-i18n="panel_title_tags">Active Tags</span>
                 </div>
-                <button type="button" class="btn-action-primary" onclick="toggleAddTagForm()">
+                <button type="button" class="btn-action-primary" onclick="tagsPage.toggleAddTagForm()">
                     <i class="fa-solid fa-plus"></i> <span data-i18n="btn_new_tag">New Tag</span>
                 </button>
             </div>
 
             <!-- Form: Create New Tag (Hidden/Inline) -->
             <div id="add-tag-form-container" class="panel-form-inline hidden">
-                <form id="tag-form" onsubmit="handleCreateTag(event)">
+                <form id="tag-form" onsubmit="tagsPage.handleCreateTag(event)">
                     <div class="form-row" style="display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap;">
                         <div class="form-group" style="flex: 2; min-width: 250px; display: flex; flex-direction: column; gap: 6px;">
                             <label class="form-label" for="tag-name" data-i18n="label_tag_name">Tag Name</label>
@@ -272,7 +229,7 @@
                         </div>
                         <div style="display: flex; gap: 0.5rem; height: 38px; align-items: center;">
                             <button type="submit" class="btn-action-primary" style="height: 38px; padding: 0 1.25rem;" data-i18n="btn_save">Save</button>
-                            <button type="button" class="btn-action-primary" style="height: 38px; padding: 0 1.25rem; background: rgba(255, 255, 255, 0.05); color: var(--text-muted);" onclick="toggleAddTagForm()" data-i18n="btn_cancel">Cancel</button>
+                            <button type="button" class="btn-action-primary" style="height: 38px; padding: 0 1.25rem; background: rgba(255, 255, 255, 0.05); color: var(--text-muted);" onclick="tagsPage.toggleAddTagForm()" data-i18n="btn_cancel">Cancel</button>
                         </div>
                     </div>
                 </form>
@@ -284,9 +241,13 @@
             </div>
         </section>
 
-        <div class="toast-container" id="toast-container"></div>
-
 <script>
+(function () {
+window.tagsPage = {
+    toggleAddTagForm: toggleAddTagForm,
+    handleCreateTag: handleCreateTag,
+    handleDeleteTag: handleDeleteTag,
+};
 // State variables
         var tagsList = [];
         // Wire code of a tag whose name is already taken (models/tag.ts).
@@ -295,23 +256,6 @@
         // Elements
         var listLoading = document.getElementById('list-loading');
         var tagsListContainer = document.getElementById('tags-list');
-
-        // Toast Helper
-        function showToast(message, type = "success") {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            toast.innerHTML = `
-                <i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i>
-                <span>${escapeHtml(message)}</span>
-            `;
-            container.appendChild(toast);
-
-            setTimeout(() => {
-                toast.style.animation = "fadeOut 0.4s ease forwards";
-                setTimeout(() => toast.remove(), 400);
-            }, 3500);
-        }
 
         // Fetch all tags from API
         async function loadTagsData() {
@@ -324,15 +268,15 @@
                     const loaded = await res.json();
                     if (!isActiveFragment()) return;
                     tagsList = loaded;
-                    tagsList.sort((a, b) => a.name.localeCompare(b.name, currentLocale));
+                    tagsList.sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
                 } else {
-                    showToast(t('toast_load_error'), "error");
+                    window.PATTY.toast(text.t('toast_load_error'), "error");
                 }
                 renderTagsList();
             } catch (err) {
                 console.error("Error loading tags:", err);
                 if (!isActiveFragment()) return;
-                showToast(t('toast_load_network_error'), "error");
+                window.PATTY.toast(text.t('toast_load_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -344,7 +288,7 @@
             
             if (tagsList.length === 0) {
                 tagsListContainer.innerHTML = `
-                    <div class="empty-tags-message">${escapeHtml(t('empty_tags_message'))}</div>
+                    <div class="empty-tags-message">${window.PATTY.escapeHtml(text.t('empty_tags_message'))}</div>
                 `;
                 return;
             }
@@ -356,9 +300,9 @@
                 card.innerHTML = `
                     <div class="tag-pill-info">
                         <i class="fa-solid fa-tag"></i>
-                        <span class="tag-pill-name" title="${escapeHtml(tag.name)}">${escapeHtml(tag.name)}</span>
+                        <span class="tag-pill-name" title="${window.PATTY.escapeHtml(tag.name)}">${window.PATTY.escapeHtml(tag.name)}</span>
                     </div>
-                    <button type="button" class="btn-tag-delete" title="${escapeHtml(t('btn_delete_tag'))}" aria-label="${escapeHtml(t('btn_delete_tag'))}" onclick="handleDeleteTag('${escapeJsAttr(tag.id)}', '${escapeJsAttr(tag.name)}')">
+                    <button type="button" class="btn-tag-delete" title="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" aria-label="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" onclick="tagsPage.handleDeleteTag('${escapeJsAttr(tag.id)}', '${escapeJsAttr(tag.name)}')">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 `;
@@ -383,12 +327,11 @@
             const name = inputName.value.trim();
 
             if (!name) {
-                showToast(t('toast_name_required'), "error");
+                window.PATTY.toast(text.t('toast_name_required'), "error");
                 return;
             }
 
             const isActiveFragment = window.PATTY.current();
-            const texts = capture(['toast_success_tag_created', 'toast_create_duplicate', 'toast_create_error', 'toast_create_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch('/api/tags', {
@@ -398,21 +341,21 @@
                 });
 
                 if (res.ok) {
-                    showToast(texts.toast_success_tag_created);
+                    window.PATTY.toast(text.fill('toast_success_tag_created', { name }));
                     if (!isActiveFragment()) return;
                     toggleAddTagForm();
                     await loadTagsData();
                 } else {
                     const errData = await res.json().catch(() => ({}));
                     if (errData.error?.code === DUPLICATE_NAME_CODE) {
-                        showToast(texts.toast_create_duplicate, "error");
+                        window.PATTY.toast(text.t('toast_create_duplicate'), "error");
                     } else {
-                        showToast(texts.toast_create_error, "error");
+                        window.PATTY.toast(text.t('toast_create_error'), "error");
                     }
                 }
             } catch (err) {
                 console.error("Error creating tag:", err);
-                showToast(texts.toast_create_network_error, "error");
+                window.PATTY.toast(text.t('toast_create_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -420,12 +363,11 @@
 
         // Handle Delete Tag
         async function handleDeleteTag(id, name) {
-            if (!confirm(tFill('confirm_delete_tag', { name }))) {
+            if (!confirm(text.fill('confirm_delete_tag', { name }))) {
                 return;
             }
 
             const isActiveFragment = window.PATTY.current();
-            const texts = capture(['toast_success_tag_deleted', 'toast_delete_error', 'toast_delete_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/tags/${encodeURIComponent(id)}`, {
@@ -433,27 +375,17 @@
                 });
 
                 if (res.ok) {
-                    showToast(texts.toast_success_tag_deleted);
+                    window.PATTY.toast(text.fill('toast_success_tag_deleted', { name }));
                     if (isActiveFragment()) await loadTagsData();
                 } else {
-                    showToast(texts.toast_delete_error, "error");
+                    window.PATTY.toast(text.t('toast_delete_error'), "error");
                 }
             } catch (err) {
                 console.error("Error deleting tag:", err);
-                showToast(texts.toast_delete_network_error, "error");
+                window.PATTY.toast(text.t('toast_delete_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
-        }
-
-        // Simple HTML Escaping helper
-        function escapeHtml(str) {
-            return str
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
         }
 
         // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
@@ -464,10 +396,10 @@
         // attribute layer, survives that decode step correctly for both layers.
         function escapeJsAttr(str) {
             if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         }
 
-var TRANSLATIONS = {
+const TRANSLATIONS = {
     en: {
         tags_title: "Tag Management",
         tags_subtitle: "Manage tags to label and organize your transactions",
@@ -539,41 +471,10 @@ var TRANSLATIONS = {
     }
 };
 
-// The page language comes from the shell (window.PATTY.locale, a BCP-47 tag) once, at render; a language change
-// reloads the dashboard, so nothing here refreshes it in place.
-var LOCALE_BY_TAG = { 'pt-BR': 'pt', es: 'es', 'en-US': 'en' };
-var currentLocale = LOCALE_BY_TAG[window.PATTY && window.PATTY.locale] || 'en';
+const text = window.PATTY.i18n(TRANSLATIONS);
 
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
-}
 
-function tFill(key, values) {
-    return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
-}
-
-// A write that completes after the page was replaced reports through the next page's globals, so its texts are
-// resolved here, before the first await, while t and TRANSLATIONS are still this page's.
-function capture(keys, values) {
-    return Object.fromEntries(keys.map(key => [key, tFill(key, values)]));
-}
-
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) el.textContent = tDict[key];
-    });
-
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) el.placeholder = tDict[key];
-    });
-}
-
-translatePage();
+text.translate();
 loadTagsData();
 
 // ADR-027 Live-update listener
@@ -586,5 +487,5 @@ window.onAppDataChanged = function(entities) {
         loadTagsData();
     }
 };
-
+})();
 </script>
