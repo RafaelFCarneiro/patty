@@ -46,6 +46,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await b.runtime.changeLog.close();
   await b.app.close();
+  closeDatabase(b.db);
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
