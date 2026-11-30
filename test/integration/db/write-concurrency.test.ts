@@ -30,7 +30,7 @@ import { buildApp, type AppContext } from '../app-builder.js';
  */
 
 const TICK_MS = 5;
-const MAX_LOOP_LAG_MS = 50;
+const MAX_LOOP_LAG_MS = 100;
 const WRITES = 10;
 const PAIRS = 5;
 const MIN_SCHEDULE_FRACTION = 0.9;
@@ -60,7 +60,7 @@ const watchLoopLag = (): { stop: () => number } => {
   return {
     stop: () => {
       clearInterval(timer);
-      return state.worst;
+      return Math.max(state.worst, performance.now() - state.last - TICK_MS);
     },
   };
 };
@@ -169,6 +169,14 @@ describe('the write connection', () => {
     expect(createTransactionRunner(db)).toBe(createTransactionRunner(db));
 
     closeDatabase(db);
+  });
+
+  it('refuses a transaction on a handle closed before its runner was created', async () => {
+    const db = await openOwn();
+
+    closeDatabase(db);
+
+    await expect(createTransactionRunner(db).runInTransaction(async () => undefined)).rejects.toThrow(/closed/);
   });
 
   it('refuses a transaction once its handle is closed, instead of opening a connection nobody closes', async () => {

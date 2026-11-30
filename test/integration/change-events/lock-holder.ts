@@ -8,6 +8,7 @@ const WRITER = fileURLToPath(new URL('./writer-process.ts', import.meta.url));
 
 export const LOCK_HOLDER_KEY = 'a'.repeat(64);
 export const HOLD_MS = 300;
+const STARTUP_MS = 45_000;
 /** A cold child starts a TypeScript runtime and opens an encrypted database: tens of seconds on a loaded runner. */
 export const CHILD_TIMEOUT_MS = 60_000;
 
@@ -26,9 +27,23 @@ const exited = (child: ChildProcessWithoutNullStreams): Promise<number | null> =
  *  it holding. */
 export const holdLockFor = async (dbPath: string, holdMs: number, whileHeld: () => Promise<void>): Promise<void> => {
   const holder = spawnHolder(dbPath, holdMs);
-  await new Promise<void>((locked, failed) => {
-    holder.stdout.once('data', () => locked());
-    holder.once('exit', (code) => failed(new Error(`the lock holder exited (${code}) before it held the lock`)));
+  const stderr: string[] = [];
+  holder.stderr.on('data', (chunk: Buffer) => stderr.push(String(chunk)));
+  const startupDeadline = new Promise<never>((_, failed) =>
+    setTimeout(
+      () => failed(new Error(`the lock holder did not take the lock in time: ${stderr.join('')}`)),
+      STARTUP_MS,
+    ).unref(),
+  );
+  await Promise.race([
+    new Promise<void>((locked, failed) => {
+      holder.stdout.once('data', () => locked());
+      holder.once('exit', (code) => failed(new Error(`the lock holder exited (${code}) before it held the lock`)));
+    }),
+    startupDeadline,
+  ]).catch((cause: unknown) => {
+    holder.kill();
+    throw cause;
   });
   try {
     await whileHeld();

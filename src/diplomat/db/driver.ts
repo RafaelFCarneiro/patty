@@ -261,12 +261,10 @@ const closeClient = (db: Db): void => {
 /** Closes the handle's connection and its write connection, so a short-lived process (the CLI) can end by itself.
  *  It does not wait for a running write: it is for shutdown and for handles nothing is writing on. */
 export const closeDatabase = (db: Db): void => {
-  const side = writeSides.get(db);
-  if (side) {
-    side.closed = true;
-    void side.connection?.then(closeClient, () => undefined);
-    side.connection = undefined;
-  }
+  const side = writeSideOf(db);
+  side.closed = true;
+  void side.connection?.then(closeClient, () => undefined);
+  side.connection = undefined;
   closeClient(db);
 };
 
