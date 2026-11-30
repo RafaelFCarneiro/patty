@@ -19,7 +19,8 @@ open transaction (another request awaiting between statements) cannot be release
 ## Decision
 
 1. **No lock wait inside SQLite.** The client is opened with libsql's `timeout: NEVER_BLOCK_IN_SQLITE_MS` (0), an
-   option that applies to every pooled connection; the PRAGMA and its re-assert (`assertBusyTimeout`) are gone. A busy
+   option that applies to every pooled connection; the PRAGMA and its re-assert (`assertBusyTimeout`) are gone (the
+   file lock keeps its own `PRAGMA busy_timeout = 0` on a client of its own). A busy
    statement fails at once with `SQLITE_BUSY`.
 2. **One write at a time per process.** `createTransactionRunner` returns the runner wrapped in
    `@rfc0/effect-runner`'s `serializeTransactions`: transactions queue in arrival order, so two of this process's own
@@ -34,8 +35,10 @@ open transaction (another request awaiting between statements) cannot be release
 5. **The write connection is retired on a busy failure.** libsql 0.18 leaves a statement that failed with
    `SQLITE_BUSY` unfinished on its pooled connection until the garbage collector finalizes it; every later `COMMIT` on
    that connection then fails with "SQL statements in progress", so a retry after the other process lets go would
-   keep failing. The runner's writes therefore run on one sibling connection (`openSibling(db, NEVER_BLOCK_IN_SQLITE_MS)`),
-   which a busy failure closes and the next attempt reopens. `closeDatabase` closes it with the handle.
+   keep failing. The runner's writes therefore run on one sibling connection
+   (`openSibling(db, NEVER_BLOCK_IN_SQLITE_MS)`), which a busy failure closes and the next attempt reopens. There is
+   one runner, and so one queue and one write connection, per database handle; `closeDatabase` closes the connection
+   with the handle and a transaction started after that is refused.
 6. `uniqueViolationAsConflict` becomes the package's `raiseConflictWhen(isUniqueConstraintViolation)` (also wraps
    `delete`; a unique violation cannot arise there, so nothing changes).
 

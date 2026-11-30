@@ -13,7 +13,7 @@ const foreignKeyConstraintViolation = () =>
   new LibsqlError('FOREIGN KEY constraint failed', 'SQLITE_CONSTRAINT', 'SQLITE_CONSTRAINT_FOREIGNKEY');
 
 describe('isSqliteBusy (ADR-024)', () => {
-  it('classifies a plain SQLITE_BUSY (busy_timeout exhausted) as busy', () => {
+  it('classifies a plain SQLITE_BUSY (lock held elsewhere) as busy', () => {
     expect(isSqliteBusy(sqliteBusy())).toBe(true);
   });
 

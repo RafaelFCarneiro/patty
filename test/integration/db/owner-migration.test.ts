@@ -115,6 +115,8 @@ const ownerRows = (db: Db) =>
     sql`SELECT id, username, password_hash, role, version FROM users`,
   );
 
+const BARRIER_WAIT_TEST_TIMEOUT_MS = BUSY_TIMEOUT_MS * 3;
+
 describe('migration 0018 — the owner row (ADR-033 §7)', () => {
   it('lists the auth migration as data-rewriting, in one place', () => {
     expect(DATA_REWRITING_MIGRATIONS).toContain(AUTH_MIGRATION_TAG);
@@ -273,8 +275,6 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
     expect(statSync(backup).mtimeMs).toBe(firstCopy);
     expect(stderr.mock.calls.flat().join(' ')).not.toContain('backed up');
   });
-
-  const BARRIER_WAIT_TEST_TIMEOUT_MS = BUSY_TIMEOUT_MS * 3;
 
   describe('the write barrier between the snapshot and the migration', () => {
     /** A second process: its own connection to the same file, failing fast instead of waiting out a timeout. */
@@ -457,7 +457,7 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
 
         await expect(
           applyPendingMigrationsHolding(legacy, REAL_MIGRATIONS_FOLDER, async () => undefined),
-        ).rejects.toThrow(/another PATTY process is writing/); // after the barrier's own BUSY_TIMEOUT_MS wait
+        ).rejects.toThrow(/another PATTY process is writing/);
 
         await writing.rollback();
         expect(await legacy.all(sql`SELECT name FROM sqlite_master WHERE name = 'users'`)).toEqual([]);

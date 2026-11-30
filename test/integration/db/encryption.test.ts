@@ -67,7 +67,7 @@ describe('encryption at rest', () => {
 });
 
 describe('concurrency posture (ADR-024)', () => {
-  it('a fresh DB is in WAL mode with no lock wait (ADR-038), and has the WAL sidecar files on disk', async () => {
+  it('a fresh DB is in WAL mode with no lock wait, and has the WAL sidecar files on disk', async () => {
     const db = await openDatabase({
       KEY_LOCK_PATH: keyLockPathForTest(),
       DB_PATH: dbPath,

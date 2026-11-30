@@ -28,16 +28,16 @@ export type Db = LibSQLDatabase<typeof schema>;
  *  resolves. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-// ADR-024: WAL lets readers (the HTTP sidecar) proceed without blocking the single writer. A contended writer never
-// waits for the lock inside SQLite (ADR-038): the engine serializes this process's writes and pauses between
+// WAL lets readers (the HTTP sidecar) proceed without blocking the single writer. A contended writer never
+// waits for the lock inside SQLite: the engine serializes this process's writes and pauses between
 // attempts without blocking the event loop.
 const JOURNAL_MODE_WAL = 'WAL';
 /** The longest a deliberate one-off holder (the migration barrier) waits for the lock on its own connection. */
 export const BUSY_TIMEOUT_MS = 5000;
-/** Pauses between attempts while another process holds the write lock; the event loop is free meanwhile (ADR-038).
+/** Pauses between attempts while another process holds the write lock; the event loop is free meanwhile.
  *  Spent, the write fails as a `conflict`. */
 export const CONTENTION_BACKOFF_MS: readonly number[] = [10, 25, 50, 100, 250, 500, 1000];
-/** No lock wait inside SQLite: libsql is synchronous, so any wait blocks the event loop (ADR-036 §2, ADR-038). */
+/** No lock wait inside SQLite: libsql is synchronous, so any wait blocks the event loop. */
 export const NEVER_BLOCK_IN_SQLITE_MS = 0;
 
 type DbConfig = Pick<Config, 'DB_PATH' | 'PATTY_DB_KEY' | 'PATTY_DB_KEY_FILE' | 'KEY_LOCK_PATH'>;
@@ -171,10 +171,10 @@ export const findEncryptionKey = async (config: DbConfig): Promise<string | null
 };
 
 /** Best-effort: WAL is verified to work with libSQL's encryption-at-rest in this project's target
- *  environments, but a build lacking WAL support degrades to the engine's serialized, backed-off writes alone (ADR-024
- *  Consequences, ADR-038) rather than failing the whole DB open. `PRAGMA journal_mode = WAL` does not throw
- *  when WAL can't be applied — SQLite silently keeps the prior mode and reports it back in the
- *  result row — so the applied mode is checked explicitly, not just the thrown-exception path.
+ *  environments, but a build lacking WAL support degrades to the engine's serialized, backed-off writes alone
+ *  rather than failing the whole DB open. `PRAGMA journal_mode = WAL` does not throw when WAL can't be applied —
+ *  SQLite silently keeps the prior mode and reports it back in the result row — so the applied mode is
+ *  checked explicitly, not just the thrown-exception path.
  *  Exported so the silent-fallback path (unreachable through `openDatabase`'s always-file-backed
  *  `DB_PATH`) has direct unit coverage against a real in-memory client. */
 export const enableWal = async (client: ReturnType<typeof createClient>): Promise<void> => {
@@ -213,7 +213,7 @@ export const openDatabaseWithKey = async (
   // mode 0o700 applies only when the directory is first created; pre-existing directories
   // keep their current permissions (Node does not retroactively tighten them).
   mkdirSync(dirname(config.DB_PATH), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
-  // `timeout` applies to every connection libsql pools, which a PRAGMA on one connection would not (ADR-038).
+  // `timeout` applies to every connection libsql pools, which a PRAGMA on one connection would not.
   const client = createClient({
     url: pathToFileURL(config.DB_PATH).href,
     encryptionKey,
@@ -241,8 +241,8 @@ const openSiblingClient = async (
 
 /** A second, independent connection to the same database file, waiting at most `busyTimeoutMs` for a lock. libsql
  *  replaces a client's connection after every transaction, so anything that needs one stable connection (SQLite's
- *  `data_version` is per connection) or must not disturb the engine's own (a short lock wait) takes this one and
- *  never runs a transaction on it. Close it with `closeDatabase`. */
+ *  `data_version` is per connection) or must not disturb the engine's own (a short lock wait) takes this one. A
+ *  `data_version` reader never runs a transaction on it. Close it with `closeDatabase`. */
 export const openSibling = (db: Db, busyTimeoutMs: number): Promise<Db> => {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0) {
     return Promise.reject(
@@ -255,51 +255,72 @@ export const openSibling = (db: Db, busyTimeoutMs: number): Promise<Db> => {
 };
 
 /** The connection an engine's write transactions run on, one per database handle: closed with it. */
-const writerConnections = new WeakMap<Db, { current: Promise<Db> | undefined }>();
+type WriteSide = { connection: Promise<Db> | undefined; closed: boolean; runner: WriteRunner | undefined };
+
+const writeSides = new WeakMap<Db, WriteSide>();
 
 const closeClient = (db: Db): void => {
   (db as Db & { $client?: ReturnType<typeof createClient> }).$client?.close();
 };
 
-/** Releases the libSQL connection a short-lived process (the CLI) opened, so it can end by itself. Drizzle keeps
- *  the client on `$client` at runtime without typing it on `LibSQLDatabase`. Takes the write connection with it. */
+/** Releases the libSQL connection a short-lived process (the CLI) opened, so it can end by itself, and the write
+ *  connection that goes with it. Drizzle keeps the client on `$client` at runtime without typing it on
+ *  `LibSQLDatabase`. */
 export const closeDatabase = (db: Db): void => {
-  const writer = writerConnections.get(db)?.current;
-  writerConnections.delete(db);
-  void writer?.then(closeClient, () => undefined);
+  const side = writeSides.get(db);
+  if (side) {
+    side.closed = true;
+    void side.connection?.then(closeClient, () => undefined);
+    side.connection = undefined;
+  }
   closeClient(db);
 };
 
-/** Adapts libSQL Drizzle's `Db.transaction` to the effect engine's `TransactionRunner` port (ADR-030 Phase 1) —
- *  `diplomat/db/effects.ts`'s `runEffects`/`runEffectsSequence` call `runInTransaction` and never name
- *  `Db.transaction` directly; this is the one place, at the composition root's binding, that still does. One
- *  transaction at a time per process, on a write connection of its own that never waits for a lock (ADR-038). No
- *  explicit return-type annotation: the object literal structurally satisfies `TransactionRunner<Tx>` without this
- *  adapter-side file importing that port type from the engine. */
-export const createTransactionRunner = (db: Db) => {
-  const writer = writerConnections.get(db) ?? { current: undefined };
-  writerConnections.set(db, writer);
-  const connection = (): Promise<Db> =>
-    (writer.current ??= openSibling(db, NEVER_BLOCK_IN_SQLITE_MS).catch((cause: unknown) => {
-      writer.current = undefined;
-      throw cause;
-    }));
-  // libsql 0.18 leaves a statement that failed with SQLITE_BUSY unfinished on its pooled connection until the garbage
-  // collector finalizes it, and every later COMMIT on that connection fails with "SQL statements in progress". The
-  // write connection is only this runner's, so a busy failure retires it and the next attempt opens a clean one.
-  const retire = (failed: Db): void => {
-    writer.current = undefined;
-    closeClient(failed);
-  };
-  return serializeTransactions({
+/** The effect engine's `TransactionRunner` port over libSQL, as this adapter builds it. */
+type WriteRunner = ReturnType<typeof serializeTransactions<Tx>>;
+
+const writeSideOf = (db: Db): WriteSide => {
+  const existing = writeSides.get(db);
+  if (existing) return existing;
+  const created: WriteSide = { connection: undefined, closed: false, runner: undefined };
+  writeSides.set(db, created);
+  return created;
+};
+
+const writeConnection = (db: Db, side: WriteSide): Promise<Db> => {
+  if (side.closed) return Promise.reject(new Error(`${LOG_PREFIX} this database handle is closed`));
+  // A handle `openDatabase` did not open (a test's own client) has no way to open a sibling: it writes on itself.
+  if (!siblingOpeners.has(db)) return Promise.resolve(db);
+  return (side.connection ??= openSibling(db, NEVER_BLOCK_IN_SQLITE_MS).catch((cause: unknown) => {
+    side.connection = undefined;
+    throw cause;
+  }));
+};
+
+// libsql 0.18 leaves a statement that failed with SQLITE_BUSY unfinished on its pooled connection until the garbage
+// collector finalizes it, and every later COMMIT on that connection fails with "SQL statements in progress". The
+// write connection is only the runner's own, so a busy failure retires it and the next attempt opens a clean one.
+const retireWriteConnection = (side: WriteSide, failed: Db): void => {
+  side.connection = undefined;
+  closeClient(failed);
+};
+
+/** Adapts libSQL Drizzle's `Db.transaction` to the effect engine's `TransactionRunner` port: `runEffects` and
+ *  `runEffectsSequence` call `runInTransaction` and never name `Db.transaction` directly; this is the one place, at
+ *  the composition root's binding, that still does. One runner per handle, so one transaction at a time per process,
+ *  on a write connection of its own that never waits for a lock. */
+export const createTransactionRunner = (db: Db): WriteRunner => {
+  const side = writeSideOf(db);
+  side.runner ??= serializeTransactions({
     runInTransaction: async <T>(work: (tx: Tx) => Promise<T>): Promise<T> => {
-      const writing = await connection();
+      const writing = await writeConnection(db, side);
       try {
         return await writing.transaction(work);
       } catch (cause) {
-        if (isSqliteBusy(cause)) retire(writing);
+        if (isSqliteBusy(cause) && writing !== db) retireWriteConnection(side, writing);
         throw cause;
       }
     },
   });
+  return side.runner;
 };
