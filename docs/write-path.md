@@ -114,8 +114,16 @@ and its failure isolation) is the package's to document — see the pointer abov
 - **Composition-root binding** (`composition/runtime.ts`, `test/integration/app-builder.ts`). The `EngineContext` is bound to the
   SQLite adapter and PATTY's own error: `diplomat/db/driver.ts`'s `createTransactionRunner(db)` is `runner`,
   `diplomat/db/sqlite-errors.ts`'s `isSqliteBusy` is `isTransientContention` (`SQLITE_BUSY` and
-  `SQLITE_BUSY_SNAPSHOT`, matched on the driver error's base `.code`; `busy_timeout` in `driver.ts` absorbs the
-  common case, ADR-024), and `() => conflict` (`models/error.ts`) is `conflictError`. `E` is `AppError`.
+  `SQLITE_BUSY_SNAPSHOT`, matched on the driver error's base `.code`), and `() => conflict` (`models/error.ts`) is
+  `conflictError`. `E` is `AppError`.
+- **Serialized writes, no wait inside SQLite (ADR-038).** `createTransactionRunner` wraps the runner in the package's
+  `serializeTransactions`: one transaction at a time per process, in arrival order, on a write connection that never
+  waits for a lock (`NEVER_BLOCK_IN_SQLITE_MS`; a busy failure retires that connection, see the ADR). A lock another
+  process holds fails the transaction at once; the engine context's `contentionBackoffMs` (`CONTENTION_BACKOFF_MS`: 10,
+  25, 50, 100, 250, 500, 1000 ms) then pauses asynchronously before each re-run of the flow, and once the pauses are
+  spent the write ends as `conflict`. `VersionConflict` retries immediately under its own budget. A flow therefore
+  starts its reads in the gather step and never starts a write from inside a transaction or an applier: it would wait
+  for its own caller.
 - **The `ApplierRegistry`** is assembled once there, one `EntityApplier` per PATTY entity tag.
 - **Typed `Tx`.** `diplomat/db/effects.ts` re-exports the package's `EntityApplier`/`ApplierRegistry`/`ReadBack`
   specialized with PATTY's own `Tx`.

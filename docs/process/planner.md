@@ -73,7 +73,9 @@ this change and if the PR description."*
    - **effect-runner** — whether anything belongs in `@rfc0/effect-runner` instead.
    - **PR description** — what it should say (what, why, visible change, data change and backup, tests, known limits).
    - **One fix prompt**, then **Merge**: the squash title, the release it gives, and the live check.
-5. **Verify before claiming.** Read the code a finding points at; run the arithmetic or the scenario; check
+5. **An `@rfc0/effect-runner` change follows the same loop with that repo's own rules**, `/engine-review` and its
+   `docs/process/workflow.md` (release: a `chore: release` PR, a GitHub Release, then the npm approval).
+6. **Verify before claiming.** Read the code a finding points at; run the arithmetic or the scenario; check
    `package.json` scripts and real file contents. Several past mistakes came from assuming (a port the script pins, a
    `git branch -d` that refuses after a squash-merge, a `check` that does not advance a version).
 

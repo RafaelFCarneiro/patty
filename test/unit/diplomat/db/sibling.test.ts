@@ -11,7 +11,8 @@ vi.mock('@libsql/client', async (importOriginal) => ({
   createClient: libsql.createClient,
 }));
 
-const { openDatabaseWithKey, openSibling } = await import('../../../../src/diplomat/db/driver.js');
+const { NEVER_BLOCK_IN_SQLITE_MS, openDatabaseWithKey, openSibling } =
+  await import('../../../../src/diplomat/db/driver.js');
 
 const client = (execute: () => Promise<unknown>) => ({ execute: vi.fn(execute), close: vi.fn() });
 const WAL_ROW = { rows: [{ journal_mode: 'wal' }] };
@@ -29,21 +30,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('openSibling — releasing what it opened', () => {
-  it('closes the sibling client when its busy_timeout setup fails, then rethrows', async () => {
-    const main = client(async () => WAL_ROW);
-    const failure = new Error('database is locked');
-    const sibling = client(async () => Promise.reject(failure));
-    libsql.createClient.mockReturnValueOnce(main).mockReturnValueOnce(sibling);
-    const db = await openDatabaseWithKey({ DB_PATH: join(dir, 'p.db') }, 'a'.repeat(64));
-
-    await expect(openSibling(db, 50)).rejects.toBe(failure);
-
-    expect(sibling.close).toHaveBeenCalledOnce();
-    expect(main.close).not.toHaveBeenCalled();
-  });
-
-  it('keeps the sibling open when its setup succeeds: closing is the caller’s', async () => {
+describe('openSibling — its own lock wait', () => {
+  it('passes the wait to libsql as the client’s timeout, with no PRAGMA', async () => {
     const main = client(async () => WAL_ROW);
     const sibling = client(async () => ({ rows: [] }));
     libsql.createClient.mockReturnValueOnce(main).mockReturnValueOnce(sibling);
@@ -51,7 +39,18 @@ describe('openSibling — releasing what it opened', () => {
 
     await openSibling(db, 50);
 
-    expect(sibling.execute).toHaveBeenCalledWith('PRAGMA busy_timeout = 50');
+    expect(libsql.createClient).toHaveBeenLastCalledWith(expect.objectContaining({ timeout: 50 }));
+    expect(sibling.execute).not.toHaveBeenCalled();
     expect(sibling.close).not.toHaveBeenCalled();
+  });
+
+  it('opens the main client with no lock wait and never asserts a PRAGMA on it', async () => {
+    const main = client(async () => WAL_ROW);
+    libsql.createClient.mockReturnValueOnce(main);
+
+    await openDatabaseWithKey({ DB_PATH: join(dir, 'p.db') }, 'a'.repeat(64));
+
+    expect(libsql.createClient).toHaveBeenCalledWith(expect.objectContaining({ timeout: NEVER_BLOCK_IN_SQLITE_MS }));
+    expect(main.execute).not.toHaveBeenCalledWith(expect.stringContaining('busy_timeout'));
   });
 });

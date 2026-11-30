@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { seedAsBefore } from './legacy-seed.js';
-import { BUSY_TIMEOUT_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
+import { NEVER_BLOCK_IN_SQLITE_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
 import { DATA_REWRITING_MIGRATIONS } from '../../../src/diplomat/db/migrations.js';
 import { applyPendingMigrationsHolding, MIGRATIONS_TABLE } from '../../../src/diplomat/db/migration-barrier.js';
 import { backupPath } from '../../../src/diplomat/db/safety-copy.js';
@@ -114,6 +114,8 @@ const ownerRows = (db: Db) =>
   db.all<{ id: string; username: string | null; password_hash: string | null; role: string; version: number }>(
     sql`SELECT id, username, password_hash, role, version FROM users`,
   );
+
+const BARRIER_WAIT_MS = 50;
 
 describe('migration 0018 — the owner row (ADR-033 §7)', () => {
   it('lists the auth migration as data-rewriting, in one place', () => {
@@ -372,7 +374,7 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
         // Pinned, so "equal" can't mean "equally wrong": foreign keys enforced, the busy timeout on this connection.
         expect(await pragmasOf(viaBarrier)).toEqual({
           foreignKeys: [{ foreign_keys: 1 }],
-          busyTimeout: [{ timeout: BUSY_TIMEOUT_MS }],
+          busyTimeout: [{ timeout: NEVER_BLOCK_IN_SQLITE_MS }],
         });
         expect(await pragmasOf(viaBarrier)).toEqual(await pragmasOf(viaDrizzle));
         expect(await pragmasOf(viaBarrier)).toEqual(await pragmasOf(reopened));
@@ -448,12 +450,17 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
       const legacy = await open();
       await legacyBootstrap(legacy, preAuthFolder);
       await seedDomainData(legacy);
-      await legacy.run(sql`PRAGMA busy_timeout = 50`); // the first connection's wait, shortened for the test
       const holder = await intruder();
       const writing = await holder.transaction('write');
 
       await expect(
-        applyPendingMigrationsHolding(legacy, REAL_MIGRATIONS_FOLDER, async () => undefined),
+        applyPendingMigrationsHolding(
+          legacy,
+          REAL_MIGRATIONS_FOLDER,
+          async () => undefined,
+          undefined,
+          BARRIER_WAIT_MS,
+        ),
       ).rejects.toThrow(/another PATTY process is writing/);
 
       await writing.rollback();

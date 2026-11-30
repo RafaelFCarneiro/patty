@@ -1,7 +1,7 @@
 import type { Client, Transaction } from '@libsql/client';
 import type { SqlReader } from './tenancy-integrity.js';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
-import { assertBusyTimeout, type Db } from './driver.js';
+import { BUSY_TIMEOUT_MS, closeDatabase, openSibling, type Db } from './driver.js';
 import { isSqliteBusy } from './sqlite-errors.js';
 import { LOG_PREFIX, PRODUCT_NAME } from '../../models/package.js';
 
@@ -41,10 +41,25 @@ export const applyPendingMigrationsHolding = async (
   migrationsFolder: string,
   whileHeld: () => Promise<void>,
   verify: (migrated: SqlReader) => Promise<void> = async () => undefined,
+  barrierWaitMs = BUSY_TIMEOUT_MS,
 ): Promise<void> => {
-  const { $client: client } = db as Db & { $client: Client };
   const migrations = readMigrationFiles({ migrationsFolder });
 
+  const sibling = await openSibling(db, barrierWaitMs);
+  try {
+    await runBarrier(sibling, migrations, whileHeld, verify);
+  } finally {
+    closeDatabase(sibling);
+  }
+};
+
+const runBarrier = async (
+  sibling: Db,
+  migrations: readonly Migration[],
+  whileHeld: () => Promise<void>,
+  verify: (migrated: SqlReader) => Promise<void>,
+): Promise<void> => {
+  const { $client: client } = sibling as Db & { $client: Client };
   await client.execute('PRAGMA foreign_keys=off');
   const barrier = await openWriteBarrier(client);
   try {
@@ -58,7 +73,6 @@ export const applyPendingMigrationsHolding = async (
     throw cause;
   } finally {
     barrier.close();
-    await assertBusyTimeout(client);
   }
 };
 

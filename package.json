@@ -74,7 +74,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/keyring": "^2.1.2",
     "@node-rs/argon2": "^2.2.2",
-    "@rfc0/effect-runner": "^1.0.0",
+    "@rfc0/effect-runner": "^1.2.0",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.12.8",
     "jsonc-parser": "^3.3.1",

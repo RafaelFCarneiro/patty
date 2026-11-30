@@ -340,8 +340,8 @@ describe('runEffects — generic versioned unit of work (ADR-021 phase 1)', () =
     expect(await readIds(seed.id)).toHaveLength(1);
   });
 
-  it('an empty persist batch (a dry-run preview flow) skips db.transaction entirely', async () => {
-    const transactionSpy = vi.spyOn(db, 'transaction');
+  it('an empty persist batch (a dry-run preview flow) skips the transaction runner entirely', async () => {
+    const transactionSpy = vi.spyOn(runner, 'runInTransaction');
 
     const result = await runEffects({ runner, isTransientContention, conflictError }, registry, () =>
       okAsync({ persist: [], response: 'preview' }),

@@ -1,6 +1,6 @@
 # ADR-024: Local SQLite concurrency posture — WAL + busy_timeout + retry on SQLITE_BUSY
 
-**Status:** Accepted · **Date:** 2026-07-25 · **Deciders:** Rafael · Addresses the **physical** write-contention
+**Status:** Accepted · **Date:** 2026-07-25 · **Deciders:** Rafael · §2 revised by ADR-038 · Addresses the **physical** write-contention
 axis left open after ADR-015→022 solved **logical** atomicity. Relates to **ADR-004** (local-first encrypted
 libSQL), **ADR-007** (stdio the default transport, HTTP opt-in), and the effect runner (**ADR-022**).
 
@@ -41,7 +41,8 @@ plus one architectural clarification.
    the single writer; the REST-sidecar-reads + MCP-writes mix stops contending on the reader/writer boundary.
    WAL is a persistent file property (set once, harmless to re-assert each open).
 
-2. **`busy_timeout`** — `PRAGMA busy_timeout = BUSY_TIMEOUT_MS` (proposed **5000**) on **every** connection open
+2. **`busy_timeout`** (revised by ADR-038: no lock wait inside SQLite) —
+   `PRAGMA busy_timeout = BUSY_TIMEOUT_MS` (proposed **5000**) on **every** connection open
    (busy_timeout is per-connection). A contended writer now *waits* up to that budget for the lock instead of
    throwing. This alone removes essentially all user-visible `SQLITE_BUSY`.
 

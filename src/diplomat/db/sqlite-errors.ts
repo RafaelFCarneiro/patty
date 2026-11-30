@@ -42,7 +42,7 @@ export const isForeignKeyConstraintViolation = (cause: unknown): boolean =>
   matchesExtendedCode(cause, SQLITE_FOREIGN_KEY_CONSTRAINT_CODE);
 
 /** Same `.cause`-chain walk, matched on the base `.code` so every busy variant is covered by one
- *  check. A transient physical lock-contention condition (busy_timeout exhausted, or a WAL
- *  checkpoint-starvation snapshot conflict) — `applyBatch` (`diplomat/db/effects.ts`) treats it as
- *  retryable the same way it treats a `VersionConflict` (ADR-024). */
+ *  check. A transient physical lock-contention condition (the lock is held by another process and
+ *  was refused at once, or a WAL checkpoint-starvation snapshot conflict) — the engine retries it after the
+ *  `contentionBackoffMs` pauses. */
 export const isSqliteBusy = (cause: unknown): boolean => matchesCode(cause, SQLITE_BUSY_CODE);

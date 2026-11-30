@@ -6,10 +6,11 @@ const execute = vi.fn();
 const close = vi.fn();
 const rollback = vi.fn();
 const transaction = vi.fn();
+const createClient = vi.fn((_config: unknown) => ({ execute, close, transaction }));
 
 vi.mock('@libsql/client', async (importOriginal) => ({
   ...(await importOriginal<typeof LibsqlClient>()),
-  createClient: () => ({ execute, close, transaction }),
+  createClient: (config: unknown) => createClient(config),
 }));
 
 const { NEVER_BLOCK_IN_SQLITE_MS } = await import('../../../../src/diplomat/db/driver.js');
@@ -29,14 +30,15 @@ afterEach(() => {
   close.mockReset();
   rollback.mockReset();
   transaction.mockReset();
+  createClient.mockClear();
 });
 
 describe('tryExclusiveLock', () => {
   it('never blocks inside SQLite, then takes the client’s write transaction', async () => {
-    execute.mockResolvedValue(undefined);
     const lock = await tryExclusiveLock('/data/demo.db.lock');
     expect(lock).not.toBeNull();
-    expect(statementsRun()).toEqual([`PRAGMA busy_timeout = ${NEVER_BLOCK_IN_SQLITE_MS}`]);
+    expect(createClient).toHaveBeenCalledWith(expect.objectContaining({ timeout: NEVER_BLOCK_IN_SQLITE_MS }));
+    expect(statementsRun()).toEqual([]);
     expect(transaction).toHaveBeenCalledExactlyOnceWith('write');
   });
 

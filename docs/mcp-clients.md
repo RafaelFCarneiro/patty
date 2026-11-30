@@ -209,9 +209,9 @@ not reachable from other devices on your network, only from this machine (and it
 Stdio servers are spawned **per client connection**: running Desktop and Cowork/Code together, or
 reconnecting a client without its first server exiting, means two `patty` processes hold two separate
 connections to the same `patty.db` file. PATTY makes this graceful rather than fatal — WAL mode
-plus a `busy_timeout` on every connection means a contended writer waits for the lock instead of throwing, and
-`runEffects` bounded-retries any `SQLITE_BUSY` that outlives the timeout — but it is still two writers on one
-file. For heavy multi-client use, prefer the single shared **HTTP transport** below instead: one process, one
+one write at a time per process, and no lock wait inside SQLite mean a contended writer pauses asynchronously for up
+to about two seconds while another process holds the lock, so the server never freezes. A write that outlasts the
+pauses fails as `conflict` and can be repeated — but it is still two writers on one file. For heavy multi-client use, prefer the single shared **HTTP transport** below instead: one process, one
 connection, no cross-process contention at all.
 
 ## HTTP transport (opt-in, `MCP_TRANSPORT=http`)

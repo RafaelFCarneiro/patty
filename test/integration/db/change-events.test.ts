@@ -10,7 +10,14 @@ import {
   changeLogStore,
   type SqliteChangeLog,
 } from '../../../src/diplomat/db/change-events.js';
-import { BUSY_TIMEOUT_MS, closeDatabase, openDatabase, openSibling, type Db } from '../../../src/diplomat/db/driver.js';
+import {
+  BUSY_TIMEOUT_MS,
+  closeDatabase,
+  NEVER_BLOCK_IN_SQLITE_MS,
+  openDatabase,
+  openSibling,
+  type Db,
+} from '../../../src/diplomat/db/driver.js';
 import type { ChangeEvent } from '../../../src/models/tenancy.js';
 import { holdWriteLock } from '../../unit/fixtures/write-lock.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
@@ -236,7 +243,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       expect(entitiesOf(await store.readAfter(0, 'none', 10))).toEqual(['during the engine’s transaction']);
     });
 
-    it('leaves the main connection’s own lock wait untouched by the store’s', async () => {
+    it('leaves the main connection’s lock wait (none) untouched by the store’s', async () => {
       const busyTimeout = async () => (await db.all<{ timeout: number }>(sql`PRAGMA busy_timeout`))[0]?.timeout;
       const before = await busyTimeout();
 
@@ -244,8 +251,8 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
         await expect(store.append(record(['blocked']))).rejects.toThrow();
       });
 
-      expect(before).toBe(BUSY_TIMEOUT_MS);
-      expect(await busyTimeout()).toBe(BUSY_TIMEOUT_MS);
+      expect(before).toBe(NEVER_BLOCK_IN_SQLITE_MS);
+      expect(await busyTimeout()).toBe(NEVER_BLOCK_IN_SQLITE_MS);
     });
 
     it('recovers once the lock is released: the next append lands, the failed one left no row', async () => {
