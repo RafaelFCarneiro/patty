@@ -33,6 +33,7 @@ export type StubElement = {
   setAttribute: () => void;
   getAttribute: () => string | null;
   reset: () => void;
+  focus: () => void;
   [key: string]: unknown;
 };
 
@@ -66,6 +67,7 @@ export const makeStubElement = (): StubElement => {
     setAttribute() {},
     getAttribute: () => null,
     reset() {},
+    focus() {},
   };
   return el;
 };

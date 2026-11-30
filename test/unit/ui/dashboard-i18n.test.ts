@@ -965,6 +965,34 @@ describe('tags.html and dashboards.html answer every action in the page language
     },
   );
 
+  describe.each(LANGUAGES)('a successful write in %s', (tag, key) => {
+    it.each(ACTIONS.filter((action) => action.name.includes('succeeds')))(
+      '$page: $name reports once, raises no error and goes on to its follow-up',
+      async (action) => {
+        const { sandbox, document } = loadFragment(action.page, { locale: tag });
+        document.createElement = () => ({ ...makeStubElement(), click() {} });
+        const errors: unknown[][] = [];
+        sandbox.console.error = (...args: unknown[]) => errors.push(args);
+        const requested: string[] = [];
+        sandbox.fetch = (url: string, init?: { method?: string }) => (
+          requested.push(`${init?.method ?? 'GET'} ${url}`),
+          Promise.resolve(action.answer)
+        );
+        await action.run(sandbox, document);
+        const subject = action.page === 'tags' ? 'work' : 'overview';
+        const success = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
+        const toasts = document.getElementById('toast-container').children as { innerHTML: string }[];
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0]?.innerHTML).toContain(success);
+        expect(errors).toEqual([]);
+        const list = action.page === 'tags' ? '/api/tags' : '/api/dashboards';
+        expect(requested.filter((request) => request === `GET ${list}`)).toHaveLength(
+          action.name.startsWith('download') ? 0 : 1,
+        );
+      },
+    );
+  });
+
   it.each(ACTIONS.filter((action) => action.fetches !== false && !/^(load|list|source)/.test(action.name)))(
     "$page: $name still reports in its own words when the next dashboard's script replaced the page",
     async (action) => {
