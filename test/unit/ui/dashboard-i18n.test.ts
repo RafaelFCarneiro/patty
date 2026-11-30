@@ -629,6 +629,7 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
       [
         ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
         ...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g),
+        ...[...source.matchAll(/capture\(\[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? '').matchAll(/'(\w+)'/g)]),
       ].map((match) => match[1]),
     );
     const missing = TABLE_LANGUAGES.flatMap((locale) =>
@@ -789,6 +790,13 @@ describe('tags.html and dashboards.html answer every action in the page language
       answer: refused,
       run: (s, d) => (withName(d, '  '), s.handleCreateTag(submit)),
       toast: 'toast_name_required',
+    },
+    {
+      page: 'tags',
+      name: 'create succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s, d) => (withName(d, 'work'), s.handleCreateTag(submit)),
+      toast: 'toast_success_tag_created',
     },
     {
       page: 'tags',
@@ -954,6 +962,27 @@ describe('tags.html and dashboards.html answer every action in the page language
       supersede();
       await pending;
       expect(cleared).toEqual([]);
+    },
+  );
+
+  it.each(ACTIONS.filter((action) => action.fetches !== false && !/^(load|list|source)/.test(action.name)))(
+    "$page: $name still reports in its own words when the next dashboard's script replaced the page",
+    async (action) => {
+      const { sandbox, document, replaceWith } = loadFragment(action.page, { locale: 'en-US' });
+      document.createElement = () => ({ ...makeStubElement(), click() {} });
+      const own = sandbox.TRANSLATIONS.en[action.toast] as string;
+      const answer = action.answer;
+      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(sandbox, document);
+      replaceWith(action.page === 'tags' ? 'dashboards' : 'tags');
+      await pending;
+      const expected = own
+        .replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+        .replaceAll('"', '&quot;')
+        .replace('{name}', '.+?');
+      const shown = document.getElementById('toast-container').innerHTML as string;
+      expect(shown).toMatch(new RegExp(expected));
+      expect(shown).not.toMatch(/toast_/);
     },
   );
 

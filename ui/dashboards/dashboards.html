@@ -684,6 +684,12 @@ function tFill(key, values) {
     return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
 }
 
+// A write that completes after the page was replaced reports through the next page's globals, so its texts are
+// resolved here, before the first await, while t and TRANSLATIONS are still this page's.
+function capture(keys, values) {
+    return Object.fromEntries(keys.map(key => [key, tFill(key, values)]));
+}
+
 function translatePage() {
     const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
 
@@ -854,6 +860,7 @@ function translatePage() {
             }
 
             const isActiveFragment = window.PATTY.current();
+            const texts = capture(['toast_upload_success', 'toast_upload_error', 'toast_upload_network_error'], { name });
             formLoading.classList.add('active');
             try {
                 const res = await fetch('/api/dashboards', {
@@ -863,7 +870,7 @@ function translatePage() {
                 });
 
                 if (res.ok) {
-                    showToast(tFill('toast_upload_success', { name }));
+                    showToast(texts.toast_upload_success);
                     if (!isActiveFragment()) return;
                     // Reset fields
                     nameField.value = '';
@@ -873,11 +880,11 @@ function translatePage() {
                     uploadedHtmlContent = '';
                     await loadDashboards();
                 } else {
-                    showToast(t('toast_upload_error'), "error");
+                    showToast(texts.toast_upload_error, "error");
                 }
             } catch (err) {
                 console.error("Error uploading dashboard:", err);
-                showToast(t('toast_upload_network_error'), "error");
+                showToast(texts.toast_upload_network_error, "error");
             } finally {
                 if (isActiveFragment()) formLoading.classList.remove('active');
             }
@@ -917,20 +924,21 @@ function translatePage() {
                 return;
             }
             const isActiveFragment = window.PATTY.current();
+            const texts = capture(['toast_delete_success', 'toast_delete_error', 'toast_delete_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`, {
                     method: 'DELETE'
                 });
                 if (res.ok) {
-                    showToast(tFill('toast_delete_success', { name }));
+                    showToast(texts.toast_delete_success);
                     if (isActiveFragment()) await loadDashboards();
                 } else {
-                    showToast(t('toast_delete_error'), "error");
+                    showToast(texts.toast_delete_error, "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
-                showToast(t('toast_delete_network_error'), "error");
+                showToast(texts.toast_delete_network_error, "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -941,6 +949,7 @@ function translatePage() {
             // Same reasoning as viewDashboardHtml: GET /ui/:name serves the shell, not this
             // dashboard's own fragment — read GET /api/dashboards/:name's `html` field instead.
             const isActiveFragment = window.PATTY.current();
+            const texts = capture(['toast_download_started', 'toast_download_error', 'toast_download_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`);
@@ -952,13 +961,13 @@ function translatePage() {
                     link.download = `${name}.html`;
                     link.click();
                     URL.revokeObjectURL(link.href);
-                    showToast(tFill('toast_download_started', { name }));
+                    showToast(texts.toast_download_started);
                 } else {
-                    showToast(t('toast_download_error'), "error");
+                    showToast(texts.toast_download_error, "error");
                 }
             } catch (err) {
                 console.error("Error downloading file:", err);
-                showToast(t('toast_download_network_error'), "error");
+                showToast(texts.toast_download_network_error, "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }

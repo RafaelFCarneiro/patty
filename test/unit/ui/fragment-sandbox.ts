@@ -93,6 +93,9 @@ export type FragmentSandbox = {
   reload(): void;
   // Starts another load of the dashboard, as the shell does: functions from PATTY.current() taken before turn false.
   supersede(): void;
+  // Navigates to another dashboard, as the shell does: the other fragment's script runs in the same window, so its
+  // globals (t, TRANSLATIONS, showToast, …) replace this fragment's.
+  replaceWith(other: string): void;
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -171,6 +174,8 @@ export const loadFragment = (
 
   const html = readFileSync(dashboardPath(name), 'utf-8');
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+  const scriptOf = (page: string) =>
+    readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
   const reload = () => void vm.runInContext(script, sandbox, { filename: dashboardPath(name) });
   reload();
   return {
@@ -182,5 +187,9 @@ export const loadFragment = (
       reload();
     },
     supersede: () => void (loadTicket += 1),
+    replaceWith: (other) => {
+      loadTicket += 1;
+      vm.runInContext(scriptOf(other), sandbox, { filename: dashboardPath(other) });
+    },
   };
 };

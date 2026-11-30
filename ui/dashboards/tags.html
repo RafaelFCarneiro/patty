@@ -388,6 +388,7 @@
             }
 
             const isActiveFragment = window.PATTY.current();
+            const texts = capture(['toast_success_tag_created', 'toast_create_duplicate', 'toast_create_error', 'toast_create_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch('/api/tags', {
@@ -397,21 +398,21 @@
                 });
 
                 if (res.ok) {
-                    showToast(tFill('toast_success_tag_created', { name }));
+                    showToast(texts.toast_success_tag_created);
                     if (!isActiveFragment()) return;
                     toggleAddTagForm();
                     await loadTagsData();
                 } else {
                     const errData = await res.json().catch(() => ({}));
                     if (errData.error?.code === DUPLICATE_NAME_CODE) {
-                        showToast(t('toast_create_duplicate'), "error");
+                        showToast(texts.toast_create_duplicate, "error");
                     } else {
-                        showToast(t('toast_create_error'), "error");
+                        showToast(texts.toast_create_error, "error");
                     }
                 }
             } catch (err) {
                 console.error("Error creating tag:", err);
-                showToast(t('toast_create_network_error'), "error");
+                showToast(texts.toast_create_network_error, "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -424,6 +425,7 @@
             }
 
             const isActiveFragment = window.PATTY.current();
+            const texts = capture(['toast_success_tag_deleted', 'toast_delete_error', 'toast_delete_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/tags/${encodeURIComponent(id)}`, {
@@ -431,14 +433,14 @@
                 });
 
                 if (res.ok) {
-                    showToast(tFill('toast_success_tag_deleted', { name }));
+                    showToast(texts.toast_success_tag_deleted);
                     if (isActiveFragment()) await loadTagsData();
                 } else {
-                    showToast(t('toast_delete_error'), "error");
+                    showToast(texts.toast_delete_error, "error");
                 }
             } catch (err) {
                 console.error("Error deleting tag:", err);
-                showToast(t('toast_delete_network_error'), "error");
+                showToast(texts.toast_delete_network_error, "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -549,6 +551,12 @@ function t(key) {
 
 function tFill(key, values) {
     return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
+}
+
+// A write that completes after the page was replaced reports through the next page's globals, so its texts are
+// resolved here, before the first await, while t and TRANSLATIONS are still this page's.
+function capture(keys, values) {
+    return Object.fromEntries(keys.map(key => [key, tFill(key, values)]));
 }
 
 function translatePage() {
