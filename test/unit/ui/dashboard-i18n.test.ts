@@ -1152,3 +1152,26 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     expect(scope.categoryLabel(scope.UNCATEGORIZED_KEY)).toBe(scope.TRANSLATIONS.pt.cat_uncategorized);
   });
 });
+
+const FORMER_PAGE_GLOBALS = [
+  'TRANSLATIONS',
+  'text',
+  't',
+  'tFill',
+  'capture',
+  'translatePage',
+  'currentLocale',
+  'LOCALE_BY_TAG',
+  'showToast',
+  'escapeHtml',
+  'escapeJsAttr',
+];
+
+describe.each(['cards', 'budget', 'tags', 'dashboards'])('%s.html keeps its script private', (name) => {
+  it('leaves none of its tables, helpers or state on the window, only its page object', () => {
+    const { sandbox, scope } = loadFragment(name);
+    expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
+    expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
+    expect(typeof scope.TRANSLATIONS).toBe('object');
+  });
+});

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { bootShellHelpers, makeStubElement, type StubElement } from './fragment-sandbox.js';
 
@@ -161,5 +163,29 @@ describe('PATTY.toast', () => {
       timers.length = 0;
     }).not.toThrow();
     expect(removed).toEqual(['removed']);
+  });
+});
+
+describe('the shell toast container', () => {
+  const uiFile = (name: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../ui/${name}`, import.meta.url)), 'utf-8');
+
+  it('is the element of shell.html that app.js looks up', () => {
+    const id = /var TOAST_CONTAINER_ID = '([\w-]+)'/.exec(uiFile('app.js'))?.[1];
+    expect(id).toBeDefined();
+    expect(uiFile('shell.html')).toContain(`class="toast-container" id="${id}"`);
+  });
+
+  it('shows nothing and does not throw when it is missing', async () => {
+    const shell = await bootShellHelpers('en');
+    expect(() => shell.toast('x', 'warning')).not.toThrow();
+  });
+
+  it('falls back to the info icon for a kind it does not know', async () => {
+    const shown: StubElement[] = [];
+    const container = { ...makeStubElement(), appendChild: (child: StubElement) => void shown.push(child) };
+    const shell = await bootShellHelpers('en', { container, timer: () => undefined });
+    shell.toast('x', 'warning');
+    expect(shown[0]?.innerHTML).toContain('fa-circle-info');
   });
 });

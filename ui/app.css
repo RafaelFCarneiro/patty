@@ -336,6 +336,10 @@ header,
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   color: #fff;
   padding: 1rem 1.5rem;
+}
+
+/* The shell's own toasts (PATTY.toast); other dashboards' .toast rules keep only the base above. */
+#shell-toast-container .toast {
   font-size: 0.85rem;
   font-weight: 500;
   max-width: 340px;
@@ -345,19 +349,23 @@ header,
   animation: toast-in 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.toast.success {
+#shell-toast-container .toast.success {
   border-left: 4px solid var(--income-color);
 }
 
-.toast.error {
+#shell-toast-container .toast.error {
   border-left: 4px solid var(--expense-color);
 }
 
-.toast.success i {
+#shell-toast-container .toast.info {
+  border-left: 4px solid var(--accent-primary);
+}
+
+#shell-toast-container .toast.success i {
   color: var(--income-color);
 }
 
-.toast.error i {
+#shell-toast-container .toast.error i {
   color: var(--expense-color);
 }
 

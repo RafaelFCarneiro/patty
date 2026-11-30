@@ -185,7 +185,8 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     ```
 11. **Format and translate with `window.PATTY`; keep the script private.** The shell sets the page language from the
     user's PATTY locale and exposes
-    `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, escapeHtml, toast, current }`
+    `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n,
+    escapeHtml, toast, current }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
     language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
@@ -200,7 +201,7 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     with `window.PATTY.toast(message, 'success' | 'error' | 'info')` and escape any data put into HTML with
     `window.PATTY.escapeHtml(text)`; do not write your own toast container or escaping helper.
 
-    Wrap the whole script in an IIFE — `(function () { … })();` — so its tables, state and functions stay private to
+    Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,
     `onchange`, …) on one object named for the page: `window.budgetPage = { toggleRow }`, called as
     `onclick="budgetPage.toggleRow('…')"`. Then a request that outlives its page still reads its own table, and the
@@ -254,8 +255,8 @@ specific environment, not the general-purpose fallback.
 - [ ] Every currency-bearing section groups/loops by `currency` — nothing sums two currencies together.
 - [ ] Every section has a loading, empty, and error branch.
 - [ ] Money, numbers and dates are formatted with `window.PATTY.*`, the script runs in an IIFE and exposes only the
-      handlers its markup calls on `window.<name>Page`, and messages go through `window.PATTY.toast`; each chart sits in a `.chart-box` with
-      `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the fragment's own
+      handlers its markup calls on `window.<name>Page`, and messages go through `window.PATTY.toast`; each chart sits
+      in a `.chart-box` with `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the fragment's own
       `<style>` block.
 - [ ] The content is non-empty, does **NOT** start with `<!doctype html>` or have an `<html>` root (the shell
       owns that), and every inline `<script>` is syntactically valid.

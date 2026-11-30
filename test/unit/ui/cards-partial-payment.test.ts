@@ -371,6 +371,7 @@ describe('cards.html unfinished payments', () => {
   it('takes the revert confirmation and the pay error toast from the i18n table, by locale', async () => {
     const texts: string[] = [];
     const toastsOf: string[] = [];
+    const requested: string[] = [];
     const run = async (locale: string) => {
       const { sandbox, scope, toasts } = loadFragment('cards', { locale });
       sandbox.confirm = (text: string) => (texts.push(text), false);
@@ -378,14 +379,20 @@ describe('cards.html unfinished payments', () => {
       scope.accounts = [];
       scope.currentBill = { bill: billA, cardName: card.name, transactions: [], total: 100 };
       await scope.submitRevert('tx-1');
-      sandbox.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'boom' } }) });
+      sandbox.fetch = async (url: string) => {
+        requested.push(url);
+        return { ok: false, status: 400, json: async () => ({ error: { message: 'boom' } }) };
+      };
       await sandbox.cardsPage.openPayModal();
       await sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+      expect(toasts[0]?.kind).toBe('error');
       toastsOf.push(toasts[0]?.message ?? '');
     };
 
     await run('en-US');
     await run('pt-BR');
+
+    expect(requested.filter((url) => url === '/api/bills/pay')).toHaveLength(2);
 
     expect(texts).toEqual([
       'Do you really want to revert the payment on the Nubank bill (6/2026)?',

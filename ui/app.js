@@ -71,10 +71,10 @@
     'transaction',
     'userSettings',
   ];
-  var currentLocale = 'en';
+  var DEFAULT_LANGUAGE = 'en';
+  var currentLocale = DEFAULT_LANGUAGE;
   var HTML_LANG_BY_LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
   var DEFAULT_HTML_LANG = 'en-US';
-  var DEFAULT_LANGUAGE = 'en';
   var TOAST_CONTAINER_ID = 'shell-toast-container';
   var TOAST_KIND_SUCCESS = 'success';
   var TOAST_ICONS = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };

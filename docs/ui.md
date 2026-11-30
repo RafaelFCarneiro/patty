@@ -188,7 +188,8 @@ other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s na
 the `.toast` implementations in `categories.html` (solid background, no backdrop-filter, a different
 animation) and `overview.html` (no container at all — a single persistent `.toast` element toggled by a `.show`
 class instead). The messages of `cards.html`, `budget.html`, `tags.html` and `dashboards.html` come from the
-shell's own toast container (`PATTY.toast`, below), styled by `app.css`. These two still inherit the handful of `.toast`/`.toast-container` properties that *are* universal
+shell's own toast container (`PATTY.toast`, below), styled by `app.css`. `accounts.html`, `categories.html`, `overview.html` and `pending.html` keep their own toast
+code. They still inherit the handful of `.toast`/`.toast-container` properties that *are* universal
 across every consumer (`align-items`, `border`, `border-radius`, `display`, `gap`) from `app.css`'s base —
 they're not fully self-contained — but every property specific to their own divergent shape (background,
 animation, timing, sizing, container geometry) stays in their own `<style>` block, declared explicitly, so
@@ -246,8 +247,8 @@ every guide class against `ui/app.css`):
   reachable.
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
-  `window.PATTY = { locale, current, i18n, escapeHtml, toast, baseCurrency, formatMoney, formatNumber, formatDate,
-  formatDateTime }`; the formatters are all `Intl` with that tag.
+  `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, escapeHtml,
+  toast, current }`; the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
