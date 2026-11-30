@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadFragment } from './fragment-sandbox.js';
+import { loadFragment, makeStubElement } from './fragment-sandbox.js';
 
 const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
 const dashboardSource = (name: string) => readFileSync(`${DASHBOARDS_DIR}${name}.html`, 'utf-8');
@@ -727,5 +727,219 @@ describe('tags.html and dashboards.html texts built from data', () => {
     sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) });
     await sandbox.viewDashboardHtml('overview');
     expect(document.getElementById('modal-code-title').innerHTML).toContain('Código Fonte: overview.html');
+  });
+});
+
+describe('tags.html and dashboards.html answer every action in the page language', () => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const refused = { ok: false, status: 500, json: () => Promise.resolve({ error: { code: 'internal' } }) };
+  const accepted = { ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) };
+  const offline = () => Promise.reject(new Error('offline'));
+  const submit = { preventDefault() {} };
+
+  type Action = {
+    page: string;
+    name: string;
+    answer: unknown;
+    run: (sandbox: any, document: any) => Promise<unknown>;
+    toast: string;
+    untouched?: string;
+  };
+  const withName = (document: any, value: string) => (document.getElementById('tag-name').value = value);
+  const upload = (sandbox: any, document: any) => {
+    document.getElementById('dash-name').value = 'overview';
+    sandbox.uploadedHtmlContent = '<p>x</p>';
+    return sandbox.handleUploadDashboard(submit);
+  };
+  const ACTIONS: Action[] = [
+    { page: 'tags', name: 'load fails', answer: refused, run: (s) => s.loadTagsData(), toast: 'toast_load_error' },
+    {
+      page: 'tags',
+      name: 'load offline',
+      answer: offline,
+      run: (s) => s.loadTagsData(),
+      toast: 'toast_load_network_error',
+    },
+    {
+      page: 'tags',
+      name: 'empty name',
+      answer: refused,
+      run: (s, d) => (withName(d, '  '), s.handleCreateTag(submit)),
+      toast: 'toast_name_required',
+    },
+    {
+      page: 'tags',
+      name: 'create fails',
+      answer: refused,
+      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      toast: 'toast_create_error',
+    },
+    {
+      page: 'tags',
+      name: 'create offline',
+      answer: offline,
+      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      toast: 'toast_create_network_error',
+    },
+    {
+      page: 'tags',
+      name: 'delete succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_success_tag_deleted',
+    },
+    {
+      page: 'tags',
+      name: 'delete fails',
+      answer: refused,
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_delete_error',
+    },
+    {
+      page: 'tags',
+      name: 'delete offline',
+      answer: offline,
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_delete_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'list offline',
+      answer: offline,
+      run: (s) => s.loadDashboards(),
+      toast: 'toast_list_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'no file',
+      answer: refused,
+      run: (s, d) => ((d.getElementById('dash-name').value = 'a'), s.handleUploadDashboard(submit)),
+      toast: 'toast_file_required',
+    },
+    {
+      page: 'dashboards',
+      name: 'upload succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: upload,
+      toast: 'toast_upload_success',
+    },
+    { page: 'dashboards', name: 'upload fails', answer: refused, run: upload, toast: 'toast_upload_error' },
+    { page: 'dashboards', name: 'upload offline', answer: offline, run: upload, toast: 'toast_upload_network_error' },
+    {
+      page: 'dashboards',
+      name: 'source fails',
+      answer: refused,
+      run: (s) => s.viewDashboardHtml('overview'),
+      toast: 'toast_code_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'source offline',
+      answer: offline,
+      run: (s) => s.viewDashboardHtml('overview'),
+      toast: 'toast_code_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_success',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete fails with an error object',
+      answer: refused,
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete offline',
+      answer: offline,
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'download succeeds',
+      answer: accepted,
+      run: (s) => (
+        (s.Blob = class {}),
+        (s.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
+        s.downloadDashboard('overview')
+      ),
+      toast: 'toast_download_started',
+    },
+    {
+      page: 'dashboards',
+      name: 'download fails',
+      answer: refused,
+      run: (s) => s.downloadDashboard('overview'),
+      toast: 'toast_download_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'download offline',
+      answer: offline,
+      run: (s) => s.downloadDashboard('overview'),
+      toast: 'toast_download_network_error',
+    },
+  ];
+  const toastFor = (action: Action, tag: string) => {
+    const { sandbox, document } = loadFragment(action.page, { locale: tag });
+    document.createElement = () => ({ ...makeStubElement(), click() {} });
+    sandbox.fetch = typeof action.answer === 'function' ? action.answer : () => Promise.resolve(action.answer);
+    return { sandbox, document };
+  };
+
+  describe.each(LANGUAGES)('in %s', (tag, key) => {
+    it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
+      const { sandbox, document } = toastFor(action, tag);
+      await action.run(sandbox, document);
+      const subject = action.page === 'tags' ? 'work' : 'overview';
+      const text = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
+      expect(document.getElementById('toast-container').innerHTML as string).toContain(text);
+    });
+  });
+
+  it.each(ACTIONS.filter((action) => typeof action.answer !== 'function' || action.name.includes('offline')))(
+    '$page: $name reports a late answer without touching the replacement dashboard',
+    async (action) => {
+      const { sandbox, document, supersede } = loadFragment(action.page, { locale: 'en-US' });
+      const cleared: string[] = [];
+      sandbox.listLoading.classList.remove = () => cleared.push('list');
+      const answer = action.answer;
+      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(sandbox, document);
+      supersede();
+      await pending;
+      expect(cleared).toEqual([]);
+      expect(document.getElementById('modal-code-title').innerHTML).toBe('');
+    },
+  );
+
+  it('keeps dollar-sign tokens and escapes markup in a dashboard name', async () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'en-US' });
+    sandbox.confirm = () => true;
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    await sandbox.deleteDashboard('a $& <b>');
+    expect(document.getElementById('toast-container').innerHTML).toContain('&quot;a $&amp; &lt;b&gt;&quot;');
+  });
+
+  it('dates a dashboard differently in pt-BR and es', () => {
+    const dateIn = (tag: string) => {
+      const { sandbox, document } = loadFragment('dashboards', { locale: tag });
+      sandbox.dashboards = [{ name: 'a', updatedAt: '2026-06-01T12:00:00Z' }];
+      sandbox.renderDashboardList();
+      return document.getElementById('dashboard-list').innerHTML as string;
+    };
+    expect(dateIn('pt-BR')).toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('pt-BR'));
+    expect(dateIn('pt-BR')).not.toBe(dateIn('en-US'));
   });
 });

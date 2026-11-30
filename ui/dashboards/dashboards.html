@@ -556,7 +556,6 @@
         </div>
 
 <script>
-// Translation engine and dictionaries
 var TRANSLATIONS = {
     en: {
         page_title: "Dashboard Management",
@@ -927,9 +926,7 @@ function translatePage() {
                     showToast(tFill('toast_delete_success', { name }));
                     if (isActiveFragment()) await loadDashboards();
                 } else {
-                    const data = await res.json().catch(() => ({}));
-                    const errMsg = data.error || t('toast_delete_error');
-                    showToast(errMsg, "error");
+                    showToast(t('toast_delete_error'), "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
