@@ -70,7 +70,35 @@ export const makeStubElement = (): StubElement => {
   return el;
 };
 
-const makeStubDocument = () => {
+// An element of the page's own markup, the way translatePage sees it: its attributes, and the text and
+// attributes the page writes into it.
+export type MarkupNode = {
+  attributes: Record<string, string>;
+  textContent: string;
+  placeholder: string;
+  getAttribute: (name: string) => string | null;
+  setAttribute: (name: string, value: string) => void;
+  querySelector: () => null;
+};
+
+const markupNodesOf = (html: string): MarkupNode[] =>
+  [...html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').matchAll(/<[a-zA-Z][\w-]*\s([^>]*)>/g)].map((tag) => {
+    const attributes = Object.fromEntries(
+      [...(tag[1] ?? '').matchAll(/([\w-]+)="([^"]*)"/g)].map((attribute) => [attribute[1], attribute[2]]),
+    ) as Record<string, string>;
+    return {
+      attributes,
+      textContent: '',
+      placeholder: '',
+      getAttribute: (name) => attributes[name] ?? null,
+      setAttribute(name, value) {
+        attributes[name] = value;
+      },
+      querySelector: () => null,
+    };
+  });
+
+const makeStubDocument = (nodes: MarkupNode[] = []) => {
   const elements = new Map<string, StubElement>();
   return {
     getElementById(id: string): StubElement {
@@ -80,7 +108,8 @@ const makeStubDocument = () => {
     createElement: () => makeStubElement(),
     addEventListener() {},
     querySelector: () => makeStubElement(),
-    querySelectorAll: () => [],
+    querySelectorAll: (selector: string) =>
+      nodes.filter((node) => `[${selector.slice(1, -1)}]` === selector && selector.slice(1, -1) in node.attributes),
     title: '',
   };
 };
@@ -98,6 +127,8 @@ export type FragmentSandbox = {
   // Navigates to another dashboard, as the shell does: the other fragment's script runs in the same window, so its
   // globals (t, TRANSLATIONS, showToast, …) replace this fragment's.
   replaceWith(other: string): void;
+  // The page's own elements, when loaded with `markup: true`: translatePage writes its texts into them.
+  markupNodes: MarkupNode[];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -114,9 +145,11 @@ export const loadFragment = (
     baseCurrency,
     sessionStorage,
     locale,
-  }: { baseCurrency?: string; sessionStorage?: SessionStorageStub; locale?: string } = {},
+    markup,
+  }: { baseCurrency?: string; sessionStorage?: SessionStorageStub; locale?: string; markup?: boolean } = {},
 ): FragmentSandbox => {
-  const document = makeStubDocument();
+  const markupNodes = markup ? markupNodesOf(readFileSync(dashboardPath(name), 'utf-8')) : [];
+  const document = makeStubDocument(markupNodes);
   const charts: FragmentSandbox['charts'] = [];
   const sandbox: Record<string, unknown> = {
     document,
@@ -184,6 +217,7 @@ export const loadFragment = (
     sandbox,
     document,
     charts,
+    markupNodes,
     reload: () => {
       loadTicket += 1;
       reload();

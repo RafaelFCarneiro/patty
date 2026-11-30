@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadFragment, makeStubElement } from './fragment-sandbox.js';
+import { loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
 
 const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
 const dashboardSource = (name: string) => readFileSync(`${DASHBOARDS_DIR}${name}.html`, 'utf-8');
@@ -1023,6 +1023,41 @@ describe('tags.html and dashboards.html answer every action in the page language
       dismissals.shift()?.();
     }).not.toThrow();
     expect(document.getElementById('toast-container').children).toHaveLength(1);
+  });
+
+  describe.each([
+    ['tags', ['data-i18n', 'data-i18n-placeholder']],
+    ['dashboards', ['data-i18n', 'data-i18n-placeholder', 'data-i18n-title', 'data-i18n-aria-label']],
+  ])('the static text of %s.html', (page, kinds) => {
+    const WRITTEN_TO = {
+      'data-i18n': (node: MarkupNode) => node.textContent,
+      'data-i18n-placeholder': (node: MarkupNode) => node.placeholder,
+      'data-i18n-title': (node: MarkupNode) => node.attributes.title,
+      'data-i18n-aria-label': (node: MarkupNode) => node.attributes['aria-label'],
+    } as Record<string, (node: MarkupNode) => string | undefined>;
+
+    it.each(LANGUAGES)('is written in the language of %s when the page loads', (tag, key) => {
+      const { sandbox, markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
+      const table = sandbox.TRANSLATIONS[key];
+      const checked = (kinds as string[]).flatMap((kind) =>
+        markupNodes
+          .filter((node) => kind in node.attributes)
+          .map((node) => ({ shown: WRITTEN_TO[kind]?.(node), expected: table[node.attributes[kind] as string] })),
+      );
+      expect(checked.length).toBeGreaterThan(5);
+      expect(checked.filter(({ shown, expected }) => shown !== expected)).toEqual([]);
+    });
+
+    it('differs between the three languages for the heading, a label and the placeholder', () => {
+      const heading = (tag: string) => {
+        const { markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
+        return markupNodes
+          .filter((node) => 'data-i18n' in node.attributes || 'data-i18n-placeholder' in node.attributes)
+          .map((node) => node.textContent || node.placeholder)
+          .join('|');
+      };
+      expect(new Set(LANGUAGES.map(([tag]) => heading(tag))).size).toBe(3);
+    });
   });
 
   it('dates a dashboard with the shell formatter in every language', () => {
