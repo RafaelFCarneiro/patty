@@ -6,7 +6,7 @@ import { NEVER_BLOCK_IN_SQLITE_MS } from './driver.js';
 
 export type ExclusiveLock = { release: () => Promise<void> };
 
-export const openLockFile = async (lockPath: string): Promise<Client> =>
+export const openLockFile = (lockPath: string): Client =>
   createClient({ url: pathToFileURL(lockPath).href, timeout: NEVER_BLOCK_IN_SQLITE_MS });
 
 export type WriteAttempt = { acquired: true; tx: Transaction } | { acquired: false; cause: unknown };
@@ -37,7 +37,7 @@ type LockAttempt = { lock: ExclusiveLock } | { lock: null; cause: unknown };
 // A client that failed to begin must be closed, not retried: its later begin succeeds but its release leaves the OS
 // lock held until the process exits.
 const attemptExclusiveLock = async (lockPath: string): Promise<LockAttempt> => {
-  const client = await openLockFile(lockPath);
+  const client = openLockFile(lockPath);
   const attempt = await tryBeginWrite(client).catch((cause: unknown) => {
     client.close();
     throw cause;

@@ -16,7 +16,12 @@ import {
 } from '../../../src/diplomat/db/driver.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 import { conflict } from '../../../src/models/error.js';
-import { holdLockFor as holdLockForDatabase, LOCK_HOLDER_KEY } from '../change-events/lock-holder.js';
+import {
+  CHILD_TIMEOUT_MS,
+  HOLD_MS,
+  holdLockFor as holdLockForDatabase,
+  LOCK_HOLDER_KEY,
+} from '../change-events/lock-holder.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 /**
@@ -24,14 +29,11 @@ import { buildApp, type AppContext } from '../app-builder.js';
  * holds is waited out with the event loop free. The lag bound is what fails on a build that blocks in SQLite.
  */
 
-const TEST_KEY = LOCK_HOLDER_KEY;
 const TICK_MS = 5;
 const MAX_LOOP_LAG_MS = 50;
 const WRITES = 10;
 const PAIRS = 5;
 const MIN_SCHEDULE_FRACTION = 0.9;
-const HOLD_MS = 300;
-const CHILD_TIMEOUT_MS = 20_000;
 
 let tmpDir: string;
 let b: AppContext;
@@ -155,7 +157,11 @@ describe('a write while another process holds the lock', () => {
 
 describe('the write connection', () => {
   const openOwn = () =>
-    openDatabase({ KEY_LOCK_PATH: keyLockPathForTest(), DB_PATH: join(tmpDir, 'own.db'), PATTY_DB_KEY: TEST_KEY });
+    openDatabase({
+      KEY_LOCK_PATH: keyLockPathForTest(),
+      DB_PATH: join(tmpDir, 'own.db'),
+      PATTY_DB_KEY: LOCK_HOLDER_KEY,
+    });
 
   it('is one runner per handle, so two callers share one queue', async () => {
     const db = await openOwn();

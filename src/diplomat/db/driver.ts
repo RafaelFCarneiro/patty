@@ -30,7 +30,7 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 // WAL lets readers (the HTTP sidecar) proceed without blocking the single writer.
 const JOURNAL_MODE_WAL = 'WAL';
-/** The startup writes' wait for the lock. */
+/** How long a startup connection (the migration barrier, the migrations, the seed) waits for another process's lock. */
 export const BUSY_TIMEOUT_MS = 5000;
 /** Pauses before each retry while another process holds the write lock; spent, the write fails as a `conflict`. */
 export const CONTENTION_BACKOFF_MS: readonly number[] = [10, 25, 50, 100, 250, 500, 1000];

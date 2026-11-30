@@ -111,10 +111,10 @@ const seedMerchantRules = async (db: Db): Promise<void> => {
  *  else is served, so waiting for another process's write beats failing the start. */
 export const bootstrap = (db: Db, migrationsFolder = DEFAULT_MIGRATIONS_FOLDER): ResultAsync<void, DatabaseAhead> =>
   ResultAsync.fromSafePromise(openSibling(db, BUSY_TIMEOUT_MS)).andThen((startup) =>
-    closingAfter(startup, bootstrapOn(db, startup, migrationsFolder)),
+    closeAfter(startup, bootstrapOn(db, startup, migrationsFolder)),
   );
 
-const closingAfter = <T, E>(connection: Db, result: ResultAsync<T, E>): ResultAsync<T, E> =>
+const closeAfter = <T, E>(connection: Db, result: ResultAsync<T, E>): ResultAsync<T, E> =>
   new ResultAsync(
     (async () => {
       try {

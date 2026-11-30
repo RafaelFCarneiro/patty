@@ -56,13 +56,13 @@ without freezing either process.
    PATTY's schedule (`CONTENTION_BACKOFF_MS`) is about two seconds in total; when it is spent the caller gets the
    ordinary `conflict` error, as today.
 
-4. **The startup writes are the one place that waits.** The migration barrier, the migrations and the seed run on a
-   sibling connection (`openSibling`) with `BUSY_TIMEOUT_MS`: at boot nothing else is served, so blocking briefly for
+4. **The startup writes are the one place that waits.** The migration barrier, the migrations and the seed each run
+   on a sibling connection (`openSibling`) with `BUSY_TIMEOUT_MS`: at boot nothing else is served, so blocking briefly for
    another process's write is harmless, and failing at once would turn a momentary write by a running process into a
    failed start. The change-event store and the file lock keep their own no-wait connections.
 
 5. **Writes run on a connection of their own, replaced after a busy failure.** libSQL 0.18 leaves a statement that
-   failed with `SQLITE_BUSY` unfinished on its pooled connection until the garbage collector finalizes it, and every
+   failed with `SQLITE_BUSY` unfinished on its pooled connection until the garbage collector finalizes it (#321), and every
    later `COMMIT` on that connection fails with "SQL statements in progress": a write that waited out another
    process's lock would keep failing after the lock was released. Each database handle therefore has one runner and
    one write connection (`openSibling` with no wait); a busy failure closes that connection and the next attempt opens

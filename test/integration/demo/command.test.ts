@@ -70,7 +70,7 @@ const accountsOf = () => scalar(demoPath, 'SELECT COUNT(*) AS v FROM accounts');
 
 const createDatabase = (path: string, key: string, work?: (db: Db) => Promise<unknown>) =>
   withDb(path, key, async (db) => {
-    await bootstrap(db);
+    (await bootstrap(db))._unsafeUnwrap();
     await work?.(db);
   });
 
@@ -236,7 +236,7 @@ describe('demo — safety: it never touches what is not a demo database', () => 
   it.each([false, true])('leaves a refused database and its write-ahead log as found (reset=%s)', async (reset) => {
     // What an unclean shutdown leaves: the database file plus a log of committed pages that were never checkpointed.
     const live = await openDatabaseWithKey({ DB_PATH: join(dir, 'live.db') }, DEMO_DB_KEY);
-    await bootstrap(live);
+    (await bootstrap(live))._unsafeUnwrap();
     await seedDemo(live, { country: DemoCountry.enum.us, today: TODAY, config: CONFIG });
     await live.run(sql`UPDATE settings SET instance_kind = 'standard' WHERE id = 'singleton'`);
     copyFileSync(join(dir, 'live.db'), demoPath);
@@ -257,7 +257,7 @@ describe('demo — safety: it never touches what is not a demo database', () => 
         initializeJournal: false,
       });
       await db.run(sql`PRAGMA journal_mode = DELETE`);
-      await bootstrap(db);
+      (await bootstrap(db))._unsafeUnwrap();
       await seedDemo(db, { country: DemoCountry.enum.us, today: TODAY, config: CONFIG });
       await db.run(sql`UPDATE settings SET instance_kind = 'standard' WHERE id = 'singleton'`);
       closeDatabase(db);
@@ -290,7 +290,7 @@ describe('demo — safety: it never touches what is not a demo database', () => 
   it.each([false, true])('does not change the journal mode of a database it refuses (reset=%s)', async (reset) => {
     const db = await openDatabaseWithKey({ DB_PATH: demoPath }, DEMO_DB_KEY, { initializeJournal: false });
     await db.run(sql`PRAGMA journal_mode = DELETE`);
-    await bootstrap(db);
+    (await bootstrap(db))._unsafeUnwrap();
     await seedDemo(db, { country: DemoCountry.enum.us, today: TODAY, config: CONFIG });
     await db.run(sql`UPDATE settings SET instance_kind = 'standard' WHERE id = 'singleton'`);
     closeDatabase(db);

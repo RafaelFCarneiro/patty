@@ -7,6 +7,8 @@ import { expect } from 'vitest';
 const WRITER = fileURLToPath(new URL('./writer-process.ts', import.meta.url));
 
 export const LOCK_HOLDER_KEY = 'a'.repeat(64);
+export const HOLD_MS = 300;
+export const CHILD_TIMEOUT_MS = 20_000;
 
 const spawnHolder = (dbPath: string, holdMs: number): ChildProcessWithoutNullStreams =>
   spawn(process.execPath, ['--import', 'tsx', WRITER, 'hold', dbPath, String(holdMs)], {
@@ -33,7 +35,7 @@ export const holdLockFor = async (dbPath: string, holdMs: number, whileHeld: () 
     holder.kill();
     throw cause;
   } finally {
-    holder.stdin.end();
+    if (!holder.stdin.destroyed) holder.stdin.end();
   }
   expect(await exited(holder)).toBe(0);
 };
