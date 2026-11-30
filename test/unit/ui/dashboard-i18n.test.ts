@@ -11,16 +11,7 @@ const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
 
 // Dashboards that still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
 // removed from it (the test below fails until it is), and a new dashboard never joins it.
-const NOT_YET_TRANSLATED = [
-  'accounts',
-  'categories',
-  'comparative',
-  'dashboards',
-  'overview',
-  'pending',
-  'projections',
-  'tags',
-];
+const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'overview', 'pending', 'projections'];
 
 // Category names the backend seeds; they are data keys of a lookup, not text the page shows.
 const SEEDED_DATA_KEYS = ['Educação', 'Saúde', 'Empréstimos p/ Terc'];
@@ -576,5 +567,165 @@ describe('budget.html follows the PATTY language', () => {
       expect(charts).toEqual([]);
       expect(sandbox.trendChart).toBe(replacement);
     });
+  });
+});
+
+describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (name) => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
+    new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
+
+  const toastOf = (document: ReturnType<typeof loadFragment>['document']) => document.getElementById('toast-container');
+  const loadFailureIn = async (tag: string) => {
+    const { sandbox, document } = loadFragment(name, { locale: tag });
+    sandbox.fetch = () => Promise.resolve({ ok: false });
+    await (name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards());
+    return toastOf(document).innerHTML as string;
+  };
+  const deleteConfirmationIn = async (tag: string) => {
+    const { sandbox } = loadFragment(name, { locale: tag });
+    const asked: string[] = [];
+    sandbox.confirm = (message: string) => (asked.push(message), false);
+    await (name === 'tags' ? sandbox.handleDeleteTag('tag-1', 'work') : sandbox.deleteDashboard('overview'));
+    return asked[0] as string;
+  };
+  const emptyStateIn = (tag: string) => {
+    const { sandbox, document } = loadFragment(name, { locale: tag });
+    if (name === 'tags') {
+      sandbox.tagsList = [];
+      sandbox.renderTagsList();
+      return document.getElementById('tags-list').innerHTML as string;
+    }
+    sandbox.dashboards = [];
+    sandbox.renderDashboardList();
+    return document.getElementById('dashboard-list').innerHTML as string;
+  };
+  const emptyKey = name === 'tags' ? 'empty_tags_message' : 'empty_dashboards';
+  const loadErrorKey = name === 'tags' ? 'toast_load_error' : 'toast_list_error';
+  const confirmKey = name === 'tags' ? 'confirm_delete_tag' : 'confirm_delete_dashboard';
+  const confirmName = name === 'tags' ? 'work' : 'overview';
+
+  it('has the same keys in en, pt and es, so no text is missing a language', () => {
+    const { sandbox } = loadFragment(name);
+    const english = Object.keys(sandbox.TRANSLATIONS.en).sort();
+    expect(TABLE_LANGUAGES.map((key) => Object.keys(sandbox.TRANSLATIONS[key]).sort())).toEqual([
+      english,
+      english,
+      english,
+    ]);
+    expect(Object.values(sandbox.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
+  });
+
+  it('ships en, pt and es entries for every key the page asks for', () => {
+    const { sandbox } = loadFragment(name);
+    const source = dashboardSource(name);
+    const keys = new Set(
+      [
+        ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
+        ...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g),
+      ]
+        .map((match) => match[1])
+        .concat(name === 'tags' ? ['toast_create_duplicate'] : []),
+    );
+    const missing = TABLE_LANGUAGES.flatMap((locale) =>
+      [...keys]
+        .filter((key): key is string => key !== undefined && !(key in sandbox.TRANSLATIONS[locale]))
+        .map((key) => `${locale}.${key}`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('has no locale fetch of its own and no page-local globals for the language or currency', () => {
+    expect(withoutComments(dashboardSource(name))).not.toMatch(
+      /checkLocale|\/api\/status|\/api\/preferences|BASE_CURRENCY|toLocale\w*\('(?:pt|en|es)/,
+    );
+  });
+
+  it('falls back to English when the shell gives no language', () => {
+    expect(loadFragment(name).sandbox.currentLocale).toBe('en');
+  });
+
+  it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
+    const { sandbox } = loadFragment(name, { locale: tag });
+    const table = sandbox.TRANSLATIONS[key];
+    expect(sandbox.currentLocale).toBe(key);
+    expect(await loadFailureIn(tag)).toContain(table[loadErrorKey]);
+    expect(await deleteConfirmationIn(tag)).toBe(table[confirmKey].replace('{name}', confirmName));
+    expect(emptyStateIn(tag)).toContain(table[emptyKey]);
+  });
+
+  it('words the empty state, an error toast and the delete confirmation differently in each language', async () => {
+    expect(await distinctIn(emptyStateIn)).toBe(3);
+    expect(await distinctIn(loadFailureIn)).toBe(3);
+    expect(await distinctIn(deleteConfirmationIn)).toBe(3);
+  });
+
+  it('leaves a replacement fragment alone when a load answers after the dashboard was reloaded', async () => {
+    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const list = document.getElementById(name === 'tags' ? 'tags-list' : 'dashboard-list');
+    sandbox.fetch = () =>
+      later(20).then(() => ({ ok: true, json: () => Promise.resolve([{ id: 't', name: 'stale' }]) }));
+    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    list.innerHTML = 'replacement';
+    supersede();
+    await pending;
+    expect(list.innerHTML).toBe('replacement');
+  });
+
+  it('shows no error and clears no loading indicator for a load that outlived its fragment', async () => {
+    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const cleared: string[] = [];
+    sandbox.listLoading.classList.remove = () => cleared.push('list');
+    sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
+    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    supersede();
+    await pending;
+    expect(toastOf(document).innerHTML).toBe('');
+    expect(cleared).toEqual([]);
+  });
+});
+
+describe('tags.html and dashboards.html texts built from data', () => {
+  it('fills the created-tag toast in the page language and keeps the name verbatim', async () => {
+    const { sandbox, document } = loadFragment('tags', { locale: 'es' });
+    document.getElementById('tag-name').value = 'viaje $&';
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    await sandbox.handleCreateTag({ preventDefault() {} });
+    expect(document.getElementById('toast-container').innerHTML).toContain(
+      '¡Etiqueta &quot;viaje $&amp;&quot; creada con éxito!',
+    );
+  });
+
+  it('words a duplicate tag in the page language', async () => {
+    const { sandbox, document } = loadFragment('tags', { locale: 'pt-BR' });
+    document.getElementById('tag-name').value = 'work';
+    sandbox.fetch = () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({}) });
+    await sandbox.handleCreateTag({ preventDefault() {} });
+    expect(document.getElementById('toast-container').innerHTML).toContain('Esta tag já existe.');
+  });
+
+  it('dates a dashboard in the PATTY locale and words an unknown date in the page language', () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'es' });
+    sandbox.dashboards = [
+      { name: 'a', updatedAt: '2026-06-01T12:00:00Z' },
+      { name: 'b', updatedAt: null },
+    ];
+    sandbox.renderDashboardList();
+    const html = document.getElementById('dashboard-list').innerHTML as string;
+    expect(html).toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('es'));
+    expect(html).toContain('Desconocida');
+  });
+
+  it('names the dashboard in the source modal title in the page language', async () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'pt-BR' });
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) });
+    await sandbox.viewDashboardHtml('overview');
+    expect(document.getElementById('modal-code-title').innerHTML).toContain('Código Fonte: overview.html');
   });
 });

@@ -487,8 +487,8 @@
 
 <header>
             <div class="header-title-area">
-                <h1><i class="fa-solid fa-folder-open"></i> Gerenciamento de Dashboards</h1>
-                <p>Monitore, visualize ou envie novos layouts de dashboards para a plataforma PATTY</p>
+                <h1><i class="fa-solid fa-folder-open"></i> <span data-i18n="page_title">Dashboard Management</span></h1>
+                <p data-i18n="page_subtitle">Monitor, view or upload new dashboard layouts to the PATTY platform</p>
             </div>
         </header>
 
@@ -499,7 +499,7 @@
                     <div class="spinner"></div>
                 </div>
                 <div class="panel-title">
-                    <i class="fa-solid fa-rectangle-list"></i> Dashboards Ativos
+                    <i class="fa-solid fa-rectangle-list"></i> <span data-i18n="panel_active_title">Active Dashboards</span>
                 </div>
                 <div class="dashboard-list" id="dashboard-list">
                     <!-- Dynamic list cards -->
@@ -512,29 +512,29 @@
                     <div class="spinner"></div>
                 </div>
                 <div class="panel-title">
-                    <i class="fa-solid fa-cloud-arrow-up"></i> Registrar/Atualizar Dashboard
+                    <i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="panel_upload_title">Register/Update Dashboard</span>
                 </div>
                 <form id="upload-form" onsubmit="handleUploadDashboard(event)">
                     <div class="form-group">
-                        <label class="form-label" for="dash-name">Nome do Dashboard</label>
-                        <input type="text" id="dash-name" class="form-control" placeholder="Ex: overview, projecoes, comparativo" required>
-                        <span style="font-size:0.75rem; color:var(--text-dark); margin-top:0.25rem; display:block;">Use letras minúsculas sem espaços ou acentos.</span>
+                        <label class="form-label" for="dash-name" data-i18n="label_dash_name">Dashboard Name</label>
+                        <input type="text" id="dash-name" class="form-control" data-i18n-placeholder="placeholder_dash_name" placeholder="E.g. overview, projections, comparative" required>
+                        <span style="font-size:0.75rem; color:var(--text-dark); margin-top:0.25rem; display:block;" data-i18n="hint_dash_name">Use lowercase letters without spaces or accents.</span>
                     </div>
 
                     <!-- Upload Area -->
                     <div class="form-group">
-                        <label class="form-label">Arquivo do Layout (.html)</label>
+                        <label class="form-label" data-i18n="label_layout_file">Layout File (.html)</label>
                         <div class="upload-area" onclick="document.getElementById('dash-file').click()">
                             <i class="fa-solid fa-file-code"></i>
-                            <span style="font-size:0.85rem; font-weight:600;">Clique para escolher o arquivo HTML</span>
-                            <span style="font-size:0.75rem; color:var(--text-dark);">Tamanho máximo recomendado: 500KB</span>
-                            <div class="upload-filename" id="upload-filename">Nenhum arquivo selecionado</div>
+                            <span style="font-size:0.85rem; font-weight:600;" data-i18n="upload_prompt">Click to choose the HTML file</span>
+                            <span style="font-size:0.75rem; color:var(--text-dark);" data-i18n="upload_size_hint">Recommended maximum size: 500KB</span>
+                            <div class="upload-filename" id="upload-filename" data-i18n="no_file_selected">No file selected</div>
                         </div>
-                        <input type="file" id="dash-file" style="display:none;" accept=".html" onchange="handleFileChange(event)">
+                        <input type="file" id="dash-file" style="display:none;" accept=".html" data-i18n-aria-label="label_layout_file" aria-label="Layout File (.html)" onchange="handleFileChange(event)">
                     </div>
 
                     <button type="submit" class="btn-submit">
-                        <i class="fa-solid fa-cloud-arrow-up"></i> Enviar Dashboard
+                        <i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="btn_upload">Upload Dashboard</span>
                     </button>
                 </form>
             </section>
@@ -547,7 +547,7 @@
             <div class="modal-card" style="max-width: 900px;">
                 <div class="modal-header">
                     <span class="modal-title" id="modal-code-title"></span>
-                    <button type="button" class="btn-close-modal" onclick="closeModal('modal-view-code')">
+                    <button type="button" class="btn-close-modal" data-i18n-title="btn_close" title="Close" data-i18n-aria-label="btn_close" aria-label="Close" onclick="closeModal('modal-view-code')">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
@@ -556,6 +556,159 @@
         </div>
 
 <script>
+// Translation engine and dictionaries
+var TRANSLATIONS = {
+    en: {
+        page_title: "Dashboard Management",
+        page_subtitle: "Monitor, view or upload new dashboard layouts to the PATTY platform",
+        panel_active_title: "Active Dashboards",
+        panel_upload_title: "Register/Update Dashboard",
+        label_dash_name: "Dashboard Name",
+        placeholder_dash_name: "E.g. overview, projections, comparative",
+        hint_dash_name: "Use lowercase letters without spaces or accents.",
+        label_layout_file: "Layout File (.html)",
+        upload_prompt: "Click to choose the HTML file",
+        upload_size_hint: "Recommended maximum size: 500KB",
+        no_file_selected: "No file selected",
+        btn_upload: "Upload Dashboard",
+        btn_close: "Close",
+        btn_view_code: "View Code",
+        btn_download: "Download",
+        btn_delete: "Delete",
+        empty_dashboards: "No active dashboards.",
+        updated_at: "Updated at: {date}",
+        date_unknown: "Unknown",
+        modal_code_title: "Source Code: {name}.html",
+        confirm_delete_dashboard: 'Are you sure you want to delete dashboard "{name}"?',
+        toast_list_error: "Error fetching the dashboard list.",
+        toast_list_network_error: "Connection error fetching dashboards.",
+        toast_file_required: "Please select a valid HTML file.",
+        toast_upload_success: 'Dashboard "{name}" updated successfully!',
+        toast_upload_error: "Error registering the dashboard on the server.",
+        toast_upload_network_error: "Connection error uploading the dashboard.",
+        toast_code_error: "Could not load the dashboard source code.",
+        toast_code_network_error: "Connection error reading the code.",
+        toast_delete_success: 'Dashboard "{name}" deleted successfully!',
+        toast_delete_error: "Error deleting the dashboard.",
+        toast_delete_network_error: "Network error deleting the dashboard.",
+        toast_download_started: 'Download of "{name}.html" started!',
+        toast_download_error: "Error downloading the dashboard layout.",
+        toast_download_network_error: "Network error downloading."
+    },
+    pt: {
+        page_title: "Gerenciamento de Dashboards",
+        page_subtitle: "Monitore, visualize ou envie novos layouts de dashboards para a plataforma PATTY",
+        panel_active_title: "Dashboards Ativos",
+        panel_upload_title: "Registrar/Atualizar Dashboard",
+        label_dash_name: "Nome do Dashboard",
+        placeholder_dash_name: "Ex: overview, projecoes, comparativo",
+        hint_dash_name: "Use letras minúsculas sem espaços ou acentos.",
+        label_layout_file: "Arquivo do Layout (.html)",
+        upload_prompt: "Clique para escolher o arquivo HTML",
+        upload_size_hint: "Tamanho máximo recomendado: 500KB",
+        no_file_selected: "Nenhum arquivo selecionado",
+        btn_upload: "Enviar Dashboard",
+        btn_close: "Fechar",
+        btn_view_code: "Ver Código",
+        btn_download: "Baixar",
+        btn_delete: "Excluir",
+        empty_dashboards: "Nenhum dashboard ativo.",
+        updated_at: "Atualizado em: {date}",
+        date_unknown: "Desconhecida",
+        modal_code_title: "Código Fonte: {name}.html",
+        confirm_delete_dashboard: 'Deseja realmente excluir o dashboard "{name}"?',
+        toast_list_error: "Erro ao buscar a lista de dashboards.",
+        toast_list_network_error: "Erro de conexão ao buscar dashboards.",
+        toast_file_required: "Por favor, selecione um arquivo HTML válido.",
+        toast_upload_success: 'Dashboard "{name}" atualizado com sucesso!',
+        toast_upload_error: "Erro ao registrar o dashboard no servidor.",
+        toast_upload_network_error: "Erro de conexão ao enviar o dashboard.",
+        toast_code_error: "Não foi possível carregar o código fonte do dashboard.",
+        toast_code_network_error: "Erro de conexão ao ler código.",
+        toast_delete_success: 'Dashboard "{name}" excluído com sucesso!',
+        toast_delete_error: "Erro ao excluir o dashboard.",
+        toast_delete_network_error: "Erro de rede ao excluir o dashboard.",
+        toast_download_started: 'Download de "{name}.html" iniciado!',
+        toast_download_error: "Erro ao baixar o layout do dashboard.",
+        toast_download_network_error: "Erro de rede ao baixar."
+    },
+    es: {
+        page_title: "Gestión de Dashboards",
+        page_subtitle: "Supervise, visualice o suba nuevos diseños de dashboards a la plataforma PATTY",
+        panel_active_title: "Dashboards Activos",
+        panel_upload_title: "Registrar/Actualizar Dashboard",
+        label_dash_name: "Nombre del Dashboard",
+        placeholder_dash_name: "Ej: overview, proyecciones, comparativo",
+        hint_dash_name: "Use letras minúsculas sin espacios ni acentos.",
+        label_layout_file: "Archivo del Diseño (.html)",
+        upload_prompt: "Haga clic para elegir el archivo HTML",
+        upload_size_hint: "Tamaño máximo recomendado: 500KB",
+        no_file_selected: "Ningún archivo seleccionado",
+        btn_upload: "Subir Dashboard",
+        btn_close: "Cerrar",
+        btn_view_code: "Ver Código",
+        btn_download: "Descargar",
+        btn_delete: "Eliminar",
+        empty_dashboards: "No hay dashboards activos.",
+        updated_at: "Actualizado el: {date}",
+        date_unknown: "Desconocida",
+        modal_code_title: "Código Fuente: {name}.html",
+        confirm_delete_dashboard: '¿Realmente desea eliminar el dashboard "{name}"?',
+        toast_list_error: "Error al obtener la lista de dashboards.",
+        toast_list_network_error: "Error de conexión al obtener los dashboards.",
+        toast_file_required: "Seleccione un archivo HTML válido.",
+        toast_upload_success: '¡Dashboard "{name}" actualizado con éxito!',
+        toast_upload_error: "Error al registrar el dashboard en el servidor.",
+        toast_upload_network_error: "Error de conexión al subir el dashboard.",
+        toast_code_error: "No se pudo cargar el código fuente del dashboard.",
+        toast_code_network_error: "Error de conexión al leer el código.",
+        toast_delete_success: '¡Dashboard "{name}" eliminado con éxito!',
+        toast_delete_error: "Error al eliminar el dashboard.",
+        toast_delete_network_error: "Error de red al eliminar el dashboard.",
+        toast_download_started: '¡Descarga de "{name}.html" iniciada!',
+        toast_download_error: "Error al descargar el diseño del dashboard.",
+        toast_download_network_error: "Error de red al descargar."
+    }
+};
+
+// The page language comes from the shell (window.PATTY.locale, a BCP-47 tag) once, at render; a language change
+// reloads the dashboard, so nothing here refreshes it in place.
+var LOCALE_BY_TAG = { 'pt-BR': 'pt', es: 'es', 'en-US': 'en' };
+var currentLocale = LOCALE_BY_TAG[window.PATTY && window.PATTY.locale] || 'en';
+
+function t(key) {
+    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
+    return tDict[key] || key;
+}
+
+function tFill(key, values) {
+    return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
+}
+
+function translatePage() {
+    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
+
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (tDict[key]) el.textContent = tDict[key];
+    });
+
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (tDict[key]) el.placeholder = tDict[key];
+    });
+
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const key = el.getAttribute('data-i18n-title');
+        if (tDict[key]) el.setAttribute('title', tDict[key]);
+    });
+
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        const key = el.getAttribute('data-i18n-aria-label');
+        if (tDict[key]) el.setAttribute('aria-label', tDict[key]);
+    });
+}
+
 // State
         var dashboards = [];
         var uploadedHtmlContent = "";
@@ -604,22 +757,27 @@
 
         // Load dashboards from API
         async function loadDashboards() {
+            const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await fetch('/api/dashboards');
+                if (!isActiveFragment()) return;
                 if (res.ok) {
-                    dashboards = await res.json();
+                    const loaded = await res.json();
+                    if (!isActiveFragment()) return;
+                    dashboards = loaded;
                     // Sort by name
                     dashboards.sort((a, b) => a.name.localeCompare(b.name));
                     renderDashboardList();
                 } else {
-                    showToast("Erro ao buscar a lista de dashboards.", "error");
+                    showToast(t('toast_list_error'), "error");
                 }
             } catch (err) {
                 console.error("Error fetching dashboards:", err);
-                showToast("Erro de conexão ao buscar dashboards.", "error");
+                if (!isActiveFragment()) return;
+                showToast(t('toast_list_network_error'), "error");
             } finally {
-                listLoading.classList.remove('active');
+                if (isActiveFragment()) listLoading.classList.remove('active');
             }
         }
 
@@ -628,7 +786,7 @@
             dashboardList.innerHTML = '';
 
             if (dashboards.length === 0) {
-                dashboardList.innerHTML = '<div style="text-align:center; padding:3rem 0; color:var(--text-dark); font-style:italic;">Nenhum dashboard ativo.</div>';
+                dashboardList.innerHTML = `<div style="text-align:center; padding:3rem 0; color:var(--text-dark); font-style:italic;">${escapeHtml(t('empty_dashboards'))}</div>`;
                 return;
             }
 
@@ -636,25 +794,25 @@
                 const card = document.createElement('div');
                 card.className = 'dashboard-item-card';
 
-                const updateDate = d.updatedAt ? new Date(d.updatedAt).toLocaleString('pt-BR') : 'Desconhecida';
+                const updateDate = d.updatedAt ? new Date(d.updatedAt).toLocaleString(window.PATTY.locale) : t('date_unknown');
 
                 card.innerHTML = `
                     <div class="dashboard-info">
                         <span class="dashboard-name">${escapeHtml(d.name)}</span>
                         <div class="dashboard-meta">
                             <i class="fa-regular fa-clock"></i>
-                            <span>Atualizado em: ${updateDate}</span>
+                            <span>${escapeHtml(tFill('updated_at', { date: updateDate }))}</span>
                         </div>
                     </div>
                     <div class="dashboard-actions">
                         <button type="button" class="btn-action" onclick="viewDashboardHtml('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-code"></i> Ver Código
+                            <i class="fa-solid fa-code"></i> ${escapeHtml(t('btn_view_code'))}
                         </button>
                         <button type="button" class="btn-action" onclick="downloadDashboard('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-circle-down"></i> Baixar
+                            <i class="fa-solid fa-circle-down"></i> ${escapeHtml(t('btn_download'))}
                         </button>
                         <button type="button" class="btn-action danger" onclick="deleteDashboard('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-trash-can"></i> Excluir
+                            <i class="fa-solid fa-trash-can"></i> ${escapeHtml(t('btn_delete'))}
                         </button>
                     </div>
                 `;
@@ -692,10 +850,11 @@
 
             if (!name) return;
             if (!uploadedHtmlContent) {
-                showToast("Por favor, selecione um arquivo HTML válido.", "error");
+                showToast(t('toast_file_required'), "error");
                 return;
             }
 
+            const isActiveFragment = window.PATTY.current();
             formLoading.classList.add('active');
             try {
                 const res = await fetch('/api/dashboards', {
@@ -705,22 +864,23 @@
                 });
 
                 if (res.ok) {
-                    showToast(`Dashboard "${name}" atualizado com sucesso!`);
+                    showToast(tFill('toast_upload_success', { name }));
+                    if (!isActiveFragment()) return;
                     // Reset fields
                     nameField.value = '';
-                    uploadFilename.textContent = 'Nenhum arquivo selecionado';
+                    uploadFilename.textContent = t('no_file_selected');
                     uploadFilename.style.display = 'none';
                     document.getElementById('dash-file').value = '';
                     uploadedHtmlContent = '';
                     await loadDashboards();
                 } else {
-                    showToast("Erro ao registrar o dashboard no servidor.", "error");
+                    showToast(t('toast_upload_error'), "error");
                 }
             } catch (err) {
                 console.error("Error uploading dashboard:", err);
-                showToast("Erro de conexão ao enviar o dashboard.", "error");
+                showToast(t('toast_upload_network_error'), "error");
             } finally {
-                formLoading.classList.remove('active');
+                if (isActiveFragment()) formLoading.classList.remove('active');
             }
         }
 
@@ -729,48 +889,53 @@
             // GET /ui/:name always serves the shell (same HTML for every dashboard, the client
             // resolves :name itself) — the dashboard's own fragment lives in GET /api/dashboards/:name's
             // `html` field instead.
+            const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${name}`);
+                if (!isActiveFragment()) return;
                 if (res.ok) {
                     const { html } = await res.json();
-                    document.getElementById('modal-code-title').innerHTML = `<i class="fa-solid fa-code"></i> Código Fonte: ${escapeHtml(name)}.html`;
+                    if (!isActiveFragment()) return;
+                    document.getElementById('modal-code-title').innerHTML = `<i class="fa-solid fa-code"></i> ${escapeHtml(tFill('modal_code_title', { name }))}`;
                     document.getElementById('modal-code-viewer').textContent = html;
                     openModal('modal-view-code');
                 } else {
-                    showToast("Não foi possível carregar o código fonte do dashboard.", "error");
+                    showToast(t('toast_code_error'), "error");
                 }
             } catch (err) {
                 console.error("Error reading dashboard code:", err);
-                showToast("Erro de conexão ao ler código.", "error");
+                if (!isActiveFragment()) return;
+                showToast(t('toast_code_network_error'), "error");
             } finally {
-                listLoading.classList.remove('active');
+                if (isActiveFragment()) listLoading.classList.remove('active');
             }
         }
 
         // Send request to delete dashboard
         async function deleteDashboard(name) {
-            if (!confirm(`Deseja realmente excluir o dashboard "${name}"?`)) {
+            if (!confirm(tFill('confirm_delete_dashboard', { name }))) {
                 return;
             }
+            const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${name}`, {
                     method: 'DELETE'
                 });
                 if (res.ok) {
-                    showToast(`Dashboard "${name}" excluído com sucesso!`);
-                    await loadDashboards();
+                    showToast(tFill('toast_delete_success', { name }));
+                    if (isActiveFragment()) await loadDashboards();
                 } else {
                     const data = await res.json().catch(() => ({}));
-                    const errMsg = data.error || "Erro ao excluir o dashboard.";
+                    const errMsg = data.error || t('toast_delete_error');
                     showToast(errMsg, "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
-                showToast("Erro de rede ao excluir o dashboard.", "error");
+                showToast(t('toast_delete_network_error'), "error");
             } finally {
-                listLoading.classList.remove('active');
+                if (isActiveFragment()) listLoading.classList.remove('active');
             }
         }
 
@@ -778,6 +943,7 @@
         async function downloadDashboard(name) {
             // Same reasoning as viewDashboardHtml: GET /ui/:name serves the shell, not this
             // dashboard's own fragment — read GET /api/dashboards/:name's `html` field instead.
+            const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${name}`);
@@ -789,15 +955,15 @@
                     link.download = `${name}.html`;
                     link.click();
                     URL.revokeObjectURL(link.href);
-                    showToast(`Download de "${name}.html" iniciado!`);
+                    showToast(tFill('toast_download_started', { name }));
                 } else {
-                    showToast("Erro ao baixar o layout do dashboard.", "error");
+                    showToast(t('toast_download_error'), "error");
                 }
             } catch (err) {
                 console.error("Error downloading file:", err);
-                showToast("Erro de rede ao baixar.", "error");
+                showToast(t('toast_download_network_error'), "error");
             } finally {
-                listLoading.classList.remove('active');
+                if (isActiveFragment()) listLoading.classList.remove('active');
             }
         }
 
@@ -823,6 +989,7 @@
         }
 
         // Bootstrap load
+        translatePage();
         loadDashboards();
 
 // ADR-027 Live-update listener
