@@ -450,5 +450,5 @@ Every visible string of a bundled dashboard comes from its i18n table (`data-i18
 change reloads the dashboard, so there is no in-place refresh and no locale fetch of its own.
 `test/unit/ui/dashboard-i18n.test.ts` fails on hard-coded element text, labels, option text, placeholders and
 titles, on literals passed to `showToast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
-Portuguese-only words or accents outside the table. `cards.html` and `budget.html` pass; the dashboards in the test's
-`NOT_YET_TRANSLATED` list do not yet, and that list only shrinks.
+Portuguese-only words or accents outside the table. Every dashboard not in the test's `NOT_YET_TRANSLATED` list
+passes it, and that list only shrinks.

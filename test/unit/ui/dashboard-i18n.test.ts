@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { loadFragment } from './fragment-sandbox.js';
+import { loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
 
 const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
 const dashboardSource = (name: string) => readFileSync(`${DASHBOARDS_DIR}${name}.html`, 'utf-8');
@@ -11,16 +11,7 @@ const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
 
 // Dashboards that still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
 // removed from it (the test below fails until it is), and a new dashboard never joins it.
-const NOT_YET_TRANSLATED = [
-  'accounts',
-  'categories',
-  'comparative',
-  'dashboards',
-  'overview',
-  'pending',
-  'projections',
-  'tags',
-];
+const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'overview', 'pending', 'projections'];
 
 // Category names the backend seeds; they are data keys of a lookup, not text the page shows.
 const SEEDED_DATA_KEYS = ['Educação', 'Saúde', 'Empréstimos p/ Terc'];
@@ -576,5 +567,536 @@ describe('budget.html follows the PATTY language', () => {
       expect(charts).toEqual([]);
       expect(sandbox.trendChart).toBe(replacement);
     });
+  });
+});
+
+describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (name) => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
+    new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
+
+  const toastOf = (document: ReturnType<typeof loadFragment>['document']) => document.getElementById('toast-container');
+  const loadFailureIn = async (tag: string) => {
+    const { sandbox, document } = loadFragment(name, { locale: tag });
+    sandbox.fetch = () => Promise.resolve({ ok: false });
+    await (name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards());
+    return toastOf(document).innerHTML as string;
+  };
+  const deleteConfirmationIn = async (tag: string) => {
+    const { sandbox } = loadFragment(name, { locale: tag });
+    const asked: string[] = [];
+    sandbox.confirm = (message: string) => (asked.push(message), false);
+    await (name === 'tags' ? sandbox.handleDeleteTag('tag-1', 'work') : sandbox.deleteDashboard('overview'));
+    return asked[0] as string;
+  };
+  const emptyStateIn = (tag: string) => {
+    const { sandbox, document } = loadFragment(name, { locale: tag });
+    if (name === 'tags') {
+      sandbox.tagsList = [];
+      sandbox.renderTagsList();
+      return document.getElementById('tags-list').innerHTML as string;
+    }
+    sandbox.dashboards = [];
+    sandbox.renderDashboardList();
+    return document.getElementById('dashboard-list').innerHTML as string;
+  };
+  const emptyKey = name === 'tags' ? 'empty_tags_message' : 'empty_dashboards';
+  const loadErrorKey = name === 'tags' ? 'toast_load_error' : 'toast_list_error';
+  const confirmKey = name === 'tags' ? 'confirm_delete_tag' : 'confirm_delete_dashboard';
+  const confirmName = name === 'tags' ? 'work' : 'overview';
+
+  it('has the same keys in en, pt and es, so no text is missing a language', () => {
+    const { sandbox } = loadFragment(name);
+    const english = Object.keys(sandbox.TRANSLATIONS.en).sort();
+    expect(TABLE_LANGUAGES.map((key) => Object.keys(sandbox.TRANSLATIONS[key]).sort())).toEqual([
+      english,
+      english,
+      english,
+    ]);
+    expect(Object.values(sandbox.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
+  });
+
+  it('ships en, pt and es entries for every key the page asks for', () => {
+    const { sandbox } = loadFragment(name);
+    const source = dashboardSource(name);
+    const keys = new Set(
+      [
+        ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
+        ...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g),
+        ...[...source.matchAll(/capture\(\[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? '').matchAll(/'(\w+)'/g)]),
+      ].map((match) => match[1]),
+    );
+    const missing = TABLE_LANGUAGES.flatMap((locale) =>
+      [...keys]
+        .filter((key): key is string => key !== undefined && !(key in sandbox.TRANSLATIONS[locale]))
+        .map((key) => `${locale}.${key}`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('has no locale fetch of its own and no page-local globals for the language or currency', () => {
+    expect(withoutComments(dashboardSource(name))).not.toMatch(
+      /checkLocale|\/api\/status|\/api\/preferences|BASE_CURRENCY|toLocale\w*\('(?:pt|en|es)/,
+    );
+  });
+
+  it('falls back to English when the shell gives no language', () => {
+    expect(loadFragment(name).sandbox.currentLocale).toBe('en');
+  });
+
+  it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
+    const { sandbox } = loadFragment(name, { locale: tag });
+    const table = sandbox.TRANSLATIONS[key];
+    expect(sandbox.currentLocale).toBe(key);
+    expect(await loadFailureIn(tag)).toContain(table[loadErrorKey]);
+    expect(await deleteConfirmationIn(tag)).toBe(table[confirmKey].replace('{name}', confirmName));
+    expect(emptyStateIn(tag)).toContain(table[emptyKey]);
+  });
+
+  it('words the empty state, an error toast and the delete confirmation differently in each language', async () => {
+    expect(await distinctIn(emptyStateIn)).toBe(3);
+    expect(await distinctIn(loadFailureIn)).toBe(3);
+    expect(await distinctIn(deleteConfirmationIn)).toBe(3);
+  });
+
+  it('leaves a replacement fragment alone when a load answers after the dashboard was reloaded', async () => {
+    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const list = document.getElementById(name === 'tags' ? 'tags-list' : 'dashboard-list');
+    sandbox.fetch = () =>
+      later(20).then(() => ({ ok: true, json: () => Promise.resolve([{ id: 't', name: 'stale' }]) }));
+    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    list.innerHTML = 'replacement';
+    supersede();
+    await pending;
+    expect(list.innerHTML).toBe('replacement');
+  });
+
+  it('shows no error and clears no loading indicator for a load that outlived its fragment', async () => {
+    const { sandbox, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const cleared: string[] = [];
+    sandbox.listLoading.classList.remove = () => cleared.push('list');
+    sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
+    const pending = name === 'tags' ? sandbox.loadTagsData() : sandbox.loadDashboards();
+    supersede();
+    await pending;
+    expect(toastOf(document).innerHTML).toBe('');
+    expect(cleared).toEqual([]);
+  });
+});
+
+describe('tags.html and dashboards.html texts built from data', () => {
+  it('fills the created-tag toast in the page language and keeps the name verbatim', async () => {
+    const { sandbox, document } = loadFragment('tags', { locale: 'es' });
+    document.getElementById('tag-name').value = 'viaje $&';
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    await sandbox.handleCreateTag({ preventDefault() {} });
+    expect(document.getElementById('toast-container').innerHTML).toContain(
+      '¡Etiqueta &quot;viaje $&amp;&quot; creada con éxito!',
+    );
+  });
+
+  it('words a duplicate tag in the page language', async () => {
+    const { sandbox, document } = loadFragment('tags', { locale: 'pt-BR' });
+    document.getElementById('tag-name').value = 'work';
+    sandbox.fetch = () =>
+      Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: { code: 'duplicate_name' } }) });
+    await sandbox.handleCreateTag({ preventDefault() {} });
+    expect(document.getElementById('toast-container').innerHTML).toContain('Esta tag já existe.');
+  });
+
+  it('words any other refusal, or a body that is not JSON, as a create error', async () => {
+    const answers = [
+      () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: { code: 'other' } }) }),
+      () => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('not json')) }),
+    ];
+    for (const answer of answers) {
+      const { sandbox, document } = loadFragment('tags', { locale: 'en-US' });
+      document.getElementById('tag-name').value = 'work';
+      sandbox.fetch = answer;
+      await sandbox.handleCreateTag({ preventDefault() {} });
+      const shown = document.getElementById('toast-container').innerHTML as string;
+      expect(shown).toContain('Error creating the tag.');
+      expect(shown).not.toContain('already exists');
+    }
+  });
+
+  it('dates a dashboard with the shell formatter and words an unknown date in the page language', () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'es' });
+    sandbox.dashboards = [
+      { name: 'a', updatedAt: '2026-06-01T12:00:00Z' },
+      { name: 'b', updatedAt: null },
+    ];
+    sandbox.renderDashboardList();
+    const html = document.getElementById('dashboard-list').innerHTML as string;
+    expect(html).toContain('[es] 2026-06-01T12:00:00Z');
+    expect(html).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('es'));
+    expect(html).toContain('Desconocida');
+  });
+
+  it('names the dashboard in the source modal title in the page language', async () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'pt-BR' });
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) });
+    await sandbox.viewDashboardHtml('overview');
+    expect(document.getElementById('modal-code-title').innerHTML).toContain('Código Fonte: overview.html');
+  });
+});
+
+describe('tags.html and dashboards.html answer every action in the page language', () => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const refused = { ok: false, status: 500, json: () => Promise.resolve({ error: { code: 'internal' } }) };
+  const accepted = { ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) };
+  const offline = () => Promise.reject(new Error('offline'));
+  const submit = { preventDefault() {} };
+
+  type Action = {
+    page: string;
+    name: string;
+    answer: unknown;
+    run: (sandbox: any, document: any) => Promise<unknown>;
+    toast: string;
+    fetches?: false;
+    loading?: 'formLoading';
+  };
+  const withName = (document: any, value: string) => (document.getElementById('tag-name').value = value);
+  const upload = (sandbox: any, document: any) => {
+    document.getElementById('dash-name').value = 'overview';
+    sandbox.uploadedHtmlContent = '<p>x</p>';
+    return sandbox.handleUploadDashboard(submit);
+  };
+  const ACTIONS: Action[] = [
+    { page: 'tags', name: 'load fails', answer: refused, run: (s) => s.loadTagsData(), toast: 'toast_load_error' },
+    {
+      page: 'tags',
+      name: 'load offline',
+      answer: offline,
+      run: (s) => s.loadTagsData(),
+      toast: 'toast_load_network_error',
+    },
+    {
+      page: 'tags',
+      name: 'empty name',
+      fetches: false,
+      answer: refused,
+      run: (s, d) => (withName(d, '  '), s.handleCreateTag(submit)),
+      toast: 'toast_name_required',
+    },
+    {
+      page: 'tags',
+      name: 'create succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s, d) => (withName(d, 'work'), s.handleCreateTag(submit)),
+      toast: 'toast_success_tag_created',
+    },
+    {
+      page: 'tags',
+      name: 'create fails',
+      answer: refused,
+      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      toast: 'toast_create_error',
+    },
+    {
+      page: 'tags',
+      name: 'create offline',
+      answer: offline,
+      run: (s, d) => (withName(d, 'a'), s.handleCreateTag(submit)),
+      toast: 'toast_create_network_error',
+    },
+    {
+      page: 'tags',
+      name: 'delete succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_success_tag_deleted',
+    },
+    {
+      page: 'tags',
+      name: 'delete fails',
+      answer: refused,
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_delete_error',
+    },
+    {
+      page: 'tags',
+      name: 'delete offline',
+      answer: offline,
+      run: (s) => ((s.confirm = () => true), s.handleDeleteTag('t1', 'work')),
+      toast: 'toast_delete_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'list offline',
+      answer: offline,
+      run: (s) => s.loadDashboards(),
+      toast: 'toast_list_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'no file',
+      fetches: false,
+      answer: refused,
+      run: (s, d) => ((d.getElementById('dash-name').value = 'a'), s.handleUploadDashboard(submit)),
+      toast: 'toast_file_required',
+    },
+    {
+      page: 'dashboards',
+      name: 'upload succeeds',
+      loading: 'formLoading',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: upload,
+      toast: 'toast_upload_success',
+    },
+    {
+      page: 'dashboards',
+      name: 'upload fails',
+      loading: 'formLoading',
+      answer: refused,
+      run: upload,
+      toast: 'toast_upload_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'upload offline',
+      loading: 'formLoading',
+      answer: offline,
+      run: upload,
+      toast: 'toast_upload_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'source fails',
+      answer: refused,
+      run: (s) => s.viewDashboardHtml('overview'),
+      toast: 'toast_code_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'source offline',
+      answer: offline,
+      run: (s) => s.viewDashboardHtml('overview'),
+      toast: 'toast_code_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete succeeds',
+      answer: { ok: true, json: () => Promise.resolve([]) },
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_success',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete fails with an error object',
+      answer: refused,
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'delete offline',
+      answer: offline,
+      run: (s) => ((s.confirm = () => true), s.deleteDashboard('overview')),
+      toast: 'toast_delete_network_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'download succeeds',
+      answer: accepted,
+      run: (s) => (
+        (s.Blob = class {}),
+        (s.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
+        s.downloadDashboard('overview')
+      ),
+      toast: 'toast_download_started',
+    },
+    {
+      page: 'dashboards',
+      name: 'download fails',
+      answer: refused,
+      run: (s) => s.downloadDashboard('overview'),
+      toast: 'toast_download_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'download offline',
+      answer: offline,
+      run: (s) => s.downloadDashboard('overview'),
+      toast: 'toast_download_network_error',
+    },
+  ];
+  const toastFor = (action: Action, tag: string) => {
+    const { sandbox, document } = loadFragment(action.page, { locale: tag });
+    document.createElement = () => ({ ...makeStubElement(), click() {} });
+    sandbox.fetch = typeof action.answer === 'function' ? action.answer : () => Promise.resolve(action.answer);
+    return { sandbox, document };
+  };
+
+  describe.each(LANGUAGES)('in %s', (tag, key) => {
+    it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
+      const { sandbox, document } = toastFor(action, tag);
+      await action.run(sandbox, document);
+      const subject = action.page === 'tags' ? 'work' : 'overview';
+      const text = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
+      expect(document.getElementById('toast-container').innerHTML as string).toContain(text);
+    });
+  });
+
+  it.each(ACTIONS.filter((action) => action.fetches !== false))(
+    "$page: $name leaves the replacement dashboard's loading indicator alone when it answers late",
+    async (action) => {
+      const { sandbox, document, supersede } = loadFragment(action.page, { locale: 'en-US' });
+      const cleared: string[] = [];
+      sandbox[action.loading ?? 'listLoading'].classList.remove = () => cleared.push('loading');
+      const answer = action.answer;
+      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(sandbox, document);
+      supersede();
+      await pending;
+      expect(cleared).toEqual([]);
+    },
+  );
+
+  describe.each(LANGUAGES)('a successful write in %s', (tag, key) => {
+    it.each(ACTIONS.filter((action) => action.name.includes('succeeds')))(
+      '$page: $name reports once, raises no error and goes on to its follow-up',
+      async (action) => {
+        const { sandbox, document } = loadFragment(action.page, { locale: tag });
+        document.createElement = () => ({ ...makeStubElement(), click() {} });
+        const errors: unknown[][] = [];
+        sandbox.console.error = (...args: unknown[]) => errors.push(args);
+        const requested: string[] = [];
+        sandbox.fetch = (url: string, init?: { method?: string }) => (
+          requested.push(`${init?.method ?? 'GET'} ${url}`),
+          Promise.resolve(action.answer)
+        );
+        await action.run(sandbox, document);
+        const subject = action.page === 'tags' ? 'work' : 'overview';
+        const success = sandbox.TRANSLATIONS[key][action.toast].replace('{name}', subject).replaceAll('"', '&quot;');
+        const toasts = document.getElementById('toast-container').children as { innerHTML: string }[];
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0]?.innerHTML).toContain(success);
+        expect(errors).toEqual([]);
+        const list = action.page === 'tags' ? '/api/tags' : '/api/dashboards';
+        expect(requested.filter((request) => request === `GET ${list}`)).toHaveLength(
+          action.name.startsWith('download') ? 0 : 1,
+        );
+      },
+    );
+  });
+
+  it.each(ACTIONS.filter((action) => action.fetches !== false && !/^(load|list|source)/.test(action.name)))(
+    "$page: $name still reports in its own words when the next dashboard's script replaced the page",
+    async (action) => {
+      const { sandbox, document, replaceWith } = loadFragment(action.page, { locale: 'en-US' });
+      document.createElement = () => ({ ...makeStubElement(), click() {} });
+      const own = sandbox.TRANSLATIONS.en[action.toast] as string;
+      const answer = action.answer;
+      sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
+      const pending = action.run(sandbox, document);
+      replaceWith(action.page === 'tags' ? 'dashboards' : 'tags');
+      await pending;
+      const expected = own
+        .replace(/[.*+?^$()|[\]\\]/g, '\\$&')
+        .replaceAll('"', '&quot;')
+        .replace('{name}', '.+?');
+      const shown = document.getElementById('toast-container').innerHTML as string;
+      expect(shown).toMatch(new RegExp(expected));
+      expect(shown).not.toMatch(/toast_/);
+    },
+  );
+
+  it.each([
+    ['the answer', 0],
+    ['its body', 5],
+  ])('does not open the source modal when %s arrives after the dashboard was reloaded', async (_late, reloadAfter) => {
+    const { sandbox, document, supersede } = loadFragment('dashboards', { locale: 'en-US' });
+    const opened: string[] = [];
+    sandbox.openModal = (id: string) => opened.push(id);
+    const body = () => later(20).then(() => ({ html: '<p>x</p>' }));
+    sandbox.fetch = () =>
+      reloadAfter === 0 ? later(20).then(() => accepted) : Promise.resolve({ ok: true, json: body });
+    const pending = sandbox.viewDashboardHtml('overview');
+    await later(reloadAfter);
+    supersede();
+    await pending;
+    expect(document.getElementById('modal-code-title').innerHTML).toBe('');
+    expect(opened).toEqual([]);
+  });
+
+  it('keeps dollar-sign tokens and escapes markup in a dashboard name', async () => {
+    const { sandbox, document } = loadFragment('dashboards', { locale: 'en-US' });
+    sandbox.confirm = () => true;
+    sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    await sandbox.deleteDashboard('a $& <b>');
+    expect(document.getElementById('toast-container').innerHTML).toContain('&quot;a $&amp; &lt;b&gt;&quot;');
+  });
+
+  it.each(['tags', 'dashboards'])('%s: a toast dismisses itself without throwing', async (page) => {
+    const { sandbox, document } = loadFragment(page, { locale: 'en-US' });
+    const dismissals: (() => void)[] = [];
+    sandbox.setTimeout = (callback: () => void) => dismissals.push(callback);
+    sandbox.showToast('done');
+    expect(dismissals).toHaveLength(1);
+    expect(() => {
+      dismissals.shift()?.();
+      dismissals.shift()?.();
+    }).not.toThrow();
+    expect(document.getElementById('toast-container').children).toHaveLength(1);
+  });
+
+  describe.each([
+    ['tags', ['data-i18n', 'data-i18n-placeholder']],
+    ['dashboards', ['data-i18n', 'data-i18n-placeholder', 'data-i18n-title', 'data-i18n-aria-label']],
+  ])('the static text of %s.html', (page, kinds) => {
+    const WRITTEN_TO = {
+      'data-i18n': (node: MarkupNode) => node.textContent,
+      'data-i18n-placeholder': (node: MarkupNode) => node.placeholder,
+      'data-i18n-title': (node: MarkupNode) => node.attributes.title,
+      'data-i18n-aria-label': (node: MarkupNode) => node.attributes['aria-label'],
+    } as Record<string, (node: MarkupNode) => string | undefined>;
+
+    it.each(LANGUAGES)('is written in the language of %s when the page loads', (tag, key) => {
+      const { sandbox, markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
+      const table = sandbox.TRANSLATIONS[key];
+      const checked = (kinds as string[]).flatMap((kind) =>
+        markupNodes
+          .filter((node) => kind in node.attributes)
+          .map((node) => ({ shown: WRITTEN_TO[kind]?.(node), expected: table[node.attributes[kind] as string] })),
+      );
+      expect(checked.length).toBeGreaterThan(5);
+      expect(checked.filter(({ shown, expected }) => shown !== expected)).toEqual([]);
+    });
+
+    it('differs between the three languages for the heading, a label and the placeholder', () => {
+      const heading = (tag: string) => {
+        const { markupNodes } = loadFragment(page as string, { locale: tag, markup: true });
+        return markupNodes
+          .filter((node) => 'data-i18n' in node.attributes || 'data-i18n-placeholder' in node.attributes)
+          .map((node) => node.textContent || node.placeholder)
+          .join('|');
+      };
+      expect(new Set(LANGUAGES.map(([tag]) => heading(tag))).size).toBe(3);
+    });
+  });
+
+  it('dates a dashboard with the shell formatter in every language', () => {
+    const dateIn = (tag: string) => {
+      const { sandbox, document } = loadFragment('dashboards', { locale: tag });
+      sandbox.dashboards = [{ name: 'a', updatedAt: '2026-06-01T12:00:00Z' }];
+      sandbox.renderDashboardList();
+      return document.getElementById('dashboard-list').innerHTML as string;
+    };
+    expect(dateIn('pt-BR')).toContain('[pt-BR] 2026-06-01T12:00:00Z');
+    expect(dateIn('pt-BR')).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('pt-BR'));
+    expect(dateIn('en-US')).toContain('[en-US] 2026-06-01T12:00:00Z');
   });
 });
