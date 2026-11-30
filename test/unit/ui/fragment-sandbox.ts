@@ -157,6 +157,8 @@ export const loadFragment = (
   let loadTicket = 0;
   sandbox.PATTY = {
     locale,
+    // Stands in for the shell's Intl formatter: a recognizable text that differs from toLocaleString.
+    formatDateTime: (value: string) => `[${locale}] ${value}`,
     current: () => {
       const ticket = loadTicket;
       return () => ticket === loadTicket;

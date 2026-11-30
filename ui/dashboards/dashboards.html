@@ -793,7 +793,7 @@ function translatePage() {
                 const card = document.createElement('div');
                 card.className = 'dashboard-item-card';
 
-                const updateDate = d.updatedAt ? new Date(d.updatedAt).toLocaleString(window.PATTY.locale) : t('date_unknown');
+                const updateDate = d.updatedAt ? window.PATTY.formatDateTime(d.updatedAt) : t('date_unknown');
 
                 card.innerHTML = `
                     <div class="dashboard-info">
@@ -891,7 +891,7 @@ function translatePage() {
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
-                const res = await fetch(`/api/dashboards/${name}`);
+                const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`);
                 if (!isActiveFragment()) return;
                 if (res.ok) {
                     const { html } = await res.json();
@@ -919,7 +919,7 @@ function translatePage() {
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
-                const res = await fetch(`/api/dashboards/${name}`, {
+                const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`, {
                     method: 'DELETE'
                 });
                 if (res.ok) {
@@ -943,7 +943,7 @@ function translatePage() {
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
-                const res = await fetch(`/api/dashboards/${name}`);
+                const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`);
                 if (res.ok) {
                     const { html } = await res.json();
                     const blob = new Blob([html], { type: 'text/html' });

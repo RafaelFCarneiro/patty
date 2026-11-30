@@ -629,9 +629,7 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
       [
         ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
         ...source.matchAll(/\bt(?:Fill)?\('(\w+)'/g),
-      ]
-        .map((match) => match[1])
-        .concat(name === 'tags' ? ['toast_create_duplicate'] : []),
+      ].map((match) => match[1]),
     );
     const missing = TABLE_LANGUAGES.flatMap((locale) =>
       [...keys]
@@ -705,12 +703,29 @@ describe('tags.html and dashboards.html texts built from data', () => {
   it('words a duplicate tag in the page language', async () => {
     const { sandbox, document } = loadFragment('tags', { locale: 'pt-BR' });
     document.getElementById('tag-name').value = 'work';
-    sandbox.fetch = () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({}) });
+    sandbox.fetch = () =>
+      Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: { code: 'duplicate_name' } }) });
     await sandbox.handleCreateTag({ preventDefault() {} });
     expect(document.getElementById('toast-container').innerHTML).toContain('Esta tag já existe.');
   });
 
-  it('dates a dashboard in the PATTY locale and words an unknown date in the page language', () => {
+  it('words any other refusal, or a body that is not JSON, as a create error', async () => {
+    const answers = [
+      () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: { code: 'other' } }) }),
+      () => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new Error('not json')) }),
+    ];
+    for (const answer of answers) {
+      const { sandbox, document } = loadFragment('tags', { locale: 'en-US' });
+      document.getElementById('tag-name').value = 'work';
+      sandbox.fetch = answer;
+      await sandbox.handleCreateTag({ preventDefault() {} });
+      const shown = document.getElementById('toast-container').innerHTML as string;
+      expect(shown).toContain('Error creating the tag.');
+      expect(shown).not.toContain('already exists');
+    }
+  });
+
+  it('dates a dashboard with the shell formatter and words an unknown date in the page language', () => {
     const { sandbox, document } = loadFragment('dashboards', { locale: 'es' });
     sandbox.dashboards = [
       { name: 'a', updatedAt: '2026-06-01T12:00:00Z' },
@@ -718,7 +733,8 @@ describe('tags.html and dashboards.html texts built from data', () => {
     ];
     sandbox.renderDashboardList();
     const html = document.getElementById('dashboard-list').innerHTML as string;
-    expect(html).toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('es'));
+    expect(html).toContain('[es] 2026-06-01T12:00:00Z');
+    expect(html).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('es'));
     expect(html).toContain('Desconocida');
   });
 
@@ -748,7 +764,8 @@ describe('tags.html and dashboards.html answer every action in the page language
     answer: unknown;
     run: (sandbox: any, document: any) => Promise<unknown>;
     toast: string;
-    untouched?: string;
+    fetches?: false;
+    loading?: 'formLoading';
   };
   const withName = (document: any, value: string) => (document.getElementById('tag-name').value = value);
   const upload = (sandbox: any, document: any) => {
@@ -768,6 +785,7 @@ describe('tags.html and dashboards.html answer every action in the page language
     {
       page: 'tags',
       name: 'empty name',
+      fetches: false,
       answer: refused,
       run: (s, d) => (withName(d, '  '), s.handleCreateTag(submit)),
       toast: 'toast_name_required',
@@ -817,6 +835,7 @@ describe('tags.html and dashboards.html answer every action in the page language
     {
       page: 'dashboards',
       name: 'no file',
+      fetches: false,
       answer: refused,
       run: (s, d) => ((d.getElementById('dash-name').value = 'a'), s.handleUploadDashboard(submit)),
       toast: 'toast_file_required',
@@ -824,12 +843,27 @@ describe('tags.html and dashboards.html answer every action in the page language
     {
       page: 'dashboards',
       name: 'upload succeeds',
+      loading: 'formLoading',
       answer: { ok: true, json: () => Promise.resolve([]) },
       run: upload,
       toast: 'toast_upload_success',
     },
-    { page: 'dashboards', name: 'upload fails', answer: refused, run: upload, toast: 'toast_upload_error' },
-    { page: 'dashboards', name: 'upload offline', answer: offline, run: upload, toast: 'toast_upload_network_error' },
+    {
+      page: 'dashboards',
+      name: 'upload fails',
+      loading: 'formLoading',
+      answer: refused,
+      run: upload,
+      toast: 'toast_upload_error',
+    },
+    {
+      page: 'dashboards',
+      name: 'upload offline',
+      loading: 'formLoading',
+      answer: offline,
+      run: upload,
+      toast: 'toast_upload_network_error',
+    },
     {
       page: 'dashboards',
       name: 'source fails',
@@ -908,21 +942,38 @@ describe('tags.html and dashboards.html answer every action in the page language
     });
   });
 
-  it.each(ACTIONS.filter((action) => typeof action.answer !== 'function' || action.name.includes('offline')))(
-    '$page: $name reports a late answer without touching the replacement dashboard',
+  it.each(ACTIONS.filter((action) => action.fetches !== false))(
+    "$page: $name leaves the replacement dashboard's loading indicator alone when it answers late",
     async (action) => {
       const { sandbox, document, supersede } = loadFragment(action.page, { locale: 'en-US' });
       const cleared: string[] = [];
-      sandbox.listLoading.classList.remove = () => cleared.push('list');
+      sandbox[action.loading ?? 'listLoading'].classList.remove = () => cleared.push('loading');
       const answer = action.answer;
       sandbox.fetch = () => later(20).then(() => (typeof answer === 'function' ? answer() : answer));
       const pending = action.run(sandbox, document);
       supersede();
       await pending;
       expect(cleared).toEqual([]);
-      expect(document.getElementById('modal-code-title').innerHTML).toBe('');
     },
   );
+
+  it.each([
+    ['the answer', 0],
+    ['its body', 5],
+  ])('does not open the source modal when %s arrives after the dashboard was reloaded', async (_late, reloadAfter) => {
+    const { sandbox, document, supersede } = loadFragment('dashboards', { locale: 'en-US' });
+    const opened: string[] = [];
+    sandbox.openModal = (id: string) => opened.push(id);
+    const body = () => later(20).then(() => ({ html: '<p>x</p>' }));
+    sandbox.fetch = () =>
+      reloadAfter === 0 ? later(20).then(() => accepted) : Promise.resolve({ ok: true, json: body });
+    const pending = sandbox.viewDashboardHtml('overview');
+    await later(reloadAfter);
+    supersede();
+    await pending;
+    expect(document.getElementById('modal-code-title').innerHTML).toBe('');
+    expect(opened).toEqual([]);
+  });
 
   it('keeps dollar-sign tokens and escapes markup in a dashboard name', async () => {
     const { sandbox, document } = loadFragment('dashboards', { locale: 'en-US' });
@@ -932,14 +983,15 @@ describe('tags.html and dashboards.html answer every action in the page language
     expect(document.getElementById('toast-container').innerHTML).toContain('&quot;a $&amp; &lt;b&gt;&quot;');
   });
 
-  it('dates a dashboard differently in pt-BR and es', () => {
+  it('dates a dashboard with the shell formatter in every language', () => {
     const dateIn = (tag: string) => {
       const { sandbox, document } = loadFragment('dashboards', { locale: tag });
       sandbox.dashboards = [{ name: 'a', updatedAt: '2026-06-01T12:00:00Z' }];
       sandbox.renderDashboardList();
       return document.getElementById('dashboard-list').innerHTML as string;
     };
-    expect(dateIn('pt-BR')).toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('pt-BR'));
-    expect(dateIn('pt-BR')).not.toBe(dateIn('en-US'));
+    expect(dateIn('pt-BR')).toContain('[pt-BR] 2026-06-01T12:00:00Z');
+    expect(dateIn('pt-BR')).not.toContain(new Date('2026-06-01T12:00:00Z').toLocaleString('pt-BR'));
+    expect(dateIn('en-US')).toContain('[en-US] 2026-06-01T12:00:00Z');
   });
 });

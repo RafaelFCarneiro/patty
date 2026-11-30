@@ -289,6 +289,8 @@
 <script>
 // State variables
         var tagsList = [];
+        // Wire code of a tag whose name is already taken (models/tag.ts).
+        var DUPLICATE_NAME_CODE = 'duplicate_name';
 
         // Elements
         var listLoading = document.getElementById('list-loading');
@@ -356,7 +358,7 @@
                         <i class="fa-solid fa-tag"></i>
                         <span class="tag-pill-name" title="${escapeHtml(tag.name)}">${escapeHtml(tag.name)}</span>
                     </div>
-                    <button type="button" class="btn-tag-delete" title="${escapeHtml(t('btn_delete_tag'))}" aria-label="${escapeHtml(t('btn_delete_tag'))}" onclick="handleDeleteTag('${tag.id}', '${escapeJsAttr(tag.name)}')">
+                    <button type="button" class="btn-tag-delete" title="${escapeHtml(t('btn_delete_tag'))}" aria-label="${escapeHtml(t('btn_delete_tag'))}" onclick="handleDeleteTag('${escapeJsAttr(tag.id)}', '${escapeJsAttr(tag.name)}')">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 `;
@@ -400,9 +402,12 @@
                     toggleAddTagForm();
                     await loadTagsData();
                 } else {
-                    const errData = await res.json();
-                    const isDuplicate = errData.error?.code === 'duplicate' || res.status === 409;
-                    showToast(t(isDuplicate ? 'toast_create_duplicate' : 'toast_create_error'), "error");
+                    const errData = await res.json().catch(() => ({}));
+                    if (errData.error?.code === DUPLICATE_NAME_CODE) {
+                        showToast(t('toast_create_duplicate'), "error");
+                    } else {
+                        showToast(t('toast_create_error'), "error");
+                    }
                 }
             } catch (err) {
                 console.error("Error creating tag:", err);
@@ -421,7 +426,7 @@
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
-                const res = await fetch(`/api/tags/${id}`, {
+                const res = await fetch(`/api/tags/${encodeURIComponent(id)}`, {
                     method: 'DELETE'
                 });
 
