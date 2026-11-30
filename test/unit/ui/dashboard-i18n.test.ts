@@ -1012,6 +1012,19 @@ describe('tags.html and dashboards.html answer every action in the page language
     expect(document.getElementById('toast-container').innerHTML).toContain('&quot;a $&amp; &lt;b&gt;&quot;');
   });
 
+  it.each(['tags', 'dashboards'])('%s: a toast dismisses itself without throwing', async (page) => {
+    const { sandbox, document } = loadFragment(page, { locale: 'en-US' });
+    const dismissals: (() => void)[] = [];
+    sandbox.setTimeout = (callback: () => void) => dismissals.push(callback);
+    sandbox.showToast('done');
+    expect(dismissals).toHaveLength(1);
+    expect(() => {
+      dismissals.shift()?.();
+      dismissals.shift()?.();
+    }).not.toThrow();
+    expect(document.getElementById('toast-container').children).toHaveLength(1);
+  });
+
   it('dates a dashboard with the shell formatter in every language', () => {
     const dateIn = (tag: string) => {
       const { sandbox, document } = loadFragment('dashboards', { locale: tag });

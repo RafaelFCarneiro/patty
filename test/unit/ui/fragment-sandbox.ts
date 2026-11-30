@@ -23,6 +23,7 @@ export type StubElement = {
   children: StubElement[];
   options: never[];
   appendChild: (child: StubElement) => void;
+  remove: () => void;
   addEventListener: (type: string, handler: Listener) => void;
   fireEvent: (type: string) => void;
   querySelector: () => StubElement;
@@ -51,6 +52,7 @@ export const makeStubElement = (): StubElement => {
       el.children.push(child);
       el.innerHTML += child.innerHTML;
     },
+    remove() {},
     addEventListener(type, handler) {
       (listeners[type] ??= []).push(handler);
     },
