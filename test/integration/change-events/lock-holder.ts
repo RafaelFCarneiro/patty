@@ -8,7 +8,8 @@ const WRITER = fileURLToPath(new URL('./writer-process.ts', import.meta.url));
 
 export const LOCK_HOLDER_KEY = 'a'.repeat(64);
 export const HOLD_MS = 300;
-export const CHILD_TIMEOUT_MS = 20_000;
+/** A cold child starts a TypeScript runtime and opens an encrypted database: tens of seconds on a loaded runner. */
+export const CHILD_TIMEOUT_MS = 60_000;
 
 const spawnHolder = (dbPath: string, holdMs: number): ChildProcessWithoutNullStreams =>
   spawn(process.execPath, ['--import', 'tsx', WRITER, 'hold', dbPath, String(holdMs)], {
