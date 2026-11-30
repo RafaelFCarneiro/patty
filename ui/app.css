@@ -340,6 +340,8 @@ header,
 
 /* The shell's own toasts (PATTY.toast); other dashboards' .toast rules keep only the base above. */
 #shell-toast-container .toast {
+  position: static;
+  transition: none;
   font-size: 0.85rem;
   font-weight: 500;
   max-width: 340px;

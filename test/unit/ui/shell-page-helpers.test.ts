@@ -188,6 +188,12 @@ describe('the shell toast container', () => {
     expect(uiFile('shell.html')).toContain(`class="toast-container" id="${id}"`);
   });
 
+  it('keeps its toasts in the container flow, whatever a dashboard declares for .toast', () => {
+    const rule = /#shell-toast-container \.toast \{([^}]*)\}/.exec(uiFile('app.css'))?.[1] ?? '';
+    expect(rule).toContain('position: static;');
+    expect(rule).toContain('transition: none;');
+  });
+
   it('shows nothing and does not throw when it is missing', async () => {
     const shell = await bootShellHelpers('en');
     expect(() => shell.toast('x', 'warning')).not.toThrow();

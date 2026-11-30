@@ -443,4 +443,50 @@ describe('cards.html unfinished payments', () => {
 
     expect(JSON.parse(storage.getItem('patty.cards.payAttempts') ?? '{}')['card-1:2026-6'].token).toBe('newer');
   });
+
+  it('enables the Pay button of the page on screen when a payment of an earlier load fails', async () => {
+    const { sandbox, scope, document, reload } = loadFragment('cards', { sessionStorage: makeSessionStorage() });
+    const buttons: Record<string, { disabled: boolean }>[] = [{}];
+    const originalById = document.getElementById;
+    let generation = 0;
+    document.getElementById = (id: string) => {
+      const element = originalById(id);
+      if (id === 'btn-pay-bill') {
+        buttons[generation] ??= {};
+        const generationButtons = buttons[generation] as Record<string, { disabled: boolean }>;
+        generationButtons[id] ??= { ...element, disabled: false };
+        return generationButtons[id] as never;
+      }
+      return element;
+    };
+    const showBill = (target: typeof scope) => {
+      target.activeCard = card;
+      target.accounts = [];
+      target.currentBill = { bill: bill(), cardName: card.name, transactions: [], total: 100 };
+    };
+    let fail: (value: unknown) => void = () => undefined;
+    sandbox.fetch = (url: string) =>
+      new Promise((resolve) => {
+        if (url === '/api/bills/pay') fail = resolve;
+      });
+
+    reload();
+    showBill(scope);
+    const outgoing = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
+    await sandbox.cardsPage.openPayModal();
+    const inFlight = sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+
+    generation = 1;
+    reload();
+    showBill(scope);
+    scope.refreshPayButton();
+    const replacement = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
+    expect(replacement?.disabled).toBe(true);
+
+    fail({ ok: false, status: 400, json: async () => ({ error: { message: 'refused' } }) });
+    await inFlight;
+
+    expect(outgoing).not.toBe(replacement);
+    expect(replacement?.disabled).toBe(false);
+  });
 });

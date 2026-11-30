@@ -3080,6 +3080,8 @@ window.cardsPage = {
         // memory (storage unavailable), whether storage failed, and which bills have a request in flight.
         var paySession = (window.pattyCardsPay = window.pattyCardsPay || { attempts: {}, storageFailed: false, inFlight: {} });
         var payInFlight = paySession.inFlight;
+        // The page on screen refreshes its Pay button when a request of an earlier load settles.
+        paySession.refresh = () => refreshPayButton();
         var PAY_OUTCOME = { done: 'done', refused: 'refused', unsettled: 'unsettled' };
 
         // The month's name in the page language; anything but an integer 1-12 reads as empty text, never an exception or another year's month.
@@ -3175,7 +3177,7 @@ window.cardsPage = {
                 return { outcome: PAY_OUTCOME.unsettled, message: err.message };
             } finally {
                 delete payInFlight[attempt.key];
-                refreshPayButton();
+                paySession.refresh();
             }
         }
 
