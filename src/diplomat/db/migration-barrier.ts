@@ -41,10 +41,11 @@ export const applyPendingMigrationsHolding = async (
   migrationsFolder: string,
   whileHeld: () => Promise<void>,
   verify: (migrated: SqlReader) => Promise<void> = async () => undefined,
+  barrierWaitMs = BUSY_TIMEOUT_MS,
 ): Promise<void> => {
   const migrations = readMigrationFiles({ migrationsFolder });
 
-  const sibling = await openSibling(db, BUSY_TIMEOUT_MS);
+  const sibling = await openSibling(db, barrierWaitMs);
   try {
     await runBarrier(sibling, migrations, whileHeld, verify);
   } finally {

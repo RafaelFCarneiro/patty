@@ -1,7 +1,8 @@
 /**
  * The other PATTY process of `separate-process.test.ts`: a real child that opens the shared database with its own
  * connections and runtime. `publish <db> <userId> <entity>` announces one change and shuts down the way a server does
- * (pending appends flushed, connections released); `hold <db>` takes the write lock and keeps it until stdin closes.
+ * (pending appends flushed, connections released); `hold <db> [holdMs]` takes the write lock and keeps it until stdin
+ * closes, or until `holdMs` has passed (the parent may be blocked waiting for this very lock, and cannot close stdin).
  */
 import { loadConfig } from '../../../src/config.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
@@ -37,7 +38,11 @@ const main = async (): Promise<void> => {
     const held = await holdWhenFree(db);
     process.stdout.write('locked\n');
     process.stdin.resume();
-    await new Promise<void>((done) => process.stdin.once('end', done));
+    const heldMs = Number(userId);
+    await new Promise<void>((done) => {
+      process.stdin.once('end', done);
+      if (Number.isFinite(heldMs)) setTimeout(done, heldMs);
+    });
     await held.release();
   } else {
     const runtime = createRuntime(db, config);

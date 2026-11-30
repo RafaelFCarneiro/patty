@@ -154,8 +154,8 @@ serialized per process (`createTransactionRunner` wraps the runner in the packag
 write connection of its own that a busy failure retires) and wait out another process's lock asynchronously: the
 engine's `contentionBackoffMs` is `CONTENTION_BACKOFF_MS` (10, 25, 50, 100, 250, 500, 1000 ms), after which the write
 fails as `conflict`. That is the case that matters when more than one stdio server (ADR-007, spawned per client)
-holds a connection to the same file at once. The one deliberate wait is the migration barrier's sibling connection
-(`BUSY_TIMEOUT_MS`, 5 s), at startup. `isSqliteBusy` (bound as the engine's `isTransientContention`,
+holds a connection to the same file at once. The one deliberate wait is the startup writes (the migration barrier, the migrations and the seed), on a sibling
+connection (`BUSY_TIMEOUT_MS`, 5 s). `isSqliteBusy` (bound as the engine's `isTransientContention`,
 `docs/write-path.md`) is what turns a busy statement into one of those pauses. **WAL sidecar files** (`patty.db-wal`, `patty.db-shm`) appear beside the DB file — back up or copy
 the database as a set with them, or checkpoint (`PRAGMA wal_checkpoint`) first.
 
@@ -1080,5 +1080,5 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-034: authentication on by default (`PATTY_AUTH=required` everywhere), terminal owner claim inside `setup`, and browser sign-in for stdio sessions with chosen expiry; revises ADR-033 §1 (accepted; step 1 — auth by default, `setup`/`auth setup`/`auth reset-password`, PAT expiry without "never" — and step 2 — stdio sign-in, `login`/`logout`, `/ui/connect`, the startup version guard — are implemented)
 - ADR-035: rename to PATTY and go public — new names for the package, binary, image, data directory, keychain and environment variables, with generic `key import` / `db import` as the way to move an install and no compatibility code (accepted; all steps done — `key import` / `db import`, `key export` behind an administrator's password, interactive only, with a confirmation, and the move of the author's install with the old package and image deleted)
 - ADR-036: live update across processes — the database is the transport: a `change_events` table, `@rfc0/effect-runner` 0.6's relayed `ChangeBus` and polling relay over PATTY's SQLite `ChangeLogStore` (steps 1 and 2 — dashboard tag lists, stream recovery and resync; the table, the store, the wiring, retention — implemented)
-- ADR-038: writes never wait for a lock inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`), asynchronous backoff across processes (`contentionBackoffMs`); revises ADR-024 §2
+- ADR-038: no lock wait inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`) on a write connection of its own, asynchronous backoff across processes (`contentionBackoffMs`); only the startup writes wait; revises ADR-024 §2
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; step 1 — holdings, prices, valuation, net worth, `refresh_quotes` — in progress)

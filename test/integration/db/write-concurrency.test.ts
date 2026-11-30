@@ -1,10 +1,12 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { okAsync } from 'neverthrow';
 import * as R from 'remeda';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as persistence from '../../../src/logic/persistence.js';
+import { TAG_ENTITY_TAG } from '../../../src/models/tag.js';
 import { createTag } from '../../../src/controllers/tags.js';
 import {
   closeDatabase,
@@ -14,6 +16,7 @@ import {
 } from '../../../src/diplomat/db/driver.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 import { conflict } from '../../../src/models/error.js';
+import { holdLockFor as holdLockForDatabase, LOCK_HOLDER_KEY } from '../change-events/lock-holder.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 /**
@@ -21,11 +24,11 @@ import { buildApp, type AppContext } from '../app-builder.js';
  * holds is waited out with the event loop free. The lag bound is what fails on a build that blocks in SQLite.
  */
 
-const WRITER = fileURLToPath(new URL('../change-events/writer-process.ts', import.meta.url));
-const TEST_KEY = 'a'.repeat(64);
+const TEST_KEY = LOCK_HOLDER_KEY;
 const TICK_MS = 5;
 const MAX_LOOP_LAG_MS = 50;
 const WRITES = 10;
+const PAIRS = 5;
 const MIN_SCHEDULE_FRACTION = 0.9;
 const HOLD_MS = 300;
 const CHILD_TIMEOUT_MS = 20_000;
@@ -60,34 +63,8 @@ const watchLoopLag = (): { stop: () => number } => {
   };
 };
 
-const spawnHolder = (dbPath: string): ChildProcessWithoutNullStreams =>
-  spawn(process.execPath, ['--import', 'tsx', WRITER, 'hold', dbPath], {
-    env: { ...process.env, PATTY_DB_KEY: TEST_KEY },
-  });
-
-const exited = (child: ChildProcessWithoutNullStreams): Promise<number | null> =>
-  child.exitCode !== null
-    ? Promise.resolve(child.exitCode)
-    : new Promise((done) => child.once('exit', (code) => done(code)));
-
-const holdLockFor = async (holdMs: number, whileHeld: () => Promise<void>): Promise<void> => {
-  const holder = spawnHolder(join(tmpDir, 'shared.db'));
-  await new Promise<void>((locked, failed) => {
-    holder.stdout.once('data', () => locked());
-    holder.once('exit', (code) => failed(new Error(`the lock holder exited (${code}) before it held the lock`)));
-  });
-  const release = setTimeout(() => holder.stdin.end(), holdMs);
-  try {
-    await whileHeld();
-  } catch (cause) {
-    holder.kill();
-    throw cause;
-  } finally {
-    clearTimeout(release);
-    holder.stdin.end();
-  }
-  expect(await exited(holder)).toBe(0);
-};
+const holdLockFor = (holdMs: number, whileHeld: () => Promise<void>): Promise<void> =>
+  holdLockForDatabase(join(tmpDir, 'shared.db'), holdMs, whileHeld);
 
 const addTag = (name: string) => b.runEffects(() => createTag(b.deps, name));
 
@@ -123,6 +100,32 @@ describe('a write while another process holds the lock', () => {
 
       expect((await b.deps.tags.list()).map((tag) => tag.name)).toContain('after-the-holder');
       expect((await addTag('follows-the-holder')).isOk()).toBe(true);
+    },
+    CHILD_TIMEOUT_MS,
+  );
+
+  it(
+    'lands five concurrent two-statement writes once the holder lets go, and a write afterwards succeeds',
+    async () => {
+      const twoTags = (index: number) =>
+        b.runEffects(() =>
+          okAsync({
+            persist: [`pair-${index}-a`, `pair-${index}-b`].map((name) =>
+              persistence.insert({ entity: TAG_ENTITY_TAG, model: { id: randomUUID(), name } }),
+            ),
+            response: index,
+          }),
+        );
+
+      await holdLockFor(HOLD_MS, async () => {
+        const results = await Promise.all(Array.from({ length: PAIRS }, (_, index) => twoTags(index)));
+
+        expect(results.every((result) => result.isOk())).toBe(true);
+      });
+
+      const names = (await b.deps.tags.list()).map((tag) => tag.name);
+      expect(names).toEqual(expect.arrayContaining(R.range(0, PAIRS).flatMap((i) => [`pair-${i}-a`, `pair-${i}-b`])));
+      expect((await addTag('follows-the-pairs')).isOk()).toBe(true);
     },
     CHILD_TIMEOUT_MS,
   );

@@ -192,8 +192,8 @@ write transaction so the pre-migration backup cannot miss a concurrent writer (A
 three packages therefore **requires the parity tests to pass** — `npx vitest run --config vitest.integration.config.ts
 test/integration/db/owner-migration.test.ts` — before merging. They migrate the same pre-auth database through this
 runner and through drizzle alone and compare the schema, every `__drizzle_migrations` row, the data, and the app
-connection's `foreign_keys` and lock wait (none, ADR-038). A failure means drizzle's behavior changed: update the runner to match
-(or remove it) — never relax the test.
+connection's `foreign_keys` and lock wait (none, ADR-038). A failure means drizzle's behavior changed: update the
+runner to match (or remove it) — never relax the test.
 
 ## Transport modes (`MCP_TRANSPORT`)
 

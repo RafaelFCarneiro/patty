@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { seedAsBefore } from './legacy-seed.js';
-import { BUSY_TIMEOUT_MS, NEVER_BLOCK_IN_SQLITE_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
+import { NEVER_BLOCK_IN_SQLITE_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
 import { DATA_REWRITING_MIGRATIONS } from '../../../src/diplomat/db/migrations.js';
 import { applyPendingMigrationsHolding, MIGRATIONS_TABLE } from '../../../src/diplomat/db/migration-barrier.js';
 import { backupPath } from '../../../src/diplomat/db/safety-copy.js';
@@ -115,7 +115,7 @@ const ownerRows = (db: Db) =>
     sql`SELECT id, username, password_hash, role, version FROM users`,
   );
 
-const BARRIER_WAIT_TEST_TIMEOUT_MS = BUSY_TIMEOUT_MS * 3;
+const BARRIER_WAIT_MS = 50;
 
 describe('migration 0018 — the owner row (ADR-033 §7)', () => {
   it('lists the auth migration as data-rewriting, in one place', () => {
@@ -446,24 +446,26 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
       expect(await tryWrite(other)).toBe('committed'); // the write lock was released
     });
 
-    it(
-      'fails with a message an operator can act on when another process is holding a write transaction',
-      async () => {
-        const legacy = await open();
-        await legacyBootstrap(legacy, preAuthFolder);
-        await seedDomainData(legacy);
-        const holder = await intruder();
-        const writing = await holder.transaction('write');
+    it('fails with a message an operator can act on when another process is holding a write transaction', async () => {
+      const legacy = await open();
+      await legacyBootstrap(legacy, preAuthFolder);
+      await seedDomainData(legacy);
+      const holder = await intruder();
+      const writing = await holder.transaction('write');
 
-        await expect(
-          applyPendingMigrationsHolding(legacy, REAL_MIGRATIONS_FOLDER, async () => undefined),
-        ).rejects.toThrow(/another PATTY process is writing/);
+      await expect(
+        applyPendingMigrationsHolding(
+          legacy,
+          REAL_MIGRATIONS_FOLDER,
+          async () => undefined,
+          undefined,
+          BARRIER_WAIT_MS,
+        ),
+      ).rejects.toThrow(/another PATTY process is writing/);
 
-        await writing.rollback();
-        expect(await legacy.all(sql`SELECT name FROM sqlite_master WHERE name = 'users'`)).toEqual([]);
-      },
-      BARRIER_WAIT_TEST_TIMEOUT_MS,
-    );
+      await writing.rollback();
+      expect(await legacy.all(sql`SELECT name FROM sqlite_master WHERE name = 'users'`)).toEqual([]);
+    });
 
     it('takes the real backup through the barrier: a late writer is refused while it is taken', async () => {
       const legacy = await open();

@@ -6,16 +6,8 @@ import { NEVER_BLOCK_IN_SQLITE_MS } from './driver.js';
 
 export type ExclusiveLock = { release: () => Promise<void> };
 
-export const openLockFile = async (lockPath: string): Promise<Client> => {
-  const client = createClient({ url: pathToFileURL(lockPath).href });
-  try {
-    await client.execute(`PRAGMA busy_timeout = ${NEVER_BLOCK_IN_SQLITE_MS}`);
-    return client;
-  } catch (cause) {
-    client.close();
-    throw cause;
-  }
-};
+export const openLockFile = async (lockPath: string): Promise<Client> =>
+  createClient({ url: pathToFileURL(lockPath).href, timeout: NEVER_BLOCK_IN_SQLITE_MS });
 
 export type WriteAttempt = { acquired: true; tx: Transaction } | { acquired: false; cause: unknown };
 
