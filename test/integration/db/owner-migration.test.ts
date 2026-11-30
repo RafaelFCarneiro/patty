@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { seedAsBefore } from './legacy-seed.js';
-import { BUSY_TIMEOUT_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
+import { BUSY_TIMEOUT_MS, NEVER_BLOCK_IN_SQLITE_MS, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
 import { DATA_REWRITING_MIGRATIONS } from '../../../src/diplomat/db/migrations.js';
 import { applyPendingMigrationsHolding, MIGRATIONS_TABLE } from '../../../src/diplomat/db/migration-barrier.js';
 import { backupPath } from '../../../src/diplomat/db/safety-copy.js';
@@ -274,6 +274,8 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
     expect(stderr.mock.calls.flat().join(' ')).not.toContain('backed up');
   });
 
+  const BARRIER_WAIT_TEST_TIMEOUT_MS = BUSY_TIMEOUT_MS * 3;
+
   describe('the write barrier between the snapshot and the migration', () => {
     /** A second process: its own connection to the same file, failing fast instead of waiting out a timeout. */
     const intruder = async () => {
@@ -372,7 +374,7 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
         // Pinned, so "equal" can't mean "equally wrong": foreign keys enforced, the busy timeout on this connection.
         expect(await pragmasOf(viaBarrier)).toEqual({
           foreignKeys: [{ foreign_keys: 1 }],
-          busyTimeout: [{ timeout: BUSY_TIMEOUT_MS }],
+          busyTimeout: [{ timeout: NEVER_BLOCK_IN_SQLITE_MS }],
         });
         expect(await pragmasOf(viaBarrier)).toEqual(await pragmasOf(viaDrizzle));
         expect(await pragmasOf(viaBarrier)).toEqual(await pragmasOf(reopened));
@@ -444,21 +446,24 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
       expect(await tryWrite(other)).toBe('committed'); // the write lock was released
     });
 
-    it('fails with a message an operator can act on when another process is holding a write transaction', async () => {
-      const legacy = await open();
-      await legacyBootstrap(legacy, preAuthFolder);
-      await seedDomainData(legacy);
-      await legacy.run(sql`PRAGMA busy_timeout = 50`); // the first connection's wait, shortened for the test
-      const holder = await intruder();
-      const writing = await holder.transaction('write');
+    it(
+      'fails with a message an operator can act on when another process is holding a write transaction',
+      async () => {
+        const legacy = await open();
+        await legacyBootstrap(legacy, preAuthFolder);
+        await seedDomainData(legacy);
+        const holder = await intruder();
+        const writing = await holder.transaction('write');
 
-      await expect(
-        applyPendingMigrationsHolding(legacy, REAL_MIGRATIONS_FOLDER, async () => undefined),
-      ).rejects.toThrow(/another PATTY process is writing/);
+        await expect(
+          applyPendingMigrationsHolding(legacy, REAL_MIGRATIONS_FOLDER, async () => undefined),
+        ).rejects.toThrow(/another PATTY process is writing/); // after the barrier's own BUSY_TIMEOUT_MS wait
 
-      await writing.rollback();
-      expect(await legacy.all(sql`SELECT name FROM sqlite_master WHERE name = 'users'`)).toEqual([]);
-    });
+        await writing.rollback();
+        expect(await legacy.all(sql`SELECT name FROM sqlite_master WHERE name = 'users'`)).toEqual([]);
+      },
+      BARRIER_WAIT_TEST_TIMEOUT_MS,
+    );
 
     it('takes the real backup through the barrier: a late writer is refused while it is taken', async () => {
       const legacy = await open();

@@ -1,6 +1,6 @@
 # ADR-024: Local SQLite concurrency posture — WAL + busy_timeout + retry on SQLITE_BUSY
 
-**Status:** Accepted · **Date:** 2026-07-25 · **Deciders:** Rafael · Addresses the **physical** write-contention
+**Status:** Accepted · **Date:** 2026-07-25 · **Deciders:** Rafael · §2 revised by ADR-038 · Addresses the **physical** write-contention
 axis left open after ADR-015→022 solved **logical** atomicity. Relates to **ADR-004** (local-first encrypted
 libSQL), **ADR-007** (stdio the default transport, HTTP opt-in), and the effect runner (**ADR-022**).
 

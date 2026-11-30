@@ -1,7 +1,7 @@
 import type { EngineContext } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import { conflict } from '../../models/error.js';
-import { createTransactionRunner, type Db, type Tx } from './driver.js';
+import { CONTENTION_BACKOFF_MS, createTransactionRunner, type Db, type Tx } from './driver.js';
 import { isSqliteBusy } from './sqlite-errors.js';
 
 export const createEngineContext = (
@@ -10,6 +10,7 @@ export const createEngineContext = (
 ): EngineContext<Tx, AppError> => ({
   runner: createTransactionRunner(db),
   isTransientContention: isSqliteBusy,
+  contentionBackoffMs: CONTENTION_BACKOFF_MS,
   conflictError: () => conflict,
   onPublishError,
 });

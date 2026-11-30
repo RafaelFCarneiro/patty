@@ -147,12 +147,16 @@ Database: encrypted libSQL file (`patty.db`) opened via `@libsql/client` (async)
 
 **Concurrency posture (ADR-024).** `openDatabase` (`diplomat/db/driver.ts`) asserts `PRAGMA journal_mode = WAL`
 (best-effort — falls back to rollback-journal with a `console.warn` if unsupported by the target build) and
-`PRAGMA busy_timeout = 5000` (unconditional; busy_timeout is per-connection) on every open, before returning the
-Drizzle handle. WAL lets the HTTP sidecar's reads proceed without blocking the writer; busy_timeout makes a
-contended writer wait for the lock instead of throwing `SQLITE_BUSY` immediately — the case that matters when
-more than one stdio server (ADR-007, spawned per client) holds a connection to the same file at once.
-`isSqliteBusy` (bound as the engine's `isTransientContention`, `docs/write-path.md`) makes `SQLITE_BUSY` retryable as
-defense-in-depth for contention that outlives the timeout. **WAL sidecar files** (`patty.db-wal`, `patty.db-shm`) appear beside the DB file — back up or copy
+never waits for a lock inside SQLite (ADR-038, which revises ADR-024 §2): the client opens with libsql's
+`timeout: NEVER_BLOCK_IN_SQLITE_MS` (0), an option that covers every pooled connection, because libsql is synchronous and
+any wait blocks the whole event loop. WAL lets the HTTP sidecar's reads proceed without blocking the writer. Writes are
+serialized per process (`createTransactionRunner` wraps the runner in the package's `serializeTransactions`, on a
+write connection of its own that a busy failure retires) and wait out another process's lock asynchronously: the
+engine's `contentionBackoffMs` is `CONTENTION_BACKOFF_MS` (10, 25, 50, 100, 250, 500, 1000 ms), after which the write
+fails as `conflict`. That is the case that matters when more than one stdio server (ADR-007, spawned per client)
+holds a connection to the same file at once. The one deliberate wait is the migration barrier's sibling connection
+(`BUSY_TIMEOUT_MS`, 5 s), at startup. `isSqliteBusy` (bound as the engine's `isTransientContention`,
+`docs/write-path.md`) is what turns a busy statement into one of those pauses. **WAL sidecar files** (`patty.db-wal`, `patty.db-shm`) appear beside the DB file — back up or copy
 the database as a set with them, or checkpoint (`PRAGMA wal_checkpoint`) first.
 
 Every mutable entity table below also carries `version INTEGER NOT NULL DEFAULT 0` (not shown per-line) —
@@ -1063,7 +1067,7 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-021: functional core / imperative shell for the write path — controllers return the write as data; a generic versioned unit of work applies it (supersedes ADR-018)
 - ADR-022: the shell's executor is a generic effect runner (`runEffects`/`runEffectsSequence`) — single atomic unit or sequence of independent units (renames/extends ADR-021)
 - ADR-023: an applier decides nothing and performs no reads — merchant/tag/learning decisions move into the core; idempotency is the engine's, opted into per-insert by the envelope's own key presence against a fixed dedup column (extends ADR-021/022; column convention fixed by ADR-029 Phase 2b)
-- ADR-024: local SQLite concurrency posture — WAL + `busy_timeout` + `SQLITE_BUSY` retryable in `runEffects`; multi-client use steered to the HTTP transport (ADR-007)
+- ADR-024: local SQLite concurrency posture — WAL + `busy_timeout` + `SQLITE_BUSY` retryable in `runEffects`; multi-client use steered to the HTTP transport (ADR-007); §2 revised by ADR-038
 - ADR-025: diplomat edge organization — MCP tools/resources/prompts and HTTP routes in per-domain modules mirroring `controllers/`; entrypoints only aggregate
 - ADR-026: multi-currency valuation — crypto (USDC, BTC) first-class, agent-refreshed `currency_rates` table, `user_settings.base_currency` (per user since ADR-033 Phase 4), read-time conversion on `get_account_balances`; relaxes no-implicit-conversion for **valuation** only (**accepted, complete**; Phase 1 — crypto currencies — complete, Phase 2 — `currency_rates`/`base_currency`/the pure conversion helper — complete, Phase 3 — `get_account_balances` valuation, controller-orchestrated per ADR-028 — complete). Follow-on Feature Design 021 (opt-in `displayCurrency` grand totals on the other per-currency reads) — Phase 1 (`get_spending_summary`), Phase 2 (`get_budget_status`), and Phase 3 (`find_correlations`) all complete.
 - ADR-027: UI app shell — shared shell hosting dashboard **content fragments**; `source: inline|file` discriminator (defaults are git-versioned files, customs stay inline, `save_dashboard` always inline); entity-tagged **SSE** live-update (the change bus itself is `@rfc0/effect-runner`'s `createChangeBus`; PATTY owns only the SSE forwarding + composition-root wiring); same Fastify, no build (extends/revises ADR-013; see `docs/ui.md`)
@@ -1076,4 +1080,5 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-034: authentication on by default (`PATTY_AUTH=required` everywhere), terminal owner claim inside `setup`, and browser sign-in for stdio sessions with chosen expiry; revises ADR-033 §1 (accepted; step 1 — auth by default, `setup`/`auth setup`/`auth reset-password`, PAT expiry without "never" — and step 2 — stdio sign-in, `login`/`logout`, `/ui/connect`, the startup version guard — are implemented)
 - ADR-035: rename to PATTY and go public — new names for the package, binary, image, data directory, keychain and environment variables, with generic `key import` / `db import` as the way to move an install and no compatibility code (accepted; all steps done — `key import` / `db import`, `key export` behind an administrator's password, interactive only, with a confirmation, and the move of the author's install with the old package and image deleted)
 - ADR-036: live update across processes — the database is the transport: a `change_events` table, `@rfc0/effect-runner` 0.6's relayed `ChangeBus` and polling relay over PATTY's SQLite `ChangeLogStore` (steps 1 and 2 — dashboard tag lists, stream recovery and resync; the table, the store, the wiring, retention — implemented)
+- ADR-038: writes never wait for a lock inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`), asynchronous backoff across processes (`contentionBackoffMs`); revises ADR-024 §2
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; step 1 — holdings, prices, valuation, net worth, `refresh_quotes` — in progress)

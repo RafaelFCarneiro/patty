@@ -2,6 +2,7 @@ import { and, eq, type SQL } from 'drizzle-orm';
 import type { AnySQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import * as R from 'remeda';
 import {
+  raiseConflictWhen,
   VersionConflict,
   type ApplierRegistry as EngineApplierRegistry,
   type EntityApplier as EngineEntityApplier,
@@ -190,17 +191,4 @@ export const ownedTableApplier = <T extends OwnedTable>(
   config: VersionedTableConfig = {},
 ): EntityApplier => applierFor(table, { userId }, config);
 
-const asConflictOnUnique = async <T>(run: () => Promise<T>): Promise<T> => {
-  try {
-    return await run();
-  } catch (cause) {
-    if (isUniqueConstraintViolation(cause)) throw new VersionConflict();
-    throw cause;
-  }
-};
-
-export const uniqueViolationAsConflict = (applier: EntityApplier): EntityApplier => ({
-  ...applier,
-  insert: (tx, model, idempotencyKey) => asConflictOnUnique(() => applier.insert(tx, model, idempotencyKey)),
-  update: (tx, model) => asConflictOnUnique(() => applier.update(tx, model)),
-});
+export const uniqueViolationAsConflict = raiseConflictWhen(isUniqueConstraintViolation);

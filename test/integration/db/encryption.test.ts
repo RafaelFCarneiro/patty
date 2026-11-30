@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
-import { openDatabase } from '../../../src/diplomat/db/driver.js';
+import { NEVER_BLOCK_IN_SQLITE_MS, openDatabase } from '../../../src/diplomat/db/driver.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 const CORRECT_KEY = 'b'.repeat(64);
@@ -67,7 +67,7 @@ describe('encryption at rest', () => {
 });
 
 describe('concurrency posture (ADR-024)', () => {
-  it('a fresh DB reports journal_mode = wal and a non-zero busy_timeout, with WAL sidecar files on disk', async () => {
+  it('a fresh DB is in WAL mode with no lock wait (ADR-038), and has the WAL sidecar files on disk', async () => {
     const db = await openDatabase({
       KEY_LOCK_PATH: keyLockPathForTest(),
       DB_PATH: dbPath,
@@ -79,7 +79,7 @@ describe('concurrency posture (ADR-024)', () => {
     expect(journalMode?.journal_mode).toBe('wal');
 
     const [busyTimeout] = await db.all<{ timeout: number }>(sql`PRAGMA busy_timeout`);
-    expect(busyTimeout?.timeout).toBeGreaterThan(0);
+    expect(busyTimeout?.timeout).toBe(NEVER_BLOCK_IN_SQLITE_MS);
 
     expect(existsSync(`${dbPath}-wal`)).toBe(true);
     expect(existsSync(`${dbPath}-shm`)).toBe(true);
