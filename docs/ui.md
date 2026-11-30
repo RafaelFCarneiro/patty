@@ -269,10 +269,11 @@ every guide class against `ui/app.css`):
   - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that
     table and to the shell language at the call (`en`, `pt` or `es`, `en` when the table has none). `t` returns the
     key itself for a key the table lacks; `fill` replaces each `{name}` of the text with its value, verbatim (`$&`
-    stays literal); `translate` writes `data-i18n` (the text, keeping a leading icon), `data-i18n-placeholder`,
+    stays literal); `translate` writes `data-i18n` (the text, escaped, keeping a leading icon), `data-i18n-placeholder`,
     `data-i18n-title` and `data-i18n-aria-label` inside `root`. A request that outlives its page still reads that
     page's own table, whatever dashboard is on screen by then.
-  - `window.PATTY.escapeHtml(text)` escapes `& < > " '`; `null` and `undefined` read as empty text.
+  - `window.PATTY.escapeHtml(text)` escapes `& < > " '`; `null` and `undefined` read as empty text. `text.fill` does
+    not escape, so wrap its result in `escapeHtml` before putting it into HTML.
   - `window.PATTY.toast(message, kind = 'success')` shows an escaped message (kind `success`, `error` or `info`) in
     the shell's one toast container (`#shell-toast-container`, styled by `app.css`) and dismisses it after a few
     seconds, so it shows whichever dashboard is on screen when a write completes.

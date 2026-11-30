@@ -199,7 +199,8 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     `text.fill('key', { name })` (replaces `{name}` with the value, verbatim) and `text.translate()` (writes
     `data-i18n`, `data-i18n-placeholder`, `data-i18n-title` and `data-i18n-aria-label` into the page). Show messages
     with `window.PATTY.toast(message, 'success' | 'error' | 'info')` and escape any data put into HTML with
-    `window.PATTY.escapeHtml(text)`; do not write your own toast container or escaping helper.
+    `window.PATTY.escapeHtml(text)` (`text.fill` does not escape, so wrap its result in `escapeHtml` before putting
+    it into HTML); do not write your own toast container or escaping helper.
 
     Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,

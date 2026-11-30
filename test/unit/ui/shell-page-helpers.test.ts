@@ -104,6 +104,18 @@ describe('PATTY.i18n', () => {
       expect(label.attributes['aria-label']).toBe('Etiqueta');
     });
 
+    it('writes a translation containing markup as text, with and without an icon', async () => {
+      const { i18n } = await bootShellHelpers('en');
+      const table = { en: { risky: '<b>bold</b> & more' } };
+      const plain = nodeWith({ 'data-i18n': 'risky' });
+      const withIcon = nodeWith({ 'data-i18n': 'risky' }, '<i class="fa-solid fa-x"></i>');
+
+      i18n(table).translate(rootOf([plain, withIcon]));
+
+      expect(plain.textContent).toBe('<b>bold</b> & more');
+      expect(withIcon.innerHTML).toBe('<i class="fa-solid fa-x"></i> &lt;b&gt;bold&lt;/b&gt; &amp; more');
+    });
+
     it('keeps the icon of an element and leaves an unknown key alone', async () => {
       const { i18n } = await bootShellHelpers('pt');
       const withIcon = nodeWith({ 'data-i18n': 'greeting' }, '<i class="fa-solid fa-x"></i>');

@@ -1118,6 +1118,7 @@ describe('a request that outlives its page keeps that page’s own words', () =>
       expect(messagesOf(toasts)).toEqual([
         scope.TRANSLATIONS[language].toast_charge_deleted.replace('{description}', 'Coffee'),
       ]);
+      expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
     },
   );
 
@@ -1134,6 +1135,7 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     await pending;
 
     expect(messagesOf(toasts)).toEqual([scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank')]);
+    expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
   });
 
   it('budget: a load failing after both other dashboards ran leaves the page untouched, in its own words', async () => {
@@ -1148,6 +1150,7 @@ describe('a request that outlives its page keeps that page’s own words', () =>
 
     expect(list.innerHTML).toContain(scope.TRANSLATIONS.pt.loading_incomes);
     expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_income);
+    expect(list.innerHTML).not.toContain('error_loading_income');
     expect(scope.text.t('error_loading_income')).toBe(scope.TRANSLATIONS.pt.error_loading_income);
     expect(scope.categoryLabel(scope.UNCATEGORIZED_KEY)).toBe(scope.TRANSLATIONS.pt.cat_uncategorized);
   });

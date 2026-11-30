@@ -2155,7 +2155,7 @@ window.cardsPage = {
             const txItem = document.createElement('div');
             if (tx.note) {
                 txItem.className = 'tx-list-item has-note';
-                txItem.setAttribute('onclick', 'toggleTxExpand(event, this)');
+                txItem.addEventListener('click', (event) => toggleTxExpand(event, txItem));
             } else {
                 txItem.className = 'tx-list-item';
             }

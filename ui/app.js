@@ -208,7 +208,7 @@
         var key = el.getAttribute('data-i18n');
         if (!hasOwn(words, key)) return;
         var icon = el.querySelector('i');
-        if (icon) el.innerHTML = icon.outerHTML + ' ' + words[key];
+        if (icon) el.innerHTML = icon.outerHTML + ' ' + escapeHtml(words[key]);
         else el.textContent = words[key];
       });
       I18N_ATTRIBUTES.forEach(function (pair) {
