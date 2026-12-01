@@ -86,8 +86,8 @@
   "devDependencies": {
     "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
-    "@html-eslint/eslint-plugin": "^0.68.0",
-    "@html-eslint/parser": "^0.68.0",
+    "@html-eslint/eslint-plugin": "^0.69.0",
+    "@html-eslint/parser": "^0.69.0",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/github": "^12.0.8",
     "@semantic-release/npm": "^13.1.5",
