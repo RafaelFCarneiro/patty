@@ -129,6 +129,9 @@ const loadProjectionsSandboxWithControllableStatus = () => {
   sandbox.window = sandbox;
   (sandbox.window as Record<string, unknown>).location = { pathname: '/ui/projections', search: '' };
   (sandbox.window as Record<string, unknown>).history = { pushState() {} };
+  (sandbox.window as Record<string, unknown>).PATTY = {
+    current: () => () => true,
+  };
 
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox, { filename: MONEY_JS_PATH });

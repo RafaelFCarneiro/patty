@@ -122,6 +122,9 @@ const makeSandboxBase = (
   sandbox.window = sandbox;
   (sandbox.window as Record<string, unknown>).location = { pathname: '/ui/overview', search: '' };
   (sandbox.window as Record<string, unknown>).history = { pushState() {} };
+  (sandbox.window as Record<string, unknown>).PATTY = {
+    current: () => () => true,
+  };
 
   // The real shell (ui/shell.html) always loads ui/money.js before any fragment script runs, and
   // overview.html now depends on its DEFAULT_CURRENCY/addMultiCurrency/valueIn/primaryCurrencyOf/
