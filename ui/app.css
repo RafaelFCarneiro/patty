@@ -344,8 +344,9 @@ header,
   transition: none;
   font-size: 0.85rem;
   font-weight: 500;
-  max-width: 340px;
-  min-width: 280px;
+  box-sizing: border-box;
+  max-width: min(340px, calc(100vw - 4rem));
+  min-width: min(280px, calc(100vw - 4rem));
   opacity: 0;
   transform: translateY(20px);
   animation: toast-in 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;

@@ -2208,6 +2208,7 @@ function t(key) {
 }
 
 async function checkLocale() {
+    const isActiveFragment = window.PATTY.current();
     try {
         const res = await fetch('/api/status');
         if (res.ok) {
@@ -2219,6 +2220,7 @@ async function checkLocale() {
     } catch (err) {
         console.error("Failed to read locale preferences:", err);
     }
+    if (!isActiveFragment()) return;
     translatePage();
 }
 

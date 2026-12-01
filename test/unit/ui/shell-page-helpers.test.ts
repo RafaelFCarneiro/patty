@@ -192,6 +192,8 @@ describe('the shell toast container', () => {
     const rule = /#shell-toast-container \.toast \{([^}]*)\}/.exec(uiFile('app.css'))?.[1] ?? '';
     expect(rule).toContain('position: static;');
     expect(rule).toContain('transition: none;');
+    expect(rule).toContain('box-sizing: border-box;');
+    expect(rule).toContain('100vw');
   });
 
   it('shows nothing and does not throw when it is missing', async () => {
