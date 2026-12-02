@@ -210,6 +210,9 @@ const shellHelpers = new Map(
   ),
 );
 
+// The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
+export const stillOnScreenShell = () => ({ current: () => () => true });
+
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 
 const SCOPE_ACCESSOR = '__pageScope';

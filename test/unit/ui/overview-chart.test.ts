@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { stillOnScreenShell } from './fragment-sandbox.js';
 
 // ui/dashboards/overview.html is a plain browser-global fragment script (no build step, no module
 // system), so renderCategoryChart() can't be imported directly. Loading the real file's <script>
@@ -91,6 +92,7 @@ const loadOverviewSandbox = () => {
     Chart: StubChart,
   };
   sandbox.window = sandbox;
+  sandbox.PATTY = stillOnScreenShell();
   (sandbox.window as Record<string, unknown>).location = { pathname: '/ui/overview', search: '' };
   (sandbox.window as Record<string, unknown>).history = { pushState() {} };
 
