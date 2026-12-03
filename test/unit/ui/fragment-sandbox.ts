@@ -155,14 +155,16 @@ export const bootShellHelpers = async (
   {
     container = { ...makeStubElement(), appendChild: (child: StubElement) => void toastSink.push(toastOf(child)) },
     timer = setTimeout,
-  }: { container?: StubElement; timer?: (callback: () => void, ms: number) => unknown } = {},
+  }: { container?: StubElement | null; timer?: (callback: () => void, ms: number) => unknown } = {},
 ): Promise<ShellHelpers> => {
   let onReady: (() => void) | undefined;
   const elements = new Map<string, StubElement>();
   const document = {
     title: '',
     getElementById: (id: string) =>
-      id === TOAST_CONTAINER_ID ? container : (elements.get(id) ?? elements.set(id, makeStubElement()).get(id)),
+      id === TOAST_CONTAINER_ID
+        ? (container as StubElement)
+        : (elements.get(id) ?? elements.set(id, makeStubElement()).get(id)),
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
     createElement: () => makeStubElement(),

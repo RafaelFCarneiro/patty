@@ -196,8 +196,8 @@ describe('the shell toast container', () => {
     expect(rule).toContain('100vw');
   });
 
-  it('shows nothing and does not throw when it is missing', async () => {
-    const shell = await bootShellHelpers('en');
+  it('shows nothing and does not throw when the page has no container', async () => {
+    const shell = await bootShellHelpers('en', { container: null });
     expect(() => shell.toast('x', 'warning')).not.toThrow();
   });
 
