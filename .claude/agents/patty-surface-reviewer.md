@@ -17,7 +17,7 @@ Check:
    empty and error states, toasts,
    `confirm`/`alert`. The language comes from `window.PATTY.locale`, the base currency from
    `window.PATTY.baseCurrency`; no dashboard fetches them itself. `test/unit/ui/dashboard-i18n.test.ts` passes and
-   `NOT_YET_TRANSLATED` only shrinks.
+   `LEGACY_PAGES` (`test/unit/ui/fragment-sandbox.ts`) only shrinks.
 2. **MCP ↔ REST.** For each tool added or changed, the REST route exists (and the reverse), with the same input and
    output, read or write scope, and tenancy. A missing counterpart is a finding unless `docs/architecture.md`
    § Tool surface names it as a deliberate exception.

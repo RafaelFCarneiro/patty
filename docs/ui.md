@@ -141,8 +141,8 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   floor regardless of its own relative size, so each currency's cells are only ever compared against that
   same currency's own max. Because `formatCurrency` now reads `currentLocale`, `comparative.html`'s and
   `projections.html`'s bootstrap sequencing was fixed to `await checkLocale()` before `initDashboard()`
-  runs (their `runInit()`) — `checkLocale()`
-  only re-translates static `data-i18n` text afterward, it never re-renders the dynamic money values
+  runs (their `runInit()`); `checkLocale()` only re-translates static `data-i18n` text afterward, it never
+  re-renders the dynamic money values
   `initDashboard()` already painted, so a locale fetch that lost the race would otherwise leave every KPI/
   category/heat-map number stuck in the default `en` formatting for a pt/es user. That `await` needed its
   own stale-fragment guard: `runInit()` in both
@@ -475,5 +475,5 @@ through `window.PATTY.toast`, so a write that completes after the person moved t
 its own page's words.
 `test/unit/ui/dashboard-i18n.test.ts` fails on hard-coded element text, labels, option text, placeholders and
 titles, on literals passed to `toast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
-Portuguese-only words or accents outside the table. Every dashboard not in the test's `NOT_YET_TRANSLATED` list
-passes it, and that list only shrinks.
+Portuguese-only words or accents outside the table. Every dashboard not in `LEGACY_PAGES` (exported from
+`test/unit/ui/fragment-sandbox.ts`) passes it, and that list only shrinks.
