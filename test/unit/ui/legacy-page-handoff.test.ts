@@ -4,7 +4,7 @@ import { loadFragment } from './fragment-sandbox.js';
 // Dashboards not yet moved onto the shell helpers still keep globals in the shared window; a late callback of one must
 // not act on the dashboard that replaced it.
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const LEGACY_WITH_LOCALE_CHECK = ['accounts', 'categories', 'comparative', 'overview', 'pending', 'projections'];
+const LEGACY_WITH_LOCALE_CHECK = ['accounts', 'categories', 'comparative', 'projections'];
 
 describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check that answers after navigation', (legacy) => {
   it.each(['budget', 'cards', 'tags', 'dashboards'])('does not touch the %s page that replaced it', async (next) => {
@@ -40,27 +40,24 @@ describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check on the page still 
   });
 });
 
-describe.each(['categories', 'pending', 'accounts', 'overview'])(
-  '%s.html toast that fires after navigation',
-  (legacy) => {
-    it('reports through the shell when the page that replaced it has no container of its own', () => {
-      const fragment = loadFragment(legacy, { locale: 'en-US' });
-      const getById = fragment.document.getElementById;
-      fragment.document.getElementById = (id: string) =>
-        ['toast-container', 'toast-box', 'toast'].includes(id) ? (null as never) : getById(id);
-      fragment.replaceWith('tags');
+describe.each(['categories', 'accounts'])('%s.html toast that fires after navigation', (legacy) => {
+  it('reports through the shell when the page that replaced it has no container of its own', () => {
+    const fragment = loadFragment(legacy, { locale: 'en-US' });
+    const getById = fragment.document.getElementById;
+    fragment.document.getElementById = (id: string) =>
+      ['toast-container', 'toast-box', 'toast'].includes(id) ? (null as never) : getById(id);
+    fragment.replaceWith('tags');
 
-      fragment.sandbox.showToast('Category created', 'success');
+    fragment.sandbox.showToast('Category created', 'success');
 
-      expect(fragment.toasts).toEqual([{ message: 'Category created', kind: 'success' }]);
-    });
+    expect(fragment.toasts).toEqual([{ message: 'Category created', kind: 'success' }]);
+  });
 
-    it('keeps its own toast, not the shell one, while its container is on screen', () => {
-      const fragment = loadFragment(legacy, { locale: 'en-US' });
+  it('keeps its own toast, not the shell one, while its container is on screen', () => {
+    const fragment = loadFragment(legacy, { locale: 'en-US' });
 
-      fragment.sandbox.showToast('Category created', 'success');
+    fragment.sandbox.showToast('Category created', 'success');
 
-      expect(fragment.toasts).toEqual([]);
-    });
-  },
-);
+    expect(fragment.toasts).toEqual([]);
+  });
+});

@@ -11,7 +11,7 @@ const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
 
 // Dashboards that still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
 // removed from it (the test below fails until it is), and a new dashboard never joins it.
-const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'overview', 'pending', 'projections'];
+const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'projections'];
 
 // Category names the backend seeds; they are data keys of a lookup, not text the page shows.
 const SEEDED_DATA_KEYS = ['Educação', 'Saúde', 'Empréstimos p/ Terc'];
@@ -1156,6 +1156,634 @@ describe('a request that outlives its page keeps that page’s own words', () =>
   });
 });
 
+describe.each(['overview', 'pending'])('%s.html follows the PATTY language', (name) => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
+    new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
+  // Keys the page reaches through a table of its own (account types, the filters' labels).
+  const KEYS_BY_TABLE: Record<string, string[]> = {
+    overview: ['account_type_checking', 'account_type_savings', 'account_type_wallet', 'account_type_investment'],
+    pending: [
+      'filter_categories',
+      'filter_no_categories',
+      'filter_categories_count_one',
+      'filter_categories_count_other',
+      'filter_accounts',
+      'filter_no_accounts',
+      'filter_accounts_count_one',
+      'filter_accounts_count_other',
+    ],
+  };
+  const loadFailureIn = async (tag: string) => {
+    const { sandbox, scope, toasts } = loadFragment(name, { locale: tag });
+    sandbox.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
+    await (name === 'overview' ? scope.loadDashboardData() : scope.fetchDashboardData(false));
+    return toasts.map((toast) => toast.message).join('\n');
+  };
+  const headingKey = name === 'overview' ? 'overview_title' : 'pending_title';
+  const loadErrorKey = name === 'overview' ? 'toast_load_error' : 'toast_load_error';
+
+  it('has the same keys in en, pt and es, so no text is missing a language', () => {
+    const { scope } = loadFragment(name);
+    const english = Object.keys(scope.TRANSLATIONS.en).sort();
+    expect(TABLE_LANGUAGES.map((key) => Object.keys(scope.TRANSLATIONS[key]).sort())).toEqual([
+      english,
+      english,
+      english,
+    ]);
+    expect(Object.values(scope.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
+  });
+
+  it('ships en, pt and es entries for every key the page asks for', () => {
+    const { scope } = loadFragment(name);
+    const source = dashboardSource(name);
+    const keys = new Set([
+      ...[...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g)].map((match) => match[1]),
+      ...(KEYS_BY_TABLE[name] ?? []),
+    ]);
+    const missing = TABLE_LANGUAGES.flatMap((locale) =>
+      [...keys]
+        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
+        .map((key) => `${locale}.${key}`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('has no locale fetch of its own, no copied tables and no page-local globals for language or currency', () => {
+    const source = withoutComments(dashboardSource(name));
+    expect(source).not.toMatch(
+      /checkLocale|translatePage|currentLocale|\/api\/status|\/api\/preferences|BASE_CURRENCY|DEFAULT_CURRENCY|toLocale\w*\(|new Intl\.|LOCALE_BY_TAG/,
+    );
+    expect(source).not.toMatch(/tooltip_|menu_dashboards|heatmap_|modal_new_tx_title/);
+    expect(source).not.toMatch(/id="toast|class="toast|toast-container|toast-box|showToast|\.toast \{/);
+  });
+
+  it('falls back to English when the shell gives no language', () => {
+    const { scope } = loadFragment(name);
+    expect(scope.text.t(headingKey)).toBe(scope.TRANSLATIONS.en[headingKey]);
+  });
+
+  it.each(LANGUAGES)('renders in the language of window.PATTY.locale %s', async (tag, key) => {
+    const { scope } = loadFragment(name, { locale: tag });
+    expect(scope.text.t(headingKey)).toBe(scope.TRANSLATIONS[key][headingKey]);
+    expect(await loadFailureIn(tag)).toContain(scope.TRANSLATIONS[key][loadErrorKey]);
+  });
+
+  it('words the heading and the load error differently in each language', async () => {
+    expect(await distinctIn((tag) => loadFragment(name, { locale: tag }).scope.text.t(headingKey))).toBe(3);
+    expect(await distinctIn(loadFailureIn)).toBe(3);
+  });
+
+  it('leaves a replacement fragment alone when a load answers after the dashboard was reloaded', async () => {
+    const { sandbox, scope, document, supersede } = loadFragment(name, { locale: 'en-US' });
+    const list = document.getElementById(name === 'overview' ? 'kpi-income-val' : 'table-body');
+    list.innerHTML = 'replacement';
+    list.textContent = 'replacement';
+    sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
+    const pending = name === 'overview' ? scope.loadDashboardData() : scope.fetchDashboardData(false);
+    supersede();
+    await pending;
+    expect(list.innerHTML).toBe('replacement');
+    expect(list.textContent).toBe('replacement');
+  });
+
+  it('shows no error and clears no loading indicator for a load that outlived its fragment', async () => {
+    const { sandbox, scope, document, toasts, supersede } = loadFragment(name, { locale: 'en-US' });
+    const cleared: string[] = [];
+    const overlay = name === 'overview' ? document.getElementById('dashboard-loading') : scope.tableLoading;
+    overlay.classList.remove = () => cleared.push('loading');
+    sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
+    const pending = name === 'overview' ? scope.loadDashboardData() : scope.fetchDashboardData(false);
+    supersede();
+    await pending;
+    expect(toasts).toEqual([]);
+    expect(cleared).toEqual([]);
+  });
+
+  describe('the static text', () => {
+    const WRITTEN_TO = {
+      'data-i18n': (node: MarkupNode) => node.textContent,
+      'data-i18n-placeholder': (node: MarkupNode) => node.placeholder,
+      'data-i18n-title': (node: MarkupNode) => node.attributes.title,
+      'data-i18n-aria-label': (node: MarkupNode) => node.attributes['aria-label'],
+    } as Record<string, (node: MarkupNode) => string | undefined>;
+
+    it.each(LANGUAGES)('is written in the language of %s when the page loads', (tag, key) => {
+      const { scope, markupNodes } = loadFragment(name, { locale: tag, markup: true });
+      const table = scope.TRANSLATIONS[key];
+      const checked = Object.keys(WRITTEN_TO).flatMap((kind) =>
+        markupNodes
+          .filter((node) => kind in node.attributes)
+          .map((node) => ({ shown: WRITTEN_TO[kind]?.(node), expected: table[node.attributes[kind] as string] })),
+      );
+      expect(checked.length).toBeGreaterThan(15);
+      expect(checked.filter(({ shown, expected }) => shown !== expected)).toEqual([]);
+    });
+
+    it('differs between the three languages for every translated element', () => {
+      const texts = (tag: string) =>
+        loadFragment(name, { locale: tag, markup: true })
+          .markupNodes.filter((node) => 'data-i18n' in node.attributes)
+          .map((node) => node.textContent);
+      const [en, pt, es] = LANGUAGES.map(([tag]) => texts(tag));
+      expect(en?.length).toBeGreaterThan(15);
+      expect(
+        en?.filter((word, i) => word === pt?.[i] && /[a-z]{4}/.test(word ?? '') && !/^(Total|General)/.test(word ?? ''))
+          .length,
+      ).toBeLessThan(4);
+      expect(en?.filter((word, i) => word === es?.[i] && /[a-z]{4}/.test(word ?? '')).length).toBeLessThan(6);
+    });
+  });
+});
+
+describe('overview.html and pending.html answer every action in the page language', () => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const accepted = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+  const refusedWith = (message?: string) => () =>
+    Promise.resolve({
+      ok: false,
+      status: 409,
+      json: () => (message ? Promise.resolve({ error: { message } }) : Promise.reject(new Error('not json'))),
+    });
+  const offline = () => Promise.reject(new Error('offline'));
+  const submit = { preventDefault() {} };
+
+  type Fragment = ReturnType<typeof loadFragment>;
+  type Action = {
+    page: 'overview' | 'pending';
+    name: string;
+    answer: (url: string, init?: { method?: string }) => Promise<unknown>;
+    run: (fragment: Fragment) => Promise<unknown>;
+    // The page's wording of the outcome, with its placeholders filled.
+    expected: (table: Record<string, string>) => string;
+    loading?: (fragment: Fragment) => { classList: { remove: () => void } };
+  };
+
+  // The write itself answers `answer`; everything the page asks for afterwards answers an empty list.
+  const answering = (write: Action['answer']) => (url: string, init?: { method?: string }) =>
+    init?.method ? write(url, init) : accepted();
+  const fill = (text: string, values: Record<string, string>) =>
+    Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), text);
+
+  const confirmOverview = (fragment: Fragment) =>
+    fragment.sandbox.overviewPage.confirmPendingTransaction('tx-1', 'Rent');
+  const confirmPending = (fragment: Fragment) => {
+    fragment.document.getElementById('confirm-tx-desc').textContent = 'Rent';
+    return fragment.sandbox.pendingPage.handleConfirmSubmit(submit);
+  };
+  const deletePending = (fragment: Fragment) => {
+    fragment.sandbox.confirm = () => true;
+    return fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+  };
+  const overviewLoading = (fragment: Fragment) => fragment.document.getElementById('pending-widget-loading');
+  const pendingLoading = (fragment: Fragment) => fragment.scope.tableLoading;
+  const rent = { description: 'Rent' };
+
+  const ACTIONS: Action[] = [
+    {
+      page: 'overview',
+      name: 'confirm succeeds',
+      answer: accepted,
+      run: confirmOverview,
+      expected: (t) => fill(t.toast_confirm_success as string, rent),
+      loading: overviewLoading,
+    },
+    {
+      page: 'overview',
+      name: 'confirm refused with a server message',
+      answer: refusedWith('Already confirmed'),
+      run: confirmOverview,
+      expected: (t) => fill(t.toast_confirm_error as string, { message: 'Already confirmed' }),
+      loading: overviewLoading,
+    },
+    {
+      page: 'overview',
+      name: 'confirm refused without a message',
+      answer: refusedWith(),
+      run: confirmOverview,
+      expected: (t) => fill(t.toast_confirm_error as string, { message: t.error_confirm_fallback as string }),
+      loading: overviewLoading,
+    },
+    {
+      page: 'overview',
+      name: 'confirm offline',
+      answer: offline,
+      run: confirmOverview,
+      expected: (t) => t.toast_confirm_network_error as string,
+      loading: overviewLoading,
+    },
+    {
+      page: 'pending',
+      name: 'confirm succeeds',
+      answer: accepted,
+      run: confirmPending,
+      expected: (t) => fill(t.toast_confirm_success as string, rent),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'confirm refused with a server message',
+      answer: refusedWith('Already confirmed'),
+      run: confirmPending,
+      expected: (t) => fill(t.toast_confirm_error as string, { message: 'Already confirmed' }),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'confirm refused without a message',
+      answer: refusedWith(),
+      run: confirmPending,
+      expected: (t) => fill(t.toast_confirm_error as string, { message: t.error_confirm_fallback as string }),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'confirm offline',
+      answer: offline,
+      run: confirmPending,
+      expected: (t) => t.toast_network_error as string,
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'delete succeeds',
+      answer: accepted,
+      run: deletePending,
+      expected: (t) => fill(t.toast_delete_success as string, rent),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'delete refused with a server message',
+      answer: refusedWith('In use'),
+      run: deletePending,
+      expected: (t) => fill(t.toast_delete_error as string, { message: 'In use' }),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'delete refused without a message',
+      answer: refusedWith(),
+      run: deletePending,
+      expected: (t) => fill(t.toast_delete_error as string, { message: t.error_delete_fallback as string }),
+      loading: pendingLoading,
+    },
+    {
+      page: 'pending',
+      name: 'delete offline',
+      answer: offline,
+      run: deletePending,
+      expected: (t) => t.toast_network_error as string,
+      loading: pendingLoading,
+    },
+  ];
+
+  // The pending page deletes through DELETE and confirms through POST; the overview confirms through POST.
+  const fragmentFor = (action: Action, tag: string) => {
+    const fragment = loadFragment(action.page, { locale: tag });
+    fragment.document.getElementById('expensePieChart').getContext = () => ({ clearRect() {}, fillText() {} });
+    fragment.sandbox.fetch = answering(action.answer);
+    return fragment;
+  };
+  const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
+
+  describe.each(LANGUAGES)('in %s', (tag, key) => {
+    it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
+      const fragment = fragmentFor(action, tag);
+      await action.run(fragment);
+      expect(messagesOf(fragment)).toEqual([action.expected(fragment.scope.TRANSLATIONS[key])]);
+      expect(messagesOf(fragment)[0]).not.toMatch(/^(toast|error)_/);
+    });
+  });
+
+  it.each(ACTIONS)("$page: $name leaves the replacement dashboard's loading indicator alone", async (action) => {
+    const fragment = fragmentFor(action, 'en-US');
+    const cleared: string[] = [];
+    (action.loading as NonNullable<Action['loading']>)(fragment).classList.remove = () => cleared.push('loading');
+    const answer = fragment.sandbox.fetch;
+    fragment.sandbox.fetch = (url: string, init?: { method?: string }) => later(20).then(() => answer(url, init));
+    const pending = action.run(fragment);
+    fragment.supersede();
+    await pending;
+    expect(cleared).toEqual([]);
+  });
+
+  it.each(ACTIONS)(
+    "$page: $name still reports in its own words when the next dashboard's script replaced the page",
+    async (action) => {
+      const fragment = fragmentFor(action, 'pt-BR');
+      const answer = fragment.sandbox.fetch;
+      fragment.sandbox.fetch = (url: string, init?: { method?: string }) => later(20).then(() => answer(url, init));
+      const pending = action.run(fragment);
+      fragment.replaceWith('tags');
+      fragment.replaceWith('dashboards');
+      await pending;
+      expect(messagesOf(fragment)).toEqual([action.expected(fragment.scope.TRANSLATIONS.pt)]);
+    },
+  );
+
+  it.each(LANGUAGES)('pending: asks for the delete confirmation in the language of %s', async (tag, key) => {
+    const fragment = loadFragment('pending', { locale: tag });
+    const asked: string[] = [];
+    fragment.sandbox.confirm = (message: string) => (asked.push(message), false);
+    await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent $& <b>');
+    expect(asked).toEqual([
+      fill(fragment.scope.TRANSLATIONS[key].confirm_delete_transaction, { description: 'Rent $& <b>' }),
+    ]);
+  });
+
+  it('pending: words the delete confirmation differently in each language', async () => {
+    const asked = await Promise.all(
+      LANGUAGES.map(async ([tag]) => {
+        const fragment = loadFragment('pending', { locale: tag });
+        let message = '';
+        fragment.sandbox.confirm = (text: string) => ((message = text), false);
+        await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+        return message;
+      }),
+    );
+    expect(new Set(asked).size).toBe(3);
+  });
+
+  it('pending: sends no delete request when the confirmation is declined', async () => {
+    const fragment = loadFragment('pending', { locale: 'en-US' });
+    const requested: string[] = [];
+    fragment.sandbox.confirm = () => false;
+    fragment.sandbox.fetch = (url: string) => (requested.push(url), accepted());
+    await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+    expect(requested).toEqual([]);
+    expect(fragment.toasts).toEqual([]);
+  });
+});
+
+// 5 September 2026, day and month only, the way the shell formats it in each language.
+const SHORT_DATE_BY_TAG: Record<string, string> = { 'en-US': '09/05', 'pt-BR': '05/09', es: '5/9' };
+
+describe('overview.html texts built from data', () => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const tx = (overrides: Record<string, unknown>) => ({
+    id: 'tx-1',
+    description: 'Rent',
+    accountName: 'Main',
+    date: '2026-09-05',
+    status: 'pending',
+    type: 'expense',
+    amount: 10,
+    currency: 'USD',
+    ...overrides,
+  });
+  const dayDetailsIn = (tag: string, transactions: unknown[]) => {
+    const { scope, document } = loadFragment('overview', { locale: tag });
+    scope.selectedMonth = 9;
+    scope.allTransactions = transactions;
+    scope.updateDayDetails(5, '2026-09-05');
+    return {
+      title: document.getElementById('calendar-details-title').innerHTML as string,
+      body: document.getElementById('calendar-details-content').innerHTML as string,
+      table: scope.TRANSLATIONS,
+    };
+  };
+
+  it.each(LANGUAGES)('words the day heading, its empty state and the status badge in %s', (tag, key) => {
+    const empty = dayDetailsIn(tag, []);
+    expect(empty.body).toContain(empty.table[key].day_entries_empty);
+    const full = dayDetailsIn(tag, [tx({ status: 'effective', categoryName: undefined })]);
+    expect(full.body).toContain(full.table[key].status_effective);
+    expect(full.body).toContain(full.table[key].category_general);
+    expect(dayDetailsIn(tag, [tx({ status: 'pending' })]).body).toContain(full.table[key].status_pending);
+  });
+
+  it('dates the day heading with the shell formatter, so the order of day and month follows the language', () => {
+    expect(dayDetailsIn('en-US', []).title).toContain('Entries (09/05)');
+    expect(dayDetailsIn('pt-BR', []).title).toContain('Lançamentos (05/09)');
+    expect(dayDetailsIn('es', []).title).toContain('Movimientos (5/9)');
+  });
+
+  it.each(LANGUAGES)('words the account types, the bill due line and the bill status in %s', (tag, key) => {
+    const { scope, document } = loadFragment('overview', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    scope.accounts = [
+      { name: 'Main', type: 'checking', balance: 5, currency: 'USD' },
+      { name: 'Reserve', type: 'savings', balance: 3, currency: 'USD' },
+    ];
+    scope.renderAccountsWidget();
+    const accountsHtml = document.getElementById('widget-accounts-body').innerHTML as string;
+    expect(accountsHtml).toContain(table.account_type_checking);
+    expect(accountsHtml).toContain(table.account_type_savings);
+
+    scope.selectedMonth = 9;
+    scope.creditCards = [{ name: 'Visa', dueDay: 8, currency: 'USD' }];
+    scope.renderCardsWidget([{ cardName: 'Visa', data: { bill: { month: 10, status: 'paid' }, total: 4 } }]);
+    const cardsHtml = document.getElementById('widget-cards-body').innerHTML as string;
+    expect(cardsHtml).toContain(table.bill_due.replace('{day}', '8').replace('{month}', '10'));
+    expect(cardsHtml).toContain(table.bill_paid);
+  });
+
+  it.each(LANGUAGES)('words the empty widgets in %s', (tag, key) => {
+    const { scope, document } = loadFragment('overview', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    scope.accounts = [];
+    scope.allTransactions = [];
+    scope.renderAccountsWidget();
+    scope.renderCardsWidget([]);
+    scope.renderPendingWidget();
+    expect(document.getElementById('widget-accounts-body').innerHTML).toContain(table.accounts_empty);
+    expect(document.getElementById('widget-cards-body').innerHTML).toContain(table.cards_empty);
+    expect(document.getElementById('pending-items-container').innerHTML).toContain(table.pending_empty);
+  });
+
+  it.each(LANGUAGES)('shows a pending entry with its date and action in %s', (tag, key) => {
+    const { scope, document } = loadFragment('overview', { locale: tag });
+    scope.allTransactions = [tx({ categoryName: 'Food' })];
+    scope.renderPendingWidget();
+    const html = document.getElementById('pending-items-container').innerHTML as string;
+    expect(html).toContain(scope.TRANSLATIONS[key].btn_confirm);
+    expect(html).toContain(SHORT_DATE_BY_TAG[tag]);
+    expect(html).toContain("overviewPage.confirmPendingTransaction('tx-1', 'Rent')");
+  });
+
+  it.each(LANGUAGES)('draws the empty chart state in %s', (tag, key) => {
+    const { scope, document } = loadFragment('overview', { locale: tag });
+    const drawn: string[] = [];
+    document.getElementById('expensePieChart').getContext = () => ({
+      clearRect() {},
+      fillText: (message: string) => drawn.push(message),
+    });
+    scope.allTransactions = [];
+    scope.renderCategoryChart();
+    expect(drawn).toEqual([scope.TRANSLATIONS[key].no_expenses_month]);
+  });
+
+  it('keeps uncategorized expenses apart from a real category named like their label', () => {
+    const { scope, charts } = loadFragment('overview', { locale: 'en-US' });
+    scope.allTransactions = [
+      tx({ categoryName: 'Uncategorized', amount: 5 }),
+      tx({ categoryName: undefined, amount: 7 }),
+    ];
+    scope.renderCategoryChart();
+    expect(charts[0]?.data.labels).toEqual(['Uncategorized', 'Uncategorized']);
+    expect(charts[0]?.data.datasets[0]?.data).toEqual([7, 5]);
+  });
+
+  it('writes numbers of the card and net-worth lines with the shell formatter in every language', () => {
+    const excluded = (tag: string) => {
+      const { scope, document } = loadFragment('overview', { locale: tag });
+      scope.consolidatedNetWorth = { baseCurrency: 'BRL', total: 1, excluded: Array.from({ length: 1234 }, String) };
+      scope.renderNetWorth();
+      return document.getElementById('net-worth-summary').innerHTML as string;
+    };
+    expect(excluded('en-US')).toContain('1,234 account(s)');
+    expect(excluded('pt-BR')).toContain('1.234 conta(s)');
+  });
+});
+
+describe('pending.html texts built from data', () => {
+  const LANGUAGES = [
+    ['en-US', 'en'],
+    ['pt-BR', 'pt'],
+    ['es', 'es'],
+  ] as const;
+  const tx = (id: number, overrides: Record<string, unknown> = {}) => ({
+    id: `tx-${id}`,
+    description: `Item ${id}`,
+    accountName: 'Main',
+    date: '2026-09-05',
+    status: 'pending',
+    type: 'expense',
+    amount: 10,
+    currency: 'USD',
+    ...overrides,
+  });
+
+  it.each(LANGUAGES)('words the pagination, the empty state and the row actions in %s', (tag, key) => {
+    const { scope, document, sandbox } = loadFragment('pending', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    scope.filteredTransactions = Array.from({ length: 1234 }, (_, i) => tx(i));
+    scope.currentPage = 1;
+    scope.renderTable();
+    const range = table.pagination_range
+      .replace('{from}', sandbox.PATTY.formatNumber(1))
+      .replace('{to}', sandbox.PATTY.formatNumber(12))
+      .replace('{total}', sandbox.PATTY.formatNumber(1234));
+    expect(document.getElementById('pagination-text').textContent).toBe(range);
+    const row = scope.renderTableRow(tx(1, { categoryName: undefined }), '2026-09-05').innerHTML as string;
+    expect(row).toContain(`title="${table.action_confirm}"`);
+    expect(row).toContain(`title="${table.action_delete}"`);
+    expect(row).toContain(`title="${table.type_expense}"`);
+    expect(row).toContain(table.category_none);
+    expect(row).toContain(SHORT_DATE_BY_TAG[tag]);
+    expect(row).toContain("pendingPage.confirmTx('tx-1', 'Item 1', '2026-09-05', 10)");
+
+    scope.filteredTransactions = [];
+    scope.renderTable();
+    expect(document.getElementById('pagination-text').textContent).toBe(table.pagination_empty);
+  });
+
+  it('separates thousands the way the language does', () => {
+    const range = (tag: string) => {
+      const { scope, document } = loadFragment('pending', { locale: tag });
+      scope.filteredTransactions = Array.from({ length: 12345 }, (_, i) => tx(i));
+      scope.renderTable();
+      return document.getElementById('pagination-text').textContent as string;
+    };
+    expect(range('en-US')).toContain('12,345');
+    expect(range('pt-BR')).toContain('12.345');
+  });
+
+  it.each(LANGUAGES)('words the filters in %s', (tag, key) => {
+    const { scope, document } = loadFragment('pending', { locale: tag });
+    const table = scope.TRANSLATIONS[key];
+    const label = { ...makeStubElement(), textContent: '' };
+    const dropdown = document.getElementById('category-multiselect');
+    dropdown.querySelector = () => label;
+    const labelFor = (count: number, total: number) => (
+      scope.updateMultiselectButton('category-multiselect', count, total),
+      label.textContent
+    );
+    expect(labelFor(3, 3)).toBe(table.filter_categories);
+    expect(labelFor(0, 3)).toBe(table.filter_no_categories);
+    expect(labelFor(1, 3)).toBe(table.filter_categories_count_one.replace('{count}', '1'));
+    expect(labelFor(2, 3)).toBe(table.filter_categories_count_other.replace('{count}', '2'));
+
+    const accounts = document.getElementById('account-multiselect');
+    accounts.querySelector = () => label;
+    scope.updateMultiselectButton('account-multiselect', 2, 3);
+    expect(label.textContent).toBe(table.filter_accounts_count_other.replace('{count}', '2'));
+  });
+
+  it('keeps uncategorized transactions apart from a real category named like their label', () => {
+    const { scope } = loadFragment('pending', { locale: 'en-US' });
+    scope.fillCategoryOptions([{ name: 'Uncategorized' }, { name: 'Food' }]);
+    expect(scope.selectedCategories.size).toBe(3);
+    scope.allTransactions = [tx(1, { categoryName: undefined }), tx(2, { categoryName: 'Uncategorized' })];
+    scope.selectedAccounts = new Set(['Main']);
+    scope.selectedCategories.delete('Uncategorized');
+    scope.applyFiltersAndRender(false);
+    expect(scope.filteredTransactions.map((item: { id: string }) => item.id)).toEqual(['tx-1']);
+  });
+
+  it('groups accounts and credit cards under headings in the page language', () => {
+    const { scope, document } = loadFragment('pending', { locale: 'pt-BR' });
+    const headings: string[] = [];
+    const options = document.getElementById('account-multiselect-options');
+    options.appendChild = (child: { textContent: string }) => void headings.push(child.textContent);
+    scope.fillAccountOptions([
+      { name: 'Main', type: 'checking' },
+      { name: 'Visa', type: 'credit' },
+    ]);
+    expect(headings).toContain(scope.TRANSLATIONS.pt.group_accounts);
+    expect(headings).toContain(scope.TRANSLATIONS.pt.group_credit_cards);
+    expect([...scope.selectedAccounts]).toEqual(['Main']);
+    expect([...scope.creditAccountNames]).toEqual(['Visa']);
+  });
+
+  it.each(LANGUAGES)('names the months and the display format of the date picker in %s', (tag, key) => {
+    const { scope } = loadFragment('pending', { locale: tag });
+    const options = scope.datePickerOptions();
+    expect(options.altFormat).toBe(scope.TRANSLATIONS[key].date_picker_format);
+    expect(options.locale.months.longhand).toHaveLength(12);
+    expect(options.locale.weekdays.longhand).toHaveLength(7);
+    const january = options.locale.months.longhand[0] as string;
+    expect(january.toLowerCase()).toBe(scope.TRANSLATIONS[key].january.toLowerCase());
+  });
+
+  it('orders by description', () => {
+    const { scope } = loadFragment('pending', { locale: 'en-US' });
+    scope.allTransactions = [tx(1, { description: 'b' }), tx(2, { description: 'a' })];
+    scope.selectedAccounts = new Set(['Main']);
+    scope.selectedCategories = new Set(['\u0000uncategorized']);
+    scope.sortColumn = 'description';
+    scope.applyFiltersAndRender(false);
+    expect(scope.filteredTransactions.map((item: { description: string }) => item.description)).toEqual(['a', 'b']);
+  });
+
+  it('keeps its handlers on one listener each when a live update reloads the page', () => {
+    const { sandbox, document } = loadFragment('pending', { locale: 'en-US' });
+    const added: string[] = [];
+    const next = document.getElementById('btn-next');
+    next.addEventListener = (type: string) => void added.push(type);
+    sandbox.onAppDataChanged(['transaction']);
+    sandbox.onAppDataChanged(['transaction']);
+    expect(added).toEqual([]);
+  });
+});
+
 const FORMER_PAGE_GLOBALS = [
   'TRANSLATIONS',
   'text',
@@ -1168,13 +1796,33 @@ const FORMER_PAGE_GLOBALS = [
   'showToast',
   'escapeHtml',
   'escapeJsAttr',
+  'formatCurrency',
+  'formatCurrencyNoSymbol',
+  'formatMultiCurrency',
+  'initCustomSelects',
+  'loadDashboardData',
+  'fetchDashboardData',
+  'handleAppDataChanged',
+  'confirmPendingTransaction',
+  'confirmTx',
+  'deleteTx',
+  'toggleSort',
+  'closeModal',
+  'allTransactions',
+  'selectedMonth',
+  'selectedYear',
+  'checkLocale',
+  'getLastDay',
 ];
 
-describe.each(['cards', 'budget', 'tags', 'dashboards'])('%s.html keeps its script private', (name) => {
-  it('leaves none of its tables, helpers or state on the window, only its page object', () => {
-    const { sandbox, scope } = loadFragment(name);
-    expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
-    expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
-    expect(typeof scope.TRANSLATIONS).toBe('object');
-  });
-});
+describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending'])(
+  '%s.html keeps its script private',
+  (name) => {
+    it('leaves none of its tables, helpers or state on the window, only its page object', () => {
+      const { sandbox, scope } = loadFragment(name);
+      expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
+      expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
+      expect(typeof scope.TRANSLATIONS).toBe('object');
+    });
+  },
+);

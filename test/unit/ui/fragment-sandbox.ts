@@ -130,6 +130,8 @@ export type ShellHelpers = {
   i18n(table: unknown): Translator;
   escapeHtml(text: unknown): string;
   toast(message: string, kind?: string): void;
+  formatNumber(value: unknown, opts?: Record<string, unknown>): string;
+  formatDate(value: unknown, opts?: Record<string, unknown>): string;
   locale: string;
 };
 
@@ -299,6 +301,7 @@ export const loadFragment = (
   // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag), current() — a function that
   // stays true while the load that took it is the one on screen — and the shell's own i18n, escapeHtml and toast.
   let loadTicket = 0;
+  let baseCurrencyOverride: string | undefined;
   const toasts: Toast[] = [];
   const helpers = shellHelpers.get(LANGUAGE_BY_TAG[locale ?? ''] ?? 'en') as ShellHelpers;
   sandbox.PATTY = {
@@ -311,6 +314,19 @@ export const loadFragment = (
     toast: (message: string, kind?: string) => {
       toastSink = toasts;
       helpers.toast(message, kind);
+    },
+    // The shell's money formatter over this window's own ui/money.js, read at call time so a test can replace it.
+    formatMoney: (value: unknown, code: string, opts?: Record<string, unknown>) =>
+      value === null || value === undefined || Number.isNaN(Number(value))
+        ? '—'
+        : (sandbox.formatMoney as (...args: unknown[]) => string)(value, code, { locale: helpers.locale, ...opts }),
+    formatNumber: helpers.formatNumber,
+    formatDate: helpers.formatDate,
+    get baseCurrency() {
+      return (baseCurrencyOverride ?? sandbox.BASE_CURRENCY ?? sandbox.DEFAULT_CURRENCY) as string;
+    },
+    set baseCurrency(code: string) {
+      baseCurrencyOverride = code;
     },
     // Stands in for the shell's Intl formatter: a recognizable text that differs from toLocaleString.
     formatDateTime: (value: string) => `[${locale}] ${value}`,

@@ -481,27 +481,6 @@
             color: var(--warning-color);
         }
 
-        /* Toast notification styling (.toast base: ui/app.css, #164 — overview has no
-           .toast-container; this is the single persistent toast element itself) */
-        .toast {
-            position: fixed;
-            bottom: 2rem;
-            right: 2rem;
-            background: #111322;
-            z-index: 1100;
-            transform: translateY(100px);
-            opacity: 0;
-            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-
-        .toast.show {
-            transform: translateY(0);
-            opacity: 1;
-        }
-
-        .toast-success i { color: var(--income-color); }
-        .toast-error i { color: var(--expense-color); }
-
         /* Default mobile/tablet fluid styles for calendar row */
         .calendar-split-row .panel {
             height: auto;
@@ -653,18 +632,18 @@
             <div class="controls-area">
                 <label for="month-select" data-i18n="reference_label">Reference:</label>
                 <select id="month-select" class="select-custom">
-                    <option value="1">Janeiro</option>
-                    <option value="2">Fevereiro</option>
-                    <option value="3">Março</option>
-                    <option value="4">Abril</option>
-                    <option value="5">Maio</option>
-                    <option value="6">Junho</option>
-                    <option value="7" selected>Julho</option>
-                    <option value="8">Agosto</option>
-                    <option value="9">Setembro</option>
-                    <option value="10">Outubro</option>
-                    <option value="11">Novembro</option>
-                    <option value="12">Dezembro</option>
+                    <option value="1" data-i18n="january">January</option>
+                    <option value="2" data-i18n="february">February</option>
+                    <option value="3" data-i18n="march">March</option>
+                    <option value="4" data-i18n="april">April</option>
+                    <option value="5" data-i18n="may">May</option>
+                    <option value="6" data-i18n="june">June</option>
+                    <option value="7" selected data-i18n="july">July</option>
+                    <option value="8" data-i18n="august">August</option>
+                    <option value="9" data-i18n="september">September</option>
+                    <option value="10" data-i18n="october">October</option>
+                    <option value="11" data-i18n="november">November</option>
+                    <option value="12" data-i18n="december">December</option>
                 </select>
                 <select id="year-select" class="select-custom">
                     <option value="2025">2025</option>
@@ -684,48 +663,48 @@
             <div class="kpis-row">
                 <!-- Incomes card -->
                 <div class="kpi-card">
-                    <div class="kpi-title">
+                    <div class="kpi-title" data-i18n="kpi_income_total">
                         <i class="fa-solid fa-circle-arrow-up" style="color: var(--income-color);"></i>
-                        Receitas Totais
+                        Total Income
                     </div>
                     <div class="kpi-value" id="kpi-income-val">—</div>
                     <div class="kpi-details">
-                        <span>Efetivado: <strong id="kpi-income-eff" style="color: var(--income-color)">—</strong></span>
-                        <span>Pendente: <strong id="kpi-income-pend">—</strong></span>
+                        <span><span data-i18n="label_effective">Settled:</span> <strong id="kpi-income-eff" style="color: var(--income-color)">—</strong></span>
+                        <span><span data-i18n="label_pending">Pending:</span> <strong id="kpi-income-pend">—</strong></span>
                     </div>
                 </div>
                 <!-- Expenses card -->
                 <div class="kpi-card">
-                    <div class="kpi-title">
+                    <div class="kpi-title" data-i18n="kpi_expense_total">
                         <i class="fa-solid fa-circle-arrow-down" style="color: var(--expense-color);"></i>
-                        Despesas Totais
+                        Total Expenses
                     </div>
                     <div class="kpi-value" id="kpi-expense-val">—</div>
                     <div class="kpi-details">
-                        <span>Efetivado: <strong id="kpi-expense-eff" style="color: var(--expense-color)">—</strong></span>
-                        <span>Pendente: <strong id="kpi-expense-pend">—</strong></span>
+                        <span><span data-i18n="label_effective">Settled:</span> <strong id="kpi-expense-eff" style="color: var(--expense-color)">—</strong></span>
+                        <span><span data-i18n="label_pending">Pending:</span> <strong id="kpi-expense-pend">—</strong></span>
                     </div>
                 </div>
                 <!-- Balance card -->
                 <div class="kpi-card">
-                    <div class="kpi-title">
+                    <div class="kpi-title" data-i18n="kpi_balance">
                         <i class="fa-solid fa-scale-balanced" style="color: var(--accent-primary);"></i>
-                        Saldo Resultante
+                        Resulting Balance
                     </div>
                     <div class="kpi-value" id="kpi-balance-val">—</div>
                     <div class="kpi-details">
-                        <span>Líquido mensal (Receitas x Despesas)</span>
+                        <span data-i18n="kpi_balance_note">Monthly net (income minus expenses)</span>
                     </div>
                 </div>
                 <!-- Card Bill card -->
                 <div class="kpi-card">
-                    <div class="kpi-title">
+                    <div class="kpi-title" data-i18n="kpi_bills">
                         <i class="fa-solid fa-credit-card" style="color: var(--warning-color);"></i>
-                        Faturas do Mês
+                        Card Bills This Month
                     </div>
                     <div class="kpi-value" id="kpi-cards-val">—</div>
                     <div class="kpi-details">
-                        <span>Total de faturas em aberto no período</span>
+                        <span data-i18n="kpi_bills_note">Total open bills in the period</span>
                     </div>
                 </div>
             </div>
@@ -737,14 +716,14 @@
                     <div class="panel-header">
                         <h2><i class="fa-solid fa-calendar-days"></i> <span data-i18n="due_calendar">Daily Flow & Dues</span></h2>
                         <div class="calendar-legend">
-                            <span class="legend-item"><span class="dot dot-inc"></span> Receitas</span>
-                            <span class="legend-item"><span class="dot dot-exp"></span> Despesas</span>
-                            <span class="legend-item"><span class="dot dot-trans"></span> Transferências</span>
+                            <span class="legend-item"><span class="dot dot-inc"></span> <span data-i18n="legend_income">Income</span></span>
+                            <span class="legend-item"><span class="dot dot-exp"></span> <span data-i18n="legend_expense">Expenses</span></span>
+                            <span class="legend-item"><span class="dot dot-trans"></span> <span data-i18n="legend_transfer">Transfers</span></span>
                         </div>
                     </div>
                     <div class="calendar-panel-body">
                         <div class="calendar-grid-header">
-                            <div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div>
+                            <div data-i18n="day_sun">Sun</div><div data-i18n="day_mon">Mon</div><div data-i18n="day_tue">Tue</div><div data-i18n="day_wed">Wed</div><div data-i18n="day_thu">Thu</div><div data-i18n="day_fri">Fri</div><div data-i18n="day_sat">Sat</div>
                         </div>
                         <div class="calendar-grid-body" id="calendar-days">
                             <!-- Populated dynamically via JS -->
@@ -755,7 +734,7 @@
                 <!-- Calendar Daily Details Panel (Right Column) -->
                 <div class="panel" id="calendar-details-panel">
                     <div class="panel-header">
-                        <h2 id="calendar-details-title"><i class="fa-solid fa-calendar-day"></i> Lançamentos</h2>
+                        <h2 id="calendar-details-title"><i class="fa-solid fa-calendar-day"></i> <span data-i18n="day_entries_heading">Entries</span></h2>
                     </div>
                     <div class="calendar-details-body" id="calendar-details-content" style="padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.75rem;">
                         <!-- Dynamically populated or placeholder -->
@@ -765,11 +744,11 @@
 
             <!-- Widgets Grid -->
             <div class="widgets-grid" style="margin-top: 1.5rem;">
-                <!-- Widget 1: Contas Bancárias -->
+                <!-- Widget 1: Bank accounts -->
                 <div class="widget-card">
                     <div class="widget-header">
-                        <h3><i class="fa-solid fa-building-columns"></i> Contas Bancárias</h3>
-                        <a href="/ui/accounts" class="widget-link">Ver todas <i class="fa-solid fa-arrow-right"></i></a>
+                        <h3><i class="fa-solid fa-building-columns"></i> <span data-i18n="widget_accounts">Bank Accounts</span></h3>
+                        <a href="/ui/accounts" class="widget-link"><span data-i18n="link_view_all">View all</span> <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
                     <div class="net-worth-summary" id="net-worth-summary" style="display:none;"></div>
                     <div class="widget-body" id="widget-accounts-body">
@@ -777,22 +756,22 @@
                     </div>
                 </div>
 
-                <!-- Widget 2: Faturas de Cartão -->
+                <!-- Widget 2: Card bills -->
                 <div class="widget-card">
                     <div class="widget-header">
-                        <h3><i class="fa-solid fa-credit-card"></i> Faturas de Cartão</h3>
-                        <a href="/ui/cards" class="widget-link">Ver detalhes <i class="fa-solid fa-arrow-right"></i></a>
+                        <h3><i class="fa-solid fa-credit-card"></i> <span data-i18n="widget_cards">Credit Card Bills</span></h3>
+                        <a href="/ui/cards" class="widget-link"><span data-i18n="link_view_details">View details</span> <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
                     <div class="widget-body" id="widget-cards-body">
                         <!-- Populated dynamically -->
                     </div>
                 </div>
 
-                <!-- Widget 3: Transações Pendentes -->
+                <!-- Widget 3: Pending transactions -->
                 <div class="widget-card">
                     <div class="widget-header">
-                        <h3><i class="fa-solid fa-clock"></i> Próximos Pendentes</h3>
-                        <a href="/ui/pending" class="widget-link">Ver todos <i class="fa-solid fa-arrow-right"></i></a>
+                        <h3><i class="fa-solid fa-clock"></i> <span data-i18n="widget_pending">Upcoming Pending</span></h3>
+                        <a href="/ui/pending" class="widget-link"><span data-i18n="link_view_all">View all</span> <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
                     <div class="widget-body" id="widget-pending-body" style="position:relative;">
                         <!-- Loading spinner for widget confirm action -->
@@ -805,818 +784,305 @@
                     </div>
                 </div>
 
-                <!-- Widget 4: Distribuição de Despesas -->
+                <!-- Widget 4: Expense distribution -->
                 <div class="widget-card">
                     <div class="widget-header">
-                        <h3><i class="fa-solid fa-chart-pie"></i> Distribuição de Despesas</h3>
-                        <a href="/ui/comparative" class="widget-link">Ver categorias <i class="fa-solid fa-arrow-right"></i></a>
+                        <h3><i class="fa-solid fa-chart-pie"></i> <span data-i18n="expenses_distribution">Expenses Distribution</span></h3>
+                        <a href="/ui/comparative" class="widget-link"><span data-i18n="link_view_categories">View categories</span> <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
                     <div class="widget-body chart-body">
                         <div class="chart-container-inner" style="height: 180px; width: 100%; position: relative; display: flex; align-items: center; justify-content: center;">
-                            <canvas id="expensePieChart"></canvas>
+                            <canvas id="expensePieChart" role="img" data-i18n-aria-label="chart_expenses_label" aria-label="Expenses by category"></canvas>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="toast" id="toast"></div>
-
 <script>
-// Global variables for dashboard state
-        var selectedMonth = 7;
-        var selectedYear = 2026;
-        var allTransactions = [];
-        var accounts = [];
-        var creditCards = [];
-        var categories = [];
-        var consolidatedNetWorth = null; // { baseCurrency, total, excluded } from get_account_balances (ADR-026)
-        var expensePieChartInstance = null;
+(function () {
+window.overviewPage = {
+    confirmPendingTransaction: confirmPendingTransaction,
+};
 
-        // Money formatting — per currency, never blended (issue #174 fix). Every accumulator below
-        // is keyed by currency; formatMultiCurrency renders each currency's own amount side by side
-        // instead of collapsing them into a single mislabeled total. addMultiCurrency/valueIn/
-        // primaryCurrencyOf/magnitudeOf/mergeCurrencyMaps/formatMultiCurrencyWith/DEFAULT_CURRENCY
-        // are shared globals from ui/money.js (loaded before this fragment's script — see
-        // docs/ui.md) rather than defined here. formatCurrency/formatCurrencyNoSymbol stay local —
-        // and formatMultiCurrency is just a 1-line delegate to formatMultiCurrencyWith passing
-        // formatCurrency — because they need this fragment's own resolved currentLocale, which the
-        // shell-loaded, load-once money.js has no access to.
-        function formatCurrency(value, currency) {
-            const loc = currentLocale === 'pt' ? 'pt-BR' : (currentLocale === 'es' ? 'es-ES' : 'en-US');
-            return window.formatMoney(value || 0, currency || DEFAULT_CURRENCY, { locale: loc });
-        }
-
-        // Same rendering as formatCurrency but without the currency symbol, for space-constrained
-        // spots (calendar day cells) — still uses the currency's own decimals (e.g. BTC's 8) rather
-        // than a flat 2, so a crypto amount isn't silently truncated.
-        function formatCurrencyNoSymbol(value, currency) {
-            const code = currency || DEFAULT_CURRENCY;
-            const loc = currentLocale === 'pt' ? 'pt-BR' : (currentLocale === 'es' ? 'es-ES' : 'en-US');
-            const meta = (window.__appCurrencies && window.__appCurrencies[code]) || null;
-            const decimals = meta ? meta.decimals : 2;
-            return new Intl.NumberFormat(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Number(value) || 0);
-        }
-
-        function formatMultiCurrency(map, delimiter) {
-            return window.formatMultiCurrencyWith(map, formatCurrency, delimiter);
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-        }
-
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). escapeHtml() alone is not
-        // enough here: the browser HTML-decodes the attribute before the JS parser reads it, so an
-        // HTML-escaped quote round-trips back into a real quote and still breaks out of the string.
-        // Escaping backslash+quote for the JS layer first, then HTML-escaping the result for the
-        // attribute layer, survives that decode step correctly for both layers.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
-
-        // Date helper
-        function getLastDay(year, month) {
-            return new Date(year, month, 0).getDate();
-        }
-
-        // Fetch transactions for selected month using safe pagination
-        async function fetchMonthTransactions(year, month) {
-            let allItems = [];
-            let cursor = null;
-            
-            while (true) {
-                const queryParams = new URLSearchParams({
-                    month: String(month),
-                    year: String(year),
-                    sort: 'date',
-                    dir: 'desc'
-                });
-                if (cursor) {
-                    queryParams.set('cursor', cursor);
-                }
-                
-                const url = `/api/transactions?${queryParams.toString()}`;
-                const res = await fetch(url);
-                if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-                
-                const data = await res.json();
-                
-                let items = [];
-                let nextCursor = null;
-                if (data && typeof data === 'object') {
-                    if (Array.isArray(data.items)) {
-                        items = data.items;
-                        nextCursor = data.nextCursor;
-                    } else if (Array.isArray(data)) {
-                        items = data;
-                    }
-                }
-                
-                allItems.push(...items);
-                
-                if (!nextCursor) {
-                    break;
-                }
-                cursor = nextCursor;
-            }
-            
-            return allItems;
-        }
-
-        // Toast controller
-        function showToast(message, type = 'success') {
-            const toast = document.getElementById('toast');
-            if (!toast) return window.PATTY.toast(message, type);
-            toast.className = `toast toast-${type}`;
-            toast.innerHTML = `
-                <i class="${type === 'success' ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'}"></i>
-                <span>${escapeHtml(message)}</span>
-            `;
-            toast.classList.add('show');
-            setTimeout(() => {
-                toast.classList.remove('show');
-            }, 3500);
-        }
-
-        // Initialize controllers
-        
-// Translation engine and dictionaries
-var TRANSLATIONS = {
+const TRANSLATIONS = {
     en: {
-        // Sidebar Menu
-        tooltip_overview: "Overview",
-        tooltip_pending: "Pending",
-        tooltip_comparative: "Comparative",
-        tooltip_projections: "Projections",
-        tooltip_accounts: "Bank Accounts",
-        tooltip_cards: "Credit Cards",
-        menu_categories: "Categories",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "January", february: "February", march: "March", april: "April", may: "May", june: "June",
-        july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
-        
-        // General UI terms
-        reference_label: "Reference:",
-        day_sun: "Sun", day_mon: "Mon", day_tue: "Tue", day_wed: "Wed", day_thu: "Thu", day_fri: "Fri", day_sat: "Sat",
-        paid: "Paid", unpaid: "Unpaid", active: "Active", inactive: "Inactive",
-        
-        // Overview Dashboard
         overview_title: "Overview",
         overview_subtitle: "Monthly financial summary, calendar, and quick shortcuts",
-        accounts_balance: "Accounts Balance",
-        expenses_month: "Expenses this Month",
-        card_bills: "Credit Card Bills",
-        incomes_month: "Incomes this Month",
-        final_projection: "Final Projection:",
-        recent_transactions: "Recent Transactions",
+        reference_label: "Reference:",
+        january: "January", february: "February", march: "March", april: "April", may: "May", june: "June",
+        july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
+        kpi_income_total: "Total Income",
+        kpi_expense_total: "Total Expenses",
+        kpi_balance: "Resulting Balance",
+        kpi_bills: "Card Bills This Month",
+        kpi_balance_note: "Monthly net (income minus expenses)",
+        kpi_bills_note: "Total open bills in the period",
+        label_effective: "Settled:",
+        label_pending: "Pending:",
         due_calendar: "Daily Flow & Dues",
+        legend_income: "Income",
+        legend_expense: "Expenses",
+        legend_transfer: "Transfers",
+        day_sun: "Sun", day_mon: "Mon", day_tue: "Tue", day_wed: "Wed", day_thu: "Thu", day_fri: "Fri", day_sat: "Sat",
+        day_entries_heading: "Entries",
+        day_entries_title: "Entries ({date})",
+        day_entries_empty: "No entries recorded on this day.",
+        widget_accounts: "Bank Accounts",
+        widget_cards: "Credit Card Bills",
+        widget_pending: "Upcoming Pending",
         expenses_distribution: "Expenses Distribution",
-        quick_shortcuts: "Quick Shortcuts",
-        new_transaction: "New Transaction",
-        new_transfer: "New Transfer",
-        new_category: "New Category",
-        new_card: "New Card",
-        new_account: "New Account",
+        link_view_all: "View all",
+        link_view_details: "View details",
+        link_view_categories: "View categories",
+        chart_expenses_label: "Expenses by category",
         no_expenses_month: "No expenses recorded this month.",
-        no_recent_transactions: "No recent transactions found.",
-        no_dues_period: "No transactions due in this period.",
-        income: "Income",
-        expense: "Expense",
-        paid_reconciled: "Paid / Reconciled",
+        accounts_empty: "No bank accounts.",
+        cards_empty: "No credit cards registered.",
+        pending_empty: "No pending entries.",
+        account_type_checking: "Checking",
+        account_type_savings: "Savings",
+        account_type_wallet: "Cash",
+        account_type_investment: "Investment",
+        bill_due: "Due: day {day}/{month}",
+        bill_paid: "Paid",
+        bill_open: "Open",
+        status_effective: "Settled",
+        status_pending: "Pending",
+        category_none: "Uncategorized",
+        category_general: "General",
+        category_transfer: "Transfer",
+        btn_confirm: "Confirm",
         net_worth_label: "Net worth (home currency)",
         net_worth_excluded: "{n} account(s) excluded (no rate)",
         net_worth_unavailable: "—",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Recurring & Installment Projections",
-        projections_subtitle: "Advanced visual mapping and projection of active recurrences and installments for the next months",
-        projection_label: "Projection:",
-        months_3: "3 Months",
-        months_6: "6 Months",
-        months_9: "9 Months",
-        months_12: "12 Months",
-        heatmap_income_title: "Recurrent / Installment Incomes",
-        heatmap_expense_title: "Recurrent / Installment Expenses",
-        total: "Total",
-        no_recurrent_incomes: "No active recurrent or installment incomes in the selected semester.",
-        no_recurrent_expenses: "No active recurrent or installment expenses in the selected semester.",
-        modal_details_title: "Projection Breakdown",
-        modal_details_subtitle: "Details of projected transactions for the category and month",
-        col_date: "Date",
-        col_desc: "Description",
-        col_value: "Value",
-        col_status: "Status",
-        btn_close: "Close",
-        
-        // Comparative Dashboard
-        comparative_title: "Comparative Dashboard",
-        comparative_subtitle: "Analysis and comparison of monthly incomes vs expenses, and category limits",
-        month_summary_title: "Month Summary",
-        cat_spending_title: "Spending by Category",
-        card_limits_title: "Category Budgets & Limits",
-        col_category: "Category",
-        col_limit: "Budget Limit",
-        col_spent: "Spent",
-        col_status_limit: "Status",
-        col_percentage: "Percentage",
-        within_limit: "Within Limit",
-        exceeded: "Exceeded",
-        reception: "Incomes",
-        deduction: "Expenses",
-        net_balance: "Net Balance",
-        performance: "Financial Health",
-        no_spending_month: "No category spend recorded this month.",
-        
-        // Accounts Dashboard
-        accounts_title: "Bank Accounts",
-        accounts_subtitle: "Manage accounts, checking balances, and reviewing statements",
-        active_account_statement: "Account Statement",
-        btn_new_transaction: "New Transaction",
-        btn_new_transfer: "New Transfer",
-        search_description_placeholder: "Type to search...",
-        filter_type_label: "Type",
-        filter_type_all: "All",
-        filter_type_income: "Incomes",
-        filter_type_expense: "Expenses",
-        col_actions: "Actions",
-        action_confirm: "Confirm",
-        action_edit: "Edit",
-        action_delete: "Delete",
-        no_transactions_account: "No transactions recorded for this account in the selected month.",
-        confirm_delete_title: "Are you sure you want to permanently delete this transaction?",
-        modal_new_tx_title: "New Transaction",
-        modal_new_transfer_title: "New Transfer",
-        label_account: "Account",
-        label_description: "Description",
-        label_value: "Value",
-        label_date: "Date",
-        label_category: "Category / Subcategory",
-        label_type: "Type",
-        label_status: "Status",
-        status_pending: "Pending",
-        status_confirmed: "Paid / Confirmed",
-        btn_cancel: "Cancel",
-        btn_save: "Save",
-        label_origin: "Origin Account",
-        label_destination: "Destination Account",
-        
-        // Pending Dashboard
-        pending_title: "Pending Transactions",
-        pending_subtitle: "Monitoring and quick confirmation of pending or future transactions",
-        pending_kpi_total: "Total Pending",
-        pending_kpi_incomes: "Pending Incomes",
-        pending_kpi_expenses: "Pending Expenses",
-        pending_chart_incomes: "Pending Incomes Trend",
-        pending_chart_expenses: "Pending Expenses Trend",
-        btn_confirm: "Confirm",
-        btn_edit: "Edit",
-        btn_delete: "Delete",
-        no_pending_transactions: "No pending transactions found for this period.",
-        toast_success_confirm: "Transaction confirmed successfully!",
-        
-        // Categories Dashboard
-        categories_title: "Category Management",
-        categories_subtitle: "Visualize, search, and manage categories and subcategories in a clean tree list",
-        btn_new_category: "New Category",
-        search_category_placeholder: "Search categories...",
-        col_type: "Type",
-        col_actions_cat: "Actions",
-        subcategories_label: "Subcategories",
-        no_subcategories: "No subcategories registered.",
-        modal_new_cat_title: "New Category",
-        modal_new_subcat_title: "New Subcategory",
-        label_name: "Name",
-        label_color: "Color",
-        label_parent_category: "Parent Category (Read-Only)",
-        toast_success_cat: "Category created successfully!",
-        toast_success_subcat: "Subcategory created successfully!",
-        
-        // Cards Dashboard
-        cards_title: "Credit Cards",
-        cards_subtitle: "Manage credit cards, credit limits, and statement history",
-        card_bill_details: "Card Bill Details",
-        btn_pay_bill: "Pay Bill",
-        btn_revert_payment: "Revert Payment",
-        bill_status: "Bill Status:",
-        status_open: "Open",
-        status_closed: "Closed",
-        status_paid: "Paid",
-        no_card_transactions: "No transactions recorded for this card bill in the selected cycle.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Dashboards Monitor",
-        dashboards_subtitle: "List, view source, and upload patty dashboards",
-        col_dashboard: "Dashboard",
-        col_last_update: "Last Updated",
-        btn_view_source: "View Source",
-        btn_download: "Download",
-        upload_new_dashboard: "Upload New Dashboard",
-        placeholder_dashboard_name: "Dashboard Name (e.g. pending)",
-        upload_instructions: "Select or drop HTML file here to upload",
-        btn_upload: "Upload",
-        modal_source_title: "HTML Source Code",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Tag Management",
-        tags_subtitle: "Manage tags to label and organize your transactions",
-        panel_title_tags: "Active Tags",
-        btn_new_tag: "New Tag",
-        label_tag_name: "Tag Name",
-        placeholder_tag_name: "E.g. work, travel, refund",
-        empty_tags_message: "No tags registered.",
-        btn_save: "Save",
-        btn_cancel: "Cancel",
-        toast_success_tag_created: 'Tag "{name}" created successfully!',
-        toast_success_tag_deleted: 'Tag "{name}" deleted successfully!',
-        confirm_delete_tag: 'Are you sure you want to delete tag "{name}"?\n(This action will remove the tag from all linked transactions)'
+        toast_load_error: "Error loading the financial data.",
+        toast_confirm_success: 'Entry "{description}" confirmed successfully!',
+        toast_confirm_error: "Error: {message}",
+        toast_confirm_network_error: "Network error confirming the entry.",
+        error_confirm_fallback: "Could not confirm the entry on the server."
     },
     pt: {
-        // Sidebar Menu
-        tooltip_overview: "Visão Geral",
-        tooltip_pending: "Pendentes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Projeções",
-        tooltip_accounts: "Contas Bancárias",
-        tooltip_cards: "Cartões de Crédito",
-        menu_categories: "Categorias",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril", may: "Maio", june: "Junho",
-        july: "Julho", august: "Agosto", september: "Setembro", october: "Outubro", november: "Novembro", december: "Dezembro",
-        
-        // General UI terms
-        reference_label: "Referência:",
-        day_sun: "Dom", day_mon: "Seg", day_tue: "Ter", day_wed: "Qua", day_thu: "Qui", day_fri: "Sex", day_sat: "Sáb",
-        paid: "Pago", unpaid: "Não Pago", active: "Ativo", inactive: "Inativo",
-        
-        // Overview Dashboard
         overview_title: "Visão Geral",
         overview_subtitle: "Consolidado financeiro mensal, calendário e atalhos rápidos",
-        accounts_balance: "Saldo em Contas",
-        expenses_month: "Despesas do Mês",
-        card_bills: "Faturas de Cartão",
-        incomes_month: "Receitas do Mês",
-        final_projection: "Projeção Final:",
-        recent_transactions: "Lançamentos Recentes",
+        reference_label: "Referência:",
+        january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril", may: "Maio", june: "Junho",
+        july: "Julho", august: "Agosto", september: "Setembro", october: "Outubro", november: "Novembro", december: "Dezembro",
+        kpi_income_total: "Receitas Totais",
+        kpi_expense_total: "Despesas Totais",
+        kpi_balance: "Saldo Resultante",
+        kpi_bills: "Faturas do Mês",
+        kpi_balance_note: "Líquido mensal (receitas menos despesas)",
+        kpi_bills_note: "Total de faturas em aberto no período",
+        label_effective: "Efetivado:",
+        label_pending: "Pendente:",
         due_calendar: "Fluxo Diário",
+        legend_income: "Receitas",
+        legend_expense: "Despesas",
+        legend_transfer: "Transferências",
+        day_sun: "Dom", day_mon: "Seg", day_tue: "Ter", day_wed: "Qua", day_thu: "Qui", day_fri: "Sex", day_sat: "Sáb",
+        day_entries_heading: "Lançamentos",
+        day_entries_title: "Lançamentos ({date})",
+        day_entries_empty: "Nenhum lançamento registrado neste dia.",
+        widget_accounts: "Contas Bancárias",
+        widget_cards: "Faturas de Cartão",
+        widget_pending: "Próximos Pendentes",
         expenses_distribution: "Distribuição de Despesas",
-        quick_shortcuts: "Atalhos Rápidos",
-        new_transaction: "Novo Lançamento",
-        new_transfer: "Nova Transferência",
-        new_category: "Nova Categoria",
-        new_card: "Novo Cartão",
-        new_account: "Nova Conta",
+        link_view_all: "Ver todos",
+        link_view_details: "Ver detalhes",
+        link_view_categories: "Ver categorias",
+        chart_expenses_label: "Despesas por categoria",
         no_expenses_month: "Sem despesas registradas neste mês.",
-        no_recent_transactions: "Nenhuma transação recente encontrada.",
-        no_dues_period: "Sem vencimentos neste período.",
-        income: "Receita",
-        expense: "Despesa",
-        paid_reconciled: "Pago / Conciliado",
+        accounts_empty: "Nenhuma conta bancária.",
+        cards_empty: "Nenhum cartão cadastrado.",
+        pending_empty: "Nenhum lançamento pendente.",
+        account_type_checking: "Corrente",
+        account_type_savings: "Poupança",
+        account_type_wallet: "Dinheiro",
+        account_type_investment: "Investimento",
+        bill_due: "Vencimento: dia {day}/{month}",
+        bill_paid: "Paga",
+        bill_open: "Em aberto",
+        status_effective: "Efetivado",
+        status_pending: "Pendente",
+        category_none: "Sem Categoria",
+        category_general: "Geral",
+        category_transfer: "Transferência",
+        btn_confirm: "Efetivar",
         net_worth_label: "Patrimônio Líquido (moeda base)",
         net_worth_excluded: "{n} conta(s) excluída(s) (sem cotação)",
         net_worth_unavailable: "—",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Projeção de Recorrências e Parcelas",
-        projections_subtitle: "Mapeamento visual avançado e projeção de recorrências e parcelas ativas para os próximos meses",
-        projection_label: "Projeção:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Receitas Recorrentes / Parceladas",
-        heatmap_expense_title: "Despesas Recorrentes / Parceladas",
-        total: "Total",
-        no_recurrent_incomes: "Nenhuma receita recorrente/parcelada ativa no semestre.",
-        no_recurrent_expenses: "Nenhuma despesa recorrente/parcelada ativa no semestre.",
-        modal_details_title: "Detalhamento de Projeções",
-        modal_details_subtitle: "Detalhes das transações projetadas para a categoria e mês",
-        col_date: "Data",
-        col_desc: "Descrição",
-        col_value: "Valor",
-        col_status: "Status",
-        btn_close: "Fechar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análise e comparação mensal de receitas vs despesas e limites por categoria",
-        month_summary_title: "Resumo do Mês",
-        cat_spending_title: "Gastos por Categoria",
-        card_limits_title: "Orçamentos e Limites de Categorias",
-        col_category: "Categoria",
-        col_limit: "Limite de Orçamento",
-        col_spent: "Gasto",
-        col_status_limit: "Status",
-        col_percentage: "Porcentagem",
-        within_limit: "Dentro do Limite",
-        exceeded: "Excedido",
-        reception: "Receitas",
-        deduction: "Despesas",
-        net_balance: "Saldo Líquido",
-        performance: "Saúde Financeira",
-        no_spending_month: "Sem despesas registradas por categoria neste mês.",
-        
-        // Accounts Dashboard
-        accounts_title: "Minhas Contas",
-        accounts_subtitle: "Gerencie contas, consulte saldos e revise extratos",
-        active_account_statement: "Extrato de Conta",
-        btn_new_transaction: "Novo Lançamento",
-        btn_new_transfer: "Nova Transferência",
-        search_description_placeholder: "Digite para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Receitas",
-        filter_type_expense: "Despesas",
-        col_actions: "Ações",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Excluir",
-        no_transactions_account: "Nenhum lançamento nesta conta para o mês selecionado.",
-        confirm_delete_title: "Deseja excluir definitivamente a transação?",
-        modal_new_tx_title: "Novo Lançamento",
-        modal_new_transfer_title: "Nova Transferência",
-        label_account: "Conta",
-        label_description: "Descrição",
-        label_value: "Valor",
-        label_date: "Data",
-        label_category: "Categoria / Subcategoria",
-        label_type: "Tipo",
-        label_status: "Status",
-        status_pending: "Pendente",
-        status_confirmed: "Pago / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Salvar",
-        label_origin: "Conta Origem",
-        label_destination: "Conta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transações Pendentes",
-        pending_subtitle: "Monitoramento e confirmação rápida de lançamentos pendentes ou futuros",
-        pending_kpi_total: "Total Pendente",
-        pending_kpi_incomes: "Receitas Pendentes",
-        pending_kpi_expenses: "Despesas Pendentes",
-        pending_chart_incomes: "Tendência de Receitas Pendentes",
-        pending_chart_expenses: "Tendência de Despesas Pendentes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Excluir",
-        no_pending_transactions: "Nenhuma transação pendente encontrada para este período.",
-        toast_success_confirm: "Transação confirmada com sucesso!",
-        
-        // Categories Dashboard
-        categories_title: "Gerenciamento de Categorias",
-        categories_subtitle: "Visualize, pesquise e gerencie categorias e subcategorias em árvore",
-        btn_new_category: "Nova Categoria",
-        search_category_placeholder: "Pesquisar categorias...",
-        col_type: "Tipo",
-        col_actions_cat: "Ações",
-        subcategories_label: "Subcategorias",
-        no_subcategories: "Nenhuma subcategoria cadastrada.",
-        modal_new_cat_title: "Nova Categoria",
-        modal_new_subcat_title: "Nova Subcategoria",
-        label_name: "Nome",
-        label_color: "Cor",
-        label_parent_category: "Categoria Pai (Somente Leitura)",
-        toast_success_cat: "Categoria criada com sucesso!",
-        toast_success_subcat: "Subcategoria criada com sucesso!",
-        
-        // Cards Dashboard
-        cards_title: "Cartões de Crédito",
-        cards_subtitle: "Gerencie cartões de crédito, limites e histórico de faturas",
-        card_bill_details: "Detalhamento de Fatura",
-        btn_pay_bill: "Pagar Fatura",
-        btn_revert_payment: "Estornar Pagamento",
-        bill_status: "Status da Fatura:",
-        status_open: "Aberta",
-        status_closed: "Fechada",
-        status_paid: "Paga",
-        no_card_transactions: "Nenhuma transação registrada nesta fatura para o ciclo selecionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Monitor de Dashboards",
-        dashboards_subtitle: "Liste, visualize o código fonte e envie dashboards para o servidor do patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Atualização",
-        btn_view_source: "Ver Código",
-        btn_download: "Baixar HTML",
-        upload_new_dashboard: "Enviar Novo Dashboard",
-        placeholder_dashboard_name: "Nome do Dashboard (ex: pending)",
-        upload_instructions: "Selecione ou solte o arquivo HTML aqui para upload",
-        btn_upload: "Fazer Upload",
-        modal_source_title: "Código Fonte HTML",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Gerenciar Tags",
-        tags_subtitle: "Gerencie as tags utilizadas para rotular e categorizar suas transações",
-        panel_title_tags: "Tags Ativas",
-        btn_new_tag: "Nova Tag",
-        label_tag_name: "Nome da Tag",
-        placeholder_tag_name: "Ex: trabalho, viagem, reembolso",
-        empty_tags_message: "Nenhuma tag cadastrada.",
-        btn_save: "Salvar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: 'Tag "{name}" criada com sucesso!',
-        toast_success_tag_deleted: 'Tag "{name}" excluída com sucesso!',
-        confirm_delete_tag: 'Deseja realmente excluir a tag "{name}"?\n(Esta ação removerá a tag de todas as transações vinculadas)'
+        toast_load_error: "Erro ao carregar os dados financeiros.",
+        toast_confirm_success: 'Lançamento "{description}" efetivado com sucesso!',
+        toast_confirm_error: "Erro: {message}",
+        toast_confirm_network_error: "Erro de rede ao efetivar o lançamento.",
+        error_confirm_fallback: "Falha ao confirmar o lançamento no servidor."
     },
     es: {
-        // Sidebar Menu
-        tooltip_overview: "Vista General",
-        tooltip_pending: "Pendientes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Proyecciones",
-        tooltip_accounts: "Cuentas Bancárias",
-        tooltip_cards: "Tarjetas de Crédito",
-        menu_categories: "Categorías",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Enero", february: "Febrero", march: "Marzo", april: "Abril", may: "Mayo", june: "Junio",
-        july: "Julio", august: "Agosto", september: "Septiembre", october: "Octubre", november: "Noviembre", december: "Diciembre",
-        
-        // General UI terms
-        reference_label: "Referencia:",
-        day_sun: "Dom", day_mon: "Lun", day_tue: "Mar", day_wed: "Mié", day_thu: "Jue", day_fri: "Vie", day_sat: "Sáb",
-        paid: "Pagado", unpaid: "No Pagado", active: "Activo", inactive: "Inactivo",
-        
-        // Overview Dashboard
         overview_title: "Vista General",
         overview_subtitle: "Resumen financiero mensual, calendario y accesos rápidos",
-        accounts_balance: "Saldo en Cuentas",
-        expenses_month: "Gastos del Mes",
-        card_bills: "Facturas de Tarjeta",
-        incomes_month: "Ingresos del Mes",
-        final_projection: "Proyección Final:",
-        recent_transactions: "Transacciones Recientes",
-        due_calendar: "Calendario de Pagos",
+        reference_label: "Referencia:",
+        january: "Enero", february: "Febrero", march: "Marzo", april: "Abril", may: "Mayo", june: "Junio",
+        july: "Julio", august: "Agosto", september: "Septiembre", october: "Octubre", november: "Noviembre", december: "Diciembre",
+        kpi_income_total: "Ingresos Totales",
+        kpi_expense_total: "Gastos Totales",
+        kpi_balance: "Saldo Resultante",
+        kpi_bills: "Facturas del Mes",
+        kpi_balance_note: "Neto mensual (ingresos menos gastos)",
+        kpi_bills_note: "Total de facturas abiertas en el período",
+        label_effective: "Efectuado:",
+        label_pending: "Pendiente:",
+        due_calendar: "Flujo Diario",
+        legend_income: "Ingresos",
+        legend_expense: "Gastos",
+        legend_transfer: "Transferencias",
+        day_sun: "Dom", day_mon: "Lun", day_tue: "Mar", day_wed: "Mié", day_thu: "Jue", day_fri: "Vie", day_sat: "Sáb",
+        day_entries_heading: "Movimientos",
+        day_entries_title: "Movimientos ({date})",
+        day_entries_empty: "No hay movimientos registrados este día.",
+        widget_accounts: "Cuentas Bancarias",
+        widget_cards: "Facturas de Tarjeta",
+        widget_pending: "Próximos Pendientes",
         expenses_distribution: "Distribución de Gastos",
-        quick_shortcuts: "Accesos Rápidos",
-        new_transaction: "Nueva Transacción",
-        new_transfer: "Nueva Transferencia",
-        new_category: "Nueva Categoría",
-        new_card: "Nueva Tarjeta",
-        new_account: "Nueva Cuenta",
+        link_view_all: "Ver todos",
+        link_view_details: "Ver detalles",
+        link_view_categories: "Ver categorías",
+        chart_expenses_label: "Gastos por categoría",
         no_expenses_month: "No hay gastos registrados este mes.",
-        no_recent_transactions: "No se encontraron transacciones recientes.",
-        no_dues_period: "Sin vencimientos en este período.",
-        income: "Ingreso",
-        expense: "Gasto",
-        paid_reconciled: "Pagado / Conciliado",
+        accounts_empty: "Ninguna cuenta bancaria.",
+        cards_empty: "Ninguna tarjeta registrada.",
+        pending_empty: "Ningún movimiento pendiente.",
+        account_type_checking: "Corriente",
+        account_type_savings: "Ahorros",
+        account_type_wallet: "Efectivo",
+        account_type_investment: "Inversión",
+        bill_due: "Vencimiento: día {day}/{month}",
+        bill_paid: "Pagada",
+        bill_open: "Abierta",
+        status_effective: "Efectuado",
+        status_pending: "Pendiente",
+        category_none: "Sin Categoría",
+        category_general: "General",
+        category_transfer: "Transferencia",
+        btn_confirm: "Confirmar",
         net_worth_label: "Patrimonio Neto (moneda base)",
         net_worth_excluded: "{n} cuenta(s) excluida(s) (sin cotización)",
         net_worth_unavailable: "—",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Proyección de Recurrencias y Cuotas",
-        projections_subtitle: "Mapeo visual avanzado y proyección de recurrencias y cuotas activas para los próximos meses",
-        projection_label: "Proyección:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Ingresos Recurrentes / Cuotas",
-        heatmap_expense_title: "Gastos Recurrentes / Cuotas",
-        total: "Total",
-        no_recurrent_incomes: "Ningún ingreso recurrente o en cuotas activo en el semestre seleccionado.",
-        no_recurrent_expenses: "Ningún gasto recurrente o en cuotas activo en el semestre seleccionado.",
-        modal_details_title: "Detalle de Proyecciones",
-        modal_details_subtitle: "Detalles de transacciones proyectadas para la categoría y mes",
-        col_date: "Fecha",
-        col_desc: "Descripción",
-        col_value: "Valor",
-        col_status: "Estado",
-        btn_close: "Cerrar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análisis y comparación mensual de ingresos vs gastos y límites por categoría",
-        month_summary_title: "Resumen del Mes",
-        cat_spending_title: "Gastos por Categoría",
-        card_limits_title: "Presupuestos y Límites de Categorías",
-        col_category: "Categoría",
-        col_limit: "Límite de Presupuesto",
-        col_spent: "Gastado",
-        col_status_limit: "Estado",
-        col_percentage: "Porcentaje",
-        within_limit: "Dentro del Límite",
-        exceeded: "Excedido",
-        reception: "Ingresos",
-        deduction: "Gastos",
-        net_balance: "Saldo Neto",
-        performance: "Salud Financiera",
-        no_spending_month: "No hay gastos registrados por categoría este mes.",
-        
-        // Accounts Dashboard
-        accounts_title: "Cuentas Bancarias",
-        accounts_subtitle: "Administre cuentas, consulte saldos y revise extractos",
-        active_account_statement: "Extracto de Cuenta",
-        btn_new_transaction: "Nueva Transacción",
-        btn_new_transfer: "Nueva Transferencia",
-        search_description_placeholder: "Escriba para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Ingresos",
-        filter_type_expense: "Gastos",
-        col_actions: "Acciones",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Eliminar",
-        no_transactions_account: "No hay transacciones registradas en esta cuenta en el mes seleccionado.",
-        confirm_delete_title: "¿Está seguro de eliminar definitivamente esta transacción?",
-        modal_new_tx_title: "Nueva Transacción",
-        modal_new_transfer_title: "Nueva Transferencia",
-        label_account: "Cuenta",
-        label_description: "Descripción",
-        label_value: "Valor",
-        label_date: "Fecha",
-        label_category: "Categoría / Subcategoría",
-        label_type: "Tipo",
-        label_status: "Estado",
-        status_pending: "Pendiente",
-        status_confirmed: "Pagado / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Guardar",
-        label_origin: "Cuenta Origen",
-        label_destination: "Cuenta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transacciones Pendientes",
-        pending_subtitle: "Monitoreo y confirmación rápida de transacciones pendientes o futuras",
-        pending_kpi_total: "Total Pendiente",
-        pending_kpi_incomes: "Ingresos Pendientes",
-        pending_kpi_expenses: "Gastos Pendientes",
-        pending_chart_incomes: "Tendencia de Ingresos Pendientes",
-        pending_chart_expenses: "Tendencia de Gastos Pendientes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Eliminar",
-        no_pending_transactions: "No se encontraron transacciones pendientes en este período.",
-        toast_success_confirm: "¡Transacción confirmada con éxito!",
-        
-        // Categories Dashboard
-        categories_title: "Gestión de Categorías",
-        categories_subtitle: "Visualice, busque y gestione categorías y subcategorías en árbol",
-        btn_new_category: "Nueva Categoría",
-        search_category_placeholder: "Buscar categorías...",
-        col_type: "Tipo",
-        col_actions_cat: "Acciones",
-        subcategories_label: "Subcategorías",
-        no_subcategories: "Ninguna subcategoría registrada.",
-        modal_new_cat_title: "Nueva Categoría",
-        modal_new_subcat_title: "Nueva Subcategoría",
-        label_name: "Nombre",
-        label_color: "Color",
-        label_parent_category: "Categoría Padre (Solo Lectura)",
-        toast_success_cat: "¡Categoría creada con éxito!",
-        toast_success_subcat: "¡Subcategoría creada con éxito!",
-        
-        // Cards Dashboard
-        cards_title: "Tarjetas de Crédito",
-        cards_subtitle: "Gestione tarjetas de crédito, límites y facturas",
-        card_bill_details: "Detalle de Factura",
-        btn_pay_bill: "Pagar Factura",
-        btn_revert_payment: "Revertir Pago",
-        bill_status: "Estado de la Factura:",
-        status_open: "Abierta",
-        status_closed: "Cerrada",
-        status_paid: "Pagada",
-        no_card_transactions: "Ninguna transacción registrada en esta factura para el ciclo seleccionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Gestor de Dashboards",
-        dashboards_subtitle: "Liste, vea el código fuente y suba dashboards al servidor de patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Actualización",
-        btn_view_source: "Ver Código",
-        btn_download: "Descargar HTML",
-        upload_new_dashboard: "Subir Nuevo Dashboard",
-        placeholder_dashboard_name: "Nombre del Dashboard (ej: pending)",
-        upload_instructions: "Seleccione o arrastre el archivo HTML aquí para subir",
-        btn_upload: "Subir Dashboard",
-        modal_source_title: "Código Fuente HTML",
-        
-        // Tags Management
-        menu_tags: "Etiquetas",
-        tags_title: "Administrar Etiquetas",
-        tags_subtitle: "Administre las etiquetas utilizadas para etiquetar y organizar sus transacciones",
-        panel_title_tags: "Etiquetas Activas",
-        btn_new_tag: "Nueva Etiqueta",
-        label_tag_name: "Nombre de la Etiqueta",
-        placeholder_tag_name: "Ej: trabajo, viaje, reembolso",
-        empty_tags_message: "No hay etiquetas registradas.",
-        btn_save: "Guardar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: '¡Etiqueta "{name}" creada con éxito!',
-        toast_success_tag_deleted: '¡Etiqueta "{name}" eliminada con éxito!',
-        confirm_delete_tag: '¿Realmente deseja eliminar la etiqueta "{name}"?\n(Esta acción eliminará la etiqueta de todas las transacciones vinculadas)'
+        toast_load_error: "Error al cargar los datos financieros.",
+        toast_confirm_success: '¡Movimiento "{description}" confirmado con éxito!',
+        toast_confirm_error: "Error: {message}",
+        toast_confirm_network_error: "Error de red al confirmar el movimiento.",
+        error_confirm_fallback: "No se pudo confirmar el movimiento en el servidor."
     }
 };
 
-var currentLocale = 'en'; // English as default
+const text = window.PATTY.i18n(TRANSLATIONS);
+const { escapeHtml } = window.PATTY;
 
-// Helper to translate in JS
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
+// The sentinel keeps an uncategorized transaction apart from a real category named like its label.
+const UNCATEGORIZED_KEY = '\u0000uncategorized';
+const ACCOUNT_TYPE_KEYS = {
+    checking: 'account_type_checking',
+    savings: 'account_type_savings',
+    wallet: 'account_type_wallet',
+    investment: 'account_type_investment',
+};
+const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
+
+// State
+let selectedMonth = 7;
+let selectedYear = 2026;
+let allTransactions = [];
+let accounts = [];
+let creditCards = [];
+let categories = [];
+let consolidatedNetWorth = null; // { baseCurrency, total, excluded } from get_account_balances (ADR-026)
+let expensePieChartInstance = null;
+let latestLoad = 0;
+
+// Money formatting is per currency, never blended (issue #174): every accumulator is keyed by currency and
+// formatMultiCurrency renders each currency's own amount side by side. The accumulator helpers are shared with
+// the other dashboards through ui/money.js.
+function formatCurrency(value, currency) {
+    return window.PATTY.formatMoney(value, currency || window.PATTY.baseCurrency);
 }
 
-async function checkLocale() {
-    const isActiveFragment = window.PATTY.current();
-    try {
-        const res = await fetch('/api/status');
-        if (res.ok) {
-            const data = await res.json();
-            if (data.locale && TRANSLATIONS[data.locale]) {
-                currentLocale = data.locale;
-            }
-        }
-    } catch (err) {
-        console.error("Failed to read locale preferences:", err);
-    }
-    if (!isActiveFragment()) return;
-    translatePage();
+// Same as formatCurrency without the symbol, for the calendar day cells; keeps the currency's own decimals
+// (e.g. BTC's 8) instead of a flat 2.
+function formatCurrencyNoSymbol(value, currency) {
+    const meta = (window.__appCurrencies && window.__appCurrencies[currency || window.PATTY.baseCurrency]) || null;
+    const decimals = meta ? meta.decimals : 2;
+    return window.PATTY.formatNumber(value, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    
-    // 1. Static texts
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) {
-            const icon = el.querySelector('i');
-            if (icon) {
-                const iconOuter = icon.outerHTML;
-                el.innerHTML = iconOuter + ' ' + tDict[key];
-            } else {
-                el.textContent = tDict[key];
-            }
-        }
-    });
+function formatMultiCurrency(map, delimiter) {
+    return window.formatMultiCurrencyWith(map, formatCurrency, delimiter);
+}
 
-    // 2. Placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) {
-            el.placeholder = tDict[key];
-        }
-    });
+function categoryLabel(categoryName, fallbackKey) {
+    return categoryName || text.t(fallbackKey || 'category_none');
+}
 
-    // 3. Tooltips
-    document.querySelectorAll('[data-i18n-tooltip]').forEach(el => {
-        const key = el.getAttribute('data-i18n-tooltip');
-        if (tDict[key]) {
-            el.setAttribute('data-tooltip', tDict[key]);
-        }
-    });
-    
-    // 4. Document title translation
-    if (tDict['overview_title'] && document.title.includes("Overview") || document.title.includes("Visão")) {
-        // dynamic title update fallback if needed
-    }
+// Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
+// HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). escapeHtml() alone is not
+// enough here: the browser HTML-decodes the attribute before the JS parser reads it, so an
+// HTML-escaped quote round-trips back into a real quote and still breaks out of the string.
+// Escaping backslash+quote for the JS layer first, then HTML-escaping the result for the
+// attribute layer, survives that decode step correctly for both layers.
+function escapeJsAttr(str) {
+    if (!str) return '';
+    return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+}
 
-    // 5. Translate select months
-    const monthSelects = [
-        document.getElementById('month-select'),
-        document.getElementById('start-month-select')
-    ];
-    monthSelects.forEach(monthSelect => {
-        if (monthSelect) {
-            const monthKeys = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-            Array.from(monthSelect.options).forEach((opt, idx) => {
-                const key = monthKeys[idx];
-                if (tDict[key]) {
-                    opt.textContent = tDict[key];
-                }
-            });
-        }
-    });
+function pad2(number) {
+    return String(number).padStart(2, '0');
+}
 
-    // 6. Translate projection months select options (3, 6, 9, 12 months)
-    const hmSelect = document.getElementById('heatmap-months-select');
-    if (hmSelect) {
-        Array.from(hmSelect.options).forEach(opt => {
-            const val = opt.value;
-            const key = `months_${val}`;
-            if (tDict[key]) {
-                opt.textContent = tDict[key];
-            }
+function getLastDay(year, month) {
+    return new Date(year, month, 0).getDate();
+}
+
+// Fetch transactions for selected month using safe pagination
+async function fetchMonthTransactions(year, month) {
+    const allItems = [];
+    let cursor = null;
+
+    while (true) {
+        const queryParams = new URLSearchParams({
+            month: String(month),
+            year: String(year),
+            sort: 'date',
+            dir: 'desc'
         });
+        if (cursor) {
+            queryParams.set('cursor', cursor);
+        }
+
+        const res = await fetch(`/api/transactions?${queryParams.toString()}`);
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+
+        const data = await res.json();
+
+        let items = [];
+        let nextCursor = null;
+        if (data && typeof data === 'object') {
+            if (Array.isArray(data.items)) {
+                items = data.items;
+                nextCursor = data.nextCursor;
+            } else if (Array.isArray(data)) {
+                items = data;
+            }
+        }
+
+        allItems.push(...items);
+
+        if (!nextCursor) {
+            break;
+        }
+        cursor = nextCursor;
     }
 
-    // Automatically initialize/refresh custom selects on all pages
-    if (typeof initCustomSelects === 'function') {
-        initCustomSelects();
-    }
+    return allItems;
 }
 
 // Custom Select Component implementation
@@ -1635,16 +1101,12 @@ function initCustomSelects() {
         select.style.display = 'none';
         const container = document.createElement('div');
         container.className = 'select-container-custom';
-        
+
         // Match specific element custom min-widths
-        if (select.id === 'heatmap-months-select') {
-            container.style.minWidth = '110px';
-        } else if (select.id === 'year-select') {
+        if (select.id === 'year-select') {
             container.style.minWidth = '90px';
-        } else if (select.id === 'filter-type') {
-            container.style.minWidth = '130px';
         }
-        
+
         const trigger = document.createElement('div');
         trigger.className = 'select-trigger-custom';
         const triggerSpan = document.createElement('span');
@@ -1653,7 +1115,7 @@ function initCustomSelects() {
         const optionsContainer = document.createElement('div');
         optionsContainer.className = 'select-options-custom';
         container.appendChild(optionsContainer);
-        
+
         function syncSelected() {
             const selectedOpt = select.options[select.selectedIndex] || select.options[0];
             if (selectedOpt) {
@@ -1667,7 +1129,7 @@ function initCustomSelects() {
                 });
             }
         }
-        
+
         function populateOptions() {
             optionsContainer.innerHTML = '';
             Array.from(select.options).forEach(opt => {
@@ -1685,10 +1147,10 @@ function initCustomSelects() {
                 optionsContainer.appendChild(optDiv);
             });
         }
-        
+
         populateOptions();
         syncSelected();
-        
+
         trigger.addEventListener('click', (e) => {
             e.stopPropagation();
             const isOpen = container.classList.contains('open');
@@ -1708,21 +1170,21 @@ function initCustomSelects() {
                 }, 10);
             }
         });
-        
+
         select.parentNode.insertBefore(container, select.nextSibling);
         select.addEventListener('change', syncSelected);
-        
+
         // Watch for dynamic options updates
         const observer = new MutationObserver(() => {
             syncSelected();
         });
         observer.observe(select, { childList: true, subtree: true });
-        
+
         setTimeout(syncSelected, 200);
         setTimeout(syncSelected, 1000);
     });
-    
-    // Global click listener to close options dropdowns when clicking outside
+
+    // One click listener closes the open dropdowns for every dashboard that builds them.
     if (!window.customSelectGlobalBound) {
         window.customSelectGlobalBound = true;
         document.addEventListener('click', () => {
@@ -1733,647 +1195,623 @@ function initCustomSelects() {
     }
 }
 
-        
-            var monthSelect = document.getElementById('month-select');
-            var yearSelect = document.getElementById('year-select');
+const monthSelect = document.getElementById('month-select');
+const yearSelect = document.getElementById('year-select');
 
-            // Sync with query params or local date
-            var params = new URLSearchParams(window.location.search);
-            var queryMonth = parseInt(params.get('month'));
-            var queryYear = parseInt(params.get('year'));
+// Sync with query params or local date
+const params = new URLSearchParams(window.location.search);
+const queryMonth = parseInt(params.get('month'));
+const queryYear = parseInt(params.get('year'));
 
-            var now = new Date();
-            selectedMonth = !isNaN(queryMonth) ? queryMonth : (now.getMonth() + 1);
-            selectedYear = !isNaN(queryYear) ? queryYear : now.getFullYear();
+const now = new Date();
+selectedMonth = !isNaN(queryMonth) ? queryMonth : (now.getMonth() + 1);
+selectedYear = !isNaN(queryYear) ? queryYear : now.getFullYear();
 
-            if (monthSelect) monthSelect.value = selectedMonth;
-            if (yearSelect) yearSelect.value = selectedYear;
+if (monthSelect) monthSelect.value = selectedMonth;
+if (yearSelect) yearSelect.value = selectedYear;
 
-            // Handle date filter change
-            var handleFilterChange = () => {
-                selectedMonth = parseInt(monthSelect.value);
-                selectedYear = parseInt(yearSelect.value);
+// Handle date filter change
+function handleFilterChange() {
+    selectedMonth = parseInt(monthSelect.value);
+    selectedYear = parseInt(yearSelect.value);
 
-                // Update URL params quietly (without page reload)
-                const newUrl = `${window.location.pathname}?month=${selectedMonth}&year=${selectedYear}`;
-                window.history.pushState({ path: newUrl }, '', newUrl);
+    // Update URL params quietly (without page reload)
+    const newUrl = `${window.location.pathname}?month=${selectedMonth}&year=${selectedYear}`;
+    window.history.pushState({ path: newUrl }, '', newUrl);
 
-                loadDashboardData();
+    loadDashboardData();
+}
+
+// Main data loading orchestrator. Reloads can overlap (a filter change, a live update): only the latest
+// load that is still on screen writes into the page.
+async function loadDashboardData() {
+    const isActiveFragment = window.PATTY.current();
+    const loadId = ++latestLoad;
+    const isCurrent = () => isActiveFragment() && loadId === latestLoad;
+    const loadingOverlay = document.getElementById('dashboard-loading');
+    if (loadingOverlay) loadingOverlay.classList.add('active');
+
+    try {
+        const projectedAsOfStr = `${selectedYear}-${pad2(selectedMonth)}-${getLastDay(selectedYear, selectedMonth)}`;
+
+        // 1. Fetch metadata (accounts, balances, cards, categories) in parallel
+        const [accountsData, balancesData, cardsData, categoriesData] = await Promise.all([
+            fetch('/api/accounts').then(r => r.json()),
+            fetch(`/api/accounts/balances?projectedAsOf=${projectedAsOfStr}`).then(r => r.json()).catch(err => {
+                console.error("Failed to load balances", err);
+                return { balances: [], consolidatedNetWorth: null };
+            }),
+            fetch('/api/credit-cards').then(r => r.json()),
+            fetch('/api/categories').then(r => r.json())
+        ]);
+        if (!isCurrent()) return;
+
+        // Map balances to accounts
+        accounts = accountsData.map(acc => {
+            const balInfo = (balancesData.balances || []).find(b => b.name === acc.name) || { balance: acc.initialBalance || 0 };
+            return {
+                ...acc,
+                balance: typeof balInfo.balance !== 'undefined' ? balInfo.balance : acc.initialBalance
             };
+        });
+        consolidatedNetWorth = balancesData.consolidatedNetWorth || null;
 
-            // Locale must resolve before the first render: loadDashboardData's render chain now
-            // includes renderNetWorth(), which reads currentLocale via t() — unlike the static
-            // data-i18n elements translatePage() fixes up later, that dynamically-built badge is
-            // never revisited once /api/status resolves, so a fire-and-forget checkLocale() would
-            // race it and could leave non-English users with an English label (mirrors budget.html's
-            // await-then-load init sequencing). The live-update hook is registered only after
-            // checkLocale() resolves too — the shell connects its SSE feed as soon as this fragment's
-            // script finishes executing (synchronously, before any awaited promise here settles), so
-            // registering the hook any earlier would let an early-arriving event call
-            // loadDashboardData() while currentLocale is still unresolved, reintroducing the same race
-            // through a second, concurrent path. The month/year filter listeners are gated the same
-            // way and for the same reason: attached here rather than above, so a user who changes
-            // either select before locale resolves can't trigger a loadDashboardData() call that
-            // renders renderNetWorth() (or anything else locale-dependent) in English regardless of
-            // their actual locale.
-            //
-            // ownFragmentMarker is captured before the await so that, if the user navigates to a
-            // different dashboard while checkLocale()'s request is still in flight, this stale
-            // continuation can detect it's no longer live (app.js's renderFragment() removes this
-            // fragment's DOM on navigation) and bail out — otherwise it would overwrite the new
-            // fragment's own window.onAppDataChanged with overview's, misrouting later SSE events,
-            // and wire up filter listeners against a torn-down fragment.
-            // The initial load is kicked off before the hook is registered (not after), matching every
-            // other default dashboard's convention: a stray SSE message must never reach a handler
-            // whose own first render hasn't been kicked off yet.
-            (async function initOverview() {
-                const ownFragmentMarker = document.getElementById('dashboard-loading');
-                await checkLocale();
-                if (!ownFragmentMarker || !ownFragmentMarker.isConnected) return;
-                if (monthSelect) monthSelect.addEventListener('change', handleFilterChange);
-                if (yearSelect) yearSelect.addEventListener('change', handleFilterChange);
-                loadDashboardData();
-                window.onAppDataChanged = handleAppDataChanged;
-            })();
+        creditCards = cardsData;
+        categories = categoriesData;
 
-        // Main data loading orchestrator
-        async function loadDashboardData() {
-            const loadingOverlay = document.getElementById('dashboard-loading');
-            if (loadingOverlay) loadingOverlay.classList.add('active');
+        // 2. Fetch monthly transactions via cursor pagination (preventing 50-limit truncation)
+        const monthTransactions = await fetchMonthTransactions(selectedYear, selectedMonth);
+        if (!isCurrent()) return;
+        allTransactions = monthTransactions;
 
+        // 3. Fetch credit card bills of the next cycle (the one currently open/accumulating during selectedMonth)
+        let nextMonth = selectedMonth + 1;
+        let nextYear = selectedYear;
+        if (nextMonth === 13) {
+            nextMonth = 1;
+            nextYear += 1;
+        }
+
+        const billPromises = creditCards.map(async card => {
             try {
-                const projectedAsOfStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${getLastDay(selectedYear, selectedMonth)}`;
-
-                // 1. Fetch metadata (accounts, balances, cards, categories) in parallel
-                const [accountsData, balancesData, cardsData, categoriesData] = await Promise.all([
-                    fetch('/api/accounts').then(r => r.json()),
-                    fetch(`/api/accounts/balances?projectedAsOf=${projectedAsOfStr}`).then(r => r.json()).catch(err => {
-                        console.error("Failed to load balances", err);
-                        return { balances: [], consolidatedNetWorth: null };
-                    }),
-                    fetch('/api/credit-cards').then(r => r.json()),
-                    fetch('/api/categories').then(r => r.json())
-                ]);
-
-                // Map balances to accounts
-                accounts = accountsData.map(acc => {
-                    const balInfo = (balancesData.balances || []).find(b => b.name === acc.name) || { balance: acc.initialBalance || 0 };
-                    return {
-                        ...acc,
-                        balance: typeof balInfo.balance !== 'undefined' ? balInfo.balance : acc.initialBalance
-                    };
-                });
-                consolidatedNetWorth = balancesData.consolidatedNetWorth || null;
-
-                creditCards = cardsData;
-                categories = categoriesData;
-
-                // 2. Fetch monthly transactions via cursor pagination (preventing 50-limit truncation)
-                allTransactions = await fetchMonthTransactions(selectedYear, selectedMonth);
-
-                // 3. Fetch credit card bills of the next cycle (the one currently open/accumulating during selectedMonth)
-                let nextMonth = selectedMonth + 1;
-                let nextYear = selectedYear;
-                if (nextMonth === 13) {
-                    nextMonth = 1;
-                    nextYear += 1;
+                const res = await fetch(`/api/bills?card=${encodeURIComponent(card.name)}&month=${nextMonth}&year=${nextYear}`);
+                if (res.ok) {
+                    return { cardName: card.name, data: await res.json() };
                 }
-
-                const billPromises = creditCards.map(async card => {
-                    try {
-                        const res = await fetch(`/api/bills?card=${encodeURIComponent(card.name)}&month=${nextMonth}&year=${nextYear}`);
-                        if (res.ok) {
-                            return { cardName: card.name, data: await res.json() };
-                        }
-                    } catch (e) {
-                        console.error(e);
-                    }
-                    // Fallback for not created/404 bills
-                    return {
-                        cardName: card.name,
-                        data: {
-                            bill: { month: nextMonth, year: nextYear, status: 'open' },
-                            transactions: [],
-                            total: 0
-                        }
-                    };
-                });
-                const cardBills = await Promise.all(billPromises);
-
-                // 4. Render everything
-                renderKPIs(cardBills);
-                renderCalendar();
-                renderAccountsWidget();
-                renderNetWorth();
-                renderCardsWidget(cardBills);
-                renderPendingWidget();
-                renderCategoryChart();
-
-            } catch (err) {
-                console.error("Error loading dashboard data:", err);
-                showToast("Erro ao carregar os dados financeiros.", "error");
-            } finally {
-                if (loadingOverlay) loadingOverlay.classList.remove('active');
+            } catch (e) {
+                console.error(e);
             }
-        }
-
-        // Render KPI summary cards — every accumulator is a currency -> amount map (never a
-        // blended scalar), so a month mixing BRL/USD/BTC activity keeps each currency's own total.
-        function renderKPIs(cardBills) {
-            const totalIncome = {};
-            const effIncome = {};
-            const pendIncome = {};
-
-            const totalExpense = {};
-            const effExpense = {};
-            const pendExpense = {};
-
-            allTransactions.forEach(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return;
-
-                const amount = parseFloat(t.amount) || 0;
-                const currency = t.currency || DEFAULT_CURRENCY;
-                const isEffective = t.status === 'effective';
-
-                if (t.type === 'income') {
-                    addMultiCurrency(totalIncome, currency, amount);
-                    addMultiCurrency(isEffective ? effIncome : pendIncome, currency, amount);
-                } else if (t.type === 'expense') {
-                    addMultiCurrency(totalExpense, currency, amount);
-                    addMultiCurrency(isEffective ? effExpense : pendExpense, currency, amount);
-                }
-            });
-
-            // Sum credit card bills in open/pending status for this month, per the card's own
-            // (fixed-at-creation) currency.
-            const totalBills = {};
-            cardBills.forEach(cb => {
-                if (cb.data && typeof cb.data.total !== 'undefined') {
-                    const cardInfo = creditCards.find(c => c.name === cb.cardName);
-                    addMultiCurrency(totalBills, (cardInfo && cardInfo.currency) || DEFAULT_CURRENCY, parseFloat(cb.data.total) || 0);
-                }
-            });
-
-            // Update KPI elements
-            document.getElementById('kpi-income-val').textContent = formatMultiCurrency(totalIncome);
-            document.getElementById('kpi-income-eff').textContent = formatMultiCurrency(effIncome);
-            document.getElementById('kpi-income-pend').textContent = formatMultiCurrency(pendIncome);
-
-            document.getElementById('kpi-expense-val').textContent = formatMultiCurrency(totalExpense);
-            document.getElementById('kpi-expense-eff').textContent = formatMultiCurrency(effExpense);
-            document.getElementById('kpi-expense-pend').textContent = formatMultiCurrency(pendExpense);
-
-            const netBalance = {};
-            new Set([...Object.keys(totalIncome), ...Object.keys(totalExpense)]).forEach(c => {
-                netBalance[c] = valueIn(totalIncome, c) - valueIn(totalExpense, c);
-            });
-            const balElement = document.getElementById('kpi-balance-val');
-            balElement.textContent = formatMultiCurrency(netBalance);
-            const netBalanceCurrency = primaryCurrencyOf(netBalance);
-            if (valueIn(netBalance, netBalanceCurrency) >= 0) {
-                balElement.style.color = 'var(--income-color)';
-            } else {
-                balElement.style.color = 'var(--expense-color)';
-            }
-
-            document.getElementById('kpi-cards-val').textContent = formatMultiCurrency(totalBills);
-        }
-
-        // Render Monthly Calendar
-        function renderCalendar() {
-            const container = document.getElementById('calendar-days');
-            container.innerHTML = '';
-
-            const firstDayDate = new Date(selectedYear, selectedMonth - 1, 1);
-            const firstDayIndex = firstDayDate.getDay(); // 0 = Sun, 1 = Mon ...
-            const numDays = getLastDay(selectedYear, selectedMonth);
-
-            const now = new Date();
-            const isCurrentMonth = now.getFullYear() === selectedYear && (now.getMonth() + 1) === selectedMonth;
-            const todayDay = now.getDate();
-
-            // Populate empty cells before day 1
-            for (let i = 0; i < firstDayIndex; i++) {
-                const emptyCell = document.createElement('div');
-                emptyCell.className = 'calendar-day empty';
-                container.appendChild(emptyCell);
-            }
-
-            // Populate days 1 to numDays
-            for (let d = 1; d <= numDays; d++) {
-                const dayStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                
-                // Calculate inflows, outflows and transfers for this day — per currency, then
-                // reduced to that day's own primary currency for this compact cell (the day's full
-                // per-transaction breakdown, in each transaction's own currency, is one click away
-                // via updateDayDetails).
-                const dayIncomeByCurrency = {};
-                const dayExpenseByCurrency = {};
-                const dayTransferByCurrency = {};
-
-                allTransactions.forEach(t => {
-                    if (t.date === dayStr) {
-                        const amount = parseFloat(t.amount) || 0;
-                        const currency = t.currency || DEFAULT_CURRENCY;
-                        if (t.type === 'income') addMultiCurrency(dayIncomeByCurrency, currency, amount);
-                        else if (t.type === 'expense') addMultiCurrency(dayExpenseByCurrency, currency, amount);
-                        else if (t.type === 'transfer') addMultiCurrency(dayTransferByCurrency, currency, amount);
-                    }
-                });
-
-                // Each flow picks its OWN primary currency independently — sharing one currency
-                // across all three would silently zero out (and hide) a real flow whenever it
-                // happened to be in a different currency than whichever flow dominated the day.
-                const incomeCurrency = primaryCurrencyOf(dayIncomeByCurrency);
-                const expenseCurrency = primaryCurrencyOf(dayExpenseByCurrency);
-                const transferCurrency = primaryCurrencyOf(dayTransferByCurrency);
-                const dayIncome = valueIn(dayIncomeByCurrency, incomeCurrency);
-                const dayExpense = valueIn(dayExpenseByCurrency, expenseCurrency);
-                const dayTransfer = valueIn(dayTransferByCurrency, transferCurrency);
-
-                const dayCell = document.createElement('div');
-                dayCell.className = 'calendar-day';
-                if (isCurrentMonth && d === todayDay) {
-                    dayCell.classList.add('today');
-                }
-
-                // Header number - Transfer (transflow) is inline in the header
-                let transflowHtml = '';
-                if (dayTransfer > 0) {
-                    transflowHtml = `<div class="day-flow transflow" style="padding: 0px 3px; flex-grow: 1; margin-left: 6px;">⇄ ${formatCurrencyNoSymbol(dayTransfer, transferCurrency)}</div>`;
-                }
-
-                let flowsHtml = '';
-                const hasAnyFlow = magnitudeOf(dayIncomeByCurrency) > 0 || magnitudeOf(dayExpenseByCurrency) > 0 || magnitudeOf(dayTransferByCurrency) > 0;
-                if (hasAnyFlow) {
-                    if (dayIncome > 0) {
-                        flowsHtml += `<div class="day-flow inflow">+${formatCurrencyNoSymbol(dayIncome, incomeCurrency)}</div>`;
-                    } else {
-                        flowsHtml += `<div class="day-flow" style="visibility: hidden;">&nbsp;</div>`;
-                    }
-                    if (dayExpense > 0) {
-                        flowsHtml += `<div class="day-flow outflow">-${formatCurrencyNoSymbol(dayExpense, expenseCurrency)}</div>`;
-                    } else {
-                        flowsHtml += `<div class="day-flow" style="visibility: hidden;">&nbsp;</div>`;
-                    }
-                }
-
-                dayCell.innerHTML = `
-                    <div class="day-header">
-                        <span class="day-num">${d}</span>
-                        ${transflowHtml}
-                    </div>
-                    <div class="day-flows">
-                        ${flowsHtml}
-                    </div>
-                `;
-
-                // Add click event to drilldown transactions of this day
-                dayCell.addEventListener('click', () => updateDayDetails(d, dayStr));
-                container.appendChild(dayCell);
-            }
-
-            // Select default day details to display
-            const defaultDay = isCurrentMonth ? todayDay : 1;
-            const defaultDateStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(defaultDay).padStart(2, '0')}`;
-            updateDayDetails(defaultDay, defaultDateStr);
-        }
-
-        // Update Daily Details Sidebar panel
-        function updateDayDetails(dayNum, dateStr) {
-            const titleEl = document.getElementById('calendar-details-title');
-            const contentEl = document.getElementById('calendar-details-content');
-            
-            titleEl.innerHTML = `<i class="fa-solid fa-calendar-day"></i> Lançamentos (${dayNum}/${String(selectedMonth).padStart(2, '0')})`;
-            contentEl.innerHTML = '';
-            
-            // Highlight the selected cell in the calendar
-            const allDays = document.querySelectorAll('.calendar-day');
-            allDays.forEach(cell => {
-                cell.classList.remove('selected-day');
-                const numSpan = cell.querySelector('.day-num');
-                if (numSpan && parseInt(numSpan.textContent) === dayNum && !cell.classList.contains('empty')) {
-                    cell.classList.add('selected-day');
-                }
-            });
-
-            const matches = allTransactions.filter(t => t.date === dateStr);
-
-            if (matches.length === 0) {
-                contentEl.innerHTML = `
-                    <div style="margin: auto; text-align: center; color: var(--text-muted); padding: 3rem 0;">
-                        <i class="fa-regular fa-calendar-minus" style="font-size: 2.2rem; margin-bottom: 0.75rem; color: var(--text-dark);"></i>
-                        <div style="font-size: 0.82rem; font-style: italic;">Nenhum lançamento registrado neste dia.</div>
-                    </div>
-                `;
-                return;
-            }
-
-            matches.forEach(t => {
-                const isIncome = t.type === 'income';
-                const isTransfer = t.type === 'transfer';
-                
-                const item = document.createElement('div');
-                item.style.cssText = `
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    background: rgba(255, 255, 255, 0.02);
-                    border: 1px solid var(--panel-border);
-                    border-radius: 14px;
-                    padding: 0.75rem 1rem;
-                    transition: var(--transition-smooth);
-                `;
-                
-                let amountColor = 'var(--text-main)';
-                let prefix = '';
-                if (isIncome) {
-                    amountColor = 'var(--income-color)';
-                    prefix = '+';
-                } else if (t.type === 'expense') {
-                    amountColor = 'var(--expense-color)';
-                    prefix = '-';
-                }
-
-                item.innerHTML = `
-                    <div style="display: flex; flex-direction: column; gap: 2px; max-width: 60%; text-align: left;">
-                        <span style="font-size: 0.85rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(t.description)}">${escapeHtml(t.description)}</span>
-                        <span style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            <i class="fa-solid fa-building-columns" style="font-size: 0.65rem;"></i> ${escapeHtml(t.accountName)} | 
-                            <i class="fa-solid fa-tag" style="font-size: 0.65rem;"></i> ${escapeHtml(t.categoryName || (isTransfer ? 'Transferência' : 'Geral'))}
-                        </span>
-                    </div>
-                    <div style="text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end;">
-                        <span style="font-size: 0.88rem; font-weight: 700; color: ${amountColor}">${prefix} ${formatCurrency(t.amount, t.currency || DEFAULT_CURRENCY)}</span>
-                        <span class="badge-status ${t.status === 'effective' ? 'status-eff' : 'status-pend'}" style="font-size: 0.6rem; padding: 1px 4px;">
-                            ${t.status === 'effective' ? 'Efetivado' : 'Pendente'}
-                        </span>
-                    </div>
-                `;
-                contentEl.appendChild(item);
-            });
-        }
-
-        // Widget 1: Render accounts balance
-        function renderAccountsWidget() {
-            const body = document.getElementById('widget-accounts-body');
-            body.innerHTML = '';
-
-            // Filter out credit card accounts and sort: checking first, then by balance desc
-            const sortedAccounts = [...accounts]
-                .filter(acc => acc.type !== 'credit')
-                .sort((a,b) => {
-                    if (a.type === 'checking' && b.type !== 'checking') return -1;
-                    if (a.type !== 'checking' && b.type === 'checking') return 1;
-                    return (b.balance || 0) - (a.balance || 0);
-                });
-                
-            const displayList = sortedAccounts.slice(0, 4);
-
-            if (displayList.length === 0) {
-                body.innerHTML = `<div style="margin:auto; font-size:0.85rem; color:var(--text-muted); font-style:italic;">Nenhuma conta bancária.</div>`;
-                return;
-            }
-
-            displayList.forEach(acc => {
-                const typeLabels = {
-                    checking: 'Corrente',
-                    savings: 'Poupança',
-                    wallet: 'Dinheiro',
-                    investment: 'Investimento'
-                };
-                
-                const item = document.createElement('div');
-                item.className = 'list-item';
-                item.innerHTML = `
-                    <div class="list-item-meta">
-                        <span class="list-item-title">${escapeHtml(acc.name)}</span>
-                        <span class="list-item-subtitle">${typeLabels[acc.type] || acc.type}</span>
-                    </div>
-                    <span class="list-item-value" style="color: ${(acc.balance || 0) >= 0 ? 'var(--income-color)' : 'var(--expense-color)'}">
-                        ${formatCurrency(acc.balance || 0, acc.currency || DEFAULT_CURRENCY)}
-                    </span>
-                `;
-                body.appendChild(item);
-            });
-        }
-
-        // Render consolidated net worth (home currency) badge inside the accounts widget (ADR-026),
-        // mirroring accounts.html's rendering — never a fabricated number: an "n.a." state when the
-        // balances fetch didn't come back with a consolidatedNetWorth block at all.
-        function renderNetWorth() {
-            const el = document.getElementById('net-worth-summary');
-            if (!el) return;
-
-            if (!consolidatedNetWorth) {
-                el.innerHTML = `
-                    <div class="nw-label">${t('net_worth_label')}</div>
-                    <div class="nw-total na">${t('net_worth_unavailable')}</div>
-                `;
-                el.style.display = 'block';
-                return;
-            }
-
-            const totalText = window.formatMoney(consolidatedNetWorth.total, consolidatedNetWorth.baseCurrency);
-            const excludedCount = consolidatedNetWorth.excluded.length;
-            el.innerHTML = `
-                <div class="nw-label">${t('net_worth_label')}</div>
-                <div class="nw-total">${totalText}</div>
-                ${excludedCount > 0
-                    ? `<div class="nw-excluded"><i class="fa-solid fa-triangle-exclamation"></i> ${t('net_worth_excluded').replace('{n}', String(excludedCount))}</div>`
-                    : ''}
-            `;
-            el.style.display = 'block';
-        }
-
-        // Widget 2: Render Credit Card bills
-        function renderCardsWidget(cardBills) {
-            const body = document.getElementById('widget-cards-body');
-            body.innerHTML = '';
-
-            if (cardBills.length === 0) {
-                body.innerHTML = `<div style="margin:auto; font-size:0.85rem; color:var(--text-muted); font-style:italic;">Nenhum cartão cadastrado.</div>`;
-                return;
-            }
-
-            cardBills.slice(0, 4).forEach(cb => {
-                const cardInfo = creditCards.find(c => c.name === cb.cardName) || { dueDay: 8 };
-                const bill = cb.data ? cb.data.bill : { status: 'open' };
-                const dueDay = cardInfo.dueDay || 8;
-                const amount = cb.data ? (parseFloat(cb.data.total) || 0) : 0;
-                
-                // Get cycle month of the fetched bill
-                const billMonth = bill.month || (selectedMonth + 1 === 13 ? 1 : selectedMonth + 1);
-                
-                const item = document.createElement('div');
-                item.className = 'list-item';
-                item.innerHTML = `
-                    <div class="list-item-meta">
-                        <span class="list-item-title">${escapeHtml(cb.cardName)}</span>
-                        <span class="list-item-subtitle">Vencimento: Dia ${dueDay}/${String(billMonth).padStart(2, '0')}</span>
-                    </div>
-                    <div style="text-align:right;">
-                        <div class="list-item-value">${formatCurrency(amount, cardInfo.currency || DEFAULT_CURRENCY)}</div>
-                        <span class="badge-status ${bill.status === 'paid' ? 'status-eff' : 'status-pend'}" style="font-size:0.6rem; padding:1px 4px;">
-                            ${bill.status === 'paid' ? 'Paga' : 'Em Aberto'}
-                        </span>
-                    </div>
-                `;
-                body.appendChild(item);
-            });
-        }
-
-        // Widget 3: Render pending transactions of the month
-        function renderPendingWidget() {
-            const container = document.getElementById('pending-items-container');
-            container.innerHTML = '';
-
-            // Filter all pending transactions in selectedMonth, sort by date ascending
-            const pendings = allTransactions.filter(t => t.status === 'pending')
-                                            .sort((a,b) => a.date.localeCompare(b.date));
-
-            const displayList = pendings.slice(0, 4);
-
-            if (displayList.length === 0) {
-                container.innerHTML = `<div style="margin:auto; text-align:center; font-size:0.85rem; color:var(--text-muted); font-style:italic; padding-top:4rem;">Nenhum lançamento pendente.</div>`;
-                return;
-            }
-
-            displayList.forEach(t => {
-                const isIncome = t.type === 'income';
-                const isTransfer = t.type === 'transfer';
-                
-                const item = document.createElement('div');
-                item.className = 'pending-item';
-                
-                const dtObj = new Date(t.date + 'T12:00:00');
-                const dtFmt = dtObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-
-                item.innerHTML = `
-                    <div class="pending-meta">
-                        <span class="pending-desc">${escapeHtml(t.description)}</span>
-                        <span class="pending-date-cat">
-                            <i class="fa-solid fa-calendar" style="font-size:0.65rem;"></i> ${dtFmt} | 
-                            <i class="fa-solid fa-tag" style="font-size:0.65rem;"></i> ${escapeHtml(t.categoryName || (isTransfer ? 'Transferência' : 'Geral'))}
-                        </span>
-                    </div>
-                    <div class="pending-action-area">
-                        <span class="pending-value ${isIncome ? 'income' : ''}">
-                            ${isIncome ? '+' : isTransfer ? '' : '-'} ${formatCurrency(t.amount, t.currency || DEFAULT_CURRENCY)}
-                        </span>
-                        <button class="btn-action-confirm" onclick="confirmPendingTransaction('${t.id}', '${escapeJsAttr(t.description)}')">
-                            Efetivar
-                        </button>
-                    </div>
-                `;
-                container.appendChild(item);
-            });
-        }
-
-        // Action: Confirm pending transaction directly from widget
-        async function confirmPendingTransaction(id, description) {
-            const widgetLoading = document.getElementById('pending-widget-loading');
-            if (widgetLoading) widgetLoading.classList.add('active');
-
-            try {
-                const res = await fetch(`/api/transactions/${id}/confirm`, {
-                    method: 'POST'
-                });
-
-                if (!res.ok) throw new Error("Falha ao confirmar transação no servidor.");
-
-                showToast(`Lançamento "${description}" efetivado com sucesso!`, 'success');
-                // Reload dashboard data
-                await loadDashboardData();
-            } catch (err) {
-                console.error("Error confirming transaction:", err);
-                showToast(`Erro: ${err.message}`, 'error');
-            } finally {
-                if (widgetLoading) widgetLoading.classList.remove('active');
-            }
-        }
-
-        // Widget 4: Render Expense Categories Chart via Chart.js
-        function renderCategoryChart() {
-            // Group expenses of selectedMonth by category name (excluding transfers), per currency
-            const expenseSums = {}; // catName -> {currency: amount}
-            const totalExpenses = {};
-
-            allTransactions.forEach(t => {
-                if (t.type === 'expense') {
-                    const amount = parseFloat(t.amount) || 0;
-                    const currency = t.currency || DEFAULT_CURRENCY;
-                    const catName = t.categoryName || 'Sem Categoria';
-                    if (!expenseSums[catName]) expenseSums[catName] = {};
-                    addMultiCurrency(expenseSums[catName], currency, amount);
-                    addMultiCurrency(totalExpenses, currency, amount);
-                }
-            });
-
-            // Chart.js needs a single numeric series, so it shows ONE real currency (never a
-            // blended/converted total) — the KPI cards above already show every currency correctly.
-            const chartCurrency = primaryCurrencyOf(totalExpenses);
-
-            // Convert to array and sort descending
-            const dataList = Object.entries(expenseSums)
-                                    .map(([name, sums]) => ({ name, val: valueIn(sums, chartCurrency) }))
-                                    .filter(item => item.val > 0)
-                                    .sort((a,b) => b.val - a.val);
-
-            // Destroy previous chart instance
-            if (expensePieChartInstance) {
-                expensePieChartInstance.destroy();
-            }
-
-            const canvas = document.getElementById('expensePieChart');
-            const ctx = canvas.getContext('2d');
-
-            if (dataList.length === 0) {
-                // Render placeholder text
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                ctx.font = "12px sans-serif";
-                ctx.fillStyle = "#9ca3af";
-                ctx.textAlign = "center";
-                ctx.fillText(t("no_expenses_month"), canvas.width / 2, canvas.height / 2);
-                return;
-            }
-
-            const labels = dataList.map(item => item.name);
-            const values = dataList.map(item => item.val);
-            const palette = ['#8b5cf6', '#ec4899', '#3b82f6', '#f97316', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#f43f5e'];
-
-            expensePieChartInstance = new Chart(ctx, {
-                type: 'doughnut',
+            // Fallback for not created/404 bills
+            return {
+                cardName: card.name,
                 data: {
-                    labels: labels,
-                    datasets: [{
-                        data: values,
-                        backgroundColor: palette.slice(0, Math.max(values.length, palette.length)),
-                        borderWidth: 1,
-                        borderColor: '#111322'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }, // Hide legend for premium look
-                        tooltip: {
-                            callbacks: {
-                                label: function(ctx) {
-                                    return `${ctx.label}: ${formatCurrency(ctx.raw, chartCurrency)}`;
-                                }
-                            }
-                        }
-                    },
-                    cutout: '70%'
+                    bill: { month: nextMonth, year: nextYear, status: 'open' },
+                    transactions: [],
+                    total: 0
                 }
-            });
+            };
+        });
+        const cardBills = await Promise.all(billPromises);
+        if (!isCurrent()) return;
+
+        // 4. Render everything
+        renderKPIs(cardBills);
+        renderCalendar();
+        renderAccountsWidget();
+        renderNetWorth();
+        renderCardsWidget(cardBills);
+        renderPendingWidget();
+        renderCategoryChart();
+
+    } catch (err) {
+        console.error("Error loading dashboard data:", err);
+        if (isActiveFragment()) window.PATTY.toast(text.t('toast_load_error'), "error");
+    } finally {
+        if (isCurrent() && loadingOverlay) loadingOverlay.classList.remove('active');
+    }
+}
+
+// Render KPI summary cards — every accumulator is a currency -> amount map (never a
+// blended scalar), so a month mixing BRL/USD/BTC activity keeps each currency's own total.
+function renderKPIs(cardBills) {
+    const totalIncome = {};
+    const effIncome = {};
+    const pendIncome = {};
+
+    const totalExpense = {};
+    const effExpense = {};
+    const pendExpense = {};
+
+    allTransactions.forEach(t => {
+        // Ignore all transfers (including bill payments)
+        if (t.type === 'transfer') return;
+
+        const amount = parseFloat(t.amount) || 0;
+        const currency = t.currency || window.PATTY.baseCurrency;
+        const isEffective = t.status === 'effective';
+
+        if (t.type === 'income') {
+            addMultiCurrency(totalIncome, currency, amount);
+            addMultiCurrency(isEffective ? effIncome : pendIncome, currency, amount);
+        } else if (t.type === 'expense') {
+            addMultiCurrency(totalExpense, currency, amount);
+            addMultiCurrency(isEffective ? effExpense : pendExpense, currency, amount);
+        }
+    });
+
+    // Sum credit card bills in open/pending status for this month, per the card's own
+    // (fixed-at-creation) currency.
+    const totalBills = {};
+    cardBills.forEach(cb => {
+        if (cb.data && typeof cb.data.total !== 'undefined') {
+            const cardInfo = creditCards.find(c => c.name === cb.cardName);
+            addMultiCurrency(totalBills, (cardInfo && cardInfo.currency) || window.PATTY.baseCurrency, parseFloat(cb.data.total) || 0);
+        }
+    });
+
+    // Update KPI elements
+    document.getElementById('kpi-income-val').textContent = formatMultiCurrency(totalIncome);
+    document.getElementById('kpi-income-eff').textContent = formatMultiCurrency(effIncome);
+    document.getElementById('kpi-income-pend').textContent = formatMultiCurrency(pendIncome);
+
+    document.getElementById('kpi-expense-val').textContent = formatMultiCurrency(totalExpense);
+    document.getElementById('kpi-expense-eff').textContent = formatMultiCurrency(effExpense);
+    document.getElementById('kpi-expense-pend').textContent = formatMultiCurrency(pendExpense);
+
+    const netBalance = {};
+    new Set([...Object.keys(totalIncome), ...Object.keys(totalExpense)]).forEach(c => {
+        netBalance[c] = valueIn(totalIncome, c) - valueIn(totalExpense, c);
+    });
+    const balElement = document.getElementById('kpi-balance-val');
+    balElement.textContent = formatMultiCurrency(netBalance);
+    const netBalanceCurrency = primaryCurrencyOf(netBalance);
+    if (valueIn(netBalance, netBalanceCurrency) >= 0) {
+        balElement.style.color = 'var(--income-color)';
+    } else {
+        balElement.style.color = 'var(--expense-color)';
+    }
+
+    document.getElementById('kpi-cards-val').textContent = formatMultiCurrency(totalBills);
+}
+
+// Render Monthly Calendar
+function renderCalendar() {
+    const container = document.getElementById('calendar-days');
+    container.innerHTML = '';
+
+    const firstDayDate = new Date(selectedYear, selectedMonth - 1, 1);
+    const firstDayIndex = firstDayDate.getDay(); // 0 = Sun, 1 = Mon ...
+    const numDays = getLastDay(selectedYear, selectedMonth);
+
+    const today = new Date();
+    const isCurrentMonth = today.getFullYear() === selectedYear && (today.getMonth() + 1) === selectedMonth;
+    const todayDay = today.getDate();
+
+    // Populate empty cells before day 1
+    for (let i = 0; i < firstDayIndex; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'calendar-day empty';
+        container.appendChild(emptyCell);
+    }
+
+    // Populate days 1 to numDays
+    for (let d = 1; d <= numDays; d++) {
+        const dayStr = `${selectedYear}-${pad2(selectedMonth)}-${pad2(d)}`;
+
+        // Calculate inflows, outflows and transfers for this day — per currency, then
+        // reduced to that day's own primary currency for this compact cell (the day's full
+        // per-transaction breakdown, in each transaction's own currency, is one click away
+        // via updateDayDetails).
+        const dayIncomeByCurrency = {};
+        const dayExpenseByCurrency = {};
+        const dayTransferByCurrency = {};
+
+        allTransactions.forEach(t => {
+            if (t.date === dayStr) {
+                const amount = parseFloat(t.amount) || 0;
+                const currency = t.currency || window.PATTY.baseCurrency;
+                if (t.type === 'income') addMultiCurrency(dayIncomeByCurrency, currency, amount);
+                else if (t.type === 'expense') addMultiCurrency(dayExpenseByCurrency, currency, amount);
+                else if (t.type === 'transfer') addMultiCurrency(dayTransferByCurrency, currency, amount);
+            }
+        });
+
+        // Each flow picks its OWN primary currency independently — sharing one currency
+        // across all three would silently zero out (and hide) a real flow whenever it
+        // happened to be in a different currency than whichever flow dominated the day.
+        const incomeCurrency = primaryCurrencyOf(dayIncomeByCurrency);
+        const expenseCurrency = primaryCurrencyOf(dayExpenseByCurrency);
+        const transferCurrency = primaryCurrencyOf(dayTransferByCurrency);
+        const dayIncome = valueIn(dayIncomeByCurrency, incomeCurrency);
+        const dayExpense = valueIn(dayExpenseByCurrency, expenseCurrency);
+        const dayTransfer = valueIn(dayTransferByCurrency, transferCurrency);
+
+        const dayCell = document.createElement('div');
+        dayCell.className = 'calendar-day';
+        if (isCurrentMonth && d === todayDay) {
+            dayCell.classList.add('today');
         }
 
-// ADR-027 Live-update listener. Declared here (hoisted) but only wired to window.onAppDataChanged
-// once locale detection resolves — see the initOverview IIFE above.
+        // Header number - Transfer (transflow) is inline in the header
+        let transflowHtml = '';
+        if (dayTransfer > 0) {
+            transflowHtml = `<div class="day-flow transflow" style="padding: 0px 3px; flex-grow: 1; margin-left: 6px;">⇄ ${formatCurrencyNoSymbol(dayTransfer, transferCurrency)}</div>`;
+        }
+
+        let flowsHtml = '';
+        const hasAnyFlow = magnitudeOf(dayIncomeByCurrency) > 0 || magnitudeOf(dayExpenseByCurrency) > 0 || magnitudeOf(dayTransferByCurrency) > 0;
+        if (hasAnyFlow) {
+            if (dayIncome > 0) {
+                flowsHtml += `<div class="day-flow inflow">+${formatCurrencyNoSymbol(dayIncome, incomeCurrency)}</div>`;
+            } else {
+                flowsHtml += `<div class="day-flow" style="visibility: hidden;">&nbsp;</div>`;
+            }
+            if (dayExpense > 0) {
+                flowsHtml += `<div class="day-flow outflow">-${formatCurrencyNoSymbol(dayExpense, expenseCurrency)}</div>`;
+            } else {
+                flowsHtml += `<div class="day-flow" style="visibility: hidden;">&nbsp;</div>`;
+            }
+        }
+
+        dayCell.innerHTML = `
+            <div class="day-header">
+                <span class="day-num">${d}</span>
+                ${transflowHtml}
+            </div>
+            <div class="day-flows">
+                ${flowsHtml}
+            </div>
+        `;
+
+        // Add click event to drilldown transactions of this day
+        dayCell.addEventListener('click', () => updateDayDetails(d, dayStr));
+        container.appendChild(dayCell);
+    }
+
+    // Select default day details to display
+    const defaultDay = isCurrentMonth ? todayDay : 1;
+    updateDayDetails(defaultDay, `${selectedYear}-${pad2(selectedMonth)}-${pad2(defaultDay)}`);
+}
+
+// Update Daily Details Sidebar panel
+function updateDayDetails(dayNum, dateStr) {
+    const titleEl = document.getElementById('calendar-details-title');
+    const contentEl = document.getElementById('calendar-details-content');
+
+    const dayLabel = window.PATTY.formatDate(dateStr, SHORT_DAY_MONTH);
+    titleEl.innerHTML = `<i class="fa-solid fa-calendar-day"></i> ${escapeHtml(text.fill('day_entries_title', { date: dayLabel }))}`;
+    contentEl.innerHTML = '';
+
+    // Highlight the selected cell in the calendar
+    const allDays = document.querySelectorAll('.calendar-day');
+    allDays.forEach(cell => {
+        cell.classList.remove('selected-day');
+        const numSpan = cell.querySelector('.day-num');
+        if (numSpan && parseInt(numSpan.textContent) === dayNum && !cell.classList.contains('empty')) {
+            cell.classList.add('selected-day');
+        }
+    });
+
+    const matches = allTransactions.filter(t => t.date === dateStr);
+
+    if (matches.length === 0) {
+        contentEl.innerHTML = `
+            <div style="margin: auto; text-align: center; color: var(--text-muted); padding: 3rem 0;">
+                <i class="fa-regular fa-calendar-minus" style="font-size: 2.2rem; margin-bottom: 0.75rem; color: var(--text-dark);"></i>
+                <div style="font-size: 0.82rem; font-style: italic;">${escapeHtml(text.t('day_entries_empty'))}</div>
+            </div>
+        `;
+        return;
+    }
+
+    matches.forEach(t => {
+        const isIncome = t.type === 'income';
+        const isTransfer = t.type === 'transfer';
+
+        const item = document.createElement('div');
+        item.style.cssText = `
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 0.75rem 1rem;
+            transition: var(--transition-smooth);
+        `;
+
+        let amountColor = 'var(--text-main)';
+        let prefix = '';
+        if (isIncome) {
+            amountColor = 'var(--income-color)';
+            prefix = '+';
+        } else if (t.type === 'expense') {
+            amountColor = 'var(--expense-color)';
+            prefix = '-';
+        }
+
+        item.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 2px; max-width: 60%; text-align: left;">
+                <span style="font-size: 0.85rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(t.description)}">${escapeHtml(t.description)}</span>
+                <span style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    <i class="fa-solid fa-building-columns" style="font-size: 0.65rem;"></i> ${escapeHtml(t.accountName)} |
+                    <i class="fa-solid fa-tag" style="font-size: 0.65rem;"></i> ${escapeHtml(categoryLabel(t.categoryName, isTransfer ? 'category_transfer' : 'category_general'))}
+                </span>
+            </div>
+            <div style="text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end;">
+                <span style="font-size: 0.88rem; font-weight: 700; color: ${amountColor}">${prefix} ${formatCurrency(t.amount, t.currency)}</span>
+                <span class="badge-status ${t.status === 'effective' ? 'status-eff' : 'status-pend'}" style="font-size: 0.6rem; padding: 1px 4px;">
+                    ${escapeHtml(text.t(t.status === 'effective' ? 'status_effective' : 'status_pending'))}
+                </span>
+            </div>
+        `;
+        contentEl.appendChild(item);
+    });
+}
+
+// Widget 1: Render accounts balance
+function renderAccountsWidget() {
+    const body = document.getElementById('widget-accounts-body');
+    body.innerHTML = '';
+
+    // Filter out credit card accounts and sort: checking first, then by balance desc
+    const sortedAccounts = [...accounts]
+        .filter(acc => acc.type !== 'credit')
+        .sort((a,b) => {
+            if (a.type === 'checking' && b.type !== 'checking') return -1;
+            if (a.type !== 'checking' && b.type === 'checking') return 1;
+            return (b.balance || 0) - (a.balance || 0);
+        });
+
+    const displayList = sortedAccounts.slice(0, 4);
+
+    if (displayList.length === 0) {
+        body.innerHTML = `<div style="margin:auto; font-size:0.85rem; color:var(--text-muted); font-style:italic;">${escapeHtml(text.t('accounts_empty'))}</div>`;
+        return;
+    }
+
+    displayList.forEach(acc => {
+        const typeLabel = ACCOUNT_TYPE_KEYS[acc.type] ? text.t(ACCOUNT_TYPE_KEYS[acc.type]) : acc.type;
+
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+            <div class="list-item-meta">
+                <span class="list-item-title">${escapeHtml(acc.name)}</span>
+                <span class="list-item-subtitle">${escapeHtml(typeLabel)}</span>
+            </div>
+            <span class="list-item-value" style="color: ${(acc.balance || 0) >= 0 ? 'var(--income-color)' : 'var(--expense-color)'}">
+                ${formatCurrency(acc.balance, acc.currency)}
+            </span>
+        `;
+        body.appendChild(item);
+    });
+}
+
+// Render consolidated net worth (home currency) badge inside the accounts widget (ADR-026),
+// mirroring accounts.html's rendering — never a fabricated number: an "n.a." state when the
+// balances fetch didn't come back with a consolidatedNetWorth block at all.
+function renderNetWorth() {
+    const el = document.getElementById('net-worth-summary');
+    if (!el) return;
+
+    if (!consolidatedNetWorth) {
+        el.innerHTML = `
+            <div class="nw-label">${escapeHtml(text.t('net_worth_label'))}</div>
+            <div class="nw-total na">${escapeHtml(text.t('net_worth_unavailable'))}</div>
+        `;
+        el.style.display = 'block';
+        return;
+    }
+
+    const totalText = window.PATTY.formatMoney(consolidatedNetWorth.total, consolidatedNetWorth.baseCurrency);
+    const excludedCount = consolidatedNetWorth.excluded.length;
+    const excludedText = text.fill('net_worth_excluded', { n: window.PATTY.formatNumber(excludedCount) });
+    el.innerHTML = `
+        <div class="nw-label">${escapeHtml(text.t('net_worth_label'))}</div>
+        <div class="nw-total">${escapeHtml(totalText)}</div>
+        ${excludedCount > 0
+            ? `<div class="nw-excluded"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(excludedText)}</div>`
+            : ''}
+    `;
+    el.style.display = 'block';
+}
+
+// Widget 2: Render Credit Card bills
+function renderCardsWidget(cardBills) {
+    const body = document.getElementById('widget-cards-body');
+    body.innerHTML = '';
+
+    if (cardBills.length === 0) {
+        body.innerHTML = `<div style="margin:auto; font-size:0.85rem; color:var(--text-muted); font-style:italic;">${escapeHtml(text.t('cards_empty'))}</div>`;
+        return;
+    }
+
+    cardBills.slice(0, 4).forEach(cb => {
+        const cardInfo = creditCards.find(c => c.name === cb.cardName) || { dueDay: 8 };
+        const bill = cb.data ? cb.data.bill : { status: 'open' };
+        const dueDay = cardInfo.dueDay || 8;
+        const amount = cb.data ? (parseFloat(cb.data.total) || 0) : 0;
+
+        // Get cycle month of the fetched bill
+        const billMonth = bill.month || (selectedMonth + 1 === 13 ? 1 : selectedMonth + 1);
+        const dueText = text.fill('bill_due', { day: dueDay, month: pad2(billMonth) });
+
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+            <div class="list-item-meta">
+                <span class="list-item-title">${escapeHtml(cb.cardName)}</span>
+                <span class="list-item-subtitle">${escapeHtml(dueText)}</span>
+            </div>
+            <div style="text-align:right;">
+                <div class="list-item-value">${formatCurrency(amount, cardInfo.currency)}</div>
+                <span class="badge-status ${bill.status === 'paid' ? 'status-eff' : 'status-pend'}" style="font-size:0.6rem; padding:1px 4px;">
+                    ${escapeHtml(text.t(bill.status === 'paid' ? 'bill_paid' : 'bill_open'))}
+                </span>
+            </div>
+        `;
+        body.appendChild(item);
+    });
+}
+
+// Widget 3: Render pending transactions of the month
+function renderPendingWidget() {
+    const container = document.getElementById('pending-items-container');
+    container.innerHTML = '';
+
+    // Filter all pending transactions in selectedMonth, sort by date ascending
+    const pendings = allTransactions.filter(t => t.status === 'pending')
+                                    .sort((a,b) => a.date.localeCompare(b.date));
+
+    const displayList = pendings.slice(0, 4);
+
+    if (displayList.length === 0) {
+        container.innerHTML = `<div style="margin:auto; text-align:center; font-size:0.85rem; color:var(--text-muted); font-style:italic; padding-top:4rem;">${escapeHtml(text.t('pending_empty'))}</div>`;
+        return;
+    }
+
+    displayList.forEach(t => {
+        const isIncome = t.type === 'income';
+        const isTransfer = t.type === 'transfer';
+
+        const item = document.createElement('div');
+        item.className = 'pending-item';
+
+        const dtFmt = window.PATTY.formatDate(t.date, SHORT_DAY_MONTH);
+
+        item.innerHTML = `
+            <div class="pending-meta">
+                <span class="pending-desc">${escapeHtml(t.description)}</span>
+                <span class="pending-date-cat">
+                    <i class="fa-solid fa-calendar" style="font-size:0.65rem;"></i> ${escapeHtml(dtFmt)} |
+                    <i class="fa-solid fa-tag" style="font-size:0.65rem;"></i> ${escapeHtml(categoryLabel(t.categoryName, isTransfer ? 'category_transfer' : 'category_general'))}
+                </span>
+            </div>
+            <div class="pending-action-area">
+                <span class="pending-value ${isIncome ? 'income' : ''}">
+                    ${isIncome ? '+' : isTransfer ? '' : '-'} ${formatCurrency(t.amount, t.currency)}
+                </span>
+                <button class="btn-action-confirm" onclick="overviewPage.confirmPendingTransaction('${escapeJsAttr(t.id)}', '${escapeJsAttr(t.description)}')">
+                    ${escapeHtml(text.t('btn_confirm'))}
+                </button>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+}
+
+// Message of a refused write: the server's own, else the page's wording for it.
+async function refusalMessage(res) {
+    const body = await res.json().catch(() => ({}));
+    return (body && body.error && body.error.message) || text.t('error_confirm_fallback');
+}
+
+// Action: Confirm pending transaction directly from widget
+async function confirmPendingTransaction(id, description) {
+    const isActiveFragment = window.PATTY.current();
+    const widgetLoading = document.getElementById('pending-widget-loading');
+    if (widgetLoading) widgetLoading.classList.add('active');
+
+    try {
+        const res = await fetch(`/api/transactions/${encodeURIComponent(id)}/confirm`, {
+            method: 'POST'
+        });
+
+        if (!res.ok) {
+            window.PATTY.toast(text.fill('toast_confirm_error', { message: await refusalMessage(res) }), 'error');
+            return;
+        }
+
+        window.PATTY.toast(text.fill('toast_confirm_success', { description }), 'success');
+        if (isActiveFragment()) await loadDashboardData();
+    } catch (err) {
+        console.error("Error confirming transaction:", err);
+        window.PATTY.toast(text.t('toast_confirm_network_error'), 'error');
+    } finally {
+        if (isActiveFragment() && widgetLoading) widgetLoading.classList.remove('active');
+    }
+}
+
+// Widget 4: Render Expense Categories Chart via Chart.js
+function renderCategoryChart() {
+    // Group expenses of selectedMonth by category name (excluding transfers), per currency
+    const expenseSums = {}; // category key -> {currency: amount}
+    const totalExpenses = {};
+
+    allTransactions.forEach(t => {
+        if (t.type === 'expense') {
+            const amount = parseFloat(t.amount) || 0;
+            const currency = t.currency || window.PATTY.baseCurrency;
+            const catKey = t.categoryName || UNCATEGORIZED_KEY;
+            if (!expenseSums[catKey]) expenseSums[catKey] = {};
+            addMultiCurrency(expenseSums[catKey], currency, amount);
+            addMultiCurrency(totalExpenses, currency, amount);
+        }
+    });
+
+    // Chart.js needs a single numeric series, so it shows ONE real currency (never a
+    // blended/converted total) — the KPI cards above already show every currency correctly.
+    const chartCurrency = primaryCurrencyOf(totalExpenses);
+
+    // Convert to array and sort descending
+    const dataList = Object.entries(expenseSums)
+                            .map(([key, sums]) => ({ name: key === UNCATEGORIZED_KEY ? text.t('category_none') : key, val: valueIn(sums, chartCurrency) }))
+                            .filter(item => item.val > 0)
+                            .sort((a,b) => b.val - a.val);
+
+    // Destroy previous chart instance
+    if (expensePieChartInstance) {
+        expensePieChartInstance.destroy();
+    }
+
+    const canvas = document.getElementById('expensePieChart');
+    const ctx = canvas.getContext('2d');
+
+    if (dataList.length === 0) {
+        // Render placeholder text
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.font = "12px sans-serif";
+        ctx.fillStyle = "#9ca3af";
+        ctx.textAlign = "center";
+        ctx.fillText(text.t("no_expenses_month"), canvas.width / 2, canvas.height / 2);
+        return;
+    }
+
+    const labels = dataList.map(item => item.name);
+    const values = dataList.map(item => item.val);
+    const palette = ['#8b5cf6', '#ec4899', '#3b82f6', '#f97316', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#f43f5e'];
+
+    expensePieChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values,
+                backgroundColor: palette.slice(0, Math.max(values.length, palette.length)),
+                borderWidth: 1,
+                borderColor: '#111322'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }, // Hide legend for premium look
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) {
+                            return `${ctx.label}: ${formatCurrency(ctx.raw, chartCurrency)}`;
+                        }
+                    }
+                }
+            },
+            cutout: '70%'
+        }
+    });
+}
+
+// ADR-027 Live-update listener.
 function handleAppDataChanged(entities) {
     // currency_rate/userSettings included because the net-worth badge's consolidatedNetWorth is
     // computed from the base currency (user_settings.base_currency) and every stored exchange rate
@@ -2389,4 +1827,11 @@ function handleAppDataChanged(entities) {
     }
 }
 
+text.translate();
+initCustomSelects();
+if (monthSelect) monthSelect.addEventListener('change', handleFilterChange);
+if (yearSelect) yearSelect.addEventListener('change', handleFilterChange);
+loadDashboardData();
+window.onAppDataChanged = handleAppDataChanged;
+})();
 </script>
