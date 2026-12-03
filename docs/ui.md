@@ -287,7 +287,9 @@ every guide class against `ui/app.css`):
   handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
-  background. A chart sits in a `.chart-box` with `maintainAspectRatio: false`.
+  background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips
+  format their numbers the way the rest of the page does. A chart sits in a `.chart-box` with
+  `maintainAspectRatio: false`.
 
 ## Routes
 

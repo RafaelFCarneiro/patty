@@ -1294,7 +1294,7 @@ async function loadDashboardData() {
 
     } catch (err) {
         console.error("Error loading dashboard data:", err);
-        if (isActiveFragment()) window.PATTY.toast(text.t('toast_load_error'), "error");
+        if (isCurrent()) window.PATTY.toast(text.t('toast_load_error'), "error");
     } finally {
         if (isCurrent() && loadingOverlay) loadingOverlay.classList.remove('active');
     }

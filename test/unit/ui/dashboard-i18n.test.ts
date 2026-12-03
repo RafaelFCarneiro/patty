@@ -1264,6 +1264,17 @@ describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) =>
     expect(cleared).toEqual([]);
   });
 
+  it('shows no load error for an older load that fails after a newer one succeeded', async () => {
+    const fragment = loadFragment(name, { locale: 'en-US' });
+    fragment.document.getElementById('expensePieChart').getContext = () => ({ clearRect() {}, fillText() {} });
+    fragment.sandbox.fetch = () => later(40).then(() => Promise.reject(new Error('offline')));
+    const older = load(fragment);
+    fragment.sandbox.fetch = accepted;
+    const newer = load(fragment);
+    await Promise.all([older, newer]);
+    expect(fragment.toasts).toEqual([]);
+  });
+
   describe('the static text', () => {
     const WRITTEN_TO = {
       'data-i18n': (node: MarkupNode) => node.textContent,
@@ -1317,6 +1328,19 @@ const shortDateByTag = (day: string): Record<string, string> =>
   );
 const SHORT_DATE_BY_TAG = shortDateByTag(PENDING_DAY);
 const DUE_DATE_BY_TAG = shortDateByTag(CYCLE_BILL.dueDate);
+
+describe('pending.html reload', () => {
+  it('loads no list when the filters answer after the dashboard was replaced', async () => {
+    const fragment = loadFragment('pending', { locale: 'en-US' });
+    const { requested, fetch } = recording((_url, _init) => later(20).then(accepted));
+    fragment.sandbox.fetch = fetch;
+    const pending = fragment.scope.reload();
+    fragment.supersede();
+    await pending;
+    expect(requested.filter((url) => url.startsWith('/api/transactions'))).toEqual([]);
+    expect(fragment.toasts).toEqual([]);
+  });
+});
 
 describe('overview.html and pending.html answer every action in the page language', () => {
   const refusedWith = (message?: string) => () =>

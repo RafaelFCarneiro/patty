@@ -1661,7 +1661,7 @@ async function fetchDashboardData(focusToday = false) {
         renderCharts();
     } catch (err) {
         console.error("Dashboard Load Error:", err);
-        if (isActiveFragment()) window.PATTY.toast(text.t('toast_load_error'), "error");
+        if (isCurrent()) window.PATTY.toast(text.t('toast_load_error'), "error");
     } finally {
         if (isCurrent()) tableLoading.classList.remove('active');
     }
@@ -2235,8 +2235,9 @@ function setup() {
 
 // The filters' options, then the pending list of the selected month.
 async function reload() {
+    const isActiveFragment = window.PATTY.current();
     await fetchDropdownData();
-    await fetchDashboardData(true);
+    if (isActiveFragment()) await fetchDashboardData(true);
 }
 
 function initCustomSelects() {

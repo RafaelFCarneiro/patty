@@ -277,6 +277,7 @@
 
   function syncLanguage() {
     document.documentElement.lang = htmlLang();
+    if (window.Chart && window.Chart.defaults) window.Chart.defaults.locale = htmlLang();
   }
 
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.

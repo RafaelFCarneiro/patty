@@ -211,8 +211,8 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     still true afterwards.
 12. **Charts: a `.chart-box` and `maintainAspectRatio: false`.** Put each `<canvas>` alone inside a
     `.chart-box` (fixed height, `position: relative`) and pass `options: { maintainAspectRatio: false }`. The
-    shell already sets `Chart.defaults` (text, grid and legend colors) for the dark theme — don't override them
-    per chart.
+    shell already sets `Chart.defaults` (text, grid and legend colors for the dark theme, and the number locale from
+    the PATTY language) — don't override them per chart.
 
 ## Overriding an existing dashboard
 
