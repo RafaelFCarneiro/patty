@@ -1132,6 +1132,14 @@ const TRANSLATIONS = {
         btn_confirm: "Confirm",
         btn_close: "Close",
         date_picker_format: "m/d/Y",
+        picker_scroll_title: "Scroll to increment",
+        picker_toggle_title: "Click to toggle",
+        picker_month_label: "Month",
+        picker_year_label: "Year",
+        picker_hour_label: "Hour",
+        picker_minute_label: "Minute",
+        picker_range_separator: " to ",
+        picker_week_abbreviation: "Wk",
         confirm_delete_transaction: 'Permanently delete the transaction "{description}"?',
         toast_load_error: "Error loading data from the server. Try again.",
         toast_confirm_success: 'Transaction "{description}" confirmed successfully!',
@@ -1199,6 +1207,14 @@ const TRANSLATIONS = {
         btn_confirm: "Confirmar",
         btn_close: "Fechar",
         date_picker_format: "d/m/Y",
+        picker_scroll_title: "Role para alterar",
+        picker_toggle_title: "Clique para alternar",
+        picker_month_label: "Mês",
+        picker_year_label: "Ano",
+        picker_hour_label: "Hora",
+        picker_minute_label: "Minuto",
+        picker_range_separator: " até ",
+        picker_week_abbreviation: "Sem",
         confirm_delete_transaction: 'Deseja excluir definitivamente a transação "{description}"?',
         toast_load_error: "Erro ao carregar dados do servidor. Tente novamente.",
         toast_confirm_success: 'Transação "{description}" confirmada com sucesso!',
@@ -1266,6 +1282,14 @@ const TRANSLATIONS = {
         btn_confirm: "Confirmar",
         btn_close: "Cerrar",
         date_picker_format: "d/m/Y",
+        picker_scroll_title: "Desplázate para cambiar",
+        picker_toggle_title: "Haz clic para alternar",
+        picker_month_label: "Mes",
+        picker_year_label: "Año",
+        picker_hour_label: "Hora",
+        picker_minute_label: "Minuto",
+        picker_range_separator: " a ",
+        picker_week_abbreviation: "Sem",
         confirm_delete_transaction: '¿Desea eliminar definitivamente la transacción "{description}"?',
         toast_load_error: "Error al cargar los datos del servidor. Inténtelo de nuevo.",
         toast_confirm_success: '¡Transacción "{description}" confirmada con éxito!',
@@ -1283,6 +1307,7 @@ const { escapeHtml } = window.PATTY;
 
 // The sentinel keeps an uncategorized transaction apart from a real category named like its label.
 const UNCATEGORIZED_KEY = '\u0000uncategorized';
+const ENTITY_TAGS = ['transaction', 'recurring', 'account', 'category', 'creditCard', 'tag', 'userSettings'];
 const CATEGORY_MULTISELECT = 'category-multiselect';
 const ACCOUNT_MULTISELECT = 'account-multiselect';
 const MULTISELECT_KEYS = {
@@ -1301,7 +1326,6 @@ const MULTISELECT_KEYS = {
 };
 const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
 
-// State management
 let allTransactions = [];
 let filteredTransactions = [];
 let currentPage = 1;
@@ -1315,11 +1339,9 @@ let categoryKeys = [];
 let accountKeys = [];
 let creditAccountNames = new Set();
 
-// Sorting state
 let sortColumn = 'date';
 let sortDirection = 'asc';
 
-// Vibrant colors for expenses (released blue, cyan and indigo here to be mapped to the charts)
 const vibrantColors = [
     { hex: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.1)', border: 'rgba(139, 92, 246, 0.25)', text: '#c084fc' }, // Purple
     { hex: '#3b82f6', bg: 'rgba(59, 130, 246, 0.1)',  border: 'rgba(59, 130, 246, 0.25)',  text: '#93c5fd' }, // Blue
@@ -1332,7 +1354,6 @@ const vibrantColors = [
     { hex: '#6366f1', bg: 'rgba(99, 102, 241, 0.1)',  border: 'rgba(99, 102, 241, 0.25)',  text: '#a5b4fc' }  // Indigo
 ];
 
-// Specific pure green tones for income categories
 const incomeColors = [
     { hex: '#10b981', bg: 'rgba(16, 185, 129, 0.1)',  border: 'rgba(16, 185, 129, 0.25)',  text: '#6ee7b7' }, // Emerald
     { hex: '#14b8a6', bg: 'rgba(20, 184, 166, 0.1)',  border: 'rgba(20, 184, 166, 0.25)',  text: '#5eead4' }, // Teal
@@ -1373,11 +1394,9 @@ let primary = window.PATTY.baseCurrency;
 let chartCurrency = window.PATTY.baseCurrency;
 let chartCurrencyChosen = false;
 
-// Chart instances
 let catChartInstance = null;
 let topExpChartInstance = null;
 
-// Elements
 const monthSelect = document.getElementById('month-select');
 const yearSelect = document.getElementById('year-select');
 const searchInput = document.getElementById('search-text');
@@ -1389,7 +1408,6 @@ const btnPrev = document.getElementById('btn-prev');
 const btnNext = document.getElementById('btn-next');
 const tableLoading = document.getElementById('table-loading');
 
-// Initialize today's month/year
 const now = new Date();
 const params = new URLSearchParams(window.location.search);
 const defaultMonth = parseInt(params.get('month')) || (now.getMonth() + 1);
@@ -1401,13 +1419,11 @@ function formatCurrency(value, currency) {
     return window.PATTY.formatMoney(value, currency || window.PATTY.baseCurrency);
 }
 
-// Toggle Custom Multiselect Dropdowns
 function setupMultiselectToggles() {
     document.querySelectorAll('.multiselect-container').forEach(container => {
         const btn = container.querySelector('.multiselect-btn');
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            // Close others
             document.querySelectorAll('.multiselect-container').forEach(c => {
                 if (c !== container) c.classList.remove('open');
             });
@@ -1415,7 +1431,6 @@ function setupMultiselectToggles() {
         });
     });
 
-    // Close when clicking outside
     document.addEventListener('click', (e) => {
         document.querySelectorAll('.multiselect-container').forEach(c => {
             if (!c.contains(e.target)) {
@@ -1425,7 +1440,6 @@ function setupMultiselectToggles() {
     });
 }
 
-// Update Multiselect Button Label
 function updateMultiselectButton(dropdownId, count, total) {
     const container = document.getElementById(dropdownId);
     const label = container.querySelector('.multiselect-label');
@@ -1504,7 +1518,6 @@ function fillAccountOptions(accs) {
     const sorted = accs.slice().sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
     accountKeys = sorted.map(a => a.name);
 
-    // Separate into normal accounts and credit cards
     const normalAccounts = sorted.filter(a => a.type !== 'credit');
     const creditCards = sorted.filter(a => a.type === 'credit');
     creditAccountNames = new Set(creditCards.map(a => a.name));
@@ -1533,7 +1546,6 @@ function fillAccountOptions(accs) {
     updateMultiselectButton(ACCOUNT_MULTISELECT, selectedAccounts.size, accountKeys.length);
 }
 
-// Fetch categories and accounts to populate dropdowns
 async function fetchDropdownData() {
     const isActiveFragment = window.PATTY.current();
     try {
@@ -1570,7 +1582,6 @@ function setMultiselectSelection(dropdownId, selection, keys, selectAll) {
     applyFiltersAndRender(false);
 }
 
-// Setup Select All / Clear All action links
 function setupActionLinks() {
     [
         [CATEGORY_MULTISELECT, selectedCategories, () => categoryKeys],
@@ -1645,7 +1656,6 @@ async function fetchDashboardData(focusToday = false) {
         if (!isCurrent()) return;
         allTransactions = loaded;
 
-        // Process totals & charts
         updateKPIs();
         applyFiltersAndRender(focusToday);
         renderCharts();
@@ -1692,14 +1702,12 @@ function updateKPIs() {
             secondary.map(c => `<span class="secondary-val">${escapeHtml(formatCurrency(map[c], c))}</span>`).join('');
     };
 
-    // Populate cards
     document.getElementById('kpi-total-income').innerHTML = renderLines(incByCurrency);
     document.getElementById('kpi-total-expense').innerHTML = renderLines(expByCurrency);
 
     const netEl = document.getElementById('kpi-net-balance');
     netEl.innerHTML = renderLines(netByCurrency);
 
-    // Adjust card style for the primary currency's net balance
     const netPrimary = netByCurrency[primary] || 0;
     const netCard = netEl.closest('.kpi-card');
     if (netPrimary >= 0) {
@@ -1711,7 +1719,6 @@ function updateKPIs() {
     }
 }
 
-// Toggle Grid Column Sort
 function toggleSort(column) {
     if (sortColumn === column) {
         sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
@@ -1723,7 +1730,6 @@ function toggleSort(column) {
     applyFiltersAndRender(false);
 }
 
-// Update Sorting icons inside table headers
 function updateSortHeaders() {
     const columns = ['date', 'type', 'description', 'category', 'account', 'amount'];
     columns.forEach(col => {
@@ -1769,24 +1775,19 @@ function localTodayString() {
     return `${localToday.getFullYear()}-${pad2(localToday.getMonth() + 1)}-${pad2(localToday.getDate())}`;
 }
 
-// Apply filters client-side & Render Table
 function applyFiltersAndRender(focusToday = false) {
     const query = searchInput.value.toLowerCase().trim();
     const typeVal = filterType.value;
 
     filteredTransactions = allTransactions.filter(t => {
-        // Search term (description or tag)
         const descMatch = t.description.toLowerCase().includes(query);
         const tagMatch = t.tags && t.tags.some(tag => tag.toLowerCase().includes(query));
         const matchQuery = !query || descMatch || tagMatch;
 
-        // Type filter
         const matchType = !typeVal || t.type === typeVal;
 
-        // Category multiselect matching
         const matchCategory = selectedCategories.has(t.categoryName || UNCATEGORIZED_KEY);
 
-        // Account multiselect matching
         const matchAccount = selectedAccounts.has(t.accountName);
 
         return matchQuery && matchType && matchCategory && matchAccount;
@@ -1794,11 +1795,9 @@ function applyFiltersAndRender(focusToday = false) {
 
     filteredTransactions.sort(compareForSort);
 
-    // Focus on page with today's date if requested
     if (focusToday && filteredTransactions.length > 0) {
         const todayStr = localTodayString();
 
-        // Find first index of today or in the future
         let targetIndex = filteredTransactions.findIndex(t => t.date >= todayStr);
         if (targetIndex === -1) {
             targetIndex = filteredTransactions.length - 1;
@@ -1823,7 +1822,6 @@ function isCardTransaction(t) {
 function renderTableRow(t, todayStr) {
     const tr = document.createElement('tr');
 
-    // Highlight row if date is today
     if (t.date === todayStr) {
         tr.className = 'today-row';
     }
@@ -1834,11 +1832,9 @@ function renderTableRow(t, todayStr) {
         ? '<i class="fa-solid fa-credit-card"></i>'
         : '<i class="fa-solid fa-building-columns"></i>';
 
-    // Vibrant dynamic color mapping for category, splitting between income & expense types
     const catKey = t.categoryName || UNCATEGORIZED_KEY;
     const catColor = getCategoryColor(catKey, t.type);
 
-    // Financial Trend Type Icon (Trending up for income, Trending down for expense)
     const typeTitle = escapeHtml(text.t(isIncome ? 'type_income' : 'type_expense'));
     const typeIcon = isIncome
         ? `<i class="fa-solid fa-arrow-trend-up" style="color: var(--income-color); font-size: 0.95rem;" title="${typeTitle}"></i>`
@@ -1879,7 +1875,6 @@ function renderTableRow(t, todayStr) {
     return tr;
 }
 
-// Render Table & Pagination
 function renderTable() {
     tableBody.innerHTML = '';
 
@@ -1895,7 +1890,6 @@ function renderTable() {
     noDataMsg.style.display = 'none';
     document.getElementById('transactions-table').style.display = 'table';
 
-    // Pagination boundaries
     const totalItems = filteredTransactions.length;
     const totalPages = Math.ceil(totalItems / itemsPerPage);
     const startIndex = (currentPage - 1) * itemsPerPage;
@@ -1906,7 +1900,6 @@ function renderTable() {
         tableBody.appendChild(renderTableRow(t, todayStr));
     });
 
-    // Update pagination text & buttons
     paginationText.textContent = text.fill('pagination_range', {
         from: window.PATTY.formatNumber(startIndex + 1),
         to: window.PATTY.formatNumber(endIndex),
@@ -1916,7 +1909,6 @@ function renderTable() {
     btnNext.disabled = currentPage === totalPages;
 }
 
-// Modals management
 function openModal(id) {
     document.getElementById(id).classList.add('open');
 }
@@ -1925,7 +1917,6 @@ function closeModal(id) {
     document.getElementById(id).classList.remove('open');
 }
 
-// Confirm Transaction
 async function confirmTx(id, description, date, amount) {
     document.getElementById('confirm-tx-id').value = id;
     document.getElementById('confirm-tx-desc').textContent = description;
@@ -1986,7 +1977,6 @@ async function handleConfirmSubmit(e) {
     }
 }
 
-// Delete action
 async function deleteTx(id, description) {
     const isActiveFragment = window.PATTY.current();
     const tx = allTransactions.find(t => t.id === id);
@@ -2012,7 +2002,6 @@ async function deleteTx(id, description) {
         }
 
         window.PATTY.toast(text.fill('toast_delete_success', { description }), 'success');
-        // Reload dashboard data without losing current page focus
         if (isActiveFragment()) await fetchDashboardData(false);
     } catch (err) {
         console.error("Deletion error:", err);
@@ -2045,15 +2034,12 @@ function translateChartTitles() {
     document.getElementById('chart-title-top').textContent = text.fill('chart_top_expenses', { currency: chartCurrency });
 }
 
-// Render charts using Chart.js
 function renderCharts() {
-    // Filter expenses only
     const expensesOnly = allTransactions.filter(t => t.type === 'expense');
 
     syncChartCurrency(expensesOnly);
     const inChartCurrency = expensesOnly.filter(t => (t.currency || window.PATTY.baseCurrency) === chartCurrency);
 
-    // 1. Group by category (the selected currency only — never mixed)
     const catMap = {};
     inChartCurrency.forEach(t => {
         const cat = t.categoryName || UNCATEGORIZED_KEY;
@@ -2063,14 +2049,12 @@ function renderCharts() {
     const catKeys = Object.keys(catMap);
     const catValues = Object.values(catMap);
 
-    // Destroy existing doughnut chart if any
     if (catChartInstance) catChartInstance.destroy();
 
     const catCtx = document.getElementById('categoryChart').getContext('2d');
     if (catKeys.length === 0) {
         catChartInstance = null;
     } else {
-        // Map original vibrant colors to chart segments (these are always expenses)
         const catBgs = catKeys.map(key => getCategoryColor(key, 'expense').hex);
 
         catChartInstance = new Chart(catCtx, {
@@ -2107,7 +2091,6 @@ function renderCharts() {
         });
     }
 
-    // 2. Top 5 Expenses (the selected currency)
     const top5 = inChartCurrency
         .slice()
         .sort((a, b) => b.amount - a.amount)
@@ -2116,7 +2099,6 @@ function renderCharts() {
     const topLabels = top5.map(t => t.description.length > 20 ? t.description.slice(0, 18) + '...' : t.description);
     const topValues = top5.map(t => t.amount);
 
-    // Destroy existing bar chart if any
     if (topExpChartInstance) topExpChartInstance.destroy();
 
     const topCtx = document.getElementById('topExpensesChart').getContext('2d');
@@ -2130,7 +2112,7 @@ function renderCharts() {
                 datasets: [{
                     label: text.fill('chart_value_series', { currency: chartCurrency }),
                     data: topValues,
-                    backgroundColor: 'rgba(244, 63, 94, 0.85)', // Reverted to original vibrant rose
+                    backgroundColor: 'rgba(244, 63, 94, 0.85)',
                     borderColor: 'var(--expense-color)',
                     borderWidth: 1,
                     borderRadius: 6
@@ -2165,18 +2147,15 @@ function renderCharts() {
     }
 }
 
-// Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-// HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). JS-escaping backslash+quote
-// alone is not enough: the outer onclick="..." attribute is double-quoted, and the HTML
-// parser (which finds the attribute's closing quote before any JS is parsed) doesn't
-// understand a JS \" escape — a raw '"' still ends the attribute early. HTML-escaping the
-// JS-escaped result closes that gap too.
+// escapeHtml alone is not enough inside onclick="fn('...')": the browser decodes the attribute before the JS
+// parser reads it, so an escaped quote becomes a real quote again. Escaping backslash and quote for the JS layer
+// first, then HTML-escaping the result, survives that double decode.
 function escapeJsAttr(str) {
     if (!str) return '';
     return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
 }
 
-// The date picker's own month and weekday names, and its display format, in the page language.
+// The date picker's own words (months, weekdays, titles, labels) and its display format, in the page language.
 function datePickerOptions() {
     const names = (count, dateOf, opts) =>
         Array.from({ length: count }, (_, i) => window.PATTY.formatDate(dateOf(i), opts));
@@ -2193,6 +2172,14 @@ function datePickerOptions() {
                 shorthand: names(12, monthOf, { month: 'short' }),
                 longhand: names(12, monthOf, { month: 'long' }),
             },
+            scrollTitle: text.t('picker_scroll_title'),
+            toggleTitle: text.t('picker_toggle_title'),
+            monthAriaLabel: text.t('picker_month_label'),
+            yearAriaLabel: text.t('picker_year_label'),
+            hourAriaLabel: text.t('picker_hour_label'),
+            minuteAriaLabel: text.t('picker_minute_label'),
+            rangeSeparator: text.t('picker_range_separator'),
+            weekAbbreviation: text.t('picker_week_abbreviation'),
         },
         dateFormat: "Y-m-d",
         altInput: true,
@@ -2235,7 +2222,6 @@ function setup() {
         }
     });
 
-    // Close modal on ESC key
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             const activeModal = document.querySelector('.modal-overlay.open');
@@ -2254,11 +2240,9 @@ async function reload() {
     await fetchDashboardData(true);
 }
 
-// Custom Select Component implementation
 function initCustomSelects() {
     document.querySelectorAll('select.select-custom').forEach(select => {
         if (select.nextElementSibling && select.nextElementSibling.classList.contains('select-container-custom')) {
-            // Already initialized, just sync selected value
             const container = select.nextElementSibling;
             const triggerSpan = container.querySelector('.select-trigger-custom span');
             const selectedOpt = select.options[select.selectedIndex];
@@ -2271,7 +2255,6 @@ function initCustomSelects() {
         const container = document.createElement('div');
         container.className = 'select-container-custom';
 
-        // Match specific element custom min-widths
         if (select.id === 'year-select') {
             container.style.minWidth = '90px';
         } else if (select.id === 'filter-type') {
@@ -2345,7 +2328,6 @@ function initCustomSelects() {
         select.parentNode.insertBefore(container, select.nextSibling);
         select.addEventListener('change', syncSelected);
 
-        // Watch for dynamic options updates
         const observer = new MutationObserver(() => {
             syncSelected();
         });
@@ -2371,15 +2353,8 @@ initCustomSelects();
 setup();
 reload();
 
-// ADR-027 Live-update listener
 window.onAppDataChanged = function(entities) {
-    var affected = entities.some(function(tag) {
-        return ['transaction', 'recurring', 'account', 'category', 'creditCard', 'tag', 'userSettings'].indexOf(tag) !== -1;
-    });
-    if (affected) {
-        console.log("pending refetching due to entity change:", entities);
-        reload();
-    }
+    if (entities.some((tag) => ENTITY_TAGS.includes(tag))) reload();
 };
 })();
 </script>

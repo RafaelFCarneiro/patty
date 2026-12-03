@@ -97,13 +97,13 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   its real currencies instead of silently falling back to a DEFAULT_CURRENCY-labeled zero, which would
   mislabel that USD zero as BRL). These are locale-independent operations (`addMultiCurrency` intentionally
   mutates its `map` argument in place — an accumulator, not a pure function — the rest don't mutate their
-  inputs), so they're defined once here instead of copy-pasted into every fragment; each fragment still owns
-  its own thin `formatCurrency` wrapper
-  locally (calling `window.formatMoney`) plus a one-line `formatMultiCurrency(map, delimiter)` that just
-  delegates to `formatMultiCurrencyWith(map, formatCurrency, delimiter)` — `formatCurrency` needs the
-  fragment's own UI language (`window.PATTY.locale`), which this shell-loaded, load-once module has no
-  access to, so the delegation is the only way to reuse the shared sort/fallback logic without also sharing
-  that locale dependency.
+  inputs), so they're defined once here instead of copy-pasted into every fragment. A fragment that formats money
+  keeps a thin local `formatCurrency` over `window.formatMoney`; `overview.html` and `pending.html` call the
+  shell's `window.PATTY.formatMoney` instead, which already knows the PATTY language. A fragment that renders
+  several currencies side by side adds a one-line `formatMultiCurrency(map, delimiter)` that delegates to
+  `formatMultiCurrencyWith(map, formatCurrency, delimiter)`: this shell-loaded, load-once module has no access to
+  the language, so the delegation is how a fragment reuses the shared sort/fallback logic without sharing that
+  dependency.
 - **`ui/dashboards/*.html`** (ADR-027 Phase 2) — the default dashboard fragments, one file per default,
   git-versioned and read-only at the install location; bootstrap reconciles them into `source: 'file'` rows.
   `accounts.html` and `budget.html` render an opt-in converted grand total where the backend already exposes
@@ -185,15 +185,15 @@ overrides (every user sets both, just to different values) while its `width`/`he
 Several components turned out too structurally divergent to share a *full* base safely under this rule:
 `dashboards.html`'s `.modal-card`/`.modal-header`/`.btn-close-modal` (a different markup shape from every
 other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s name with the lifted base), and
-the `.toast` implementations in `categories.html` (solid background, no backdrop-filter, a different
-animation) and `overview.html` and `pending.html` before they moved onto the shell's. The messages of `cards.html`,
-`budget.html`, `tags.html`, `dashboards.html`, `overview.html` and `pending.html` come from the shell's own toast
-container (`PATTY.toast`, below), styled by `app.css`. `accounts.html` and `categories.html` keep their own toast code,
-and fall back to `PATTY.toast` when their own container is no longer in the page (a write finishing after navigation). They still inherit the handful of `.toast`/`.toast-container` properties that *are* universal
-across every consumer (`align-items`, `border`, `border-radius`, `display`, `gap`) from `app.css`'s base —
-they're not fully self-contained — but every property specific to their own divergent shape (background,
-animation, timing, sizing, container geometry) stays in their own `<style>` block, declared explicitly, so
-none of that divergent styling leaks between fragments.
+the `.toast` implementation in `categories.html` (solid background, no backdrop-filter, a different
+animation). The messages of `cards.html`, `budget.html`, `tags.html`, `dashboards.html`, `overview.html` and
+`pending.html` come from the shell's own toast container (`PATTY.toast`, below), styled by `app.css`.
+`accounts.html` and `categories.html` keep their own toast code, and fall back to `PATTY.toast` when their own
+container is no longer in the page (a write finishing after navigation). They still inherit the handful of
+`.toast`/`.toast-container` properties that *are* universal across every consumer (`align-items`, `border`,
+`border-radius`, `display`, `gap`) from `app.css`'s base — they're not fully self-contained — but every property
+specific to their own divergent shape (background, animation, timing, sizing, container geometry) stays in their
+own `<style>` block, declared explicitly, so none of that divergent styling leaks between fragments.
 
 One property was deliberately kept local everywhere despite passing the rule above: `.btn-action-primary`'s
 `display` is declared by all six of its consuming fragments (three `flex`, three `inline-flex`), which
@@ -283,8 +283,8 @@ every guide class against `ui/app.css`):
     seconds, so it shows whichever dashboard is on screen when a write completes.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
-  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`), and the handlers call through it
-  (`onclick="tagsPage.toggleAddTagForm()"`).
+  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`), and the
+  handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background. A chart sits in a `.chart-box` with `maintainAspectRatio: false`.
@@ -415,7 +415,8 @@ net-worth badge follows a rate or a base-currency change. A fragment that never 
 update, same as before this phase.
 
 **The tag lists are tested; the stream recovers and resyncs (ADR-036 §4).** Each bundled dashboard's tag list names
-every entity its `/api` calls read (`test/unit/ui/dashboard-entity-tags.test.ts` parses each list and checks it against
+every entity its `/api` calls read (`test/unit/ui/dashboard-entity-tags.test.ts` parses each list (a page's `const ENTITY_TAGS`, or the inline array of
+the older fragments) and checks it against
 the `*_ENTITY_TAG` constants, so a renamed or missing tag fails the test).
 
 | Dashboard | Entity tags |
@@ -459,9 +460,10 @@ No dashboard names a currency. `pending.html` takes its primary currency from `p
 period's data: the KPI cards show it first and every other currency as a secondary line, and the category and
 top-5 charts show one currency at a time — the primary by default, with a currency selector (hidden when the
 period has expenses in a single currency) to switch; the chart titles interpolate the selected code
-(`{currency}` in the `chart_by_category` and `chart_top_expenses` translations). `cards.html` builds its add/edit currency `<select>`s
-from `window.__appCurrencies` (sorted, code plus symbol): the add form preselects `DEFAULT_CURRENCY`, the
-edit form (read-only) shows the card's own currency, and every fallback is `DEFAULT_CURRENCY`.
+(`{currency}` in the `chart_by_category` and `chart_top_expenses` translations). `cards.html` builds its add/edit
+currency `<select>`s from `window.__appCurrencies` (sorted, code plus symbol): the add form preselects
+`DEFAULT_CURRENCY`, the edit form (read-only) shows the card's own currency, and every fallback is
+`DEFAULT_CURRENCY`.
 
 ## Dashboard text and the PATTY language
 

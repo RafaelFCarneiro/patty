@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadFragment } from './fragment-sandbox.js';
 
-// ui/dashboards/overview.html is a plain browser-global fragment script (no build step, no module system), so
-// renderCalendar() is reached through the fragment sandbox, which runs the real file next to the real ui/money.js.
-// Covers issue #174's calendar-day fix: income/expense/transfer must resolve their OWN primary currency
-// independently, so a same-day mix of currencies never silently hides a real flow.
+// renderCalendar() is reached through the fragment sandbox, which runs the real overview.html next to the real
+// ui/money.js: income, expense and transfer resolve their OWN primary currency independently, so a same-day mix of
+// currencies never hides a real flow.
 const loadOverviewSandbox = () => {
   const { sandbox, scope, document } = loadFragment('overview');
   // formatCurrencyNoSymbol (the calendar cell's own formatter) reads currency metadata directly off
@@ -28,14 +27,8 @@ const findDayCellHtml = (documentStub: ReturnType<typeof loadOverviewSandbox>['d
 
 describe('renderCalendar (ui/dashboards/overview.html)', () => {
   it('shows income, expense, and transfer independently even when each is a different currency', () => {
-    // Regression test: the calendar day cell used to pick ONE shared currency for the whole day
-    // (income+expense+transfer combined) — since BRL always wins that pick when present, the USD
-    // income here would have been read back as valueIn(dayIncomeByCurrency, 'BRL') = 0 and hidden,
-    // and the BTC transfer's `if (dayTransfer > 0)` check would have failed the same way, dropping
-    // the transfer indicator entirely. formatCurrencyNoSymbol never prints a currency code, so the
-    // discriminator is presence/value, not text: the transfer must show BTC's own 8 decimals
-    // (0.00100000), which only happens if it actually resolved to BTC rather than falling back to
-    // whichever currency a shared pick would have chosen.
+    // formatCurrencyNoSymbol never prints a currency code, so the discriminator is the value: the transfer must
+    // show BTC's own 8 decimals (0.00100000), which only happens if it resolved to BTC.
     const { scope, documentStub } = loadOverviewSandbox();
     scope.selectedMonth = 9;
     scope.selectedYear = 2026;

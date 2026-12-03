@@ -218,6 +218,9 @@ export const stillOnScreenShell = () => ({ current: () => () => true, toast: () 
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 
 const SCOPE_ACCESSOR = '__pageScope';
+const IIFE_OPENING = '(function () {';
+// Pages whose script still runs in the global scope; a page leaves the list when it wraps its script.
+const LEGACY_PAGES = ['accounts', 'categories', 'comparative', 'projections'];
 const SCOPE_VALUE = '__pageScopeValue';
 
 export type FragmentSandbox = {
@@ -237,6 +240,8 @@ export type FragmentSandbox = {
   markupNodes: MarkupNode[];
   // The messages the page showed through the shell, oldest first.
   toasts: Toast[];
+  // The arguments of every flatpickr(...) call the page made, oldest first.
+  flatpickrCalls: unknown[][];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -259,6 +264,7 @@ export const loadFragment = (
   const markupNodes = markup ? markupNodesOf(readFileSync(dashboardPath(name), 'utf-8')) : [];
   const document = makeStubDocument(markupNodes);
   const charts: FragmentSandbox['charts'] = [];
+  const flatpickrCalls: unknown[][] = [];
   const sandbox: Record<string, unknown> = {
     document,
     console: { ...console, log() {} },
@@ -282,7 +288,7 @@ export const loadFragment = (
     setTimeout,
     clearTimeout,
     fetch: () => new Promise(() => {}),
-    flatpickr() {},
+    flatpickr: (...args: unknown[]) => void flatpickrCalls.push(args),
     MutationObserver: class {
       observe() {}
     },
@@ -301,7 +307,6 @@ export const loadFragment = (
   // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag), current() — a function that
   // stays true while the load that took it is the one on screen — and the shell's own i18n, escapeHtml and toast.
   let loadTicket = 0;
-  let baseCurrencyOverride: string | undefined;
   const toasts: Toast[] = [];
   const helpers = shellHelpers.get(LANGUAGE_BY_TAG[locale ?? ''] ?? 'en') as ShellHelpers;
   sandbox.PATTY = {
@@ -323,10 +328,7 @@ export const loadFragment = (
     formatNumber: helpers.formatNumber,
     formatDate: helpers.formatDate,
     get baseCurrency() {
-      return (baseCurrencyOverride ?? sandbox.BASE_CURRENCY ?? sandbox.DEFAULT_CURRENCY) as string;
-    },
-    set baseCurrency(code: string) {
-      baseCurrencyOverride = code;
+      return (sandbox.BASE_CURRENCY ?? sandbox.DEFAULT_CURRENCY) as string;
     },
     // Stands in for the shell's Intl formatter: a recognizable text that differs from toLocaleString.
     formatDateTime: (value: string) => `[${locale}] ${value}`,
@@ -344,8 +346,11 @@ export const loadFragment = (
   // at the end of that scope, so the shipped markup stays as it is and a test can still read or set a page's state.
   const scopeOf = (page: string) => {
     const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+    if (LEGACY_PAGES.includes(page)) return script;
     const close = script.lastIndexOf('})();');
-    if (!script.trimStart().startsWith('(function () {') || close === -1) return script;
+    if (!script.trimStart().startsWith(IIFE_OPENING) || close === -1) {
+      throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
+    }
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };
   let evaluate: (source: string) => unknown = () => undefined;
@@ -367,6 +372,7 @@ export const loadFragment = (
     scope,
     document,
     charts,
+    flatpickrCalls,
     markupNodes,
     toasts,
     reload: () => {

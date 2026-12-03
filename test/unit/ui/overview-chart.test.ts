@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadFragment } from './fragment-sandbox.js';
 
-// ui/dashboards/overview.html is a plain browser-global fragment script (no build step, no module system), so
-// renderCategoryChart() is reached through the fragment sandbox, which captures every `new Chart(ctx, config)` call.
-// Covers issue #174's chart representative-currency selection: Chart.js can only render one numeric series, so the
-// chart picks ONE real currency (never a blended/converted total) and must exclude every other currency's
-// categories from that series while still labeling values with the chosen currency in tooltips.
+// renderCategoryChart() is reached through the fragment sandbox, which captures every `new Chart(ctx, config)`
+// call. Chart.js can only render one numeric series, so the chart picks ONE real currency (never a blended total),
+// excludes every other currency's categories from that series and labels tooltip values with the chosen currency.
 type ChartConfig = {
   data: { labels: string[]; datasets: Array<{ data: number[] }> };
   options: { plugins: { tooltip: { callbacks: { label: (ctx: unknown) => string } } } };
@@ -37,16 +35,21 @@ describe('renderCategoryChart (ui/dashboards/overview.html)', () => {
     expect(chart.data.datasets[0]!.data).toEqual([1000, 500]);
   });
 
-  it('labels tooltip values with the selected currency, not a bare number', () => {
-    const { scope, firstChart } = loadOverviewSandbox();
-    scope.allTransactions = [tx({ amount: 200, currency: 'USD', categoryName: 'Viagem' })];
+  it.each(['en-US', 'pt-BR', 'es'])(
+    'labels tooltip values with the selected currency, formatted in the language %s',
+    (locale) => {
+      const { sandbox, scope, charts } = loadFragment('overview', { locale });
+      sandbox.formatMoney = (value: number, currency: string, opts: { locale: string }) =>
+        `${opts.locale} ${currency} ${value}`;
+      scope.allTransactions = [tx({ amount: 200, currency: 'USD', categoryName: 'Viagem' })];
 
-    scope.renderCategoryChart();
+      scope.renderCategoryChart();
 
-    const chart = firstChart();
-    const label = chart.options.plugins.tooltip.callbacks.label({ label: 'Viagem', raw: 200 });
-    expect(label).toBe('Viagem: USD 200');
-  });
+      const chart = charts[0] as unknown as ChartConfig;
+      const label = chart.options.plugins.tooltip.callbacks.label({ label: 'Viagem', raw: 200 });
+      expect(label).toBe(`Viagem: ${sandbox.PATTY.locale} USD 200`);
+    },
+  );
 
   it('excludes transfers from the category chart entirely', () => {
     const { scope, firstChart } = loadOverviewSandbox();

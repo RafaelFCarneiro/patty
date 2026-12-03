@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadFragment } from './fragment-sandbox.js';
 
-// ui/dashboards/overview.html is a plain browser-global fragment script (no build step, no module system), so
-// renderKPIs() is reached through the fragment sandbox, which runs the real file next to the real ui/money.js and
-// the shell's own formatters. Covers issue #174: every KPI accumulator must be a {currency: amount} map, never a
-// single blended-and-mislabeled total.
-// A deterministic money format, so assertions below do not depend on Intl locale data.
+// renderKPIs() is reached through the fragment sandbox, which runs the real overview.html next to the real
+// ui/money.js and the shell's own formatters: every KPI accumulator must be a {currency: amount} map, never a
+// single blended total.
 const loadOverviewSandbox = () => {
   const { sandbox, scope, document } = loadFragment('overview');
+  // A deterministic money format, so assertions do not depend on Intl locale data.
   sandbox.formatMoney = (value: number, currency: string) => `${currency} ${value}`;
   return { sandbox, scope, documentStub: document };
 };
@@ -74,9 +73,8 @@ describe('renderKPIs (ui/dashboards/overview.html)', () => {
   });
 
   it('colors the balance KPI from its own primary currency, never a cross-currency blend', () => {
-    // BRL is negative (expense-heavy) while USD is positive — primaryCurrencyOf must pick BRL
-    // (the base currency, present in the data) and color from BRL's own sign, not some blended
-    // cross-currency number that ADR-026 explicitly forbids computing.
+    // BRL is negative (expense-heavy) while USD is positive: primaryCurrencyOf must pick BRL (the base
+    // currency, present in the data) and color from BRL's own sign, not from a blended cross-currency number.
     const { sandbox, scope, documentStub } = loadOverviewSandbox();
     sandbox.BASE_CURRENCY = 'BRL'; // the user's base currency wins when the data has it
     scope.allTransactions = [

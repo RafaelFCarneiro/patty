@@ -19,10 +19,17 @@ import { DASHBOARD_ENTITY_TAGS } from './entity-tags.js';
 /** Dashboards listen for entity tags as plain strings, so a renamed or missing tag silently stops refreshing them. */
 const LISTENER =
   /(?:function handleAppDataChanged|window\.onAppDataChanged = function)[\s\S]*?\[([^\]]*)\]\.indexOf\(tag\)/;
+const NAMED_LIST = /\bconst ENTITY_TAGS = \[([^\]]*)\]/;
 
 const tagsOf = (dashboard: string): string[] | null => {
-  const listed = readFileSync(`${UI_DASHBOARDS_ROOT}/${dashboard}.html`, 'utf8').match(LISTENER)?.[1];
-  return listed === undefined ? null : listed.split(',').map((tag) => tag.trim().replace(/^'|'$/g, ''));
+  const source = readFileSync(`${UI_DASHBOARDS_ROOT}/${dashboard}.html`, 'utf8');
+  const listed = (source.match(NAMED_LIST) ?? source.match(LISTENER))?.[1];
+  return listed === undefined
+    ? null
+    : listed
+        .split(',')
+        .map((tag) => tag.trim().replace(/^'|'$/g, ''))
+        .filter(Boolean);
 };
 
 // dashboard → the entity tags its /api calls read (docs/ui.md § Live update).
