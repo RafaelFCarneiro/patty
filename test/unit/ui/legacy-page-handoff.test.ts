@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadFragment } from './fragment-sandbox.js';
+import { LEGACY_PAGES, loadFragment } from './fragment-sandbox.js';
 
 // Dashboards not yet moved onto the shell helpers still keep globals in the shared window; a late callback of one must
 // not act on the dashboard that replaced it.
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const LEGACY_WITH_LOCALE_CHECK = ['accounts', 'categories', 'comparative', 'projections'];
 
-describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check that answers after navigation', (legacy) => {
+describe.each(LEGACY_PAGES)('%s.html locale check that answers after navigation', (legacy) => {
   it.each(['budget', 'cards', 'tags', 'dashboards'])('does not touch the %s page that replaced it', async (next) => {
     const fragment = loadFragment(legacy, { locale: 'en-US' });
     fragment.sandbox.fetch = (url: string) =>
@@ -26,7 +25,7 @@ describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check that answers after
   });
 });
 
-describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check on the page still on screen', (legacy) => {
+describe.each(LEGACY_PAGES)('%s.html locale check on the page still on screen', (legacy) => {
   it('does translate the page, so the spy of the handoff test can see it', async () => {
     const fragment = loadFragment(legacy, { locale: 'en-US' });
     fragment.sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ locale: 'pt' }) });

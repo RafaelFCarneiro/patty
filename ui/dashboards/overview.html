@@ -1564,7 +1564,6 @@ function renderAccountsWidget() {
     });
 }
 
-// Never a fabricated number: without a consolidatedNetWorth block from the balances fetch the badge says "n.a.".
 function renderNetWorth() {
     const el = document.getElementById('net-worth-summary');
     if (!el) return;
@@ -1601,14 +1600,13 @@ function renderCardsWidget(cardBills) {
     }
 
     cardBills.slice(0, 4).forEach(cb => {
-        const cardInfo = creditCards.find(c => c.name === cb.cardName) || { dueDay: 8 };
+        const cardInfo = creditCards.find(c => c.name === cb.cardName) || {};
         const bill = cb.data ? cb.data.bill : { status: 'open' };
-        const dueDay = cardInfo.dueDay || 8;
         const amount = cb.data ? (parseFloat(cb.data.total) || 0) : 0;
 
-        const cycle = selectedMonth === 12 ? { month: 1, year: selectedYear + 1 } : { month: selectedMonth + 1, year: selectedYear };
-        const dueDate = `${bill.year || cycle.year}-${pad2(bill.month || cycle.month)}-${pad2(dueDay)}`;
-        const dueText = text.fill('bill_due', { date: window.PATTY.formatDate(dueDate, SHORT_DAY_MONTH) });
+        const dueText = bill.dueDate
+            ? text.fill('bill_due', { date: window.PATTY.formatDate(bill.dueDate, SHORT_DAY_MONTH) })
+            : '';
 
         const item = document.createElement('div');
         item.className = 'list-item';

@@ -215,13 +215,21 @@ const shellHelpers = new Map(
 // The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
 export const stillOnScreenShell = () => ({ current: () => () => true, toast: () => undefined });
 
+// The shell's window.PATTY.locale tag and the table key a fragment maps it to.
+export const LANGUAGES = [
+  ['en-US', 'en'],
+  ['pt-BR', 'pt'],
+  ['es', 'es'],
+] as const;
+
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 
 const SCOPE_ACCESSOR = '__pageScope';
-const IIFE_OPENING = '(function () {';
-// Pages whose script still runs in the global scope; a page leaves the list when it wraps its script.
-const LEGACY_PAGES = ['accounts', 'categories', 'comparative', 'projections'];
 const SCOPE_VALUE = '__pageScopeValue';
+const IIFE_OPENING = '(function () {';
+// Pages whose script still runs in the global scope and whose text is not yet translated; a page leaves the list
+// when it wraps its script (a stale entry fails the load) and a new page never joins it.
+export const LEGACY_PAGES = ['accounts', 'categories', 'comparative', 'projections'];
 
 export type FragmentSandbox = {
   // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.
@@ -240,7 +248,6 @@ export type FragmentSandbox = {
   markupNodes: MarkupNode[];
   // The messages the page showed through the shell, oldest first.
   toasts: Toast[];
-  // The arguments of every flatpickr(...) call the page made, oldest first.
   flatpickrCalls: unknown[][];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
@@ -346,11 +353,13 @@ export const loadFragment = (
   // at the end of that scope, so the shipped markup stays as it is and a test can still read or set a page's state.
   const scopeOf = (page: string) => {
     const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
-    if (LEGACY_PAGES.includes(page)) return script;
     const close = script.lastIndexOf('})();');
-    if (!script.trimStart().startsWith(IIFE_OPENING) || close === -1) {
-      throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
+    const wrapped = script.trimStart().startsWith(IIFE_OPENING) && close !== -1;
+    if (LEGACY_PAGES.includes(page)) {
+      if (wrapped) throw new Error(`${page}.html wraps its script: remove it from LEGACY_PAGES`);
+      return script;
     }
+    if (!wrapped) throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };
   let evaluate: (source: string) => unknown = () => undefined;

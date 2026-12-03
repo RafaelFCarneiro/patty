@@ -1590,8 +1590,8 @@
         // If the user navigates away while checkLocale()'s /api/status request is still in flight,
         // app.js's renderFragment() tears this fragment's DOM down for the next one — the stale
         // continuation must not resume into initDashboard() (or attach listeners) afterward, since
-        // document.getElementById(...) calls could reach into whatever dashboard loaded next
-        // (mirrors overview.html's initOverview guard). panelsLoading itself can't be the marker:
+        // document.getElementById(...) calls could reach into whatever dashboard loaded next.
+        // panelsLoading itself can't be the marker:
         // it's a top-level `var`, so it lives on the shared global `window` every fragment script
         // executes in, and projections.html declares the very same name — a later-loaded fragment's
         // script would silently overwrite it out from under this still-pending continuation. Capture

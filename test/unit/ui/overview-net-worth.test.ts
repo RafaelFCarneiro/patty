@@ -76,19 +76,23 @@ describe('the live-update listener of overview.html', () => {
     return loads.count;
   };
 
-  it.each([CURRENCY_RATE_ENTITY_TAG, USER_SETTINGS_ENTITY_TAG])(
-    'refetches on a %s change delivered right after the page loads, so the net-worth badge follows it',
+  it.each(loadFragment('overview').scope.ENTITY_TAGS as string[])(
+    'refetches on a %s change delivered right after the page loads',
     (tag) => {
       expect(deliveredAtLoad([tag])).toBe(1);
     },
   );
 
-  it.each([ASSET_PRICE_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG, 'transaction'])(
-    'refetches on a %s change (holdings are valued in the balances)',
-    (tag) => {
-      expect(deliveredAtLoad([tag])).toBe(1);
-    },
-  );
+  it('listens for every tag the net-worth badge depends on', () => {
+    expect(loadFragment('overview').scope.ENTITY_TAGS).toEqual(
+      expect.arrayContaining([
+        CURRENCY_RATE_ENTITY_TAG,
+        USER_SETTINGS_ENTITY_TAG,
+        ASSET_PRICE_ENTITY_TAG,
+        INVESTMENT_EVENT_ENTITY_TAG,
+      ]),
+    );
+  });
 
   it('ignores entity tags the net-worth badge does not depend on', () => {
     expect(deliveredAtLoad(['budget'])).toBe(0);

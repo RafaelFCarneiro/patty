@@ -415,9 +415,9 @@ net-worth badge follows a rate or a base-currency change. A fragment that never 
 update, same as before this phase.
 
 **The tag lists are tested; the stream recovers and resyncs (ADR-036 §4).** Each bundled dashboard's tag list names
-every entity its `/api` calls read (`test/unit/ui/dashboard-entity-tags.test.ts` parses each list (a page's `const ENTITY_TAGS`, or the inline array of
-the older fragments) and checks it against
-the `*_ENTITY_TAG` constants, so a renamed or missing tag fails the test).
+every entity its `/api` calls read (`test/unit/ui/dashboard-entity-tags.test.ts` parses each list, a page's
+`const ENTITY_TAGS` or the inline array of the older fragments, and checks it against the `*_ENTITY_TAG` constants, so
+a renamed or missing tag fails the test).
 
 | Dashboard | Entity tags |
 | --- | --- |

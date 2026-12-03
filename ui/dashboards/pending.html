@@ -2155,7 +2155,6 @@ function escapeJsAttr(str) {
     return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
 }
 
-// The date picker's own words (months, weekdays, titles, labels) and its display format, in the page language.
 function datePickerOptions() {
     const names = (count, dateOf, opts) =>
         Array.from({ length: count }, (_, i) => window.PATTY.formatDate(dateOf(i), opts));

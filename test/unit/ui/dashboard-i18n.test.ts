@@ -1,15 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { USER_SETTINGS_ENTITY_TAG } from '../../../src/models/locale.js';
-import { loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
+import { LANGUAGES, LEGACY_PAGES, loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
 
-// The shell's window.PATTY.locale tag and the table key a fragment maps it to.
-const LANGUAGES = [
-  ['en-US', 'en'],
-  ['pt-BR', 'pt'],
-  ['es', 'es'],
-] as const;
+const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
+const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
+  new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Fragment = ReturnType<typeof loadFragment>;
@@ -36,9 +32,30 @@ const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
   .filter((file) => file.endsWith('.html'))
   .map((file) => file.replace(/\.html$/, ''));
 
-// Dashboards that still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
-// removed from it (the test below fails until it is), and a new dashboard never joins it.
-const NOT_YET_TRANSLATED = ['accounts', 'categories', 'comparative', 'projections'];
+// What a page's tables hold against what its markup and script ask of them.
+const tableCompleteness = (name: string, extraKeys: string[] = []) => {
+  const tables = loadFragment(name).scope.TRANSLATIONS as Record<string, Record<string, string>>;
+  const source = dashboardSource(name);
+  const asked = [
+    ...[...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g)].map((match) => match[1]),
+    ...[...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g)].map((match) => match[1]),
+    ...[...source.matchAll(/capture\(\[([^\]]*)\]/g)].flatMap((list) =>
+      [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]),
+    ),
+    ...extraKeys,
+  ];
+  const english = Object.keys(tables.en ?? {}).sort();
+  return {
+    english,
+    keysByLanguage: TABLE_LANGUAGES.map((key) => Object.keys(tables[key] ?? {}).sort()),
+    values: Object.values(tables).flatMap((table) => Object.values(table)),
+    missing: TABLE_LANGUAGES.flatMap((locale) =>
+      [...new Set(asked)]
+        .filter((key): key is string => key !== undefined && !(key in (tables[locale] ?? {})))
+        .map((key) => `${locale}.${key}`),
+    ),
+  };
+};
 
 // Category names the backend seeds; they are data keys of a lookup, not text the page shows.
 const SEEDED_DATA_KEYS = ['Educação', 'Saúde', 'Empréstimos p/ Terc'];
@@ -168,21 +185,20 @@ const violationsOf = (name: string) => {
   return [...markupViolations(withoutTable(source)), ...scriptViolations(source), ...portugueseViolations(source)];
 };
 
+// LEGACY_PAGES still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
+// removed from it (the test below fails until it is), and a new dashboard never joins it.
 describe('bundled dashboards take their text from the i18n table', () => {
   it('lists only dashboards that exist', () => {
-    expect(NOT_YET_TRANSLATED.filter((name) => !DASHBOARDS.includes(name))).toEqual([]);
+    expect(LEGACY_PAGES.filter((name) => !DASHBOARDS.includes(name))).toEqual([]);
   });
 
-  it.each(DASHBOARDS.filter((name) => !NOT_YET_TRANSLATED.includes(name)))('%s has no hard-coded text', (name) => {
+  it.each(DASHBOARDS.filter((name) => !LEGACY_PAGES.includes(name)))('%s has no hard-coded text', (name) => {
     expect(violationsOf(name)).toEqual([]);
   });
 
-  it.each(NOT_YET_TRANSLATED)(
-    '%s still has hard-coded text, so it stays on the list (remove it once it passes)',
-    (name) => {
-      expect(violationsOf(name).length).toBeGreaterThan(0);
-    },
-  );
+  it.each(LEGACY_PAGES)('%s still has hard-coded text, so it stays on the list (remove it once it passes)', (name) => {
+    expect(violationsOf(name).length).toBeGreaterThan(0);
+  });
 });
 
 describe('the guard catches hard-coded text', () => {
@@ -586,10 +602,6 @@ describe('budget.html follows the PATTY language', () => {
 });
 
 describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (name) => {
-  const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
-  const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
-    new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
-
   const loadFailureIn = async (tag: string) => {
     const { sandbox, scope, toasts } = loadFragment(name, { locale: tag });
     sandbox.fetch = () => Promise.resolve({ ok: false });
@@ -622,34 +634,13 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
   const confirmName = name === 'tags' ? 'work' : 'overview';
 
   it('has the same keys in en, pt and es, so no text is missing a language', () => {
-    const { scope } = loadFragment(name);
-    const english = Object.keys(scope.TRANSLATIONS.en).sort();
-    expect(TABLE_LANGUAGES.map((key) => Object.keys(scope.TRANSLATIONS[key]).sort())).toEqual([
-      english,
-      english,
-      english,
-    ]);
-    expect(
-      Object.values<Record<string, string>>(scope.TRANSLATIONS).flatMap((table) => Object.values(table)),
-    ).not.toContain('');
+    const { english, keysByLanguage, values } = tableCompleteness(name);
+    expect(keysByLanguage).toEqual([english, english, english]);
+    expect(values).not.toContain('');
   });
 
   it('ships en, pt and es entries for every key the page asks for', () => {
-    const { scope } = loadFragment(name);
-    const source = dashboardSource(name);
-    const keys = new Set(
-      [
-        ...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g),
-        ...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g),
-        ...[...source.matchAll(/capture\(\[([^\]]*)\]/g)].flatMap((list) => [...(list[1] ?? '').matchAll(/'(\w+)'/g)]),
-      ].map((match) => match[1]),
-    );
-    const missing = TABLE_LANGUAGES.flatMap((locale) =>
-      [...keys]
-        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
-        .map((key) => `${locale}.${key}`),
-    );
-    expect(missing).toEqual([]);
+    expect(tableCompleteness(name).missing).toEqual([]);
   });
 
   it('has no locale fetch of its own and no page-local globals for the language or currency', () => {
@@ -1198,9 +1189,6 @@ const LOAD_ERROR_KEY = 'toast_load_error';
 
 describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) => {
   const { name, headingKey, load, listId, loadingOverlay } = page;
-  const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
-  const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
-    new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
   const loadFailureIn = async (tag: string) => {
     const fragment = loadFragment(name, { locale: tag });
     fragment.sandbox.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
@@ -1209,32 +1197,13 @@ describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) =>
   };
 
   it('has the same keys in en, pt and es, so no text is missing a language', () => {
-    const { scope } = loadFragment(name);
-    const english = Object.keys(scope.TRANSLATIONS.en).sort();
-    expect(TABLE_LANGUAGES.map((key) => Object.keys(scope.TRANSLATIONS[key]).sort())).toEqual([
-      english,
-      english,
-      english,
-    ]);
-    expect(
-      Object.values<Record<string, string>>(scope.TRANSLATIONS).flatMap((table) => Object.values(table)),
-    ).not.toContain('');
+    const { english, keysByLanguage, values } = tableCompleteness(name);
+    expect(keysByLanguage).toEqual([english, english, english]);
+    expect(values).not.toContain('');
   });
 
   it('ships en, pt and es entries for every key the page asks for', () => {
-    const { scope } = loadFragment(name);
-    const source = dashboardSource(name);
-    const keys = new Set([
-      ...[...source.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="(\w+)"/g)].map((match) => match[1]),
-      ...[...source.matchAll(/\btext\.(?:t|fill)\('(\w+)'/g)].map((match) => match[1]),
-      ...page.tableKeys,
-    ]);
-    const missing = TABLE_LANGUAGES.flatMap((locale) =>
-      [...keys]
-        .filter((key): key is string => key !== undefined && !(key in scope.TRANSLATIONS[locale]))
-        .map((key) => `${locale}.${key}`),
-    );
-    expect(missing).toEqual([]);
+    expect(tableCompleteness(name, page.tableKeys).missing).toEqual([]);
   });
 
   it('has no locale fetch of its own, no copied tables and no page-local globals for language or currency', () => {
@@ -1318,6 +1287,37 @@ describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) =>
   });
 });
 
+// The fixtures of the overview and pending sections.
+const RENT = 'Rent';
+const TX_ID = 'tx-1';
+const ACCOUNT = 'Main';
+const CARD = 'Visa';
+const REFUSAL = 'Refused by the server';
+const PENDING_DAY = '2026-09-05';
+// A bill of the September cycle that falls due in October: a due date re-derived from the cycle would be wrong.
+const CYCLE_BILL = { month: 9, year: 2026, dueDate: '2026-10-08' };
+const tx = (overrides: Record<string, unknown> = {}) => ({
+  id: TX_ID,
+  description: RENT,
+  accountName: ACCOUNT,
+  date: PENDING_DAY,
+  status: 'pending',
+  type: 'expense',
+  amount: 10,
+  currency: 'USD',
+  ...overrides,
+});
+// A day, month only, the way each language writes it.
+const shortDateByTag = (day: string): Record<string, string> =>
+  Object.fromEntries(
+    LANGUAGES.map(([tag]) => [
+      tag,
+      new Intl.DateTimeFormat(tag, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(day)),
+    ]),
+  );
+const SHORT_DATE_BY_TAG = shortDateByTag(PENDING_DAY);
+const DUE_DATE_BY_TAG = shortDateByTag(CYCLE_BILL.dueDate);
+
 describe('overview.html and pending.html answer every action in the page language', () => {
   const refusedWith = (message?: string) => () =>
     Promise.resolve({
@@ -1337,7 +1337,7 @@ describe('overview.html and pending.html answer every action in the page languag
     request: Sent;
     // The page's wording of the outcome, with its placeholders filled.
     expected: (table: Record<string, string>) => string;
-    loading?: (fragment: Fragment) => { classList: { remove: () => void } };
+    loading: (fragment: Fragment) => { classList: { remove: () => void } };
   };
 
   // The write itself answers `answer`; everything the page asks for afterwards answers an empty list.
@@ -1346,23 +1346,22 @@ describe('overview.html and pending.html answer every action in the page languag
   const fill = (text: string, values: Record<string, string>) =>
     Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), text);
 
-  const CONFIRM_URL = '/api/transactions/tx-1/confirm';
-  const MODAL_INPUTS = { id: 'tx-1', date: '2026-09-05', amount: '12.5' };
-  const confirmOverview = (fragment: Fragment) =>
-    fragment.sandbox.overviewPage.confirmPendingTransaction('tx-1', 'Rent');
+  const CONFIRM_URL = `/api/transactions/${TX_ID}/confirm`;
+  const MODAL_INPUTS = { id: TX_ID, date: PENDING_DAY, amount: '12.5' };
+  const confirmOverview = (fragment: Fragment) => fragment.sandbox.overviewPage.confirmPendingTransaction(TX_ID, RENT);
   const confirmPending = (fragment: Fragment) => {
     fragment.document.getElementById('confirm-tx-id').value = MODAL_INPUTS.id;
-    fragment.document.getElementById('confirm-tx-desc').textContent = 'Rent';
+    fragment.document.getElementById('confirm-tx-desc').textContent = RENT;
     fragment.document.getElementById('confirm-tx-date').value = MODAL_INPUTS.date;
     fragment.document.getElementById('confirm-tx-amount').value = MODAL_INPUTS.amount;
     return fragment.sandbox.pendingPage.handleConfirmSubmit(submit);
   };
   const deletePending = (fragment: Fragment) => {
     fragment.sandbox.confirm = () => true;
-    return fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+    return fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
   };
   const deleteCardPending = (fragment: Fragment) => {
-    fragment.scope.allTransactions = [{ id: 'tx-1', cardName: 'Visa', description: 'Rent' }];
+    fragment.scope.allTransactions = [{ id: TX_ID, cardName: CARD, description: RENT }];
     return deletePending(fragment);
   };
   const overviewConfirmRequest: Sent = { method: 'POST', url: CONFIRM_URL };
@@ -1371,11 +1370,11 @@ describe('overview.html and pending.html answer every action in the page languag
     url: CONFIRM_URL,
     body: { date: MODAL_INPUTS.date, amount: Number(MODAL_INPUTS.amount) },
   };
-  const deleteRequest: Sent = { method: 'DELETE', url: '/api/accounts/transactions/tx-1?confirm=true' };
-  const deleteCardRequest: Sent = { method: 'DELETE', url: '/api/credit-cards/transactions/tx-1?confirm=true' };
+  const deleteRequest: Sent = { method: 'DELETE', url: `/api/accounts/transactions/${TX_ID}?confirm=true` };
+  const deleteCardRequest: Sent = { method: 'DELETE', url: `/api/credit-cards/transactions/${TX_ID}?confirm=true` };
   const overviewLoading = (fragment: Fragment) => fragment.document.getElementById('pending-widget-loading');
   const pendingLoading = (fragment: Fragment) => fragment.scope.tableLoading;
-  const rent = { description: 'Rent' };
+  const rent = { description: RENT };
 
   const ACTIONS: Action[] = [
     {
@@ -1390,10 +1389,10 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'overview',
       name: 'confirm refused with a server message',
-      answer: refusedWith('Already confirmed'),
+      answer: refusedWith(REFUSAL),
       run: confirmOverview,
       request: overviewConfirmRequest,
-      expected: (t) => fill(t.toast_confirm_error as string, { message: 'Already confirmed' }),
+      expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),
       loading: overviewLoading,
     },
     {
@@ -1426,10 +1425,10 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'confirm refused with a server message',
-      answer: refusedWith('Already confirmed'),
+      answer: refusedWith(REFUSAL),
       run: confirmPending,
       request: pendingConfirmRequest,
-      expected: (t) => fill(t.toast_confirm_error as string, { message: 'Already confirmed' }),
+      expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),
       loading: pendingLoading,
     },
     {
@@ -1471,10 +1470,10 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'delete refused with a server message',
-      answer: refusedWith('In use'),
+      answer: refusedWith(REFUSAL),
       run: deletePending,
       request: deleteRequest,
-      expected: (t) => fill(t.toast_delete_error as string, { message: 'In use' }),
+      expected: (t) => fill(t.toast_delete_error as string, { message: REFUSAL }),
       loading: pendingLoading,
     },
     {
@@ -1521,7 +1520,7 @@ describe('overview.html and pending.html answer every action in the page languag
     async (action) => {
       const fragment = fragmentFor(action, 'en-US');
       const cleared: string[] = [];
-      (action.loading as NonNullable<Action['loading']>)(fragment).classList.remove = () => cleared.push('loading');
+      action.loading(fragment).classList.remove = () => cleared.push('loading');
       const answer = fragment.sandbox.fetch;
       fragment.sandbox.fetch = (url: string, init?: Init) => later(20).then(() => answer(url, init));
       const pending = action.run(fragment);
@@ -1550,9 +1549,9 @@ describe('overview.html and pending.html answer every action in the page languag
     const fragment = loadFragment('pending', { locale: tag });
     const asked: string[] = [];
     fragment.sandbox.confirm = (message: string) => (asked.push(message), false);
-    await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent $& <b>');
+    await fragment.sandbox.pendingPage.deleteTx(TX_ID, `${RENT} $& <b>`);
     expect(asked).toEqual([
-      fill(fragment.scope.TRANSLATIONS[key].confirm_delete_transaction, { description: 'Rent $& <b>' }),
+      fill(fragment.scope.TRANSLATIONS[key].confirm_delete_transaction, { description: `${RENT} $& <b>` }),
     ]);
   });
 
@@ -1562,7 +1561,7 @@ describe('overview.html and pending.html answer every action in the page languag
         const fragment = loadFragment('pending', { locale: tag });
         let message = '';
         fragment.sandbox.confirm = (text: string) => ((message = text), false);
-        await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+        await fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
         return message;
       }),
     );
@@ -1574,34 +1573,18 @@ describe('overview.html and pending.html answer every action in the page languag
     const requested: string[] = [];
     fragment.sandbox.confirm = () => false;
     fragment.sandbox.fetch = (url: string) => (requested.push(url), accepted());
-    await fragment.sandbox.pendingPage.deleteTx('tx-1', 'Rent');
+    await fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
     expect(requested).toEqual([]);
     expect(fragment.toasts).toEqual([]);
   });
 });
 
-// 5 September 2026, day and month only, the way the shell formats it in each language.
-const SHORT_DATE_BY_TAG: Record<string, string> = { 'en-US': '09/05', 'pt-BR': '05/09', es: '5/9' };
-// 8 October 2026, the same way.
-const DUE_DATE_BY_TAG: Record<string, string> = { 'en-US': '10/08', 'pt-BR': '08/10', es: '8/10' };
-
 describe('overview.html texts built from data', () => {
-  const tx = (overrides: Record<string, unknown>) => ({
-    id: 'tx-1',
-    description: 'Rent',
-    accountName: 'Main',
-    date: '2026-09-05',
-    status: 'pending',
-    type: 'expense',
-    amount: 10,
-    currency: 'USD',
-    ...overrides,
-  });
   const dayDetailsIn = (tag: string, transactions: unknown[]) => {
     const { scope, document } = loadFragment('overview', { locale: tag });
     scope.selectedMonth = 9;
     scope.allTransactions = transactions;
-    scope.updateDayDetails(5, '2026-09-05');
+    scope.updateDayDetails(5, PENDING_DAY);
     return {
       title: document.getElementById('calendar-details-title').innerHTML as string,
       body: document.getElementById('calendar-details-content').innerHTML as string,
@@ -1628,7 +1611,7 @@ describe('overview.html texts built from data', () => {
     const { scope, document } = loadFragment('overview', { locale: tag });
     const table = scope.TRANSLATIONS[key];
     scope.accounts = [
-      { name: 'Main', type: 'checking', balance: 5, currency: 'USD' },
+      { name: ACCOUNT, type: 'checking', balance: 5, currency: 'USD' },
       { name: 'Reserve', type: 'savings', balance: 3, currency: 'USD' },
     ];
     scope.renderAccountsWidget();
@@ -1640,10 +1623,8 @@ describe('overview.html texts built from data', () => {
   describe('the credit card bills', () => {
     const billsIn = (tag: string, status: string) => {
       const { scope, document } = loadFragment('overview', { locale: tag });
-      scope.selectedMonth = 9;
-      scope.selectedYear = 2026;
-      scope.creditCards = [{ name: 'Visa', dueDay: 8, currency: 'USD' }];
-      scope.renderCardsWidget([{ cardName: 'Visa', data: { bill: { month: 10, year: 2026, status }, total: 4 } }]);
+      scope.creditCards = [{ name: CARD, currency: 'USD' }];
+      scope.renderCardsWidget([{ cardName: CARD, data: { bill: { ...CYCLE_BILL, status }, total: 4 } }]);
       return { html: document.getElementById('widget-cards-body').innerHTML as string, table: scope.TRANSLATIONS };
     };
 
@@ -1660,19 +1641,14 @@ describe('overview.html texts built from data', () => {
       expect(html).not.toContain(table[key].bill_paid);
     });
 
-    it('builds the due date from the cycle of the bill, rolling December over into January', () => {
-      const { scope, sandbox } = loadFragment('overview', { locale: 'en-US' });
-      const dated: string[] = [];
-      const formatDate = sandbox.PATTY.formatDate;
-      sandbox.PATTY.formatDate = (value: string, opts: unknown) => (dated.push(value), formatDate(value, opts));
-      scope.creditCards = [{ name: 'Visa', dueDay: 8, currency: 'USD' }];
-      scope.selectedMonth = 12;
-      scope.selectedYear = 2026;
-      scope.renderCardsWidget([{ cardName: 'Visa', data: { bill: { status: 'open' }, total: 0 } }]);
-      scope.renderCardsWidget([
-        { cardName: 'Visa', data: { bill: { month: 3, year: 2027, status: 'open' }, total: 0 } },
-      ]);
-      expect(dated).toEqual(['2027-01-08', '2027-03-08']);
+    it.each(LANGUAGES)('leaves the due line out of a card with no bill for the cycle, in %s', (tag, key) => {
+      const { scope, document } = loadFragment('overview', { locale: tag });
+      scope.creditCards = [{ name: CARD, currency: 'USD' }];
+      scope.renderCardsWidget([{ cardName: CARD, data: { bill: { month: 9, year: 2026, status: 'open' }, total: 0 } }]);
+      const html = document.getElementById('widget-cards-body').innerHTML as string;
+      expect(html).toContain(CARD);
+      expect(html).toContain(scope.TRANSLATIONS[key].bill_open);
+      expect(html).not.toContain(scope.TRANSLATIONS[key].bill_due.replace('{date}', ''));
     });
   });
 
@@ -1706,7 +1682,7 @@ describe('overview.html texts built from data', () => {
     const html = document.getElementById('pending-items-container').innerHTML as string;
     expect(html).toContain(scope.TRANSLATIONS[key].btn_confirm);
     expect(html).toContain(SHORT_DATE_BY_TAG[tag]);
-    expect(html).toContain("overviewPage.confirmPendingTransaction('tx-1', 'Rent')");
+    expect(html).toContain(`overviewPage.confirmPendingTransaction('${TX_ID}', '${RENT}')`);
   });
 
   it.each(LANGUAGES)('draws the empty chart state in %s', (tag, key) => {
@@ -1745,22 +1721,13 @@ describe('overview.html texts built from data', () => {
 });
 
 describe('pending.html texts built from data', () => {
-  const tx = (id: number, overrides: Record<string, unknown> = {}) => ({
-    id: `tx-${id}`,
-    description: `Item ${id}`,
-    accountName: 'Main',
-    date: '2026-09-05',
-    status: 'pending',
-    type: 'expense',
-    amount: 10,
-    currency: 'USD',
-    ...overrides,
-  });
+  const item = (id: number, overrides: Record<string, unknown> = {}) =>
+    tx({ id: `tx-${id}`, description: `Item ${id}`, ...overrides });
 
   it.each(LANGUAGES)('words the pagination, the empty state and the row actions in %s', (tag, key) => {
     const { scope, document, sandbox } = loadFragment('pending', { locale: tag });
     const table = scope.TRANSLATIONS[key];
-    scope.filteredTransactions = Array.from({ length: 1234 }, (_, i) => tx(i));
+    scope.filteredTransactions = Array.from({ length: 1234 }, (_, i) => item(i));
     scope.currentPage = 1;
     scope.renderTable();
     const range = table.pagination_range
@@ -1768,13 +1735,13 @@ describe('pending.html texts built from data', () => {
       .replace('{to}', sandbox.PATTY.formatNumber(12))
       .replace('{total}', sandbox.PATTY.formatNumber(1234));
     expect(document.getElementById('pagination-text').textContent).toBe(range);
-    const row = scope.renderTableRow(tx(1, { categoryName: undefined }), '2026-09-05').innerHTML as string;
+    const row = scope.renderTableRow(item(1, { categoryName: undefined }), PENDING_DAY).innerHTML as string;
     expect(row).toContain(`title="${table.action_confirm}"`);
     expect(row).toContain(`title="${table.action_delete}"`);
     expect(row).toContain(`title="${table.type_expense}"`);
     expect(row).toContain(table.category_none);
     expect(row).toContain(SHORT_DATE_BY_TAG[tag]);
-    expect(row).toContain("pendingPage.confirmTx('tx-1', 'Item 1', '2026-09-05', 10)");
+    expect(row).toContain(`pendingPage.confirmTx('tx-1', 'Item 1', '${PENDING_DAY}', 10)`);
 
     scope.filteredTransactions = [];
     scope.renderTable();
@@ -1784,7 +1751,7 @@ describe('pending.html texts built from data', () => {
   it('separates thousands the way the language does', () => {
     const range = (tag: string) => {
       const { scope, document } = loadFragment('pending', { locale: tag });
-      scope.filteredTransactions = Array.from({ length: 12345 }, (_, i) => tx(i));
+      scope.filteredTransactions = Array.from({ length: 12345 }, (_, i) => item(i));
       scope.renderTable();
       return document.getElementById('pagination-text').textContent as string;
     };
@@ -1817,8 +1784,8 @@ describe('pending.html texts built from data', () => {
     const { scope } = loadFragment('pending', { locale: 'en-US' });
     scope.fillCategoryOptions([{ name: 'Uncategorized' }, { name: 'Food' }]);
     expect(scope.selectedCategories.size).toBe(3);
-    scope.allTransactions = [tx(1, { categoryName: undefined }), tx(2, { categoryName: 'Uncategorized' })];
-    scope.selectedAccounts = new Set(['Main']);
+    scope.allTransactions = [item(1, { categoryName: undefined }), item(2, { categoryName: 'Uncategorized' })];
+    scope.selectedAccounts = new Set([ACCOUNT]);
     scope.selectedCategories.delete('Uncategorized');
     scope.applyFiltersAndRender(false);
     expect(scope.filteredTransactions.map((item: { id: string }) => item.id)).toEqual(['tx-1']);
@@ -1830,13 +1797,27 @@ describe('pending.html texts built from data', () => {
     const options = document.getElementById('account-multiselect-options');
     options.appendChild = (child: { textContent: string }) => void headings.push(child.textContent);
     scope.fillAccountOptions([
-      { name: 'Main', type: 'checking' },
-      { name: 'Visa', type: 'credit' },
+      { name: ACCOUNT, type: 'checking' },
+      { name: CARD, type: 'credit' },
     ]);
     expect(headings).toContain(scope.TRANSLATIONS.pt.group_accounts);
     expect(headings).toContain(scope.TRANSLATIONS.pt.group_credit_cards);
-    expect([...scope.selectedAccounts]).toEqual(['Main']);
-    expect([...scope.creditAccountNames]).toEqual(['Visa']);
+    expect([...scope.selectedAccounts]).toEqual([ACCOUNT]);
+    expect([...scope.creditAccountNames]).toEqual([CARD]);
+  });
+
+  it.each(LANGUAGES)('formats the chart tooltips with the shell formatter in %s', (tag) => {
+    const { scope, sandbox, charts } = loadFragment('pending', { locale: tag });
+    sandbox.formatMoney = (value: number, currency: string, opts: { locale: string }) =>
+      `${opts.locale} ${currency} ${value}`;
+    scope.allTransactions = [item(1, { categoryName: 'Food', amount: 7 })];
+    scope.updateKPIs();
+    scope.renderCharts();
+    type Tooltip = { options: { plugins: { tooltip: { callbacks: { label: (context: unknown) => string } } } } };
+    const [byCategory, topExpenses] = charts as unknown as Tooltip[];
+    const money = `${sandbox.PATTY.locale} USD 7`;
+    expect(byCategory?.options.plugins.tooltip.callbacks.label({ label: 'Food', raw: 7 })).toBe(` Food: ${money}`);
+    expect(topExpenses?.options.plugins.tooltip.callbacks.label({ raw: 7 })).toBe(` ${money}`);
   });
 
   it.each(LANGUAGES)('names the months and the display format of the date picker in %s', (tag, key) => {
@@ -1867,8 +1848,8 @@ describe('pending.html texts built from data', () => {
 
   it('orders by description', () => {
     const { scope } = loadFragment('pending', { locale: 'en-US' });
-    scope.allTransactions = [tx(1, { description: 'b' }), tx(2, { description: 'a' })];
-    scope.selectedAccounts = new Set(['Main']);
+    scope.allTransactions = [item(1, { description: 'b' }), item(2, { description: 'a' })];
+    scope.selectedAccounts = new Set([ACCOUNT]);
     scope.selectedCategories = new Set([scope.UNCATEGORIZED_KEY]);
     scope.sortColumn = 'description';
     scope.applyFiltersAndRender(false);
@@ -1885,7 +1866,7 @@ describe('pending.html texts built from data', () => {
       return requested.map((url) => url.split('?')[0]);
     };
 
-    it.each(['transaction', USER_SETTINGS_ENTITY_TAG])(
+    it.each(loadFragment('pending').scope.ENTITY_TAGS as string[])(
       'reloads the filters and the list once on a %s change',
       async (tag) => {
         expect((await requestedAfter([tag])).sort()).toEqual(['/api/accounts', '/api/categories', '/api/transactions']);

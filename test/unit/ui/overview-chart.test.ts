@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadFragment } from './fragment-sandbox.js';
+import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
 
 // renderCategoryChart() is reached through the fragment sandbox, which captures every `new Chart(ctx, config)`
 // call. Chart.js can only render one numeric series, so the chart picks ONE real currency (never a blended total),
@@ -9,10 +9,10 @@ type ChartConfig = {
   options: { plugins: { tooltip: { callbacks: { label: (ctx: unknown) => string } } } };
 };
 
-const loadOverviewSandbox = () => {
-  const { sandbox, scope, charts } = loadFragment('overview');
+const loadOverviewSandbox = (locale?: string) => {
+  const { sandbox, scope, charts } = loadFragment('overview', { locale });
   sandbox.formatMoney = (value: number, currency: string) => `${currency} ${value}`;
-  return { scope, firstChart: () => charts[0] as unknown as ChartConfig };
+  return { sandbox, scope, firstChart: () => charts[0] as unknown as ChartConfig };
 };
 
 type Tx = { type: 'income' | 'expense' | 'transfer'; amount: number; currency?: string; categoryName?: string };
@@ -35,21 +35,17 @@ describe('renderCategoryChart (ui/dashboards/overview.html)', () => {
     expect(chart.data.datasets[0]!.data).toEqual([1000, 500]);
   });
 
-  it.each(['en-US', 'pt-BR', 'es'])(
-    'labels tooltip values with the selected currency, formatted in the language %s',
-    (locale) => {
-      const { sandbox, scope, charts } = loadFragment('overview', { locale });
-      sandbox.formatMoney = (value: number, currency: string, opts: { locale: string }) =>
-        `${opts.locale} ${currency} ${value}`;
-      scope.allTransactions = [tx({ amount: 200, currency: 'USD', categoryName: 'Viagem' })];
+  it.each(LANGUAGES)('labels tooltip values with the selected currency, formatted in the language %s', (locale) => {
+    const { sandbox, scope, firstChart } = loadOverviewSandbox(locale);
+    sandbox.formatMoney = (value: number, currency: string, opts: { locale: string }) =>
+      `${opts.locale} ${currency} ${value}`;
+    scope.allTransactions = [tx({ amount: 200, currency: 'USD', categoryName: 'Viagem' })];
 
-      scope.renderCategoryChart();
+    scope.renderCategoryChart();
 
-      const chart = charts[0] as unknown as ChartConfig;
-      const label = chart.options.plugins.tooltip.callbacks.label({ label: 'Viagem', raw: 200 });
-      expect(label).toBe(`Viagem: ${sandbox.PATTY.locale} USD 200`);
-    },
-  );
+    const label = firstChart().options.plugins.tooltip.callbacks.label({ label: 'Viagem', raw: 200 });
+    expect(label).toBe(`Viagem: ${sandbox.PATTY.locale} USD 200`);
+  });
 
   it('excludes transfers from the category chart entirely', () => {
     const { scope, firstChart } = loadOverviewSandbox();
