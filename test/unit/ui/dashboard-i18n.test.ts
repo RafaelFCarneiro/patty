@@ -629,7 +629,9 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
       english,
       english,
     ]);
-    expect(Object.values(scope.TRANSLATIONS).flatMap((table: any) => Object.values(table))).not.toContain('');
+    expect(
+      Object.values<Record<string, string>>(scope.TRANSLATIONS).flatMap((table) => Object.values(table)),
+    ).not.toContain('');
   });
 
   it('ships en, pt and es entries for every key the page asks for', () => {
