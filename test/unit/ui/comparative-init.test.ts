@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
+import { stillOnScreenShell } from './fragment-sandbox.js';
 
 // ui/dashboards/comparative.html is a plain browser-global fragment script (no build step, no
 // module system), so runInit()'s async boot sequencing can't be unit-tested by importing it —
@@ -127,6 +128,7 @@ const loadComparativeSandboxWithControllableStatus = () => {
     },
   };
   sandbox.window = sandbox;
+  sandbox.PATTY = stillOnScreenShell();
   (sandbox.window as Record<string, unknown>).location = { pathname: '/ui/comparative', search: '' };
   (sandbox.window as Record<string, unknown>).history = { pushState() {} };
 

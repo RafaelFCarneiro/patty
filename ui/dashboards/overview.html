@@ -930,6 +930,7 @@
         // Toast controller
         function showToast(message, type = 'success') {
             const toast = document.getElementById('toast');
+            if (!toast) return window.PATTY.toast(message, type);
             toast.className = `toast toast-${type}`;
             toast.innerHTML = `
                 <i class="${type === 'success' ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'}"></i>
@@ -1529,6 +1530,7 @@ function t(key) {
 }
 
 async function checkLocale() {
+    const isActiveFragment = window.PATTY.current();
     try {
         const res = await fetch('/api/status');
         if (res.ok) {
@@ -1540,6 +1542,7 @@ async function checkLocale() {
     } catch (err) {
         console.error("Failed to read locale preferences:", err);
     }
+    if (!isActiveFragment()) return;
     translatePage();
 }
 

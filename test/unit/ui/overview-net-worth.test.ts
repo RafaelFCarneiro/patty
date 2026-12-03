@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { ASSET_PRICE_ENTITY_TAG } from '../../../src/models/investment/asset.js';
 import { INVESTMENT_EVENT_ENTITY_TAG } from '../../../src/models/investment/core.js';
+import { stillOnScreenShell } from './fragment-sandbox.js';
 
 // ui/dashboards/overview.html is a plain browser-global fragment script (no build step, no module
 // system — see ui/money.js's own header comment for the same reasoning), so renderNetWorth() can't
@@ -120,6 +121,7 @@ const makeSandboxBase = (
     fetch: fetchImpl,
   };
   sandbox.window = sandbox;
+  sandbox.PATTY = stillOnScreenShell();
   (sandbox.window as Record<string, unknown>).location = { pathname: '/ui/overview', search: '' };
   (sandbox.window as Record<string, unknown>).history = { pushState() {} };
 

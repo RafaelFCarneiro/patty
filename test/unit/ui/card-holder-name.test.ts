@@ -27,32 +27,34 @@ describe('cards.html mock-ups show the card own name', () => {
 
   it('reads the holder line of all three mock-ups from the card, upper-cased', () => {
     expect(holderTemplates).toEqual([
-      '${escapeHtml(String(c.name).toUpperCase())}',
-      '${escapeHtml(String(name).toUpperCase())}',
-      '${escapeHtml(String(name).toUpperCase())}',
+      '${window.PATTY.escapeHtml(String(c.name).toUpperCase())}',
+      '${window.PATTY.escapeHtml(String(name).toUpperCase())}',
+      '${window.PATTY.escapeHtml(String(name).toUpperCase())}',
     ]);
   });
 
   it('labels the holder line from the i18n table in every locale, re-translated when the locale arrives late', () => {
     expect(source.match(new RegExp(`${CARD_LABEL}: "`, 'g'))).toHaveLength(3);
-    expect(source.match(new RegExp(`data-i18n="${CARD_LABEL}">\\$\\{t\\('${CARD_LABEL}'\\)\\}`, 'g'))).toHaveLength(3);
+    expect(
+      source.match(new RegExp(`data-i18n="${CARD_LABEL}">\\$\\{text\\.t\\('${CARD_LABEL}'\\)\\}`, 'g')),
+    ).toHaveLength(3);
   });
 
   it('renders the upper-cased name in the carousel and both previews', () => {
-    const { sandbox, document } = loadFragment('cards');
-    sandbox.accounts = [];
-    sandbox.creditCards = [
+    const { sandbox, scope, document } = loadFragment('cards');
+    scope.accounts = [];
+    scope.creditCards = [
       { id: 'card-1', name: 'Nubank Roxo', currency: 'BRL', limit: 1000, closingDay: 5, dueDay: 15 },
     ];
-    sandbox.renderCardsCarousel();
+    scope.renderCardsCarousel();
     expect(document.getElementById('cards-container').innerHTML).toContain('NUBANK ROXO');
 
     document.getElementById('card-add-name').value = 'Mi Tarjeta';
-    sandbox.updateCardPreview();
+    sandbox.cardsPage.updateCardPreview();
     expect(document.getElementById('card-preview-element').innerHTML).toContain('>MI TARJETA<');
 
     document.getElementById('card-edit-name').value = 'Visa Gold';
-    sandbox.updateCardEditPreview();
+    sandbox.cardsPage.updateCardEditPreview();
     expect(document.getElementById('card-edit-preview-element').innerHTML).toContain('>VISA GOLD<');
   });
 });

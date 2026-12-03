@@ -183,17 +183,32 @@ dashboard data-less; the save endpoint won't catch a violation for you.
         …sections…
     </div>
     ```
-11. **Format with `window.PATTY`.** The shell sets the page language from the user's PATTY locale and exposes
-    `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime }` (`locale`
-    is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every displayed money amount, number and date goes through these — never
-    the page's or the browser's language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)`
-    handles crypto precision; `formatDate` takes a `YYYY-MM-DD` day. A missing value (`null`, `undefined`,
-    `NaN`, an invalid date) renders as `—`, never as `0`: pass it through unchanged instead of defaulting it.
-    A language change reloads the dashboard, so read `window.PATTY.locale` once at render (and map it to your own
-    text, if the dashboard translates any): the fragment needs no refresh logic and no `/api/status` call.
-    A dashboard's top-level variables are shared with the next load of the page, so a request that outlives its
-    load must not write into the page or those variables: take `const current = window.PATTY.current();` before the
-    `await` and return unless `current()` is still true afterwards.
+11. **Format and translate with `window.PATTY`; keep the script private.** The shell sets the page language from the
+    user's PATTY locale and exposes
+    `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n,
+    escapeHtml, toast, current }`
+    (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
+    displayed money amount, number and date goes through the formatters — never the page's or the browser's
+    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
+    `formatDate` takes a `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as
+    `—`, never as `0`: pass it through unchanged instead of defaulting it.
+
+    A language change reloads the dashboard, so the page needs no refresh logic and no `/api/status` call. If the
+    dashboard shows any text of its own, keep it in a table with `en`, `pt` and `es` entries and bind it once:
+    `const text = window.PATTY.i18n(TRANSLATIONS);` gives `text.t('key')` (the key itself when it is missing),
+    `text.fill('key', { name })` (replaces `{name}` with the value, verbatim) and `text.translate()` (writes
+    `data-i18n`, `data-i18n-placeholder`, `data-i18n-title` and `data-i18n-aria-label` into the page). Show messages
+    with `window.PATTY.toast(message, 'success' | 'error' | 'info')` and escape any data put into HTML with
+    `window.PATTY.escapeHtml(text)` (`text.fill` does not escape, so wrap its result in `escapeHtml` before putting
+    it into HTML); do not write your own toast container or escaping helper.
+
+    Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
+    this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,
+    `onchange`, …) on one object named for the page: `window.budgetPage = { toggleRow }`, called as
+    `onclick="budgetPage.toggleRow('…')"`. Then a request that outlives its page still reads its own table, and the
+    next dashboard's script cannot replace it. After an `await`, a request that must not write into a page that was
+    reloaded takes `const current = window.PATTY.current();` before the `await` and returns unless `current()` is
+    still true afterwards.
 12. **Charts: a `.chart-box` and `maintainAspectRatio: false`.** Put each `<canvas>` alone inside a
     `.chart-box` (fixed height, `position: relative`) and pass `options: { maintainAspectRatio: false }`. The
     shell already sets `Chart.defaults` (text, grid and legend colors) for the dark theme — don't override them
@@ -240,9 +255,10 @@ specific environment, not the general-purpose fallback.
       (no own chart-library `<script src>` — the shell already loads one).
 - [ ] Every currency-bearing section groups/loops by `currency` — nothing sums two currencies together.
 - [ ] Every section has a loading, empty, and error branch.
-- [ ] Money, numbers and dates are formatted with `window.PATTY.*`; each chart sits in a `.chart-box` with
-      `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the fragment's own
-      `<style>` block.
+- [ ] Money, numbers and dates are formatted with `window.PATTY.*`, the script runs in an IIFE and exposes only the
+      handlers its markup calls on `window.<name>Page`, and messages go through `window.PATTY.toast`; each chart sits
+      in a `.chart-box` with `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the
+      fragment's own `<style>` block.
 - [ ] The content is non-empty, does **NOT** start with `<!doctype html>` or have an `<html>` root (the shell
       owns that), and every inline `<script>` is syntactically valid.
 - [ ] The `patty:dashboard-manifest` comment is present, reflects the user's chosen perspectives, and

@@ -3507,6 +3507,7 @@
         // Toast Helper
         function showToast(message, type = "success") {
             const container = document.getElementById('toast-container');
+            if (!container) return window.PATTY.toast(message, type);
             const toast = document.createElement('div');
             toast.className = `toast ${type}`;
             toast.innerHTML = `
@@ -4476,6 +4477,7 @@ function t(key) {
 }
 
 async function checkLocale() {
+    const isActiveFragment = window.PATTY.current();
     try {
         const res = await fetch('/api/status');
         if (res.ok) {
@@ -4487,6 +4489,7 @@ async function checkLocale() {
     } catch (err) {
         console.error("Failed to read locale preferences:", err);
     }
+    if (!isActiveFragment()) return;
     translatePage();
 }
 

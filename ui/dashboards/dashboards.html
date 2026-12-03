@@ -342,37 +342,6 @@
             pointer-events: all;
         }
 
-        /* Toast notifications (.toast-container/.toast base: ui/app.css, #164) */
-        .toast-container {
-            z-index: 9999;
-        }
-
-        .toast {
-            background: #111322;
-            padding: 1rem 1.25rem;
-            font-size: 0.85rem;
-            font-weight: 500;
-            transform: translateY(20px);
-            opacity: 0;
-            animation: toastIn 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
-            min-width: 280px;
-        }
-
-        .toast.success { border-left: 4px solid var(--income-color); }
-        .toast.error { border-left: 4px solid var(--expense-color); }
-
-        .toast i { font-size: 1.1rem; }
-        .toast.success i { color: var(--income-color); }
-        .toast.error i { color: var(--expense-color); }
-
-        @keyframes toastIn {
-            to { transform: translateY(0); opacity: 1; }
-        }
-
-        @keyframes fadeOut {
-            to { opacity: 0; transform: translateY(20px); }
-        }
-
         /* Custom Select component styling */
         .select-container-custom {
             position: relative;
@@ -514,7 +483,7 @@
                 <div class="panel-title">
                     <i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="panel_upload_title">Register/Update Dashboard</span>
                 </div>
-                <form id="upload-form" onsubmit="handleUploadDashboard(event)">
+                <form id="upload-form" onsubmit="dashboardsPage.handleUploadDashboard(event)">
                     <div class="form-group">
                         <label class="form-label" for="dash-name" data-i18n="label_dash_name">Dashboard Name</label>
                         <input type="text" id="dash-name" class="form-control" data-i18n-placeholder="placeholder_dash_name" placeholder="E.g. overview, projections, comparative" required>
@@ -530,7 +499,7 @@
                             <span style="font-size:0.75rem; color:var(--text-dark);" data-i18n="upload_size_hint">Recommended maximum size: 500KB</span>
                             <div class="upload-filename" id="upload-filename" data-i18n="no_file_selected">No file selected</div>
                         </div>
-                        <input type="file" id="dash-file" style="display:none;" accept=".html" data-i18n-aria-label="label_layout_file" aria-label="Layout File (.html)" onchange="handleFileChange(event)">
+                        <input type="file" id="dash-file" style="display:none;" accept=".html" data-i18n-aria-label="label_layout_file" aria-label="Layout File (.html)" onchange="dashboardsPage.handleFileChange(event)">
                     </div>
 
                     <button type="submit" class="btn-submit">
@@ -540,14 +509,12 @@
             </section>
         </div>
 
-        <div class="toast-container" id="toast-container"></div>
-
         <!-- View Dashboard HTML source code modal -->
         <div class="modal-overlay" id="modal-view-code">
             <div class="modal-card" style="max-width: 900px;">
                 <div class="modal-header">
                     <span class="modal-title" id="modal-code-title"></span>
-                    <button type="button" class="btn-close-modal" data-i18n-title="btn_close" title="Close" data-i18n-aria-label="btn_close" aria-label="Close" onclick="closeModal('modal-view-code')">
+                    <button type="button" class="btn-close-modal" data-i18n-title="btn_close" title="Close" data-i18n-aria-label="btn_close" aria-label="Close" onclick="dashboardsPage.closeModal('modal-view-code')">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
@@ -556,7 +523,16 @@
         </div>
 
 <script>
-var TRANSLATIONS = {
+(function () {
+window.dashboardsPage = {
+    handleUploadDashboard: handleUploadDashboard,
+    handleFileChange: handleFileChange,
+    closeModal: closeModal,
+    viewDashboardHtml: viewDashboardHtml,
+    downloadDashboard: downloadDashboard,
+    deleteDashboard: deleteDashboard,
+};
+const TRANSLATIONS = {
     en: {
         page_title: "Dashboard Management",
         page_subtitle: "Monitor, view or upload new dashboard layouts to the PATTY platform",
@@ -670,49 +646,8 @@ var TRANSLATIONS = {
     }
 };
 
-// The page language comes from the shell (window.PATTY.locale, a BCP-47 tag) once, at render; a language change
-// reloads the dashboard, so nothing here refreshes it in place.
-var LOCALE_BY_TAG = { 'pt-BR': 'pt', es: 'es', 'en-US': 'en' };
-var currentLocale = LOCALE_BY_TAG[window.PATTY && window.PATTY.locale] || 'en';
+const text = window.PATTY.i18n(TRANSLATIONS);
 
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
-}
-
-function tFill(key, values) {
-    return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => String(value)), t(key));
-}
-
-// A write that completes after the page was replaced reports through the next page's globals, so its texts are
-// resolved here, before the first await, while t and TRANSLATIONS are still this page's.
-function capture(keys, values) {
-    return Object.fromEntries(keys.map(key => [key, tFill(key, values)]));
-}
-
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) el.textContent = tDict[key];
-    });
-
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) el.placeholder = tDict[key];
-    });
-
-    document.querySelectorAll('[data-i18n-title]').forEach(el => {
-        const key = el.getAttribute('data-i18n-title');
-        if (tDict[key]) el.setAttribute('title', tDict[key]);
-    });
-
-    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
-        const key = el.getAttribute('data-i18n-aria-label');
-        if (tDict[key]) el.setAttribute('aria-label', tDict[key]);
-    });
-}
 
 // State
         var dashboards = [];
@@ -723,23 +658,6 @@ function translatePage() {
         var formLoading = document.getElementById('form-loading');
         var dashboardList = document.getElementById('dashboard-list');
         var uploadFilename = document.getElementById('upload-filename');
-
-        // Toast Helper
-        function showToast(message, type = "success") {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            toast.innerHTML = `
-                <i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i>
-                <span>${escapeHtml(message)}</span>
-            `;
-            container.appendChild(toast);
-
-            setTimeout(() => {
-                toast.style.animation = "fadeOut 0.4s ease forwards";
-                setTimeout(() => toast.remove(), 400);
-            }, 3500);
-        }
 
         // Open/Close Modal Helper
         function openModal(id) {
@@ -775,12 +693,12 @@ function translatePage() {
                     dashboards.sort((a, b) => a.name.localeCompare(b.name));
                     renderDashboardList();
                 } else {
-                    showToast(t('toast_list_error'), "error");
+                    window.PATTY.toast(text.t('toast_list_error'), "error");
                 }
             } catch (err) {
                 console.error("Error fetching dashboards:", err);
                 if (!isActiveFragment()) return;
-                showToast(t('toast_list_network_error'), "error");
+                window.PATTY.toast(text.t('toast_list_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -791,7 +709,7 @@ function translatePage() {
             dashboardList.innerHTML = '';
 
             if (dashboards.length === 0) {
-                dashboardList.innerHTML = `<div style="text-align:center; padding:3rem 0; color:var(--text-dark); font-style:italic;">${escapeHtml(t('empty_dashboards'))}</div>`;
+                dashboardList.innerHTML = `<div style="text-align:center; padding:3rem 0; color:var(--text-dark); font-style:italic;">${window.PATTY.escapeHtml(text.t('empty_dashboards'))}</div>`;
                 return;
             }
 
@@ -799,25 +717,25 @@ function translatePage() {
                 const card = document.createElement('div');
                 card.className = 'dashboard-item-card';
 
-                const updateDate = d.updatedAt ? window.PATTY.formatDateTime(d.updatedAt) : t('date_unknown');
+                const updateDate = d.updatedAt ? window.PATTY.formatDateTime(d.updatedAt) : text.t('date_unknown');
 
                 card.innerHTML = `
                     <div class="dashboard-info">
-                        <span class="dashboard-name">${escapeHtml(d.name)}</span>
+                        <span class="dashboard-name">${window.PATTY.escapeHtml(d.name)}</span>
                         <div class="dashboard-meta">
                             <i class="fa-regular fa-clock"></i>
-                            <span>${escapeHtml(tFill('updated_at', { date: updateDate }))}</span>
+                            <span>${window.PATTY.escapeHtml(text.fill('updated_at', { date: updateDate }))}</span>
                         </div>
                     </div>
                     <div class="dashboard-actions">
-                        <button type="button" class="btn-action" onclick="viewDashboardHtml('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-code"></i> ${escapeHtml(t('btn_view_code'))}
+                        <button type="button" class="btn-action" onclick="dashboardsPage.viewDashboardHtml('${escapeJsAttr(d.name)}')">
+                            <i class="fa-solid fa-code"></i> ${window.PATTY.escapeHtml(text.t('btn_view_code'))}
                         </button>
-                        <button type="button" class="btn-action" onclick="downloadDashboard('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-circle-down"></i> ${escapeHtml(t('btn_download'))}
+                        <button type="button" class="btn-action" onclick="dashboardsPage.downloadDashboard('${escapeJsAttr(d.name)}')">
+                            <i class="fa-solid fa-circle-down"></i> ${window.PATTY.escapeHtml(text.t('btn_download'))}
                         </button>
-                        <button type="button" class="btn-action danger" onclick="deleteDashboard('${escapeJsAttr(d.name)}')">
-                            <i class="fa-solid fa-trash-can"></i> ${escapeHtml(t('btn_delete'))}
+                        <button type="button" class="btn-action danger" onclick="dashboardsPage.deleteDashboard('${escapeJsAttr(d.name)}')">
+                            <i class="fa-solid fa-trash-can"></i> ${window.PATTY.escapeHtml(text.t('btn_delete'))}
                         </button>
                     </div>
                 `;
@@ -855,12 +773,11 @@ function translatePage() {
 
             if (!name) return;
             if (!uploadedHtmlContent) {
-                showToast(t('toast_file_required'), "error");
+                window.PATTY.toast(text.t('toast_file_required'), "error");
                 return;
             }
 
             const isActiveFragment = window.PATTY.current();
-            const texts = capture(['toast_upload_success', 'toast_upload_error', 'toast_upload_network_error'], { name });
             formLoading.classList.add('active');
             try {
                 const res = await fetch('/api/dashboards', {
@@ -870,21 +787,21 @@ function translatePage() {
                 });
 
                 if (res.ok) {
-                    showToast(texts.toast_upload_success);
+                    window.PATTY.toast(text.fill('toast_upload_success', { name }));
                     if (!isActiveFragment()) return;
                     // Reset fields
                     nameField.value = '';
-                    uploadFilename.textContent = t('no_file_selected');
+                    uploadFilename.textContent = text.t('no_file_selected');
                     uploadFilename.style.display = 'none';
                     document.getElementById('dash-file').value = '';
                     uploadedHtmlContent = '';
                     await loadDashboards();
                 } else {
-                    showToast(texts.toast_upload_error, "error");
+                    window.PATTY.toast(text.t('toast_upload_error'), "error");
                 }
             } catch (err) {
                 console.error("Error uploading dashboard:", err);
-                showToast(texts.toast_upload_network_error, "error");
+                window.PATTY.toast(text.t('toast_upload_network_error'), "error");
             } finally {
                 if (isActiveFragment()) formLoading.classList.remove('active');
             }
@@ -903,16 +820,16 @@ function translatePage() {
                 if (res.ok) {
                     const { html } = await res.json();
                     if (!isActiveFragment()) return;
-                    document.getElementById('modal-code-title').innerHTML = `<i class="fa-solid fa-code"></i> ${escapeHtml(tFill('modal_code_title', { name }))}`;
+                    document.getElementById('modal-code-title').innerHTML = `<i class="fa-solid fa-code"></i> ${window.PATTY.escapeHtml(text.fill('modal_code_title', { name }))}`;
                     document.getElementById('modal-code-viewer').textContent = html;
                     openModal('modal-view-code');
                 } else {
-                    showToast(t('toast_code_error'), "error");
+                    window.PATTY.toast(text.t('toast_code_error'), "error");
                 }
             } catch (err) {
                 console.error("Error reading dashboard code:", err);
                 if (!isActiveFragment()) return;
-                showToast(t('toast_code_network_error'), "error");
+                window.PATTY.toast(text.t('toast_code_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -920,25 +837,24 @@ function translatePage() {
 
         // Send request to delete dashboard
         async function deleteDashboard(name) {
-            if (!confirm(tFill('confirm_delete_dashboard', { name }))) {
+            if (!confirm(text.fill('confirm_delete_dashboard', { name }))) {
                 return;
             }
             const isActiveFragment = window.PATTY.current();
-            const texts = capture(['toast_delete_success', 'toast_delete_error', 'toast_delete_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`, {
                     method: 'DELETE'
                 });
                 if (res.ok) {
-                    showToast(texts.toast_delete_success);
+                    window.PATTY.toast(text.fill('toast_delete_success', { name }));
                     if (isActiveFragment()) await loadDashboards();
                 } else {
-                    showToast(texts.toast_delete_error, "error");
+                    window.PATTY.toast(text.t('toast_delete_error'), "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
-                showToast(texts.toast_delete_network_error, "error");
+                window.PATTY.toast(text.t('toast_delete_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
@@ -949,7 +865,6 @@ function translatePage() {
             // Same reasoning as viewDashboardHtml: GET /ui/:name serves the shell, not this
             // dashboard's own fragment — read GET /api/dashboards/:name's `html` field instead.
             const isActiveFragment = window.PATTY.current();
-            const texts = capture(['toast_download_started', 'toast_download_error', 'toast_download_network_error'], { name });
             listLoading.classList.add('active');
             try {
                 const res = await fetch(`/api/dashboards/${encodeURIComponent(name)}`);
@@ -961,26 +876,16 @@ function translatePage() {
                     link.download = `${name}.html`;
                     link.click();
                     URL.revokeObjectURL(link.href);
-                    showToast(texts.toast_download_started);
+                    window.PATTY.toast(text.fill('toast_download_started', { name }));
                 } else {
-                    showToast(texts.toast_download_error, "error");
+                    window.PATTY.toast(text.t('toast_download_error'), "error");
                 }
             } catch (err) {
                 console.error("Error downloading file:", err);
-                showToast(texts.toast_download_network_error, "error");
+                window.PATTY.toast(text.t('toast_download_network_error'), "error");
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
-        }
-
-        // HTML escaping
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;")
-                      .replace(/</g, "&lt;")
-                      .replace(/>/g, "&gt;")
-                      .replace(/"/g, "&quot;")
-                      .replace(/'/g, "&#039;");
         }
 
         // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
@@ -991,11 +896,11 @@ function translatePage() {
         // attribute layer, survives that decode step correctly for both layers.
         function escapeJsAttr(str) {
             if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         }
 
         // Bootstrap load
-        translatePage();
+        text.translate();
         loadDashboards();
 
 // ADR-027 Live-update listener
@@ -1008,5 +913,5 @@ window.onAppDataChanged = function(entities) {
         loadDashboards();
     }
 };
-
+})();
 </script>

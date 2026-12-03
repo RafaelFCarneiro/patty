@@ -8,6 +8,7 @@ import { CURRENCIES } from '../../../src/diplomat/db/seed/currencies.js';
 // do — the fragment is a browser-global script with no module system, so this is the only way to
 // run the deployed code instead of a re-implementation.
 const MONEY_JS_PATH = fileURLToPath(new URL('../../../ui/money.js', import.meta.url));
+const APP_JS_PATH = fileURLToPath(new URL('../../../ui/app.js', import.meta.url));
 const dashboardPath = (name: string) => fileURLToPath(new URL(`../../../ui/dashboards/${name}.html`, import.meta.url));
 
 type Listener = (event: { target: StubElement }) => void;
@@ -77,7 +78,7 @@ export const makeStubElement = (): StubElement => {
 export type MarkupNode = {
   attributes: Record<string, string>;
   textContent: string;
-  placeholder: string;
+  readonly placeholder: string;
   getAttribute: (name: string) => string | null;
   setAttribute: (name: string, value: string) => void;
   querySelector: () => null;
@@ -91,7 +92,9 @@ const markupNodesOf = (html: string): MarkupNode[] =>
     return {
       attributes,
       textContent: '',
-      placeholder: '',
+      get placeholder() {
+        return attributes.placeholder ?? '';
+      },
       getAttribute: (name) => attributes[name] ?? null,
       setAttribute(name, value) {
         attributes[name] = value;
@@ -116,21 +119,122 @@ const makeStubDocument = (nodes: MarkupNode[] = []) => {
   };
 };
 
+export type Toast = { message: string; kind: string };
+
+export type Translator = {
+  t(key: string): string;
+  fill(key: string, values: Record<string, unknown>): string;
+  translate(root?: unknown): void;
+};
+export type ShellHelpers = {
+  i18n(table: unknown): Translator;
+  escapeHtml(text: unknown): string;
+  toast(message: string, kind?: string): void;
+  locale: string;
+};
+
+const LANGUAGE_BY_TAG: Record<string, string> = { 'pt-BR': 'pt', es: 'es', 'en-US': 'en' };
+const TOAST_CONTAINER_ID = 'shell-toast-container';
+const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#039;': "'" };
+
+// The page that is toasting right now: the shell's one container hands each toast to the sandbox that called it.
+let toastSink: Toast[] = [];
+
+const toastOf = (element: StubElement): Toast => ({
+  message: (/<span>([\s\S]*)<\/span>/.exec(element.innerHTML)?.[1] ?? '').replace(
+    /&(?:amp|lt|gt|quot|#039);/g,
+    (entity) => HTML_ENTITIES[entity] ?? entity,
+  ),
+  kind: element.className.replace('toast ', ''),
+});
+
+// The helpers the shell hands every dashboard (i18n, escapeHtml, toast) are the ones of the real ui/app.js, booted
+// once per language against stubbed endpoints, so a page is tested against the shell it ships with.
+export const bootShellHelpers = async (
+  language: string,
+  {
+    container = { ...makeStubElement(), appendChild: (child: StubElement) => void toastSink.push(toastOf(child)) },
+    timer = setTimeout,
+  }: { container?: StubElement | null; timer?: (callback: () => void, ms: number) => unknown } = {},
+): Promise<ShellHelpers> => {
+  let onReady: (() => void) | undefined;
+  const elements = new Map<string, StubElement>();
+  const document = {
+    title: '',
+    getElementById: (id: string) =>
+      id === TOAST_CONTAINER_ID ? container : (elements.get(id) ?? elements.set(id, makeStubElement()).get(id)),
+    querySelector: () => makeStubElement(),
+    querySelectorAll: () => [],
+    createElement: () => makeStubElement(),
+    addEventListener: (type: string, handler: () => void) => {
+      if (type === 'DOMContentLoaded') onReady = handler;
+    },
+    body: { ...makeStubElement(), getAttribute: () => null },
+    documentElement: { lang: 'en' },
+  };
+  const bodies: Record<string, unknown> = { '/api/status': { locale: language }, '/api/currencies': [] };
+  const sandbox: Record<string, unknown> = {
+    document,
+    console: { ...console, error() {} },
+    fetch: (url: string) =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(bodies[url.split('?')[0] ?? ''] ?? []) }),
+    Intl,
+    Number,
+    Object,
+    Math,
+    Array,
+    Promise,
+    Date,
+    String,
+    JSON,
+    encodeURIComponent,
+    decodeURIComponent,
+    setTimeout: timer,
+    clearTimeout,
+    location: { pathname: '/ui/overview', search: '' },
+    history: { pushState() {} },
+    addEventListener() {},
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox);
+  vm.runInContext(readFileSync(APP_JS_PATH, 'utf-8'), sandbox);
+  onReady?.();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return sandbox.PATTY as ShellHelpers;
+};
+
+const shellHelpers = new Map(
+  await Promise.all(
+    Object.values(LANGUAGE_BY_TAG).map(async (language) => [language, await bootShellHelpers(language)] as const),
+  ),
+);
+
+// The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
+export const stillOnScreenShell = () => ({ current: () => () => true, toast: () => undefined });
+
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 
+const SCOPE_ACCESSOR = '__pageScope';
+const SCOPE_VALUE = '__pageScopeValue';
+
 export type FragmentSandbox = {
-  // A browser-global script's top-level names, read and driven by the tests.
+  // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.
   sandbox: Record<string, any>;
+  // The page's private tables, state and functions, read and set by name (see scopeOf).
+  scope: Record<string, any>;
   document: ReturnType<typeof makeStubDocument>;
   // Runs the fragment's script again in the same window, as the shell does when the page is navigated back to.
   reload(): void;
   // Starts another load of the dashboard, as the shell does: functions from PATTY.current() taken before turn false.
   supersede(): void;
-  // Navigates to another dashboard, as the shell does: the other fragment's script runs in the same window, so its
-  // globals (t, TRANSLATIONS, showToast, …) replace this fragment's.
+  // Navigates to another dashboard, as the shell does: the other fragment's script runs in the same window while this
+  // page's own requests are still in flight.
   replaceWith(other: string): void;
-  // The page's own elements, when loaded with `markup: true`: translatePage writes its texts into them.
+  // The page's own elements, when loaded with `markup: true`: the shell's translate writes its texts into them.
   markupNodes: MarkupNode[];
+  // The messages the page showed through the shell, oldest first.
+  toasts: Toast[];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -192,11 +296,22 @@ export const loadFragment = (
   sandbox.location = { pathname: `/ui/${name}`, search: '' };
   sandbox.history = { pushState() {} };
   sandbox.__appCurrencies = currencyMetadata;
-  // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag) and current(), a function
-  // that stays true while the load that took it is the one on screen.
+  // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag), current() — a function that
+  // stays true while the load that took it is the one on screen — and the shell's own i18n, escapeHtml and toast.
   let loadTicket = 0;
+  const toasts: Toast[] = [];
+  const helpers = shellHelpers.get(LANGUAGE_BY_TAG[locale ?? ''] ?? 'en') as ShellHelpers;
   sandbox.PATTY = {
-    locale,
+    locale: helpers.locale,
+    i18n: (table: unknown) => {
+      const translator = helpers.i18n(table);
+      return { ...translator, translate: (root: unknown = document) => translator.translate(root) };
+    },
+    escapeHtml: helpers.escapeHtml,
+    toast: (message: string, kind?: string) => {
+      toastSink = toasts;
+      helpers.toast(message, kind);
+    },
     // Stands in for the shell's Intl formatter: a recognizable text that differs from toLocaleString.
     formatDateTime: (value: string) => `[${locale}] ${value}`,
     current: () => {
@@ -209,25 +324,45 @@ export const loadFragment = (
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox, { filename: MONEY_JS_PATH });
   if (baseCurrency) (sandbox.setBaseCurrency as (code: string) => void)(baseCurrency);
 
-  const html = readFileSync(dashboardPath(name), 'utf-8');
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
-  const scriptOf = (page: string) =>
-    readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
-  const reload = () => void vm.runInContext(script, sandbox, { filename: dashboardPath(name) });
-  reload();
+  // A page keeps its tables, state and functions inside an IIFE; the test reaches them through a direct eval planted
+  // at the end of that scope, so the shipped markup stays as it is and a test can still read or set a page's state.
+  const scopeOf = (page: string) => {
+    const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+    const close = script.lastIndexOf('})();');
+    if (!script.trimStart().startsWith('(function () {') || close === -1) return script;
+    return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
+  };
+  let evaluate: (source: string) => unknown = () => undefined;
+  const run = (page: string) => {
+    vm.runInContext(scopeOf(page), sandbox, { filename: dashboardPath(page) });
+    evaluate = sandbox[SCOPE_ACCESSOR] as typeof evaluate;
+  };
+  const scope = new Proxy({} as Record<string, any>, {
+    get: (_target, key: string) => evaluate(key),
+    set: (_target, key: string, value) => {
+      sandbox[SCOPE_VALUE] = value;
+      evaluate(`${key} = window.${SCOPE_VALUE}`);
+      return true;
+    },
+  });
+  run(name);
   return {
     sandbox,
+    scope,
     document,
     charts,
     markupNodes,
+    toasts,
     reload: () => {
       loadTicket += 1;
-      reload();
+      run(name);
     },
     supersede: () => void (loadTicket += 1),
     replaceWith: (other) => {
       loadTicket += 1;
-      vm.runInContext(scriptOf(other), sandbox, { filename: dashboardPath(other) });
+      const own = evaluate;
+      run(other);
+      evaluate = own;
     },
   };
 };

@@ -101,7 +101,7 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   its own thin `formatCurrency` wrapper
   locally (calling `window.formatMoney`) plus a one-line `formatMultiCurrency(map, delimiter)` that just
   delegates to `formatMultiCurrencyWith(map, formatCurrency, delimiter)` — `formatCurrency` needs the
-  fragment's own resolved UI locale (`currentLocale`), which this shell-loaded, load-once module has no
+  fragment's own UI language (`window.PATTY.locale`), which this shell-loaded, load-once module has no
   access to, so the delegation is the only way to reuse the shared sort/fallback logic without also sharing
   that locale dependency.
 - **`ui/dashboards/*.html`** (ADR-027 Phase 2) — the default dashboard fragments, one file per default,
@@ -185,10 +185,12 @@ overrides (every user sets both, just to different values) while its `width`/`he
 Several components turned out too structurally divergent to share a *full* base safely under this rule:
 `dashboards.html`'s `.modal-card`/`.modal-header`/`.btn-close-modal` (a different markup shape from every
 other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s name with the lifted base), and
-the `.toast` implementations in `categories.html`/`dashboards.html` (solid background, no backdrop-filter, a
-different animation) and `tags.html`/`overview.html` (each with their own container geometry or, for
-`overview.html`, no container at all — a single persistent `.toast` element toggled by a `.show` class
-instead). These four still inherit the handful of `.toast`/`.toast-container` properties that *are* universal
+the `.toast` implementations in `categories.html` (solid background, no backdrop-filter, a different
+animation) and `overview.html` (no container at all — a single persistent `.toast` element toggled by a `.show`
+class instead). The messages of `cards.html`, `budget.html`, `tags.html` and `dashboards.html` come from the
+shell's own toast container (`PATTY.toast`, below), styled by `app.css`. `accounts.html`, `categories.html`,
+`overview.html` and `pending.html` keep their own toast code, and fall back to `PATTY.toast` when their own container
+is no longer in the page (a write finishing after navigation). They still inherit the handful of `.toast`/`.toast-container` properties that *are* universal
 across every consumer (`align-items`, `border`, `border-radius`, `display`, `gap`) from `app.css`'s base —
 they're not fully self-contained — but every property specific to their own divergent shape (background,
 animation, timing, sizing, container geometry) stays in their own `<style>` block, declared explicitly, so
@@ -246,8 +248,8 @@ every guide class against `ui/app.css`):
   reachable.
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
-  `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime }`, all `Intl`
-  with that tag.
+  `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, escapeHtml,
+  toast, current }`; the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
@@ -261,10 +263,29 @@ every guide class against `ui/app.css`):
     needs no refresh logic. A base-currency-only change is forwarded to `window.onAppDataChanged` as before. History
     navigation before the shell is ready is ignored: boot loads whatever the URL names by then, and only the latest
     dashboard load renders.
+  - The legacy dashboards (`accounts`, `categories`, `comparative`, `overview`, `pending`, `projections`) take
+    `current()` before `checkLocale()`'s `/api/status` call and return before `translatePage()` if the dashboard was
+    replaced meanwhile.
   - `window.PATTY.current()` returns a function that stays true only while the dashboard load that took it is still
-    the one on screen (the shell bumps a load counter in `loadDashboard`). A dashboard's top-level variables are
-    shared with the next load of the page, so after an `await` a fragment checks that function before touching the
-    page or its variables (`cards.html` does in its initial load, default-bill check and bill load).
+    the one on screen (the shell bumps a load counter in `loadDashboard`). After an `await` a fragment checks that
+    function before touching the page, which a reload of the same dashboard has replaced (`cards.html` does in its
+    initial load, default-bill check and bill load).
+  - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that
+    table and to the shell language at the call (`en`, `pt` or `es`, `en` when the table has none). `t` returns the
+    key itself for a key the table lacks; `fill` replaces each `{name}` of the text with its value, verbatim (`$&`
+    stays literal); `translate` writes `data-i18n` as text (escaped when a leading icon is kept), `data-i18n-placeholder`,
+    `data-i18n-title` and `data-i18n-aria-label` inside `root`. A request that outlives its page still reads that
+    page's own table, whatever dashboard is on screen by then.
+  - `window.PATTY.escapeHtml(text)` escapes `& < > " '`; `null` and `undefined` read as empty text. `text.fill` does
+    not escape, so wrap its result in `escapeHtml` before putting it into HTML.
+  - `window.PATTY.toast(message, kind = 'success')` shows an escaped message (kind `success`, `error` or `info`) in
+    the shell's one toast container (`#shell-toast-container`, styled by `app.css`; a silent no-op if the page has no
+    such container) and dismisses it after a few
+    seconds, so it shows whichever dashboard is on screen when a write completes.
+- **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
+  markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
+  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`), and the handlers call through it
+  (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background. A chart sits in a `.chart-box` with `maintainAspectRatio: false`.
@@ -445,10 +466,12 @@ edit form (read-only) shows the card's own currency, and every fallback is `DEFA
 ## Dashboard text and the PATTY language
 
 Every visible string of a bundled dashboard comes from its i18n table (`data-i18n`, `data-i18n-placeholder`, or
-`t(...)`/`tFill(...)` in script, with `{placeholders}` filled by `tFill`). A fragment takes its language from
-`window.PATTY.locale` once, when it renders (`pt-BR` → `pt`, `es` → `es`, `en-US` → `en` in its table); a language
-change reloads the dashboard, so there is no in-place refresh and no locale fetch of its own.
+`text.t(...)`/`text.fill(...)` in script, with `{placeholders}` filled by `text.fill`), where
+`const text = window.PATTY.i18n(TRANSLATIONS)` binds the table to the shell language once, when the page renders; a
+language change reloads the dashboard, so there is no in-place refresh and no locale fetch of its own. A message goes
+through `window.PATTY.toast`, so a write that completes after the person moved to another dashboard still reports in
+its own page's words.
 `test/unit/ui/dashboard-i18n.test.ts` fails on hard-coded element text, labels, option text, placeholders and
-titles, on literals passed to `showToast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
+titles, on literals passed to `toast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
 Portuguese-only words or accents outside the table. Every dashboard not in the test's `NOT_YET_TRANSLATED` list
 passes it, and that list only shrinks.
