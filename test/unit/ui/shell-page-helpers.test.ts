@@ -193,7 +193,9 @@ describe('the shell toast container', () => {
     expect(rule).toContain('position: static;');
     expect(rule).toContain('transition: none;');
     expect(rule).toContain('box-sizing: border-box;');
-    expect(rule).toContain('100vw');
+    expect(rule).toContain('max-width: min(340px, calc(100vw - 4rem));');
+    expect(rule).toContain('min-width: min(280px, calc(100vw - 4rem));');
+    expect(uiFile('app.css')).toContain('#shell-toast-container .toast.info {');
   });
 
   it('shows nothing and does not throw when the page has no container', async () => {

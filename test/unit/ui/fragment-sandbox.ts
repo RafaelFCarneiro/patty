@@ -162,9 +162,7 @@ export const bootShellHelpers = async (
   const document = {
     title: '',
     getElementById: (id: string) =>
-      id === TOAST_CONTAINER_ID
-        ? (container as StubElement)
-        : (elements.get(id) ?? elements.set(id, makeStubElement()).get(id)),
+      id === TOAST_CONTAINER_ID ? container : (elements.get(id) ?? elements.set(id, makeStubElement()).get(id)),
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
     createElement: () => makeStubElement(),
@@ -213,7 +211,7 @@ const shellHelpers = new Map(
 );
 
 // The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
-export const stillOnScreenShell = () => ({ current: () => () => true });
+export const stillOnScreenShell = () => ({ current: () => () => true, toast: () => undefined });
 
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 

@@ -257,8 +257,8 @@ specific environment, not the general-purpose fallback.
 - [ ] Every section has a loading, empty, and error branch.
 - [ ] Money, numbers and dates are formatted with `window.PATTY.*`, the script runs in an IIFE and exposes only the
       handlers its markup calls on `window.<name>Page`, and messages go through `window.PATTY.toast`; each chart sits
-      in a `.chart-box` with `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the fragment's own
-      `<style>` block.
+      in a `.chart-box` with `maintainAspectRatio: false`; the only classes used are the ones in rule 10 plus the
+      fragment's own `<style>` block.
 - [ ] The content is non-empty, does **NOT** start with `<!doctype html>` or have an `<html>` root (the shell
       owns that), and every inline `<script>` is syntactically valid.
 - [ ] The `patty:dashboard-manifest` comment is present, reflects the user's chosen perspectives, and

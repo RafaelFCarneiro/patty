@@ -341,6 +341,9 @@ header,
 /* The shell's own toasts (PATTY.toast); other dashboards' .toast rules keep only the base above. */
 #shell-toast-container .toast {
   position: static;
+  padding: 1rem 1.5rem;
+  background: rgba(20, 24, 43, 0.95);
+  color: #fff;
   transition: none;
   font-size: 0.85rem;
   font-weight: 500;
@@ -362,6 +365,10 @@ header,
 
 #shell-toast-container .toast.info {
   border-left: 4px solid var(--accent-primary);
+}
+
+#shell-toast-container .toast.info i {
+  color: var(--accent-primary);
 }
 
 #shell-toast-container .toast.success i {

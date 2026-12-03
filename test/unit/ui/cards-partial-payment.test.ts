@@ -472,8 +472,9 @@ describe('cards.html unfinished payments', () => {
 
     reload();
     showBill(scope);
-    const outgoing = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
     await sandbox.cardsPage.openPayModal();
+    const outgoing = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
+    expect(outgoing).toBeDefined();
     const inFlight = sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
 
     generation = 1;

@@ -40,8 +40,10 @@ describe('cards.html transaction drawer', () => {
     const item = renderCharge(charge('paid in cash'));
     expect(item).toBeDefined();
 
-    item?.click[0]?.({ target: { closest: () => ({}) } });
-    expect(item?.expanded).toBe(false);
+    ['button', '.action-btn', 'a'].forEach((selector) => {
+      item?.click[0]?.({ target: { closest: (asked: string) => (asked === selector ? {} : null) } });
+      expect(item?.expanded).toBe(false);
+    });
 
     item?.click[0]?.({ target: { closest: () => null } });
     expect(item?.expanded).toBe(true);

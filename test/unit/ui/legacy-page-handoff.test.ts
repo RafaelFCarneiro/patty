@@ -11,7 +11,8 @@ describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check that answers after
     const fragment = loadFragment(legacy, { locale: 'en-US' });
     fragment.sandbox.fetch = (url: string) =>
       later(20).then(() => ({ ok: true, json: () => Promise.resolve(url === '/api/status' ? { locale: 'pt' } : []) }));
-    fragment.sandbox.checkLocale?.();
+    expect(typeof fragment.sandbox.checkLocale).toBe('function');
+    fragment.sandbox.checkLocale();
     fragment.replaceWith(next);
     const selectors: string[] = [];
     const queried = fragment.document.querySelectorAll;
@@ -22,6 +23,20 @@ describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check that answers after
     expect(
       selectors.filter((selector) => selector.includes('select-custom') || selector.includes('data-i18n')),
     ).toEqual([]);
+  });
+});
+
+describe.each(LEGACY_WITH_LOCALE_CHECK)('%s.html locale check on the page still on screen', (legacy) => {
+  it('does translate the page, so the spy of the handoff test can see it', async () => {
+    const fragment = loadFragment(legacy, { locale: 'en-US' });
+    fragment.sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ locale: 'pt' }) });
+    const selectors: string[] = [];
+    const queried = fragment.document.querySelectorAll;
+    fragment.document.querySelectorAll = (selector: string) => (selectors.push(selector), queried(selector));
+
+    await fragment.sandbox.checkLocale();
+
+    expect(selectors.some((selector) => selector.includes('data-i18n'))).toBe(true);
   });
 });
 
@@ -37,7 +52,15 @@ describe.each(['categories', 'pending', 'accounts', 'overview'])(
 
       fragment.sandbox.showToast('Category created', 'success');
 
-      expect(fragment.toasts.map((toast) => toast.message)).toContain('Category created');
+      expect(fragment.toasts).toEqual([{ message: 'Category created', kind: 'success' }]);
+    });
+
+    it('keeps its own toast, not the shell one, while its container is on screen', () => {
+      const fragment = loadFragment(legacy, { locale: 'en-US' });
+
+      fragment.sandbox.showToast('Category created', 'success');
+
+      expect(fragment.toasts).toEqual([]);
     });
   },
 );
