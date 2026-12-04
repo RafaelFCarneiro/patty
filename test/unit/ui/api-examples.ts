@@ -21,7 +21,7 @@ export const ACCOUNT = AccountSchema.parse({
   initialBalance: 100,
 });
 
-export const ACCOUNT_BALANCE = AccountBalanceSchema.parse({
+const ACCOUNT_BALANCE = AccountBalanceSchema.parse({
   ...ACCOUNT,
   balance: 90,
   income: 0,

@@ -148,8 +148,8 @@ const responseSchemaOf = (definition: RouteDefinition, status: number): Schema =
   return schema;
 };
 
-// Every error the API replies with is one of these three buckets by status (wire/out/errors.ts), whichever route
-// sends it, and a route need not declare the statuses it can answer with.
+// The 404, 409 and 422 replies the tests give are the error buckets of wire/out/errors.ts, whichever route sends them;
+// api-contract.test.ts holds every route's declared schema for those statuses to be the bucket itself.
 const ERROR_BUCKETS: Record<number, Schema> = {
   [STATUS.notFound]: NotFoundErrorOut,
   [STATUS.conflict]: ConflictErrorOut,
@@ -210,7 +210,7 @@ const tracked = (value: unknown, steps: string[], onRead: (steps: string[]) => v
 const jsonReply = (status: number, body: unknown) =>
   Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
-export type Contract = {
+type Contract = {
   /** The page's fetch: records every request and answers what `serve` / `refuse` gave its route. */
   fetch: (url: string, init?: Init) => Promise<unknown>;
   /**
@@ -219,8 +219,7 @@ export type Contract = {
    */
   serve: (method: string, path: string, example: unknown, status?: number) => Contract;
   /**
-   * Answers the route with an error reply whose body is parsed by the schema the route declares for that status, or
-   * by the status's error bucket when it declares none.
+   * Answers the route with an error reply whose body is parsed by the error bucket of that status.
    */
   refuse: (method: string, path: string, status: number, error: unknown) => Contract;
   sent: Sent[];
@@ -247,13 +246,15 @@ export const contract = (): Contract => {
       const schema = responseSchemaOf(definition, status);
       const produce = typeof example === 'function' ? (example as (url: string) => unknown) : () => example;
       if (typeof example !== 'function') schema.parse(example);
+      reads.delete(routeKey(definition));
       answers.set(routeKey(definition), { kind: 'ok', status, produce, schema });
       return self;
     },
     refuse(method, path, status, error) {
       const definition = route(method, path);
-      const schema = declaredResponse(definition, status) ?? bucketOf(status);
+      const schema = bucketOf(status);
       const body = schema.parse({ error });
+      reads.delete(routeKey(definition));
       answers.set(routeKey(definition), { kind: 'refused', status, body, shapes: shapesOf(schema, body) });
       return self;
     },

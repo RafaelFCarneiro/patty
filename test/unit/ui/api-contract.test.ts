@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TAG } from './api-examples.js';
+import { documentationContext } from '../../../src/diplomat/http/context.js';
+import { buildRouteDefinitions } from '../../../src/diplomat/http/routes.js';
+import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../../src/wire/out/errors.js';
 import { conflict, validation } from '../../../src/models/error.js';
 import { tagErrors } from '../../../src/models/tag.js';
 import { contract, PATH, parsedError, requestIssues, STATUS } from './api-contract.js';
@@ -114,5 +117,28 @@ describe('api-contract: what a response is held to', () => {
     const api = contract();
     await expect(api.fetch(PATH.tags)).rejects.toThrow();
     expect(api.violations()).toEqual(['GET /api/tags: no answer was given for this route']);
+  });
+});
+
+describe('api-contract: the error replies the tests give', () => {
+  const BUCKETS = {
+    [STATUS.notFound]: NotFoundErrorOut,
+    [STATUS.conflict]: ConflictErrorOut,
+    [STATUS.unprocessable]: ValidationErrorOut,
+  };
+
+  it('are the schema every mounted route declares for that status, so a divergent route fails here', () => {
+    const divergent = buildRouteDefinitions(documentationContext('0.0.0-test')).flatMap((route) =>
+      Object.entries(BUCKETS)
+        .filter(([status]) => status in route.responses)
+        .filter(([status, bucket]) => {
+          const declared = (route.responses as Record<string, { content?: Record<string, { schema: unknown }> }>)[
+            status
+          ];
+          return declared?.content?.['application/json']?.schema !== bucket;
+        })
+        .map(([status]) => `${route.method.toUpperCase()} ${route.path} ${status}`),
+    );
+    expect(divergent).toEqual([]);
   });
 });
