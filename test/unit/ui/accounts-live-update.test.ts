@@ -66,11 +66,17 @@ describe('accounts.html onAppDataChanged', () => {
 
   it('adds no document listener when it refetches: the page registers its two once per load', async () => {
     const { fragment, listeners } = loadRecording();
-    expect(listeners.map((entry) => entry.type).sort()).toEqual(['click', 'keydown']);
-
+    const body = (url: string) =>
+      url === ACCOUNTS_PATH
+        ? [{ name: 'Main', type: 'checking', currency: 'USD', initialBalance: 1 }]
+        : url === '/api/categories'
+          ? [{ name: 'Food' }]
+          : { balances: [], items: [] };
+    fragment.sandbox.fetch = (url: string) => Promise.resolve({ ok: true, json: () => Promise.resolve(body(url)) });
+    await fragment.scope.fetchInitialData();
     fragment.sandbox.onAppDataChanged([TRANSACTION_ENTITY_TAG]);
-    fragment.sandbox.onAppDataChanged([ACCOUNT_ENTITY_TAG]);
-    await later(5);
+    await later(20);
+    await fragment.scope.fetchInitialData();
 
     expect(listeners.map((entry) => entry.type).sort()).toEqual(['click', 'keydown']);
   });

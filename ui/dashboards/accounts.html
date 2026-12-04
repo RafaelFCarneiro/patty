@@ -901,7 +901,7 @@
                     <i class="fa-solid fa-wallet" style="color: var(--accent-primary);"></i>
                     <span data-i18n="accounts_title">Bank Accounts</span>
                 </div>
-                <!-- Consolidated net worth (ADR-026 Phase 3) -->
+                <!-- Consolidated net worth -->
                 <div class="net-worth-summary" id="net-worth-summary" style="display:none;"></div>
                 <!-- Account Type Pills -->
                 <div class="type-filter-pills" id="type-pills">
@@ -1698,8 +1698,6 @@ function selectAccountTypeFilter(type) {
     renderAccountsGrid();
 }
 
-// The combobox of a modal: its text input, the hidden input that holds the chosen value, and the option list.
-// Built once per load; the options are replaced when the accounts or categories are fetched again.
 function initSearchableSelect(wrapperId, onSelect) {
     const base = wrapperId.replace(/-wrapper$/, '');
     const wrapper = document.getElementById(wrapperId);
@@ -1847,7 +1845,7 @@ async function fetchInitialData() {
         categories = [...rawCategories].sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
         fillFilterCategories();
         fillSearchableSelects();
-        activeAccount = accounts[0] || null;
+        activeAccount = accounts.find((a) => activeAccount && a.name === activeAccount.name) || accounts[0] || null;
         await loadBalances();
     } catch (err) {
         console.error('Error loading initial data', err);
@@ -1857,7 +1855,6 @@ async function fetchInitialData() {
     }
 }
 
-// The last day of the reference month, the day the projected balances are asked for.
 function projectedAsOf() {
     const month = Number(monthSelect.value);
     const year = Number(yearSelect.value);
@@ -1923,7 +1920,7 @@ function balanceOf(account) {
     return accountBalances.get(account.name) || { balance: account.initialBalance, projectedBalance: account.initialBalance };
 }
 
-// Hidden when the account is already in the base currency: its own currency stays the primary figure (ADR-026).
+// Hidden when the account is already in the base currency: its own currency stays the primary figure.
 function convertedHtml(account, balInfo) {
     if (!consolidatedNetWorth || account.currency === consolidatedNetWorth.baseCurrency) return '';
     if (!balInfo.converted) return `<div class="acc-converted-bal na">${escapeHtml(text.t('rate_missing'))}</div>`;
@@ -1975,18 +1972,13 @@ function renderAccountsGrid() {
     });
 }
 
-// Every page of the account's transactions for the reference month.
 async function fetchMonthTransactions(accountName) {
     let items = [];
     let cursor = null;
+    const month = String(Number(monthSelect.value));
+    const year = String(Number(yearSelect.value));
     do {
-        const query = new URLSearchParams({
-            month: String(Number(monthSelect.value)),
-            year: String(Number(yearSelect.value)),
-            account: accountName,
-            sort: 'date',
-            dir: 'desc',
-        });
+        const query = new URLSearchParams({ month, year, account: accountName, sort: 'date', dir: 'desc' });
         if (cursor) query.set('cursor', cursor);
         const res = await fetch(`${Api.transactions}?${query.toString()}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2051,7 +2043,6 @@ function categoryLabelOf(tx) {
     return tx.categoryName || text.t('uncategorized');
 }
 
-// The other account of a transfer, seen from the one on screen.
 function counterpartOf(tx) {
     return tx.fromAccount === activeAccount.name ? tx.toAccount : tx.fromAccount;
 }
@@ -2172,7 +2163,6 @@ function setTransactionType(prefix, type) {
     });
 }
 
-// The first day of the reference month, the default date of a new entry.
 function firstDayOfReferenceMonth() {
     return `${Number(yearSelect.value)}-${pad2(Number(monthSelect.value))}-01`;
 }
@@ -2187,7 +2177,6 @@ function openAddTxModal() {
     openModal('modal-add-tx');
 }
 
-// Message of a refused write: the server's own, else the page's wording for it.
 async function refusalMessage(res, fallbackKey) {
     const body = await res.json().catch(() => ({}));
     return (body && body.error && body.error.message) || text.t(fallbackKey);
@@ -2255,7 +2244,6 @@ function openAddTransferModal() {
     openModal('modal-add-transfer');
 }
 
-// The destination accounts: same currency as the source, and not the source itself.
 function handleTransferSourceChange() {
     const sourceName = document.getElementById('tf-from').value;
     const source = accounts.find((a) => a.name === sourceName);
@@ -2400,7 +2388,6 @@ function datePickerOptions() {
     };
 }
 
-// The select-custom dropdowns replace the native selects of the header and the filters.
 function initCustomSelects() {
     document.querySelectorAll('select.select-custom').forEach((select) => {
         select.style.display = 'none';
@@ -2466,7 +2453,6 @@ function initCustomSelects() {
     });
 }
 
-// One click listener for the page: it closes the open custom selects and settles the comboboxes left behind.
 function handleDocumentClick(event) {
     document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
     searchableSelects.forEach((select) => {

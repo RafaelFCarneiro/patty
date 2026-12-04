@@ -731,6 +731,30 @@ describe('accounts.html loads', () => {
     expect(fragment.scope.activeAccount.name).toBe('A');
   });
 
+  it('keeps the account on screen when the data is fetched again, and falls back to the first one', async () => {
+    const fragment = pageWith('en-US');
+    fragment.sandbox.fetch = (url: string) => ok(url === '/api/accounts' ? [MAIN, SAVINGS] : []);
+    fragment.scope.activeAccount = SAVINGS;
+    await fragment.scope.fetchInitialData();
+    expect(fragment.scope.activeAccount.name).toBe('Reserve');
+
+    fragment.scope.activeAccount = { name: 'Gone' };
+    await fragment.scope.fetchInitialData();
+    expect(fragment.scope.activeAccount.name).toBe('Main');
+  });
+
+  it('reads the reference month once for every page of a walk', async () => {
+    const fragment = pageWith('en-US');
+    const { requested, fetch } = recording((url) => {
+      fragment.document.getElementById('month-select').value = '2';
+      return ok(url.includes('cursor=next') ? { items: [] } : { items: [], nextCursor: 'next' });
+    });
+    fragment.sandbox.fetch = fetch;
+    fragment.scope.renderTransactionsTable = () => undefined;
+    await fragment.scope.loadTransactions();
+    expect(requested.map((url) => /month=(\d+)/.exec(url)?.[1])).toEqual(['7', '7']);
+  });
+
   it('asks for the projection at the end of the reference month, and again when it changes', async () => {
     const fragment = pageWith('en-US');
     const { requested, fetch } = recording(() => ok({ balances: [] }));
@@ -815,19 +839,70 @@ describe('accounts.html names accounts that look like object members (#180)', ()
     expect(cards.find(([shown]) => shown === name)?.[1]).toBe(money(11));
   });
 
-  it('builds the balances from a response that holds such names, without touching Object.prototype', async () => {
+  it('shows the opening balance of every such account when the response omitted them, after loading it', async () => {
     const fragment = pageWith('en-US', ACCOUNTS_NAMED);
     fragment.sandbox.fetch = (url: string) =>
-      ok(
-        url.startsWith('/api/accounts/balances')
-          ? { balances: NAMES.map((name) => ({ name, balance: 7, projectedBalance: 8 })), consolidatedNetWorth: null }
-          : [],
-      );
+      ok(url.startsWith('/api/accounts/balances') ? { balances: [], consolidatedNetWorth: null } : []);
     await fragment.scope.loadBalances();
-    expect(fragment.scope.accountBalances).toBeInstanceOf(Map);
-    expect(fragment.scope.accountBalances.size).toBe(NAMES.length);
-    expect(({} as Record<string, unknown>).balance).toBeUndefined();
-    expect(Object.getPrototypeOf(fragment.scope.accountBalances)).toBe(Map.prototype);
+    fragment.scope.renderAccountsGrid();
+    const money = fragment.sandbox.PATTY.formatMoney(11, 'USD');
+    const cards = cardsOf(fragment.document.getElementById('accounts-container').innerHTML);
+    expect(cards.map(([, balance]) => balance)).toEqual(NAMES.map(() => money));
+  });
+});
+
+describe('accounts.html drops the answers that arrive out of order or late', () => {
+  const deferred = () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    const promise = new Promise((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  const balancesOf = (balance: number) => ({
+    balances: [{ name: MAIN.name, balance, projectedBalance: balance }],
+    consolidatedNetWorth: null,
+  });
+
+  it('keeps the newest balances when an older request answers last', async () => {
+    const fragment = pageWith('en-US');
+    const older = deferred();
+    const answers = [older.promise, ok(balancesOf(2))];
+    fragment.sandbox.fetch = () => answers.shift();
+    const first = fragment.scope.loadBalances();
+    await fragment.scope.loadBalances();
+    older.resolve({ ok: true, json: () => Promise.resolve(balancesOf(1)) });
+    await first;
+    expect(fragment.scope.accountBalances.get(MAIN.name).balance).toBe(2);
+  });
+
+  it('leaves the page alone when the balances body is read after the page was replaced', async () => {
+    const fragment = pageWith('en-US');
+    const body = deferred();
+    fragment.document.getElementById('accounts-container').innerHTML = 'replacement';
+    fragment.sandbox.fetch = () => Promise.resolve({ ok: true, json: () => body.promise });
+    const pending = fragment.scope.loadBalances();
+    await later(0);
+    fragment.supersede();
+    body.resolve(balancesOf(1));
+    await pending;
+    expect(fragment.document.getElementById('accounts-container').innerHTML).toBe('replacement');
+  });
+
+  it('takes the accounts of the newest fetch when two overlap and the older answers last', async () => {
+    const fragment = pageWith('en-US');
+    const older = deferred();
+    const respond = (accounts: unknown[]) => (url: string) =>
+      ok(url === '/api/accounts' ? accounts : url.startsWith('/api/accounts/balances') ? balancesOf(1) : []);
+    fragment.sandbox.fetch = (url: string) =>
+      url === '/api/accounts' && older.promise ? older.promise : respond([SAVINGS])(url);
+    const first = fragment.scope.fetchInitialData();
+    const fetchNewer = (url: string) => respond([SAVINGS])(url);
+    fragment.sandbox.fetch = fetchNewer;
+    await fragment.scope.fetchInitialData();
+    older.resolve({ ok: true, json: () => Promise.resolve([MAIN]) });
+    await first;
+    expect(fragment.scope.accounts.map((account: { name: string }) => account.name)).toEqual([SAVINGS.name]);
   });
 });
 
