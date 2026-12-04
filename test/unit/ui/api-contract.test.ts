@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TAG } from './api-examples.js';
-import { contract, parsedError, requestIssues } from './api-contract.js';
+import { conflict, validation } from '../../../src/models/error.js';
+import { tagErrors } from '../../../src/models/tag.js';
+import { contract, PATH, parsedError, requestIssues, STATUS } from './api-contract.js';
 
 describe('api-contract: what a request is held to', () => {
   it('accepts a request its route takes, a body-less one included', () => {
@@ -28,6 +30,11 @@ describe('api-contract: what a request is held to', () => {
     expect(requestIssues({ method: 'GET', url: '/api/tags?sort=name' })).toHaveLength(1);
     expect(requestIssues({ method: 'GET', url: '/api/budgets/status?month=13&year=2026' })).toHaveLength(1);
     expect(requestIssues({ method: 'GET', url: '/api/budgets/status?month=7&year=2026' })).toEqual([]);
+  });
+
+  it('knows every route the server mounts, the system and investment ones included', () => {
+    expect(requestIssues({ method: 'GET', url: '/api/status' })).toEqual([]);
+    expect(requestIssues({ method: 'GET', url: '/api/portfolio' })).toEqual([]);
   });
 
   it('refuses a body on a route that takes none', () => {
@@ -65,7 +72,7 @@ describe('api-contract: what a response is held to', () => {
   });
 
   it('holds an error reply to the error schema of its status', async () => {
-    const api = contract().refuse('POST', '/api/tags', 409, { code: 'conflict' });
+    const api = contract().refuse('POST', PATH.tags, STATUS.conflict, conflict);
     const res = (await api.fetch('/api/tags', { method: 'POST', body: '{"name":"a"}' })) as {
       json: () => Promise<{ error: { code: string; message?: string } }>;
     };
@@ -76,6 +83,36 @@ describe('api-contract: what a response is held to', () => {
   });
 
   it('refuses an error that is not one the API sends', () => {
-    expect(() => parsedError(422, { code: 'validation' })).toThrow();
+    expect(() => parsedError(STATUS.unprocessable, { code: 'validation' })).toThrow();
+  });
+
+  const refusedRead = async (status: number, error: unknown, read: (body: any) => void) => {
+    const api = contract().refuse('DELETE', PATH.tagById, status, error);
+    const res = (await api.fetch('/api/tags/tag-1', { method: 'DELETE' })) as { json: () => Promise<unknown> };
+    read(await res.json());
+    return api.violations();
+  };
+
+  it('answers a status the route does not declare with the error schema of that status', async () => {
+    const violations = await refusedRead(STATUS.conflict, conflict, (body) => body.error.code);
+    expect(violations).toEqual([]);
+  });
+
+  it('holds the reads of an error to the shapes that parse that very body', async () => {
+    const onConflict = await refusedRead(STATUS.conflict, conflict, (body) => body.error.query);
+    expect(onConflict).toEqual(['DELETE /api/tags/:id 409: the page reads error.query, which the API never sends']);
+    const onDuplicate = await refusedRead(STATUS.conflict, tagErrors.duplicateName('work'), (body) => [
+      body.error.name,
+      body.error.issues,
+    ]);
+    expect(onDuplicate).toEqual(['DELETE /api/tags/:id 409: the page reads error.issues, which the API never sends']);
+    const onValidation = await refusedRead(STATUS.unprocessable, validation(['no']), (body) => body.error.issues);
+    expect(onValidation).toEqual([]);
+  });
+
+  it('reports a request that no answer was given for', async () => {
+    const api = contract();
+    await expect(api.fetch(PATH.tags)).rejects.toThrow();
+    expect(api.violations()).toEqual(['GET /api/tags: no answer was given for this route']);
   });
 });

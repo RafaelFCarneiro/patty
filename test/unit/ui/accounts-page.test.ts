@@ -1,15 +1,24 @@
+import { conflict, validation } from '../../../src/models/error.js';
+import { transactionErrors } from '../../../src/models/transaction.js';
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT, BALANCES, CATEGORY, TRANSACTION } from './api-examples.js';
-import { contract, parsedError, requestIssues } from './api-contract.js';
-import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+import { contract, parsedError, requestIssues, STATUS } from './api-contract.js';
+import {
+  LANGUAGES,
+  loadFragment,
+  submit,
+  tableOf,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 // ui/dashboards/accounts.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
 // unless a test gives it an answer, so the page's own first load stays dormant.
-type Fragment = ReturnType<typeof loadFragment>;
 type Init = { method?: string; body?: string };
 type Sent = { method: string; url: string; body?: unknown };
 
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 const refusedWith = (message?: string) => () =>
   Promise.resolve({
@@ -21,7 +30,6 @@ const refusedWith = (message?: string) => () =>
         : Promise.reject(new Error('not json')),
   });
 const offline = () => Promise.reject(new Error('offline'));
-const submit = { preventDefault() {} };
 const REFUSAL = 'Refused by the server';
 const TX_ID = 'tx-1';
 const RENT = 'Rent';
@@ -29,9 +37,6 @@ const RENT = 'Rent';
 const MAIN = { name: 'Main', type: 'checking', typeLabel: 'Checking', currency: 'USD', initialBalance: 100 };
 const SAVINGS = { name: 'Reserve', type: 'savings', typeLabel: 'Savings', currency: 'USD', initialBalance: 50 };
 const EURO = { name: 'Euro', type: 'checking', typeLabel: 'Checking', currency: 'EUR', initialBalance: 5 };
-
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
 
 // Wraps a fetch so that the writes the page sends and every URL it asks for are kept, in order.
 const recording = (answer: (url: string, init?: Init) => Promise<unknown>) => {
@@ -62,9 +67,7 @@ const pageWith = (locale: string, accounts: Record<string, unknown>[] = [MAIN, S
   fragment.scope.selectedTypeFilter = 'all';
   return fragment;
 };
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
 const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
     fragment.document.getElementById(id).value = value;
@@ -836,13 +839,13 @@ describe('accounts.html reads the REST shapes', () => {
   };
   // The error body is one the API's own error schema of that status parses, never a hand-made object.
   const refusal =
-    (error: unknown, status = 422) =>
+    (error: unknown, status: number = STATUS.unprocessable) =>
     () =>
       Promise.resolve({ ok: false, status, json: () => Promise.resolve(parsedError(status, error)) });
 
   it('shows the issues of a validation refusal and the operation its hint names', async () => {
     const messages = await sentAfter(
-      refusal({ code: 'validation', issues: ['Cannot delete a bill payment'], hint: 'use POST /api/bills/pay' }),
+      refusal({ ...validation(['Cannot delete a bill payment']), hint: 'use POST /api/bills/pay' }),
     );
     expect(messages[0]).toContain('Cannot delete a bill payment use POST /api/bills/pay');
   });
@@ -850,19 +853,13 @@ describe('accounts.html reads the REST shapes', () => {
   it('shows the hint of a refusal that has no issues, such as a category of the wrong kind', async () => {
     const hint = 'This category is for income: record this as income instead';
     const messages = await sentAfter(
-      refusal({
-        code: 'category_kind_mismatch',
-        transactionType: 'expense',
-        categoryName: 'Salary',
-        categoryKind: 'income',
-        hint,
-      }),
+      refusal({ ...transactionErrors.categoryKindMismatch('expense', 'Salary', 'income'), hint }),
     );
     expect(messages[0]).toContain(hint);
   });
 
   it('falls back to the page wording for a refusal that carries no issues', async () => {
-    const messages = await sentAfter(refusal({ code: 'conflict' }, 409));
+    const messages = await sentAfter(refusal(conflict, STATUS.conflict));
     const table = tableOf(pageWith('en-US'), 'en');
     expect(messages).toEqual([
       fill(table.toast_delete_error as string, { message: table.error_delete_fallback as string }),

@@ -1,15 +1,25 @@
+import { validation } from '../../../src/models/error.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parsedError } from './api-contract.js';
-import { LANGUAGES, LEGACY_PAGES, loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
+import { parsedError, STATUS } from './api-contract.js';
+import {
+  LANGUAGES,
+  LEGACY_PAGES,
+  loadFragment,
+  makeStubElement,
+  type MarkupNode,
+  submit,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
 const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
   new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-type Fragment = ReturnType<typeof loadFragment>;
 type Init = { method?: string; body?: string };
 type Sent = { method: string; url: string; body?: unknown };
 const accepted = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
@@ -753,7 +763,6 @@ describe('tags.html and dashboards.html answer every action in the page language
   const refused = { ok: false, status: 500, json: () => Promise.resolve({ error: { code: 'internal' } }) };
   const accepted = { ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) };
   const offline = () => Promise.reject(new Error('offline'));
-  const submit = { preventDefault() {} };
 
   type Action = {
     page: string;
@@ -945,7 +954,6 @@ describe('tags.html and dashboards.html answer every action in the page language
     return fragment;
   };
   const subjectOf = (action: Action) => (action.page === 'tags' ? 'work' : 'overview');
-  const messagesOf = (fragment: ReturnType<typeof loadFragment>) => fragment.toasts.map((toast) => toast.message);
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
@@ -1406,11 +1414,10 @@ describe('overview.html and pending.html answer every action in the page languag
   const refusedWithIssue = (issue: string) => () =>
     Promise.resolve({
       ok: false,
-      status: 422,
-      json: () => Promise.resolve(parsedError(422, { code: 'validation', issues: [issue] })),
+      status: STATUS.unprocessable,
+      json: () => Promise.resolve(parsedError(STATUS.unprocessable, validation([issue]))),
     });
   const offline = () => Promise.reject(new Error('offline'));
-  const submit = { preventDefault() {} };
 
   type Action = {
     page: 'overview' | 'pending';
@@ -1427,8 +1434,6 @@ describe('overview.html and pending.html answer every action in the page languag
   // The write itself answers `answer`; everything the page asks for afterwards answers an empty list.
   const answering = (write: Action['answer']) => (url: string, init?: { method?: string }) =>
     init?.method ? write(url, init) : accepted();
-  const fill = (text: string, values: Record<string, string>) =>
-    Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), text);
 
   const CONFIRM_URL = `/api/transactions/${TX_ID}/confirm`;
   const MODAL_INPUTS = { id: TX_ID, date: PENDING_DAY, amount: '12.5' };
@@ -1587,7 +1592,6 @@ describe('overview.html and pending.html answer every action in the page languag
     fragment.sandbox.fetch = fetch;
     return { ...fragment, requested, writes };
   };
-  const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$page: $name sends its request and shows its toast in the page language', async (action) => {

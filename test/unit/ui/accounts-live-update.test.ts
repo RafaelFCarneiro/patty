@@ -7,12 +7,11 @@ import { INVESTMENT_EVENT_ENTITY_TAG } from '../../../src/models/investment/core
 import { USER_SETTINGS_ENTITY_TAG } from '../../../src/models/locale.js';
 import { TAG_ENTITY_TAG } from '../../../src/models/tag.js';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
-import { loadFragment } from './fragment-sandbox.js';
+import { loadFragment, later } from './fragment-sandbox.js';
 
 // accounts.html reads /api/accounts/balances, where holdings are valued from prices and positions, and shows the
 // converted net worth, which moves with the stored rates and the base currency.
 const ACCOUNTS_PATH = '/api/accounts';
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Listener = (event: unknown) => void;
 

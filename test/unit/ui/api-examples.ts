@@ -1,8 +1,10 @@
-import { AccountBalanceSchema, AccountSchema } from '../../../src/models/account.js';
+import { AccountBalanceSchema, AccountBalancesResultSchema, AccountSchema } from '../../../src/models/account.js';
 import { SettledBillSchema } from '../../../src/models/bill.js';
 import { BudgetStatusOutSchema } from '../../../src/wire/out/budgets.js';
-import { DashboardSchema } from '../../../src/models/dashboard.js';
-import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
+import { BillViewOut } from '../../../src/wire/out/bills.js';
+import { CreateTransactionOut } from '../../../src/wire/out/transactions.js';
+import { DashboardListItemSchema, DashboardSchema } from '../../../src/models/dashboard.js';
+import { CategorySchema } from '../../../src/models/category.js';
 import { CreditCardSchema } from '../../../src/models/credit-card.js';
 import { TransactionViewSchema } from '../../../src/models/transaction.js';
 import { TagSchema } from '../../../src/models/tag.js';
@@ -29,10 +31,10 @@ export const ACCOUNT_BALANCE = AccountBalanceSchema.parse({
   projectedBalance: 90,
 });
 
-export const BALANCES = {
+export const BALANCES = AccountBalancesResultSchema.parse({
   balances: [ACCOUNT_BALANCE],
-  consolidatedNetWorth: { baseCurrency: 'USD', total: 90, excluded: [] },
-};
+  consolidatedNetWorth: { baseCurrency: ACCOUNT.currency, total: ACCOUNT_BALANCE.balance, excluded: [] },
+});
 
 export const CATEGORY = CategorySchema.parse({
   id: 'cat-housing',
@@ -40,15 +42,6 @@ export const CATEGORY = CategorySchema.parse({
   kind: 'expense',
   kindLabel: 'Expense',
   names: null,
-});
-
-export const SUB_CATEGORY = SubCategorySchema.parse({
-  id: 'sub-rent',
-  name: 'Rent',
-  parentId: CATEGORY.id,
-  parentName: CATEGORY.name,
-  kind: 'expense',
-  kindLabel: 'Expense',
 });
 
 export const TAG = TagSchema.parse({ id: 'tag-work', name: 'work' });
@@ -62,7 +55,7 @@ export const TRANSACTION = TransactionViewSchema.parse({
   status: 'effective',
   statusLabel: 'Effective',
   date: '2026-07-05',
-  currency: 'USD',
+  currency: ACCOUNT.currency,
   source: 'rest',
   idempotencyKey: 'key-1',
   classification: { method: 'rule', confidence: 1 },
@@ -83,7 +76,7 @@ export const PENDING_TRANSACTION = TransactionViewSchema.parse({
 export const CREDIT_CARD = CreditCardSchema.parse({
   id: 'card-1',
   name: 'Visa',
-  currency: 'USD',
+  currency: ACCOUNT.currency,
   closingDay: 5,
   dueDay: 15,
   limit: 1000,
@@ -100,17 +93,17 @@ export const SETTLED_BILL = SettledBillSchema.parse({
   status: 'open',
   statusLabel: 'Open',
   paidAmount: 0,
-  remaining: 12.5,
+  remaining: TRANSACTION.amount,
   partiallyPaid: false,
   payments: [],
 });
 
-export const BILL_VIEW = {
+export const BILL_VIEW = BillViewOut.parse({
   bill: SETTLED_BILL,
   cardName: CREDIT_CARD.name,
   transactions: [{ ...TRANSACTION, version: 1 }],
-  total: 12.5,
-};
+  total: TRANSACTION.amount,
+});
 
 export const DASHBOARD = DashboardSchema.parse({
   name: 'weekly',
@@ -119,7 +112,7 @@ export const DASHBOARD = DashboardSchema.parse({
   source: 'inline',
 });
 
-export const DASHBOARD_LIST_ITEM = (({ html: _html, ...item }) => item)(DASHBOARD);
+export const DASHBOARD_LIST_ITEM = DashboardListItemSchema.parse(DASHBOARD);
 
 export const INCOME_TRANSACTION = TransactionViewSchema.parse({
   ...TRANSACTION,
@@ -136,11 +129,11 @@ export const CARD_TRANSACTION = TransactionViewSchema.parse({
   id: 'tx-card',
   description: 'Groceries',
   amount: 30,
-  accountId: 'acc-card-1',
-  accountName: 'Card: Visa',
-  cardId: 'card-1',
-  cardName: 'Visa',
-  billId: 'bill-1',
+  accountId: CREDIT_CARD.accountId,
+  accountName: `Card: ${CREDIT_CARD.name}`,
+  cardId: CREDIT_CARD.id,
+  cardName: CREDIT_CARD.name,
+  billId: SETTLED_BILL.id,
 });
 
 const MEASURE = (amount: number, limit: number) => ({ amount, pct: amount / limit });
@@ -153,11 +146,11 @@ export const BUDGET_STATUS = BudgetStatusOutSchema.parse({
       lines: [
         {
           id: 'budget-1',
-          currency: 'USD',
+          currency: ACCOUNT.currency,
           limit: 100,
           period: 'monthly',
           category: CATEGORY.name,
-          effective: MEASURE(12.5, 100),
+          effective: MEASURE(TRANSACTION.amount, 100),
           committed: MEASURE(42.5, 100),
           pending: MEASURE(30, 100),
           remaining: 57.5,
@@ -165,7 +158,7 @@ export const BUDGET_STATUS = BudgetStatusOutSchema.parse({
       ],
     },
   ],
-  converted: { displayCurrency: 'USD', total: 42.5, stale: false, asOf: null, excluded: [] },
+  converted: { displayCurrency: ACCOUNT.currency, total: 42.5, stale: false, asOf: null, excluded: [] },
 });
 
 export const PENDING_TRANSFER = TransactionViewSchema.parse({
@@ -180,8 +173,11 @@ export const PENDING_TRANSFER = TransactionViewSchema.parse({
   categoryName: undefined,
 });
 
-export const CARD_PURCHASE_RESULT = {
+export const CARD_PURCHASE_RESULT = CreateTransactionOut.parse({
   transaction: CARD_TRANSACTION,
   created: true,
   classification: { method: 'user', confidence: 1 },
-};
+});
+
+/** The reply of a purchase the API already had (the idempotent replay). */
+export const CARD_PURCHASE_REPLAY = CreateTransactionOut.parse({ ...CARD_PURCHASE_RESULT, created: false });

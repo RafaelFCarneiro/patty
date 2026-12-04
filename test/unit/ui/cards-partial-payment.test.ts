@@ -1,7 +1,8 @@
+import { validation } from '../../../src/models/error.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parsedError } from './api-contract.js';
+import { parsedError, STATUS } from './api-contract.js';
 import { loadFragment, makeSessionStorage } from './fragment-sandbox.js';
 
 // A bill shows "pago X de Y" and what remains once any part is paid; the pay form offers the remaining
@@ -203,7 +204,7 @@ describe('cards.html unfinished payments', () => {
       return {
         ok: false,
         status: reply === 'refused' ? 422 : 503,
-        json: async () => parsedError(422, { code: 'validation', issues: ['boom'] }),
+        json: async () => parsedError(STATUS.unprocessable, validation(['boom'])),
       };
     };
     const show = (shown: ReturnType<typeof bill>) => {
@@ -386,7 +387,11 @@ describe('cards.html unfinished payments', () => {
       await scope.submitRevert('tx-1');
       sandbox.fetch = async (url: string) => {
         requested.push(url);
-        return { ok: false, status: 422, json: async () => parsedError(422, { code: 'validation', issues: ['boom'] }) };
+        return {
+          ok: false,
+          status: STATUS.unprocessable,
+          json: async () => parsedError(STATUS.unprocessable, validation(['boom'])),
+        };
       };
       await sandbox.cardsPage.openPayModal();
       await sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
@@ -443,7 +448,11 @@ describe('cards.html unfinished payments', () => {
 
     const newer = { ...sent[0], token: 'newer', key: 'card-1:2026-6' };
     scope.saveUnfinishedPayment('card-1:2026-6', newer);
-    finish({ ok: false, status: 422, json: async () => parsedError(422, { code: 'validation', issues: ['late'] }) });
+    finish({
+      ok: false,
+      status: STATUS.unprocessable,
+      json: async () => parsedError(STATUS.unprocessable, validation(['late'])),
+    });
     await inFlight;
 
     expect(JSON.parse(storage.getItem('patty.cards.payAttempts') ?? '{}')['card-1:2026-6'].token).toBe('newer');
@@ -489,7 +498,11 @@ describe('cards.html unfinished payments', () => {
     const replacement = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
     expect(replacement?.disabled).toBe(true);
 
-    fail({ ok: false, status: 422, json: async () => parsedError(422, { code: 'validation', issues: ['refused'] }) });
+    fail({
+      ok: false,
+      status: STATUS.unprocessable,
+      json: async () => parsedError(STATUS.unprocessable, validation(['refused'])),
+    });
     await inFlight;
 
     expect(outgoing).not.toBe(replacement);

@@ -1,17 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
-import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
-import { contract, requestIssues } from './api-contract.js';
-import { LANGUAGES, loadFragment, makeStubElement, type StubElement } from './fragment-sandbox.js';
+import {
+  type CategoryReferences,
+  CategorySchema,
+  categoryErrors,
+  SubCategorySchema,
+} from '../../../src/models/category.js';
+import { ambiguous, notFound, validation } from '../../../src/models/error.js';
+import { SHARED_DEFAULT_READ_ONLY_MESSAGE, sharedDefaultErrors } from '../../../src/models/tenancy.js';
+import { contract, parsedError, requestIssues, STATUS } from './api-contract.js';
+import {
+  LANGUAGES,
+  loadFragment,
+  makeStubElement,
+  type StubElement,
+  submit,
+  tableOf,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 // ui/dashboards/categories.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
 // unless a test gives it an answer, so the page's own first load stays dormant.
-type Fragment = ReturnType<typeof loadFragment>;
 type Init = { method?: string; body?: string };
 type Sent = { method: string; url: string; body?: unknown };
 type Answer = (url: string, init?: Init) => Promise<unknown>;
 
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 const refusedWith = (status: number, error?: Record<string, unknown>) => () =>
   Promise.resolve({
@@ -20,7 +35,6 @@ const refusedWith = (status: number, error?: Record<string, unknown>) => () =>
     json: () => (error ? Promise.resolve({ error }) : Promise.reject(new Error('not json'))),
   });
 const offline = () => Promise.reject(new Error('offline'));
-const submit = { preventDefault() {} };
 
 type Row = Record<string, unknown>;
 // A default is shared by every user: the seed's id and its localized names. The rest are a user's own (names: null).
@@ -43,9 +57,6 @@ const GROCERIES: Row = {
 };
 const BAKERY: Row = { id: 'sub-bakery', name: 'Bakery', parentId: 'u-food', parentName: 'Food', kind: 'expense' };
 
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
-
 const recording = (answer: Answer) => {
   const requested: string[] = [];
   const writes: Sent[] = [];
@@ -64,9 +75,7 @@ const listsOf =
   (url, init) =>
     init?.method ? ok({}) : ok(url === '/api/categories' ? categories : subCategories);
 
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
 const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
     fragment.document.getElementById(id).value = value;
@@ -328,20 +337,23 @@ describe('categories.html answers every action in the page language', () => {
 });
 
 describe.each(LANGUAGES)('categories.html in %s refuses with its own message by code', (tag, key) => {
-  const refusal = (write: () => Promise<unknown>, error: Record<string, unknown>) => async (fragment: Fragment) => {
-    fragment.sandbox.fetch = refusedWith(409, error);
-    await write();
-    return messagesOf(fragment).at(-1);
-  };
+  // The reply is the one the API's error schema of that status parses.
+  const refusal =
+    (write: () => Promise<unknown>, error: unknown, status: number = STATUS.conflict) =>
+    async (fragment: Fragment) => {
+      fragment.sandbox.fetch = () =>
+        Promise.resolve({ ok: false, status, json: () => Promise.resolve(parsedError(status, error)) });
+      await write();
+      return messagesOf(fragment).at(-1);
+    };
 
   it('a duplicate category name', async () => {
     const fragment = pageWith(tag);
     inputs(fragment, { 'cat-name': 'Food', 'cat-kind': 'expense' });
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleCreateCategory(submit), {
-      code: 'duplicate_name',
-      entity: 'category',
-      name: 'Food',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleCreateCategory(submit),
+      categoryErrors.duplicateName('category', 'Food'),
+    )(fragment);
     expect(message).toBe(fill(tableOf(fragment, key).error_duplicate_category ?? '', { name: 'Food' }));
   });
 
@@ -349,11 +361,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     const fragment = pageWith(tag);
     const copy = nodeCopy('u-food');
     copy.input.value = 'Groceries';
-    const message = await refusal(() => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger), {
-      code: 'duplicate_name',
-      entity: 'sub_category',
-      name: 'Groceries',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger),
+      categoryErrors.duplicateName('sub_category', 'Groceries'),
+    )(fragment);
     const table = tableOf(fragment, key);
     expect(message).toBe(fill(table.error_duplicate_subcategory ?? '', { name: 'Groceries' }));
     expect(message).not.toBe(fill(table.error_duplicate_category ?? '', { name: 'Groceries' }));
@@ -361,12 +372,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('a category in use, with the references the API counted', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'in_use',
-      entity: 'category',
-      name: 'Food',
-      references: { transactions: 1234, recurring: 2, subCategories: 3 },
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      categoryErrors.inUse('category', 'Food', { transactions: 1234, recurring: 2, subCategories: 3 }),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_category_in_use ?? '', {
         name: 'Food',
@@ -379,12 +388,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('a sub-category in use', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
-      code: 'in_use',
-      entity: 'sub_category',
-      name: 'Groceries',
-      references: { transactions: 4, recurring: 0, subCategories: 0 },
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      categoryErrors.inUse('sub_category', 'Groceries', { transactions: 4, recurring: 0, subCategories: 0 }),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_subcategory_in_use ?? '', {
         name: 'Groceries',
@@ -396,11 +403,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('an in-use answer without references shows the missing counts as a dash, never as 0', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'in_use',
-      entity: 'category',
-      name: 'Food',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      categoryErrors.inUse('category', 'Food', {} as CategoryReferences),
+    )(fragment);
     expect(message).not.toContain('{');
     expect(message).toContain('—');
   });
@@ -412,10 +418,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     'deleting %s the server calls read-only: the translated sentence, not the server’s English',
     async (_name, run) => {
       const fragment = pageWith(tag);
-      const message = await refusal(() => run(fragment), {
-        code: 'validation',
-        issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE],
-      })(fragment);
+      const message = await refusal(() => run(fragment), sharedDefaultErrors.readOnly, STATUS.unprocessable)(fragment);
       expect(message).toBe(tableOf(fragment, key).error_default_read_only);
       expect(message).not.toContain(SHARED_DEFAULT_READ_ONLY_MESSAGE);
     },
@@ -424,38 +427,38 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it.each([
     [
       'a category',
-      'unknown_category',
+      notFound('category', 'Gone', []),
       'error_unknown_category',
       (f: Fragment) => f.sandbox.categoriesPage.handleDeleteCategory('Gone'),
     ],
     [
       'a sub-category',
-      'unknown_sub_category',
+      notFound('sub_category', 'Gone', []),
       'error_unknown_subcategory',
       (f: Fragment) => f.sandbox.categoriesPage.handleDeleteSubcategory('Gone'),
     ],
-  ])('deleting %s that no longer exists says so by name', async (_name, code, messageKey, run) => {
+  ])('deleting %s that no longer exists says so by name', async (_name, error, messageKey, run) => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => run(fragment), { code, query: 'Gone', candidates: [] })(fragment);
+    const message = await refusal(() => run(fragment), error, STATUS.notFound)(fragment);
     expect(message).toBe(fill(tableOf(fragment, key)[messageKey] ?? '', { name: 'Gone' }));
   });
 
   it('any validation refusal of a delete reads as the read-only sentence (known limit)', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'validation',
-      issues: ['some other reason'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      validation(['some other reason']),
+      STATUS.unprocessable,
+    )(fragment);
     expect(message).toBe(tableOf(fragment, key).error_default_read_only);
   });
 
   it('an ambiguous sub-category name, listing the candidates the API names', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
-      code: 'ambiguous_sub_category',
-      query: 'Groceries',
-      candidates: ['Groceries', 'Groceries Fresh'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      ambiguous('sub_category', 'Groceries', ['Groceries', 'Groceries Fresh']),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_ambiguous_subcategory ?? '', {
         name: 'Groceries',
@@ -466,11 +469,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('shows the candidates as they are, for the toast to escape once', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Q'), {
-      code: 'ambiguous_sub_category',
-      query: 'Q',
-      candidates: ['<b>Q&A</b>', 'Q'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Q'),
+      ambiguous('sub_category', 'Q', ['<b>Q&A</b>', 'Q']),
+    )(fragment);
     expect(message).toContain('<b>Q&A</b>, Q');
   });
 });

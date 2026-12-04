@@ -1,26 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
-import { contract } from './api-contract.js';
+import { sharedDefaultErrors } from '../../../src/models/tenancy.js';
+import { conflict, validation } from '../../../src/models/error.js';
+import { dashboardErrors } from '../../../src/models/dashboard.js';
+import { contract, PATH, STATUS } from './api-contract.js';
 import { DASHBOARD, DASHBOARD_LIST_ITEM } from './api-examples.js';
-import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+import { LANGUAGES, loadPage, submit, tableOf, messagesOf, fill, type Fragment } from './fragment-sandbox.js';
 
 // ui/dashboards/dashboards.html against the API: what it sends, what it reads, and how it words each refusal.
-type Fragment = ReturnType<typeof loadFragment>;
 
-const submit = { preventDefault() {} };
-const DASHBOARDS = '/api/dashboards';
-const DASHBOARD_BY_NAME = '/api/dashboards/:name';
 const BY_NAME_URL = `/api/dashboards/${DASHBOARD.name}`;
 const FRAGMENT_HTML = DASHBOARD.html;
 
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
-
-const pageWith = (locale: string, api = contract().serve('GET', DASHBOARDS, [DASHBOARD_LIST_ITEM])) => {
-  const fragment = loadFragment('dashboards', { locale });
-  fragment.sandbox.fetch = api.fetch;
+const pageWith = (locale: string, api = contract().serve('GET', PATH.dashboards, [DASHBOARD_LIST_ITEM])) => {
+  const { fragment } = loadPage('dashboards', locale, api);
   fragment.sandbox.confirm = () => true;
   return { fragment, api };
 };
@@ -49,27 +41,27 @@ describe('dashboards.html talks to the API in its real shapes', () => {
 
   it('uploads the lowercased, trimmed name with the file content and nothing else', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('POST', DASHBOARDS, DASHBOARD);
+    api.serve('POST', PATH.dashboards, DASHBOARD);
     await upload(fragment);
-    expect(api.writes).toEqual([{ method: 'POST', url: DASHBOARDS, body: { name: 'weekly', html: FRAGMENT_HTML } }]);
+    expect(api.writes).toEqual([
+      { method: 'POST', url: PATH.dashboards, body: { name: 'weekly', html: FRAGMENT_HTML } },
+    ]);
     expect(api.violations()).toEqual([]);
   });
 
   it('reads the html of one dashboard to show its code, and to download it', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('GET', DASHBOARD_BY_NAME, DASHBOARD);
+    api.serve('GET', PATH.dashboardByName, DASHBOARD);
     await viewCode(fragment);
     await download(fragment);
     expect(fragment.document.getElementById('modal-code-viewer').textContent).toBe(FRAGMENT_HTML);
-    expect(api.sent.map((request) => request.url)).toEqual(
-      [DASHBOARDS.concat(`/${DASHBOARD.name}`)].concat(BY_NAME_URL),
-    );
+    expect(api.sent.map((request) => request.url)).toEqual([BY_NAME_URL, BY_NAME_URL]);
     expect(api.violations()).toEqual([]);
   });
 
   it('deletes by name, in the path', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('DELETE', DASHBOARD_BY_NAME, { deleted: true });
+    api.serve('DELETE', PATH.dashboardByName, { deleted: true });
     await remove(fragment);
     expect(api.writes).toEqual([{ method: 'DELETE', url: BY_NAME_URL }]);
     expect(api.violations()).toEqual([]);
@@ -87,32 +79,35 @@ describe.each(LANGUAGES)('dashboards.html in %s words every refusal the API send
     const { fragment, api } = pageWith(tag);
     api.refuse(method, path, status, error);
     await run(fragment);
+    expect(api.violations()).toEqual([]);
     return { fragment, messages: messagesOf(fragment), api };
   };
-  const unknownDashboard = { code: 'unknown_dashboard', query: DASHBOARD.name, candidates: [] };
+  const unknownDashboard = dashboardErrors.notFound(DASHBOARD.name);
 
   it('an upload the server finds invalid shows the reasons it gives', async () => {
     const issues = ['no external <script src> allowed in a fragment', 'a fragment is not a full document'];
-    const { messages, api } = await refused(upload, 'POST', DASHBOARDS, 422, { code: 'validation', issues });
+    const { messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.unprocessable, validation(issues));
     expect(messages).toEqual([issues.join(' ')]);
-    expect(api.violations()).toEqual([]);
   });
 
   it('an upload that met a concurrent update asks to try again', async () => {
-    const { fragment, messages } = await refused(upload, 'POST', DASHBOARDS, 409, { code: 'conflict' });
+    const { fragment, messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.conflict, conflict);
     expect(messages).toEqual([tableOf(fragment, key).toast_conflict]);
   });
 
   it('deleting a default dashboard says it is read-only, in the page language', async () => {
-    const { fragment, messages } = await refused(remove, 'DELETE', DASHBOARD_BY_NAME, 422, {
-      code: 'validation',
-      issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE],
-    });
+    const { fragment, messages } = await refused(
+      remove,
+      'DELETE',
+      PATH.dashboardByName,
+      STATUS.unprocessable,
+      sharedDefaultErrors.readOnly,
+    );
     expect(messages).toEqual([tableOf(fragment, key).error_default_read_only]);
   });
 
   it('deleting under a concurrent update asks to try again', async () => {
-    const { fragment, messages } = await refused(remove, 'DELETE', DASHBOARD_BY_NAME, 409, { code: 'conflict' });
+    const { fragment, messages } = await refused(remove, 'DELETE', PATH.dashboardByName, STATUS.conflict, conflict);
     expect(messages).toEqual([tableOf(fragment, key).toast_conflict]);
   });
 
@@ -120,14 +115,14 @@ describe.each(LANGUAGES)('dashboards.html in %s words every refusal the API send
     ['viewing the code', viewCode],
     ['downloading', download],
   ])('%s a dashboard that is gone says so, by name', async (_action, run) => {
-    const { fragment, messages } = await refused(run, 'GET', DASHBOARD_BY_NAME, 404, unknownDashboard);
+    const { fragment, messages } = await refused(run, 'GET', PATH.dashboardByName, STATUS.notFound, unknownDashboard);
     expect(messages).toEqual([
       fill(tableOf(fragment, key).error_unknown_dashboard as string, { name: DASHBOARD.name }),
     ]);
   });
 
   it('a refusal it has no better words for reads as its generic words', async () => {
-    const { fragment, messages } = await refused(upload, 'POST', DASHBOARDS, 422, { code: 'validation', issues: [] });
+    const { fragment, messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.unprocessable, validation([]));
     expect(messages).toEqual([tableOf(fragment, key).toast_upload_error]);
   });
 });

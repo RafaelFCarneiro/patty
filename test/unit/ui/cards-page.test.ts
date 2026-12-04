@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contract, later } from './api-contract.js';
+import { contract } from './api-contract.js';
 import {
   ACCOUNT,
   BILL_VIEW,
@@ -9,7 +9,7 @@ import {
   SETTLED_BILL,
   TRANSACTION,
 } from './api-examples.js';
-import { LANGUAGES, loadFragment, makeSessionStorage } from './fragment-sandbox.js';
+import { LANGUAGES, later, loadFragment, makeSessionStorage } from './fragment-sandbox.js';
 
 // ui/dashboards/cards.html against the API: what each write sends, what the page reads of each answer and how it
 // words each refusal. `fetch` is the contract's: every request is checked against its route's schemas.

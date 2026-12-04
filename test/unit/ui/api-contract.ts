@@ -1,48 +1,39 @@
 import type { z } from 'zod';
+import { documentationContext } from '../../../src/diplomat/http/context.js';
 import type { RouteDefinition } from '../../../src/diplomat/http/openapi.js';
-import { accountRoutes } from '../../../src/diplomat/http/routes/account.js';
-import { aggregateRoutes } from '../../../src/diplomat/http/routes/aggregate.js';
-import { budgetRoutes } from '../../../src/diplomat/http/routes/budget.js';
-import { categoryRoutes } from '../../../src/diplomat/http/routes/category.js';
-import { creditCardRoutes } from '../../../src/diplomat/http/routes/credit-card.js';
-import { currencyRoutes } from '../../../src/diplomat/http/routes/currency.js';
-import { currencyRateRoutes } from '../../../src/diplomat/http/routes/currency-rates.js';
-import { dashboardRoutes } from '../../../src/diplomat/http/routes/dashboard.js';
-import { recurringRoutes } from '../../../src/diplomat/http/routes/recurring.js';
-import { settingsRoutes } from '../../../src/diplomat/http/routes/settings.js';
-import { summaryRoutes } from '../../../src/diplomat/http/routes/summary.js';
-import { tagRoutes } from '../../../src/diplomat/http/routes/tag.js';
-import { transactionRoutes } from '../../../src/diplomat/http/routes/transaction.js';
-import { transferRoutes } from '../../../src/diplomat/http/routes/transfer.js';
+import { buildRouteDefinitions } from '../../../src/diplomat/http/routes.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../../src/wire/out/errors.js';
 
 // What a dashboard sends to /api and reads back, checked against the API's own schemas: the route definitions
 // (method, path, request and response schemas) the server mounts are the contract, so a test never restates it.
 
-const ROUTES: RouteDefinition[] = [
-  ...accountRoutes,
-  ...aggregateRoutes,
-  ...budgetRoutes,
-  ...categoryRoutes,
-  ...creditCardRoutes,
-  ...currencyRoutes,
-  ...currencyRateRoutes,
-  ...dashboardRoutes,
-  ...recurringRoutes,
-  ...settingsRoutes,
-  ...summaryRoutes,
-  ...tagRoutes,
-  ...transactionRoutes,
-  ...transferRoutes,
-];
+const ROUTES: RouteDefinition[] = buildRouteDefinitions(documentationContext('0.0.0-test'));
+
+/** The routes the page tests share, as the route definitions spell them. */
+export const PATH = {
+  accounts: '/api/accounts',
+  balances: '/api/accounts/balances',
+  accountTx: '/api/accounts/transactions/:id',
+  bills: '/api/bills',
+  pay: '/api/bills/pay',
+  revert: '/api/bills/revert',
+  categories: '/api/categories',
+  cards: '/api/credit-cards',
+  cardByName: '/api/credit-cards/:name',
+  purchases: '/api/credit-cards/purchases',
+  cardTx: '/api/credit-cards/transactions/:id',
+  dashboards: '/api/dashboards',
+  dashboardByName: '/api/dashboards/:name',
+  tags: '/api/tags',
+  tagById: '/api/tags/:id',
+  transactions: '/api/transactions',
+  confirm: '/api/transactions/:id/confirm',
+} as const;
 
 export type Init = { method?: string; body?: string; headers?: Record<string, string> };
 export type Sent = { method: string; url: string; body?: unknown };
 
-const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
-const HTTP_UNPROCESSABLE = 422;
+export const STATUS = { ok: 200, created: 201, notFound: 404, conflict: 409, unprocessable: 422 } as const;
 const JSON_CONTENT = 'application/json';
 const ARRAY_STEP = '[]';
 const ROUTE_PARAM = /:[A-Za-z]+/g;
@@ -63,7 +54,7 @@ const unwrap = (schema: Schema): Schema => {
   return schema;
 };
 
-/** The schema reached by one step (a field name, or `[]` for an array's element); null when there is no such step. */
+/** The schemas reached by one step (a field name, or `[]` for an array's element); none when there is no such step. */
 const stepInto = (schema: Schema, step: string): Schema[] => {
   const inner = unwrap(schema);
   const def = defOf(inner);
@@ -88,7 +79,7 @@ const splitUrl = (url: string) => {
 };
 
 /** The route the API mounts for this request; `undefined` when the page calls something the API does not have. */
-export const routeFor = (method: string, url: string): RouteDefinition | undefined => {
+const routeFor = (method: string, url: string): RouteDefinition | undefined => {
   const { path } = splitUrl(url);
   const wanted = method.toLowerCase();
   const exact = ROUTES.find((route) => route.method === wanted && route.path === path);
@@ -96,7 +87,7 @@ export const routeFor = (method: string, url: string): RouteDefinition | undefin
 };
 
 /** A route by its definition's own method and path, e.g. `route('post', '/api/tags')`. */
-export const route = (method: string, path: string): RouteDefinition => {
+const route = (method: string, path: string): RouteDefinition => {
   const found = ROUTES.find((candidate) => candidate.method === method.toLowerCase() && candidate.path === path);
   if (!found) throw new Error(`the API has no route ${method.toUpperCase()} ${path}`);
   return found;
@@ -146,39 +137,63 @@ export const requestIssues = (sent: Sent): string[] => {
   return [...queryIssues, ...bodyIssues, ...paramIssues];
 };
 
-const responseSchemaOf = (definition: RouteDefinition, status: number): Schema => {
+const declaredResponse = (definition: RouteDefinition, status: number): Schema | undefined => {
   const response = (definition.responses as Record<number, { content?: Record<string, { schema: Schema }> }>)[status];
-  const schema = response?.content?.[JSON_CONTENT]?.schema;
+  return response?.content?.[JSON_CONTENT]?.schema;
+};
+
+const responseSchemaOf = (definition: RouteDefinition, status: number): Schema => {
+  const schema = declaredResponse(definition, status);
   if (!schema) throw new Error(`${routeKey(definition)} declares no ${status} response`);
   return schema;
 };
 
-/** A response as the route's output schema parses it: an example that is not one of the API's shapes throws. */
-export const parsedResponse = (method: string, path: string, status: number, example: unknown): unknown =>
-  responseSchemaOf(route(method, path), status).parse(example);
-
 // Every error the API replies with is one of these three buckets by status (wire/out/errors.ts), whichever route
-// declares it; a route that declares the status itself is held to its own schema.
+// sends it, and a route need not declare the statuses it can answer with.
 const ERROR_BUCKETS: Record<number, Schema> = {
-  [HTTP_NOT_FOUND]: NotFoundErrorOut,
-  [HTTP_CONFLICT]: ConflictErrorOut,
-  [HTTP_UNPROCESSABLE]: ValidationErrorOut,
+  [STATUS.notFound]: NotFoundErrorOut,
+  [STATUS.conflict]: ConflictErrorOut,
+  [STATUS.unprocessable]: ValidationErrorOut,
+};
+
+const bucketOf = (status: number): Schema => {
+  const bucket = ERROR_BUCKETS[status];
+  if (!bucket) throw new Error(`no error schema for status ${status}`);
+  return bucket;
 };
 
 /** The body of an error reply, parsed by the error schema of its status: `{ error }` as the API sends it. */
-export const parsedError = (status: number, error: unknown): unknown => {
-  const bucket = ERROR_BUCKETS[status];
-  if (!bucket) throw new Error(`no error schema for status ${status}`);
-  return bucket.parse({ error });
+export const parsedError = (status: number, error: unknown): unknown => bucketOf(status).parse({ error });
+
+/** The shapes a union can take, its nested unions flattened. */
+const alternatives = (schema: Schema): Schema[] => {
+  const inner = unwrap(schema);
+  const { type, options } = defOf(inner);
+  return type === 'union' && options ? options.flatMap(alternatives) : [inner];
 };
 
-// A value that remembers which of its fields were read, as the path of the field in the response.
+/** The shapes of an error body's `error` that parse it: what a page may read from that very reply. */
+const shapesOf = (schema: Schema, body: unknown): Schema[] =>
+  stepInto(schema, 'error')
+    .flatMap(alternatives)
+    .filter((shape) => shape.safeParse((body as { error: unknown }).error).success);
+
+type Answer =
+  | { kind: 'ok'; status: number; produce: (url: string) => unknown; schema: Schema }
+  | { kind: 'refused'; status: number; body: unknown; shapes: Schema[] };
+
+const mayRead = (answer: Answer, steps: string[]): boolean =>
+  answer.kind === 'ok'
+    ? hasPath(answer.schema, steps)
+    : steps[0] === 'error' && answer.shapes.some((shape) => hasPath(shape, steps.slice(1)));
+
 const IGNORED_KEYS = new Set(['then', 'toJSON', 'constructor', 'length', 'hasOwnProperty']);
 const isMember = (target: object, key: string) =>
   IGNORED_KEYS.has(key) ||
   (Array.isArray(target) && key in Array.prototype) ||
   (!Array.isArray(target) && key in Object.prototype);
 
+// A value that remembers which of its fields were read, as the path of the field in the response.
 const tracked = (value: unknown, steps: string[], onRead: (steps: string[]) => void): unknown => {
   if (value === null || typeof value !== 'object') return value;
   return new Proxy(value, {
@@ -192,13 +207,8 @@ const tracked = (value: unknown, steps: string[], onRead: (steps: string[]) => v
   });
 };
 
-type Answer =
-  | { kind: 'ok'; status: number; produce: (url: string) => unknown; schema: Schema }
-  | { kind: 'refused'; status: number; body: unknown }
-  | { kind: 'offline' };
-
-const jsonReply = (status: number, body: () => Promise<unknown>) =>
-  Promise.resolve({ ok: status < 400, status, json: body });
+const jsonReply = (status: number, body: unknown) =>
+  Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
 export type Contract = {
   /** The page's fetch: records every request and answers what `serve` / `refuse` gave its route. */
@@ -208,28 +218,31 @@ export type Contract = {
    * is asked for the example of each request by its URL, e.g. to hand out the pages of a cursor walk.
    */
   serve: (method: string, path: string, example: unknown, status?: number) => Contract;
-  /** Answers the route with an error reply whose body is parsed by the API's error schema of that status. */
+  /**
+   * Answers the route with an error reply whose body is parsed by the schema the route declares for that status, or
+   * by the status's error bucket when it declares none.
+   */
   refuse: (method: string, path: string, status: number, error: unknown) => Contract;
-  /** Answers the route with a reply whose body is not JSON. */
-  refuseWithoutBody: (method: string, path: string, status: number) => Contract;
-  /** Answers the route with a network failure. */
-  fail: (method: string, path: string) => Contract;
   sent: Sent[];
   writes: Sent[];
-  /** Requests that differ from their route's schemas, and fields read that its response schema lacks. */
+  /**
+   * Requests that differ from their route's schemas, requests nothing answers, and fields read that the schema of the
+   * reply lacks (for an error reply, that no shape its body parses as has).
+   */
   violations: () => string[];
 };
 
 export const contract = (): Contract => {
   const answers = new Map<string, Answer>();
   const sent: Sent[] = [];
+  const unanswered: string[] = [];
   const reads = new Map<string, Set<string>>();
   const self: Contract = {
     sent,
     get writes() {
       return sent.filter((request) => request.method !== 'GET');
     },
-    serve(method, path, example, status = HTTP_OK) {
+    serve(method, path, example, status = STATUS.ok) {
       const definition = route(method, path);
       const schema = responseSchemaOf(definition, status);
       const produce = typeof example === 'function' ? (example as (url: string) => unknown) : () => example;
@@ -238,15 +251,10 @@ export const contract = (): Contract => {
       return self;
     },
     refuse(method, path, status, error) {
-      answers.set(routeKey(route(method, path)), { kind: 'refused', status, body: parsedError(status, error) });
-      return self;
-    },
-    refuseWithoutBody(method, path, status) {
-      answers.set(routeKey(route(method, path)), { kind: 'refused', status, body: undefined });
-      return self;
-    },
-    fail(method, path) {
-      answers.set(routeKey(route(method, path)), { kind: 'offline' });
+      const definition = route(method, path);
+      const schema = declaredResponse(definition, status) ?? bucketOf(status);
+      const body = schema.parse({ error });
+      answers.set(routeKey(definition), { kind: 'refused', status, body, shapes: shapesOf(schema, body) });
       return self;
     },
     fetch(url, init) {
@@ -254,38 +262,27 @@ export const contract = (): Contract => {
       sent.push({ method, url, body: init?.body === undefined ? undefined : JSON.parse(init.body) });
       const definition = routeFor(method, url);
       const answer = definition ? answers.get(routeKey(definition)) : undefined;
-      if (!definition || !answer) return Promise.reject(new Error(`nothing answers ${method} ${url}`));
-      if (answer.kind === 'offline') return Promise.reject(new Error('offline'));
-      const key = routeKey(definition);
-      const reading = reads.get(key) ?? new Set<string>();
-      reads.set(key, reading);
+      if (!definition || !answer) {
+        if (definition) unanswered.push(`${method} ${url}: no answer was given for this route`);
+        return Promise.reject(new Error(`nothing answers ${method} ${url}`));
+      }
+      const reading = reads.get(routeKey(definition)) ?? new Set<string>();
+      reads.set(routeKey(definition), reading);
       const parsed = answer.kind === 'ok' ? answer.schema.parse(answer.produce(url)) : answer.body;
-      const body = () =>
-        parsed === undefined
-          ? Promise.reject(new Error('not json'))
-          : Promise.resolve(tracked(parsed, [], (steps) => reading.add(steps.join('/'))));
-      return jsonReply(answer.status, body);
+      return jsonReply(
+        answer.status,
+        tracked(parsed, [], (steps) => reading.add(steps.join('/'))),
+      );
     },
     violations() {
-      const requests = sent.flatMap(requestIssues);
       const fields = [...answers.entries()].flatMap(([key, answer]) =>
-        answer.kind === 'offline'
-          ? []
-          : [...(reads.get(key) ?? [])]
-              .map((path) => path.split('/'))
-              .filter((steps) => !hasPath(answer.kind === 'ok' ? answer.schema : errorSchema(answer.status), steps))
-              .map((steps) => `${key} ${answer.status}: the page reads ${steps.join('.')}, which the API never sends`),
+        [...(reads.get(key) ?? [])]
+          .map((path) => path.split('/'))
+          .filter((steps) => !mayRead(answer, steps))
+          .map((steps) => `${key} ${answer.status}: the page reads ${steps.join('.')}, which the API never sends`),
       );
-      return [...requests, ...fields];
+      return [...sent.flatMap(requestIssues), ...unanswered, ...fields];
     },
   };
   return self;
 };
-
-const errorSchema = (status: number): Schema => ERROR_BUCKETS[status] as Schema;
-
-/** The fields of one schema that a page may read at a path, for a test that names what a page uses. */
-export const hasField = (method: string, path: string, status: number, steps: string[]): boolean =>
-  hasPath(responseSchemaOf(route(method, path), status), steps);
-
-export const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

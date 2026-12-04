@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LEGACY_PAGES, loadFragment } from './fragment-sandbox.js';
+import { LEGACY_PAGES, loadFragment, later } from './fragment-sandbox.js';
 
 // Dashboards not yet moved onto the shell helpers still keep globals in the shared window; a late callback of one must
 // not act on the dashboard that replaced it.
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe.each(LEGACY_PAGES)('%s.html locale check that answers after navigation', (legacy) => {
   it.each(['budget', 'cards', 'tags', 'dashboards'])('does not touch the %s page that replaced it', async (next) => {
