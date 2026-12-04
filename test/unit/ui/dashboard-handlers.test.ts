@@ -5,7 +5,7 @@ import { loadFragment } from './fragment-sandbox.js';
 
 // A migrated dashboard keeps its script private: every inline handler (markup, template strings, setAttribute and
 // string assignments) may call only its own page object's members, or a browser built-in.
-const PAGES = ['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending'];
+const PAGES = ['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending', 'accounts'];
 const BUILT_IN_ROOTS = new Set(['this', 'event', 'document']);
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'return', 'function', 'catch']);
 
