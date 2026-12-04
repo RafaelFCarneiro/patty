@@ -131,7 +131,7 @@ const WRITES: Write[] = [
     method: 'POST',
     path: PATH.purchases,
     url: PATH.purchases,
-    status: 201,
+    status: STATUS.created,
     answer: CARD_PURCHASE_RESULT,
     failure: 'toast_purchase_error',
     fallback: 'purchase_create_fallback',
@@ -142,7 +142,7 @@ const WRITES: Write[] = [
     method: 'POST',
     path: PATH.cards,
     url: PATH.cards,
-    status: 201,
+    status: STATUS.created,
     answer: CREDIT_CARD,
     failure: 'toast_card_create_error',
     fallback: 'card_create_fallback',
@@ -153,7 +153,7 @@ const WRITES: Write[] = [
     method: 'PATCH',
     path: PATH.cardByName,
     url: `${PATH.cards}/${CREDIT_CARD.name}`,
-    status: 200,
+    status: STATUS.ok,
     answer: CREDIT_CARD,
     failure: 'toast_card_update_error',
     fallback: 'card_update_fallback',
@@ -164,7 +164,7 @@ const WRITES: Write[] = [
     method: 'PATCH',
     path: PATH.cardTx,
     url: `${PATH.cards}/transactions/${TX_ID}`,
-    status: 200,
+    status: STATUS.ok,
     answer: TRANSACTION,
     failure: 'toast_reassign_error',
     fallback: 'reassign_fallback',
@@ -175,7 +175,7 @@ const WRITES: Write[] = [
     method: 'POST',
     path: PATH.confirm,
     url: `/api/transactions/${TX_ID}/confirm`,
-    status: 200,
+    status: STATUS.ok,
     answer: TRANSACTION,
     failure: 'toast_confirm_error',
     fallback: 'confirm_fallback',
@@ -186,7 +186,7 @@ const WRITES: Write[] = [
     method: 'DELETE',
     path: PATH.cardTx,
     url: `${PATH.cards}/transactions/${TX_ID}?confirm=true`,
-    status: 200,
+    status: STATUS.ok,
     answer: { deleted: true, transaction: TRANSACTION },
     failure: 'toast_delete_error',
     fallback: 'delete_fallback',
@@ -197,7 +197,7 @@ const WRITES: Write[] = [
     method: 'POST',
     path: PATH.pay,
     url: PATH.pay,
-    status: 200,
+    status: STATUS.ok,
     answer: SETTLED_BILL,
     failure: 'pay_error_toast',
     fallback: 'pay_error_fallback',
@@ -208,7 +208,7 @@ const WRITES: Write[] = [
     method: 'POST',
     path: PATH.revert,
     url: PATH.revert,
-    status: 200,
+    status: STATUS.ok,
     answer: SETTLED_BILL,
     failure: 'revert_error_toast',
     fallback: 'revert_error_fallback',
@@ -369,6 +369,11 @@ describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (
       error: notFound('category', 'Visa', []),
       shown: (t) => fill(t.error_unknown_category as string, { query: 'Visa' }),
     },
+    'several categories of that name': {
+      status: STATUS.conflict,
+      error: ambiguous('category', 'Visa', candidates),
+      shown: (t) => fill(t.error_ambiguous_category as string, { query: 'Visa', candidates: 'Visa Gold' }),
+    },
     'a bill that is gone': {
       status: STATUS.notFound,
       error: billErrors.notFound('Visa', 7, 2026),
@@ -401,6 +406,7 @@ describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (
       'a category of the wrong kind',
       ...cards,
       'a category that is gone',
+      'several categories of that name',
       'a concurrent update',
     ],
     'adds a card': [...validationRefusals, 'a card name already taken', ...accountsOf, 'a concurrent update'],
@@ -437,6 +443,7 @@ describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (
       expect(messagesOf(fragment)).toEqual([
         fill(table[write.failure] as string, { message: table[write.fallback] as string }),
       ]);
+      expect(api.violations()).toEqual([]);
     });
   });
 
@@ -453,6 +460,7 @@ describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (
     const { fragment, api } = pageWith(tag);
     await editCard(fragment, { 'card-edit-limit': '' });
     expect(api.writes).toEqual([]);
+    expect(api.sent).toEqual([]);
     expect(messagesOf(fragment)).toEqual([tableOf(fragment, key).toast_limit_cannot_clear]);
     expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['error']);
   });
