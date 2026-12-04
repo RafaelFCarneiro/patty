@@ -1,0 +1,563 @@
+import { describe, expect, it } from 'vitest';
+import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
+import * as wireInCategories from '../../../src/wire/in/categories.js';
+import { DeletedOut } from '../../../src/wire/out/common.js';
+import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+
+// ui/dashboards/categories.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
+// unless a test gives it an answer, so the page's own first load stays dormant.
+type Fragment = ReturnType<typeof loadFragment>;
+type Init = { method?: string; body?: string };
+type Sent = { method: string; url: string; body?: unknown };
+type Answer = (url: string, init?: Init) => Promise<unknown>;
+
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+const refusedWith = (status: number, error?: Record<string, unknown>) => () =>
+  Promise.resolve({
+    ok: false,
+    status,
+    json: () => (error ? Promise.resolve({ error }) : Promise.reject(new Error('not json'))),
+  });
+const offline = () => Promise.reject(new Error('offline'));
+const submit = { preventDefault() {} };
+
+type Row = Record<string, unknown>;
+const FOOD: Row = { id: 'cat-food', name: 'Food', kind: 'expense', kindLabel: 'Expense', names: null };
+const SALARY: Row = { id: 'cat-salary', name: 'Salary', kind: 'income', kindLabel: 'Income', names: null };
+const REFUNDS: Row = { id: 'cat-refunds', name: 'Refunds', kind: 'both', kindLabel: 'Both', names: null };
+const GROCERIES: Row = {
+  id: 'sub-groceries',
+  name: 'Groceries',
+  parentId: 'cat-food',
+  parentName: 'Food',
+  kind: 'expense',
+};
+const BAKERY: Row = { id: 'sub-bakery', name: 'Bakery', parentId: 'cat-food', parentName: 'Food', kind: 'expense' };
+
+const fill = (template: string, values: Record<string, string>) =>
+  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
+
+// Wraps a fetch so that the writes the page sends and every URL it asks for are kept, in order.
+const recording = (answer: Answer) => {
+  const requested: string[] = [];
+  const writes: Sent[] = [];
+  const fetch = (url: string, init?: Init) => {
+    requested.push(url);
+    if (init?.method) {
+      writes.push({ method: init.method, url, body: init.body === undefined ? undefined : JSON.parse(init.body) });
+    }
+    return answer(url, init);
+  };
+  return { requested, writes, fetch };
+};
+
+// What the API answers to the page's reads: the lists it holds.
+const listsOf =
+  (categories: unknown[], subCategories: unknown[]): Answer =>
+  (url, init) =>
+    init?.method ? ok({}) : ok(url === '/api/categories' ? categories : subCategories);
+
+const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
+const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
+const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
+const inputs = (fragment: Fragment, values: Record<string, string>) =>
+  Object.entries(values).forEach(([id, value]) => {
+    fragment.document.getElementById(id).value = value;
+  });
+
+// A page with the given categories and sub-categories on screen, and the browser's confirm answering `confirmed`.
+const pageWith = (
+  locale: string,
+  { categories = [FOOD, SALARY], subs = [GROCERIES], confirmed = true } = {},
+): Fragment => {
+  const fragment = loadFragment('categories', { locale });
+  fragment.sandbox.confirm = () => confirmed;
+  fragment.scope.categories = categories;
+  fragment.scope.subcategories = subs;
+  fragment.scope.renderTreeView();
+  return fragment;
+};
+
+describe('categories.html answers every action in the page language', () => {
+  type Action = {
+    name: string;
+    run: (fragment: Fragment) => Promise<unknown>;
+    request: Sent;
+    // The success toast, the fallback for a refusal that says nothing, and the name the toast is about.
+    success: string;
+    fallback: string;
+    subject: string;
+  };
+
+  const CATEGORY_FIELDS = { 'cat-name': ' Leisure ', 'cat-kind': 'income' };
+  const ACTIONS: Action[] = [
+    {
+      name: 'create a category',
+      run: (fragment) => {
+        inputs(fragment, CATEGORY_FIELDS);
+        return fragment.sandbox.categoriesPage.handleCreateCategory(submit);
+      },
+      request: { method: 'POST', url: '/api/categories', body: { name: 'Leisure', kind: 'income' } },
+      success: 'toast_category_created',
+      fallback: 'error_create_category_fallback',
+      subject: 'Leisure',
+    },
+    {
+      name: 'create a sub-category',
+      run: (fragment) => {
+        inputs(fragment, { 'subcat-input-cat-food': ' Snacks ' });
+        return fragment.sandbox.categoriesPage.saveSubcategory('cat-food');
+      },
+      request: { method: 'POST', url: '/api/sub-categories', body: { parentId: 'cat-food', name: 'Snacks' } },
+      success: 'toast_subcategory_created',
+      fallback: 'error_create_subcategory_fallback',
+      subject: 'Snacks',
+    },
+    {
+      name: 'delete a category',
+      run: (fragment) => fragment.sandbox.categoriesPage.handleDeleteCategory('Food & Drink'),
+      request: { method: 'DELETE', url: '/api/categories/Food%20%26%20Drink' },
+      success: 'toast_category_deleted',
+      fallback: 'error_delete_category_fallback',
+      subject: 'Food & Drink',
+    },
+    {
+      name: 'delete a sub-category',
+      run: (fragment) => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      request: { method: 'DELETE', url: '/api/sub-categories/Groceries' },
+      success: 'toast_subcategory_deleted',
+      fallback: 'error_delete_subcategory_fallback',
+      subject: 'Groceries',
+    },
+  ];
+
+  describe.each(LANGUAGES)('in %s', (tag, key) => {
+    describe.each(ACTIONS)('$name', (action) => {
+      const table = (fragment: Fragment) => tableOf(fragment, key);
+
+      it('sends the write and reports it in the page language, then reloads the tree', async () => {
+        const fragment = pageWith(tag);
+        const { writes, requested, fetch } = recording(listsOf([], []));
+        fragment.sandbox.fetch = fetch;
+
+        await action.run(fragment);
+
+        expect(writes).toEqual([action.request]);
+        expect(messagesOf(fragment)).toEqual([fill(table(fragment)[action.success] ?? '', { name: action.subject })]);
+        expect(fragment.toasts[0]?.kind).toBe('success');
+        expect(requested.slice(-2).sort()).toEqual(['/api/categories', '/api/sub-categories']);
+      });
+
+      it('reports the server’s own words when it refuses with issues and a hint', async () => {
+        const fragment = pageWith(tag);
+        fragment.sandbox.fetch = refusedWith(422, {
+          code: 'validation',
+          issues: ['too short', 'no'],
+          hint: 'try again',
+        });
+
+        await action.run(fragment);
+
+        expect(messagesOf(fragment)).toEqual(['too short no try again']);
+        expect(fragment.toasts[0]?.kind).toBe('error');
+      });
+
+      it('falls back to the write’s own message when the refusal says nothing', async () => {
+        const fragment = pageWith(tag);
+        const expected = table(fragment)[action.fallback];
+        for (const answer of [refusedWith(500), refusedWith(500, { code: 'validation' }), offline]) {
+          fragment.sandbox.fetch = answer;
+          await action.run(fragment);
+        }
+        expect(messagesOf(fragment)).toEqual([expected, expected, expected]);
+      });
+
+      it('does not treat a code that looks like an object member as one it knows', async () => {
+        const fragment = pageWith(tag);
+        fragment.sandbox.fetch = refusedWith(409, { code: 'constructor', issues: ['plain issue'] });
+        await action.run(fragment);
+        expect(messagesOf(fragment)).toEqual(['plain issue']);
+      });
+
+      it('shows its answer but leaves the page that replaced it alone when it answers late', async () => {
+        const fragment = pageWith(tag);
+        const cleared: string[] = [];
+        fragment.document.getElementById('list-loading').classList.remove = () => cleared.push('loading');
+        const { requested, fetch } = recording(() =>
+          later(20).then(() => ({ ok: true, json: () => Promise.resolve({}) })),
+        );
+        fragment.sandbox.fetch = fetch;
+        inputs(fragment, CATEGORY_FIELDS);
+        const list = fragment.document.getElementById('expense-tree-list');
+        list.innerHTML = 'replacement';
+
+        const pending = action.run(fragment);
+        fragment.supersede();
+        await pending;
+
+        expect(messagesOf(fragment)).toEqual([fill(table(fragment)[action.success] ?? '', { name: action.subject })]);
+        expect(requested).toEqual([action.request.url]);
+        expect(list.innerHTML).toBe('replacement');
+        expect(cleared).toEqual([]);
+      });
+    });
+  });
+
+  it('asks nothing when the user declines the confirm of a delete', async () => {
+    const fragment = pageWith('en-US', { confirmed: false });
+    const { requested, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+
+    await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
+    await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
+
+    expect(requested).toEqual([]);
+    expect(fragment.toasts).toEqual([]);
+  });
+
+  describe.each(LANGUAGES)('the confirm prompts in %s', (tag, key) => {
+    it('are the page language, name the item and say it cannot be undone', async () => {
+      const fragment = pageWith(tag);
+      const asked: string[] = [];
+      fragment.sandbox.confirm = (question: string) => (asked.push(question), false);
+
+      await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
+      await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
+
+      const table = tableOf(fragment, key);
+      expect(asked).toEqual([
+        fill(table.confirm_delete_category ?? '', { name: 'Food' }),
+        fill(table.confirm_delete_subcategory ?? '', { name: 'Groceries' }),
+      ]);
+    });
+  });
+
+  it('creates nothing for a blank category name, and asks for the name of a blank sub-category', async () => {
+    const fragment = pageWith('en-US');
+    const { requested, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+    inputs(fragment, { 'cat-name': '   ', 'subcat-input-cat-food': '  ' });
+
+    await fragment.sandbox.categoriesPage.handleCreateCategory(submit);
+    await fragment.sandbox.categoriesPage.saveSubcategory('cat-food');
+
+    expect(requested).toEqual([]);
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_subcategory_name_required]);
+  });
+});
+
+describe.each(LANGUAGES)('categories.html in %s refuses with its own message by code', (tag, key) => {
+  const refusal = (write: () => Promise<unknown>, error: Record<string, unknown>) => async (fragment: Fragment) => {
+    fragment.sandbox.fetch = refusedWith(409, error);
+    await write();
+    return messagesOf(fragment).at(-1);
+  };
+
+  it('a duplicate category name', async () => {
+    const fragment = pageWith(tag);
+    inputs(fragment, { 'cat-name': 'Food', 'cat-kind': 'expense' });
+    const message = await refusal(() => fragment.sandbox.categoriesPage.handleCreateCategory(submit), {
+      code: 'duplicate_name',
+      entity: 'category',
+      name: 'Food',
+    })(fragment);
+    expect(message).toBe(fill(tableOf(fragment, key).error_duplicate_category ?? '', { name: 'Food' }));
+  });
+
+  it('a duplicate sub-category name, worded differently from the category one', async () => {
+    const fragment = pageWith(tag);
+    inputs(fragment, { 'subcat-input-cat-food': 'Groceries' });
+    const message = await refusal(() => fragment.sandbox.categoriesPage.saveSubcategory('cat-food'), {
+      code: 'duplicate_name',
+      entity: 'sub_category',
+      name: 'Groceries',
+    })(fragment);
+    const table = tableOf(fragment, key);
+    expect(message).toBe(fill(table.error_duplicate_subcategory ?? '', { name: 'Groceries' }));
+    expect(message).not.toBe(fill(table.error_duplicate_category ?? '', { name: 'Groceries' }));
+  });
+
+  it('a category in use, with the references the API counted', async () => {
+    const fragment = pageWith(tag);
+    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
+      code: 'in_use',
+      entity: 'category',
+      name: 'Food',
+      references: { transactions: 1234, recurring: 2, subCategories: 3 },
+    })(fragment);
+    expect(message).toBe(
+      fill(tableOf(fragment, key).error_category_in_use ?? '', {
+        name: 'Food',
+        transactions: fragment.sandbox.PATTY.formatNumber(1234),
+        recurring: '2',
+        subCategories: '3',
+      }),
+    );
+    expect(message).toContain('1');
+  });
+
+  it('a sub-category in use', async () => {
+    const fragment = pageWith(tag);
+    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
+      code: 'in_use',
+      entity: 'sub_category',
+      name: 'Groceries',
+      references: { transactions: 4, recurring: 0, subCategories: 0 },
+    })(fragment);
+    expect(message).toBe(
+      fill(tableOf(fragment, key).error_subcategory_in_use ?? '', {
+        name: 'Groceries',
+        transactions: '4',
+        recurring: '0',
+      }),
+    );
+  });
+
+  it('an in-use answer without references shows the missing counts as a dash, never as 0', async () => {
+    const fragment = pageWith(tag);
+    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
+      code: 'in_use',
+      entity: 'category',
+      name: 'Food',
+    })(fragment);
+    expect(message).not.toContain('{');
+    expect(message).toContain('—');
+  });
+});
+
+describe('categories.html sends what the API accepts', () => {
+  const sentBy = async (run: (fragment: Fragment) => Promise<unknown>) => {
+    const fragment = pageWith('en-US');
+    const { writes, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+    await run(fragment);
+    return writes[0]?.body;
+  };
+
+  it.each(['expense', 'income', 'both'])(
+    'a %s category parses with the create schema, with no extra field',
+    async (kind) => {
+      const body = await sentBy((fragment) => {
+        inputs(fragment, { 'cat-name': 'Leisure', 'cat-kind': kind });
+        return fragment.sandbox.categoriesPage.handleCreateCategory(submit);
+      });
+      expect(wireInCategories.CreateCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
+      expect(body).toEqual({ name: 'Leisure', kind });
+    },
+  );
+
+  it('a sub-category parses with the create schema: the parent travels as parentId, with no extra field', async () => {
+    const body = await sentBy((fragment) => {
+      inputs(fragment, { 'subcat-input-cat-food': 'Snacks' });
+      return fragment.sandbox.categoriesPage.saveSubcategory('cat-food');
+    });
+    expect(wireInCategories.CreateSubCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
+    expect(body).toEqual({ parentId: 'cat-food', name: 'Snacks' });
+  });
+
+  it('the old sub-category body (categoryId) is what the schema refuses', () => {
+    expect(
+      wireInCategories.CreateSubCategorySchema.strict().safeParse({ categoryId: 'cat-food', name: 'x' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('categories.html reads the REST shapes', () => {
+  it('the rows it is given are rows the output schemas describe', () => {
+    expect(() => [FOOD, SALARY, REFUNDS].forEach((row) => CategorySchema.parse(row))).not.toThrow();
+    expect(() => [GROCERIES, BAKERY].forEach((row) => SubCategorySchema.parse(row))).not.toThrow();
+    expect(DeletedOut.safeParse({ deleted: true }).success).toBe(true);
+  });
+
+  it('draws a tree from only id, name and kind of a category and id, name and parentId of a sub-category', () => {
+    const fragment = pageWith('en-US', {
+      categories: [CategorySchema.pick({ id: true, name: true, kind: true }).parse(FOOD)],
+      subs: [SubCategorySchema.pick({ id: true, name: true, parentId: true }).parse(GROCERIES)],
+    });
+    const expenses = html(fragment, 'expense-tree-list');
+    expect(expenses).toContain('Food');
+    expect(expenses).toContain('Groceries');
+    expect(html(fragment, 'income-tree-list')).toContain(tableOf(fragment, 'en').empty_income);
+  });
+
+  it('loads the tree from a bare array of each list, and nests a sub-category under its parentId', async () => {
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    fragment.sandbox.fetch = listsOf([FOOD, SALARY, REFUNDS], [BAKERY, GROCERIES]);
+
+    await fragment.scope.loadData();
+
+    const expenses = html(fragment, 'expense-tree-list');
+    expect(expenses.indexOf('Food')).toBeLessThan(expenses.indexOf('Bakery'));
+    expect(expenses.indexOf('Bakery')).toBeLessThan(expenses.indexOf('Groceries'));
+    expect(html(fragment, 'income-tree-list')).toContain('Salary');
+  });
+
+  it('shows the name the API returns, never a page-side translation of a seeded name', () => {
+    const fragment = pageWith('pt-BR', {
+      categories: [{ ...FOOD, name: 'Saúde', names: { en: 'Health' } }],
+      subs: [],
+    });
+    expect(html(fragment, 'expense-tree-list')).toContain('Saúde');
+    expect(html(fragment, 'expense-tree-list')).not.toContain('Health');
+  });
+});
+
+describe.each(LANGUAGES)('categories.html in %s draws the tree', (tag, key) => {
+  it('puts a category of kind both in each column, with the Both badge in the page language', () => {
+    const fragment = pageWith(tag, { categories: [FOOD, SALARY, REFUNDS], subs: [] });
+    const table = tableOf(fragment, key);
+    const badge = `badge-both">${table.kind_both}<`;
+    expect(html(fragment, 'income-tree-list')).toContain(badge);
+    expect(html(fragment, 'expense-tree-list')).toContain(badge);
+    expect(html(fragment, 'expense-tree-list')).not.toContain('Salary');
+    expect(html(fragment, 'income-tree-list')).not.toContain('Food');
+  });
+
+  it('says in the page language that a column and a category are empty', () => {
+    const table = tableOf(pageWith(tag), key);
+    const empty = pageWith(tag, { categories: [], subs: [] });
+    expect(html(empty, 'income-tree-list')).toContain(table.empty_income);
+    expect(html(empty, 'expense-tree-list')).toContain(table.empty_expense);
+    const bare = pageWith(tag, { categories: [FOOD], subs: [] });
+    expect(html(bare, 'expense-tree-list')).toContain(table.no_subcategories);
+  });
+
+  it('words the titles, labels and placeholders of every control in the page language', () => {
+    const fragment = pageWith(tag);
+    const table = tableOf(fragment, key);
+    const expenses = html(fragment, 'expense-tree-list');
+    expect(expenses).toContain(`title="${table.title_toggle}"`);
+    expect(expenses).toContain(`aria-label="${table.title_add_subcategory}"`);
+    expect(expenses).toContain(`title="${table.title_delete_category}"`);
+    expect(expenses).toContain(`title="${table.title_delete_subcategory}"`);
+    expect(expenses).toContain(`placeholder="${table.placeholder_subcategory}"`);
+    expect(expenses).toContain(`>${table.btn_save}<`);
+    expect(expenses).toContain(`>${table.btn_cancel}<`);
+  });
+
+  it('writes the static text of its markup in the page language', () => {
+    const { scope, markupNodes } = loadFragment('categories', { locale: tag, markup: true });
+    const table = scope.TRANSLATIONS[key];
+    const heading = markupNodes.find((node) => node.attributes['data-i18n'] === 'page_title');
+    const placeholder = markupNodes.find(
+      (node) => node.attributes['data-i18n-placeholder'] === 'placeholder_category_name',
+    );
+    expect(heading?.textContent).toBe(table.page_title);
+    expect(placeholder?.placeholder).toBe(table.placeholder_category_name);
+  });
+});
+
+describe('categories.html escapes what the API names', () => {
+  const TRICKY = `O'Neil "<b>"`;
+
+  it('carries a name to its handler in a data attribute, never inside a script string', () => {
+    const fragment = pageWith('en-US', {
+      categories: [{ ...FOOD, name: TRICKY }],
+      subs: [{ ...GROCERIES, name: TRICKY }],
+    });
+    const expenses = html(fragment, 'expense-tree-list');
+    expect(expenses).toContain('data-name="O&#039;Neil &quot;&lt;b&gt;&quot;"');
+    expect(expenses).not.toContain(`'${TRICKY}'`);
+    expect(expenses).not.toContain('<b>');
+    expect(expenses).toContain('categoriesPage.handleDeleteCategory(this.dataset.name)');
+    expect(expenses).toContain('categoriesPage.handleDeleteSubcategory(this.dataset.name)');
+  });
+
+  it('deletes the item by the exact name the data attribute carried', async () => {
+    const fragment = pageWith('en-US');
+    const { writes, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+    await fragment.sandbox.categoriesPage.handleDeleteCategory(TRICKY);
+    expect(writes[0]?.url).toBe(`/api/categories/${encodeURIComponent(TRICKY)}`);
+  });
+});
+
+describe('categories.html inline forms and keys', () => {
+  const key = (name: string) => ({ key: name });
+
+  it('saves a sub-category on Enter, closes its form on Escape, and ignores other keys', async () => {
+    const fragment = pageWith('en-US');
+    const { writes, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+    inputs(fragment, { 'subcat-input-cat-food': 'Snacks' });
+
+    await fragment.sandbox.categoriesPage.handleSubcatKeyDown(key('a'), 'cat-food');
+    expect(writes).toEqual([]);
+    await fragment.sandbox.categoriesPage.handleSubcatKeyDown(key('Enter'), 'cat-food');
+    expect(writes).toHaveLength(1);
+
+    const shown: string[] = [];
+    fragment.document.getElementById('subcat-form-cat-food').classList.toggle = () => shown.push('toggled');
+    fragment.sandbox.categoriesPage.handleSubcatKeyDown(key('Escape'), 'cat-food');
+    expect(shown).toEqual(['toggled']);
+  });
+
+  it('opens a collapsed category when a sub-category is added to it', () => {
+    const fragment = pageWith('en-US', { categories: [FOOD], subs: [] });
+    expect(fragment.scope.isCollapsed('cat-food')).toBe(true);
+    fragment.sandbox.categoriesPage.toggleAddSubcatForm('cat-food', true);
+    expect(fragment.scope.isCollapsed('cat-food')).toBe(false);
+  });
+
+  it('starts a category open when it has sub-categories and keeps what the user flipped across a reload', () => {
+    const fragment = pageWith('en-US', { categories: [FOOD, SALARY], subs: [GROCERIES] });
+    expect(fragment.scope.isCollapsed('cat-food')).toBe(false);
+    expect(fragment.scope.isCollapsed('cat-salary')).toBe(true);
+    fragment.sandbox.categoriesPage.toggleCategoryNode('cat-food');
+    fragment.scope.renderTreeView();
+    expect(fragment.scope.isCollapsed('cat-food')).toBe(true);
+    expect(html(fragment, 'expense-tree-list')).toContain('subcategories-nest hidden');
+  });
+
+  it('resets the kind to expense when the category form opens, and follows the chosen kind', () => {
+    const fragment = pageWith('en-US');
+    fragment.sandbox.categoriesPage.setCategoryKind('both');
+    expect(fragment.document.getElementById('cat-kind').value).toBe('both');
+    fragment.sandbox.categoriesPage.toggleAddCategoryForm();
+    expect(fragment.document.getElementById('cat-kind').value).toBe('expense');
+  });
+});
+
+describe('categories.html loads and live updates', () => {
+  it('shows a load error in the page language when either list is refused, and keeps the tree it had', async () => {
+    const fragment = pageWith('pt-BR');
+    fragment.sandbox.fetch = (url: string) => (url === '/api/categories' ? ok([]) : refusedWith(500)());
+    const before = html(fragment, 'expense-tree-list');
+
+    await fragment.scope.loadData();
+
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'pt').toast_load_error]);
+    expect(html(fragment, 'expense-tree-list')).toBe(before);
+  });
+
+  it('drops the answer of an older load that arrives after a newer one', async () => {
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    fragment.sandbox.fetch = (url: string) =>
+      later(40).then(() => ({ ok: true, json: () => Promise.resolve(url === '/api/categories' ? [FOOD] : []) }));
+    const older = fragment.scope.loadData();
+    fragment.sandbox.fetch = listsOf([SALARY], []);
+    const newer = fragment.scope.loadData();
+    await Promise.all([older, newer]);
+    expect(html(fragment, 'income-tree-list')).toContain('Salary');
+    expect(html(fragment, 'expense-tree-list')).not.toContain('Food');
+  });
+
+  it('registers its live-update handler on the window, and refetches only for the category tag', () => {
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    const { requested, fetch } = recording(listsOf([], []));
+    fragment.sandbox.fetch = fetch;
+
+    fragment.sandbox.onAppDataChanged(['transaction', 'account']);
+    expect(requested).toEqual([]);
+    fragment.sandbox.onAppDataChanged(['account', 'category']);
+    expect(requested.sort()).toEqual(['/api/categories', '/api/sub-categories']);
+  });
+
+  it('names the handler of a page reloaded in the same window as its own, not the former page’s', () => {
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    const first = fragment.sandbox.onAppDataChanged;
+    fragment.reload();
+    expect(fragment.sandbox.onAppDataChanged).not.toBe(first);
+  });
+});

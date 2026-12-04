@@ -1210,6 +1210,29 @@ const MIGRATED_PAGES = [
     ],
     sameAsEnglish: { pt: ['type_investment'], es: [] },
   },
+  {
+    name: 'categories',
+    headingKey: 'page_title',
+    load: (fragment: Fragment) => fragment.scope.loadData(),
+    listId: 'income-tree-list',
+    loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('list-loading'),
+    // Keys the page reaches through its writes table: each write's success toast, fallback and refusals.
+    tableKeys: [
+      'toast_category_created',
+      'toast_subcategory_created',
+      'toast_category_deleted',
+      'toast_subcategory_deleted',
+      'error_create_category_fallback',
+      'error_create_subcategory_fallback',
+      'error_delete_category_fallback',
+      'error_delete_subcategory_fallback',
+      'error_duplicate_category',
+      'error_duplicate_subcategory',
+      'error_category_in_use',
+      'error_subcategory_in_use',
+    ],
+    sameAsEnglish: { pt: [], es: [] },
+  },
 ];
 const LOAD_ERROR_KEY = 'toast_load_error';
 
@@ -1968,9 +1991,18 @@ const FORMER_PAGE_GLOBALS = [
   'renderAccountsGrid',
   'renderTransactionsTable',
   'initSearchableSelect',
+  'subcategories',
+  'collapsedCategories',
+  'loadData',
+  'renderTreeView',
+  'handleCreateCategory',
+  'saveSubcategory',
+  'handleDeleteCategory',
+  'handleDeleteSubcategory',
+  'toggleCategoryNode',
 ];
 
-describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending', 'accounts'])(
+describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending', 'accounts', 'categories'])(
   '%s.html keeps its script private',
   (name) => {
     it('leaves none of its tables, helpers or state on the window, only its page object', () => {

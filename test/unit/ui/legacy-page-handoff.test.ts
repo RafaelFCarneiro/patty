@@ -38,25 +38,3 @@ describe.each(LEGACY_PAGES)('%s.html locale check on the page still on screen', 
     expect(selectors.some((selector) => selector.includes('data-i18n'))).toBe(true);
   });
 });
-
-describe.each(['categories'])('%s.html toast that fires after navigation', (legacy) => {
-  it('reports through the shell when the page that replaced it has no container of its own', () => {
-    const fragment = loadFragment(legacy, { locale: 'en-US' });
-    const getById = fragment.document.getElementById;
-    fragment.document.getElementById = (id: string) =>
-      ['toast-container', 'toast-box', 'toast'].includes(id) ? (null as never) : getById(id);
-    fragment.replaceWith('tags');
-
-    fragment.sandbox.showToast('Category created', 'success');
-
-    expect(fragment.toasts).toEqual([{ message: 'Category created', kind: 'success' }]);
-  });
-
-  it('keeps its own toast, not the shell one, while its container is on screen', () => {
-    const fragment = loadFragment(legacy, { locale: 'en-US' });
-
-    fragment.sandbox.showToast('Category created', 'success');
-
-    expect(fragment.toasts).toEqual([]);
-  });
-});
