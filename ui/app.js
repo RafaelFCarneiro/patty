@@ -292,8 +292,7 @@
       .then(syncLanguage);
   }
 
-  // The codes an API refusal carries in `error.code`: a page keys the words of each refusal by name, never by the bare
-  // string.
+  // The codes an API refusal carries in `error.code`; a page keys its words by these names.
   var ERROR_CODE = Object.freeze({
     conflict: 'conflict',
     duplicateName: 'duplicate_name',
@@ -334,8 +333,9 @@
         ) {
           return words[error.code](error);
         }
-        var issues = Array.isArray(error.issues) ? error.issues : [];
-        var reasons = issues.concat([error.hint]).filter(isNonBlankText);
+        var issues = Object.hasOwn(error, 'issues') && Array.isArray(error.issues) ? error.issues : [];
+        var hint = Object.hasOwn(error, 'hint') ? error.hint : undefined;
+        var reasons = issues.concat([hint]).filter(isNonBlankText);
         return reasons.length > 0 ? reasons.join(' ') : options.fallback;
       });
   }
