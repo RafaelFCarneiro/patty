@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AppError } from '../../../src/common/errors.js';
@@ -259,10 +259,19 @@ const APP_ERROR_CODES = {
   ambiguous_asset: true,
 } satisfies Record<AppError['code'], true>;
 
+const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
+
 describe('PATTY.errorCode', () => {
   it('names only codes the API sends', async () => {
     const { errorCode } = await bootShellHelpers('en');
     expect(Object.values(errorCode).filter((code) => !Object.hasOwn(APP_ERROR_CODES, code))).toEqual([]);
+  });
+
+  it('is the only place a dashboard spells a code: no page writes one as a string', async () => {
+    const quoted = new RegExp(`['"\`](${Object.keys(APP_ERROR_CODES).join('|')})['"\`]`);
+    const pages = readdirSync(DASHBOARDS_DIR).filter((file) => file.endsWith('.html'));
+    const spelled = pages.filter((file) => quoted.test(readFileSync(`${DASHBOARDS_DIR}${file}`, 'utf-8')));
+    expect(spelled).toEqual([]);
   });
 });
 

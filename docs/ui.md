@@ -474,3 +474,19 @@ its own page's words.
 titles, on literals passed to `toast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
 Portuguese-only words or accents outside the table. Every dashboard not in `LEGACY_PAGES` (exported from
 `test/unit/ui/fragment-sandbox.ts`) passes it, and that list only shrinks.
+
+A page words a refusal of its own writes by the error's code. The reply of a refused request is `{ error: { code, … } }`
+and has no `message`; `window.PATTY.refusal(res, { words, fallback })` reads it and answers with the page's words for
+the code (`words` maps `window.PATTY.errorCode.<name>` to a function of the error, so the values it fills stay in the
+page), else the server's issues followed by its hint, else the page's own generic words. A page keys its words by
+`PATTY.errorCode`, never by the bare string, and a code it names must be one the API sends.
+
+### The API-contract guard
+
+`test/unit/ui/api-contract.ts` runs each bundled dashboard against the route definitions the server mounts. Every
+request a page sends is checked against its route's input schema (body with no extra field and no missing required
+one, query, path parameters), every field a page reads from an answer against the route's output schema, and every
+refusal is built from the real error schemas, so a test never restates the API. A read of an error body is held to the
+shapes that parse that very body (`error.query` on a `conflict` is a violation). Each page's test asserts
+`violations()` is empty after the actions it drives; fixtures are parsed from the output schemas
+(`test/unit/ui/api-examples.ts`).
