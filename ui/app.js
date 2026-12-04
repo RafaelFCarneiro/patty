@@ -9,6 +9,34 @@
 (function () {
   'use strict';
 
+  // Everything a dashboard keeps in sessionStorage lives under this prefix. Signing out wipes it, so the next person
+  // on the tab inherits no attempt, description or amount (the sign-in pages do the same on load).
+  var SESSION_KEY_PREFIX = 'patty.';
+  var LOGOUT_FORM_CLASS = 'sidebar-logout';
+
+  function clearSessionState() {
+    try {
+      Object.keys(sessionStorage)
+        .filter(function (key) {
+          return key.indexOf(SESSION_KEY_PREFIX) === 0;
+        })
+        .forEach(function (key) {
+          sessionStorage.removeItem(key);
+        });
+    } catch {
+      // Storage that cannot be read holds nothing to inherit.
+    }
+  }
+
+  document.addEventListener(
+    'submit',
+    function (event) {
+      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS))
+        clearSessionState();
+    },
+    true,
+  );
+
   window.addEventListener('error', function (e) {
     showDiagnosticError(e.error ? e.error.message + '\n' + e.error.stack : e.message);
   });

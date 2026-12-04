@@ -160,9 +160,16 @@ export const bootShellHelpers = async (
   {
     container = { ...makeStubElement(), appendChild: (child: StubElement) => void toastSink.push(toastOf(child)) },
     timer = setTimeout,
-  }: { container?: StubElement | null; timer?: (callback: () => void, ms: number) => unknown } = {},
+    sessionStorage,
+    documentListeners = {},
+  }: {
+    container?: StubElement | null;
+    timer?: (callback: () => void, ms: number) => unknown;
+    sessionStorage?: unknown;
+    documentListeners?: Record<string, Array<(event: unknown) => void>>;
+  } = {},
 ): Promise<ShellHelpers> => {
-  let onReady: (() => void) | undefined;
+  let onReady: ((event: unknown) => void) | undefined;
   const elements = new Map<string, StubElement>();
   const document = {
     title: '',
@@ -171,8 +178,9 @@ export const bootShellHelpers = async (
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
     createElement: () => makeStubElement(),
-    addEventListener: (type: string, handler: () => void) => {
+    addEventListener: (type: string, handler: (event: unknown) => void) => {
       if (type === 'DOMContentLoaded') onReady = handler;
+      (documentListeners[type] ??= []).push(handler);
     },
     body: { ...makeStubElement(), getAttribute: () => null },
     documentElement: { lang: 'en' },
@@ -199,12 +207,13 @@ export const bootShellHelpers = async (
     location: { pathname: '/ui/overview', search: '' },
     history: { pushState() {} },
     addEventListener() {},
+    sessionStorage,
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox);
   vm.runInContext(readFileSync(APP_JS_PATH, 'utf-8'), sandbox);
-  onReady?.();
+  onReady?.(undefined);
   await new Promise((resolve) => setTimeout(resolve, 20));
   return sandbox.PATTY as ShellHelpers;
 };

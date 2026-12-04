@@ -479,7 +479,7 @@ error, or a 5xx that does not say what was recorded) keeps it, and the next open
 the values, reuses the token and notes that the last attempt may already be recorded and sending it again will not
 duplicate it. An automatic bill cycle is resolved on the client, with the server's rule and the card's closing day at that
 moment, and pinned at the first send, so a changed closing day cannot move a resend to another bill. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.
-Storage that is unavailable falls back to memory, which survives the page being navigated away from and back.
+A kept purchase names its card by the name the card has at the resend, since the server keys it by card id. Kept attempts hold what was typed, so the shell's logout form clears every `patty.` key of `sessionStorage` when it is submitted; a tab that leaves without signing out (an expired session) keeps them until the tab closes. Storage that is unavailable falls back to memory, which survives the page being navigated away from and back.
 
 ## Dashboard text and the PATTY language
 
