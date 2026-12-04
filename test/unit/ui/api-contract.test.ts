@@ -62,6 +62,22 @@ describe('api-contract: what a response is held to', () => {
     expect(violations).toEqual([]);
   });
 
+  it('reports a field read on an array reply, and allows reading its elements', async () => {
+    const onArray = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => [tags.items, tags.total],
+    );
+    expect(onArray).toEqual([
+      'GET /api/tags 200: the page reads items, which the API never sends',
+      'GET /api/tags 200: the page reads total, which the API never sends',
+    ]);
+    const onElement = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => tags[0].name,
+    );
+    expect(onElement).toEqual([]);
+  });
+
   it('reports a length read on an object, and allows one on an array', async () => {
     const onObject = await read(
       (api) => api.serve('GET', '/api/tags', [TAG]),

@@ -43,6 +43,7 @@ export type Sent = { method: string; url: string; body?: unknown };
 export const STATUS = { ok: 200, created: 201, notFound: 404, conflict: 409, unprocessable: 422 } as const;
 const JSON_CONTENT = 'application/json';
 const ARRAY_STEP = '[]';
+const ARRAY_INDEX = /^\d+$/;
 const ROUTE_PARAM = /:[A-Za-z]+/g;
 
 // A schema is zod's own object: its `def` says what it wraps, which is all the walks below need.
@@ -206,7 +207,7 @@ const tracked = (value: unknown, steps: string[], onRead: (steps: string[]) => v
   return new Proxy(value, {
     get(target, key, receiver) {
       if (typeof key === 'symbol' || isMember(target, key)) return Reflect.get(target, key, receiver);
-      const step = Array.isArray(target) ? ARRAY_STEP : key;
+      const step = Array.isArray(target) && ARRAY_INDEX.test(key) ? ARRAY_STEP : key;
       const next = [...steps, step];
       onRead(next);
       return tracked(Reflect.get(target, key, receiver), next, onRead);
