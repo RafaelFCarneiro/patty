@@ -432,6 +432,49 @@ describe('cards.html sends only what its routes take', () => {
     expect(api.writes[0]?.body).toMatchObject({ billMonth: month, billYear: year });
   });
 
+  const SECOND_CARD = { ...CREDIT_CARD, id: 'card-2', name: 'Second' };
+  const refreshedPage = () => {
+    const api = apiOfACard().serve('GET', PATH.cards, [CREDIT_CARD, SECOND_CARD]);
+    return pageWith('en-US', api, SECOND_CARD);
+  };
+  const liveRefresh = async (fragment: Fragment) => {
+    fragment.sandbox.onAppDataChanged(['transaction']);
+    await later(20);
+    expect((fragment.scope.activeCard as { id: string }).id).toBe(CREDIT_CARD.id);
+  };
+  const fillAndSubmit = (fragment: Fragment) => {
+    set(fragment, {
+      'add-desc': 'Groceries',
+      'add-amount': '30',
+      'add-date': '2026-07-05',
+      'add-category': 'Housing',
+      'add-bill-cycle': 'auto',
+    });
+    return fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+  };
+
+  it('a purchase goes to the card its form was opened for, even if a live refresh selects another', async () => {
+    const { fragment, api } = refreshedPage();
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await liveRefresh(fragment);
+    await fillAndSubmit(fragment);
+    expect(api.writes[0]?.body).toMatchObject({ card: 'Second' });
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('a kept purchase is resent to its own card after a live refresh, as first sent', async () => {
+    const { fragment, api } = refreshedPage();
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fillAndSubmit(fragment);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await liveRefresh(fragment);
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes[0]?.body).toMatchObject({ card: 'Second' });
+    expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+  });
+
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
     const { fragment, api } = pageWith('en-US');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);

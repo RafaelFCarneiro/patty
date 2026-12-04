@@ -2351,6 +2351,8 @@ window.cardsPage = {
         // One token per purchase attempt. A form opened fresh mints one; an attempt whose reply never came back is kept
         // per card (token and submitted values) and reopened with the same token, so resending it cannot duplicate it.
         var purchaseToken = '';
+        // The card the form was opened for: a live refresh may make another card the active one before it is submitted.
+        var purchaseTarget = null;
         var PURCHASE_ATTEMPTS_KEY = 'patty.cards.purchaseAttempts';
         var PURCHASE_FIELDS = {
             description: 'add-desc',
@@ -2447,9 +2449,10 @@ window.cardsPage = {
         // Open modal to Add transaction
         function openAddTxModal() {
             if (!activeCard) return;
+            purchaseTarget = { id: activeCard.id, name: activeCard.name, closingDay: activeCard.closingDay };
             const refMonth = parseInt(monthSelect.value);
             const refYear = parseInt(yearSelect.value);
-            const kept = readPurchaseAttempts()[activeCard.id];
+            const kept = readPurchaseAttempts()[purchaseTarget.id];
             resetPurchaseForm(refMonth, refYear, kept && kept.values.billCycle);
             if (kept) {
                 purchaseToken = kept.token;
@@ -2462,8 +2465,8 @@ window.cardsPage = {
 
         // The explicit way out of a kept attempt: forget it and start an empty form with a new token.
         function startNewPurchase() {
-            if (!activeCard) return;
-            clearUnfinishedPurchase(activeCard.id, purchaseToken);
+            if (!purchaseTarget) return;
+            clearUnfinishedPurchase(purchaseTarget.id, purchaseToken);
             resetPurchaseForm(parseInt(monthSelect.value), parseInt(yearSelect.value));
             applyCurrencyPrecision(['add-amount'], activeCard?.currency ?? window.DEFAULT_CURRENCY);
         }
@@ -2512,14 +2515,14 @@ window.cardsPage = {
         }
 
         // The request of an attempt, built from its saved values and token only.
-        function purchasePayload(values, token) {
+        function purchasePayload(values, token, cardName) {
             const tags = values.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
             const payload = {
                 description: values.description,
                 amount: parseFloat(values.amount),
                 type: 'expense',
                 date: values.date,
-                card: activeCard.name,
+                card: cardName,
                 category: values.category,
                 discriminator: token
             };
@@ -2536,17 +2539,20 @@ window.cardsPage = {
         // Add Transaction submit
         async function handleAddTxSubmit(e) {
             e.preventDefault();
-            if (!activeCard) return;
+            const target = purchaseTarget;
+            if (!target) return;
 
-            const cardId = activeCard.id;
+            const cardId = target.id;
             const token = purchaseToken;
             if (purchaseSession.inFlight[cardId]) return;
             const kept = readPurchaseAttempts()[cardId];
-            const values = kept && kept.token === token ? kept.values : pinBillCycle(readPurchaseValues(), activeCard.closingDay);
-            const payload = purchasePayload(values, token);
+            const resend = kept && kept.token === token;
+            const values = resend ? kept.values : pinBillCycle(readPurchaseValues(), target.closingDay);
+            const cardName = (resend && kept.card) || target.name;
+            const payload = purchasePayload(values, token, cardName);
             const desc = values.description;
 
-            saveUnfinishedPurchase(cardId, { token, values });
+            saveUnfinishedPurchase(cardId, { token, values, card: cardName });
             purchaseSession.inFlight[cardId] = true;
             closeModal('modal-add-tx');
             txLoading.classList.add('active');
