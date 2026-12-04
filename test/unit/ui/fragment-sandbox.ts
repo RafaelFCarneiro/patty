@@ -230,7 +230,7 @@ const SCOPE_VALUE = '__pageScopeValue';
 const IIFE_OPENING = '(function () {';
 // Pages whose script still runs in the global scope and whose text is not yet translated; a page leaves the list
 // when it wraps its script (a stale entry fails the load) and a new page never joins it.
-export const LEGACY_PAGES = ['categories', 'comparative', 'projections'];
+export const LEGACY_PAGES = ['comparative', 'projections'];
 
 export type FragmentSandbox = {
   // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.

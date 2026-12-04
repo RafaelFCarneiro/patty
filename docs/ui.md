@@ -184,16 +184,10 @@ overrides (every user sets both, just to different values) while its `width`/`he
 
 Several components turned out too structurally divergent to share a *full* base safely under this rule:
 `dashboards.html`'s `.modal-card`/`.modal-header`/`.btn-close-modal` (a different markup shape from every
-other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s name with the lifted base), and
-the `.toast` implementation in `categories.html` (solid background, no backdrop-filter, a different
-animation). The messages of `cards.html`, `budget.html`, `tags.html`, `dashboards.html`, `overview.html`,
-`pending.html` and `accounts.html` come from the shell's own toast container (`PATTY.toast`, below), styled by
-`app.css`. `categories.html` keeps its own toast code, and falls back to `PATTY.toast` when its own
-container is no longer in the page (a write finishing after navigation). It still inherits the handful of
-`.toast`/`.toast-container` properties that *are* universal across every consumer (`align-items`, `border`,
-`border-radius`, `display`, `gap`) from `app.css`'s base — it is not fully self-contained — but every property
-specific to its own divergent shape (background, animation, timing, sizing, container geometry) stays in its
-own `<style>` block, declared explicitly, so none of that divergent styling leaks between fragments.
+other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s name with the lifted base). The
+messages of `cards.html`, `budget.html`, `tags.html`, `dashboards.html`, `overview.html`, `pending.html`,
+`accounts.html` and `categories.html` come from the shell's own toast container (`PATTY.toast`, below), styled by
+`app.css`; no fragment carries a toast of its own.
 
 One property was deliberately kept local everywhere despite passing the rule above: `.btn-action-primary`'s
 `display` is declared by all six of its consuming fragments (three `flex`, three `inline-flex`), which
@@ -262,7 +256,7 @@ every guide class against `ui/app.css`):
     needs no refresh logic. A base-currency-only change is forwarded to `window.onAppDataChanged` as before. History
     navigation before the shell is ready is ignored: boot loads whatever the URL names by then, and only the latest
     dashboard load renders.
-  - The legacy dashboards (`categories`, `comparative`, `projections`) take
+  - The legacy dashboards (`comparative`, `projections`) take
     `current()` before `checkLocale()`'s `/api/status` call and return before `translatePage()` if the dashboard was
     replaced meanwhile.
   - `window.PATTY.current()` returns a function that stays true only while the dashboard load that took it is still
@@ -283,9 +277,8 @@ every guide class against `ui/app.css`):
     seconds, so it shows whichever dashboard is on screen when a write completes.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
-  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`,
-  `accountsPage`), and the
-  handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
+  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
+  `categoriesPage`), and the handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips
@@ -425,6 +418,7 @@ a renamed or missing tag fails the test).
 | Dashboard | Entity tags |
 | --- | --- |
 | `accounts` | `account`, `transaction`, `category`, `tag`, `currency_rate`, `userSettings`, `asset_price`, `investment_event` |
+| `categories` | `category` |
 | `overview` | `transaction`, `account`, `category`, `recurring`, `currency_rate`, `userSettings`, `creditCard`, `bill`, `asset_price`, `investment_event` |
 
 `asset_price` and `investment_event` are only on `accounts` and `overview`: they read `/api/accounts/balances`, where
