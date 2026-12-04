@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { contract } from './api-contract.js';
+import { conflict, validation } from '../../../src/models/error.js';
+import { transactionErrors } from '../../../src/models/transaction.js';
+import { contract, PATH, STATUS } from './api-contract.js';
 import {
   ACCOUNT,
   CARD_TRANSACTION,
@@ -8,35 +10,23 @@ import {
   PENDING_TRANSFER,
   TRANSACTION,
 } from './api-examples.js';
-import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+import { LANGUAGES, loadPage, submit, tableOf, messagesOf, fill, type Fragment } from './fragment-sandbox.js';
 
 // ui/dashboards/pending.html against the API: what it asks for, what it reads of each answer, what its confirmation
 // sends and how it words each refusal of a confirmation or a delete.
-type Fragment = ReturnType<typeof loadFragment>;
 
-const submit = { preventDefault() {} };
-const CONFIRM = '/api/transactions/:id/confirm';
-const TRANSACTIONS = '/api/transactions';
-const DELETE_ACCOUNT_TX = '/api/accounts/transactions/:id';
-const DELETE_CARD_TX = '/api/credit-cards/transactions/:id';
 const PENDING_CARD_TRANSACTION = { ...CARD_TRANSACTION, status: 'pending', date: '2026-07-21' };
 const FIRST_PAGE = { items: [PENDING_TRANSACTION, PENDING_TRANSFER], nextCursor: 'page-2' };
 const LAST_PAGE = { items: [PENDING_CARD_TRANSACTION] };
 
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
-
 const apiOfPendingEntries = () =>
   contract()
-    .serve('GET', '/api/categories', [CATEGORY])
-    .serve('GET', '/api/accounts', [ACCOUNT])
-    .serve('GET', TRANSACTIONS, (url: string) => (url.includes('cursor=') ? LAST_PAGE : FIRST_PAGE));
+    .serve('GET', PATH.categories, [CATEGORY])
+    .serve('GET', PATH.accounts, [ACCOUNT])
+    .serve('GET', PATH.transactions, (url: string) => (url.includes('cursor=') ? LAST_PAGE : FIRST_PAGE));
 
 const pageWith = (locale: string, api = apiOfPendingEntries()) => {
-  const fragment = loadFragment('pending', { locale });
-  fragment.sandbox.fetch = api.fetch;
+  const { fragment } = loadPage('pending', locale, api);
   fragment.sandbox.confirm = () => true;
   return { fragment, api };
 };
@@ -67,7 +57,7 @@ describe('pending.html talks to the API in its real shapes', () => {
 
   it('confirms a pending entry with the date and amount the user changed, and only those', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('POST', CONFIRM, TRANSACTION);
+    api.serve('POST', PATH.confirm, TRANSACTION);
     await confirm(fragment, PENDING_TRANSACTION, { 'confirm-tx-amount': '20' });
     await confirm(fragment, PENDING_TRANSACTION, { 'confirm-tx-date': '2026-07-06' });
     expect(api.writes.map((request) => request.body)).toEqual([{ amount: 20 }, { date: '2026-07-06' }]);
@@ -76,7 +66,7 @@ describe('pending.html talks to the API in its real shapes', () => {
 
   it('confirms a pending transfer as it stands: the route refuses an amount or a date on a transfer', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('POST', CONFIRM, TRANSACTION);
+    api.serve('POST', PATH.confirm, TRANSACTION);
     await confirm(fragment, PENDING_TRANSFER);
     expect(api.writes).toEqual([{ method: 'POST', url: `/api/transactions/${PENDING_TRANSFER.id}/confirm`, body: {} }]);
     expect(api.violations()).toEqual([]);
@@ -84,8 +74,8 @@ describe('pending.html talks to the API in its real shapes', () => {
 
   it('deletes an account entry and a card entry each through its own route, confirmed', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('DELETE', DELETE_ACCOUNT_TX, { deleted: true, transaction: TRANSACTION });
-    api.serve('DELETE', DELETE_CARD_TX, { deleted: true, transaction: TRANSACTION });
+    api.serve('DELETE', PATH.accountTx, { deleted: true, transaction: TRANSACTION });
+    api.serve('DELETE', PATH.cardTx, { deleted: true, transaction: TRANSACTION });
     await deleteRow(fragment);
     await deleteRow(fragment, PENDING_CARD_TRANSACTION as typeof PENDING_TRANSACTION);
     expect(api.writes.map((request) => request.url)).toEqual([
@@ -107,28 +97,30 @@ describe.each(LANGUAGES)('pending.html in %s words every refusal', (tag, key) =>
     const { fragment, api } = pageWith(tag);
     api.refuse(method, path, status, error);
     await run(fragment);
+    expect(api.violations()).toEqual([]);
     return { fragment, messages: messagesOf(fragment), api };
   };
   const failed = (fragment: Fragment, toastKey: string, message: string) =>
     fill(tableOf(fragment, key)[toastKey] as string, { message });
-  const unknownTransaction = { code: 'unknown_transaction', id: PENDING_TRANSACTION.id };
+  const unknownTransaction = transactionErrors.notFound(PENDING_TRANSACTION.id);
 
   describe('of a confirmation', () => {
     it('shows the reasons of a validation refusal, such as a date still in the future', async () => {
       const issues = ['cannot confirm a transaction dated 2099-01-01: it is in the future'];
-      const { fragment, messages, api } = await refused(confirmRow, 'POST', CONFIRM, 422, {
-        code: 'validation',
-        issues,
-      });
+      const { fragment, messages } = await refused(
+        confirmRow,
+        'POST',
+        PATH.confirm,
+        STATUS.unprocessable,
+        validation(issues),
+      );
       expect(messages).toEqual([failed(fragment, 'toast_confirm_error', issues.join(' '))]);
-      expect(api.violations()).toEqual([]);
     });
 
     it('shows the operation a refusal names as the way to do it', async () => {
       const issues = ['cannot edit amount/date of a transfer at confirm'];
-      const { fragment, messages } = await refused(confirmRow, 'POST', CONFIRM, 422, {
-        code: 'validation',
-        issues,
+      const { fragment, messages } = await refused(confirmRow, 'POST', PATH.confirm, STATUS.unprocessable, {
+        ...validation(issues),
         hint: 'use PATCH /api/accounts/transactions/:id',
       });
       expect(messages).toEqual([
@@ -137,16 +129,22 @@ describe.each(LANGUAGES)('pending.html in %s words every refusal', (tag, key) =>
     });
 
     it('says the entry no longer exists when it is gone', async () => {
-      const { fragment, messages } = await refused(confirmRow, 'POST', CONFIRM, 404, unknownTransaction);
+      const { fragment, messages } = await refused(
+        confirmRow,
+        'POST',
+        PATH.confirm,
+        STATUS.notFound,
+        unknownTransaction,
+      );
       expect(messages).toEqual([
-        failed(fragment, 'toast_confirm_error', tableOf(fragment, key).error_confirm_unknown as string),
+        failed(fragment, 'toast_confirm_error', tableOf(fragment, key).error_unknown as string),
       ]);
     });
 
     it('asks to try again after a concurrent update', async () => {
-      const { fragment, messages } = await refused(confirmRow, 'POST', CONFIRM, 409, { code: 'conflict' });
+      const { fragment, messages } = await refused(confirmRow, 'POST', PATH.confirm, STATUS.conflict, conflict);
       expect(messages).toEqual([
-        failed(fragment, 'toast_confirm_error', tableOf(fragment, key).error_confirm_conflict as string),
+        failed(fragment, 'toast_confirm_error', tableOf(fragment, key).error_conflict as string),
       ]);
     });
   });
@@ -154,26 +152,30 @@ describe.each(LANGUAGES)('pending.html in %s words every refusal', (tag, key) =>
   describe('of a delete', () => {
     it('shows the reasons and the hint of a validation refusal, such as a bill payment', async () => {
       const issues = ['a bill payment cannot be edited or deleted here; revert the payment instead'];
-      const { fragment, messages, api } = await refused(deleteRow, 'DELETE', DELETE_ACCOUNT_TX, 422, {
-        code: 'validation',
-        issues,
+      const { fragment, messages } = await refused(deleteRow, 'DELETE', PATH.accountTx, STATUS.unprocessable, {
+        ...validation(issues),
         hint: 'use POST /api/bills/revert',
       });
       expect(messages).toEqual([failed(fragment, 'toast_delete_error', `${issues[0]} use POST /api/bills/revert`)]);
-      expect(api.violations()).toEqual([]);
     });
 
     it('says the entry no longer exists when it is gone', async () => {
-      const { fragment, messages } = await refused(deleteRow, 'DELETE', DELETE_ACCOUNT_TX, 404, unknownTransaction);
+      const { fragment, messages } = await refused(
+        deleteRow,
+        'DELETE',
+        PATH.accountTx,
+        STATUS.notFound,
+        unknownTransaction,
+      );
       expect(messages).toEqual([
-        failed(fragment, 'toast_delete_error', tableOf(fragment, key).error_delete_unknown as string),
+        failed(fragment, 'toast_delete_error', tableOf(fragment, key).error_unknown as string),
       ]);
     });
 
     it('asks to try again after a concurrent update', async () => {
-      const { fragment, messages } = await refused(deleteRow, 'DELETE', DELETE_ACCOUNT_TX, 409, { code: 'conflict' });
+      const { fragment, messages } = await refused(deleteRow, 'DELETE', PATH.accountTx, STATUS.conflict, conflict);
       expect(messages).toEqual([
-        failed(fragment, 'toast_delete_error', tableOf(fragment, key).error_delete_conflict as string),
+        failed(fragment, 'toast_delete_error', tableOf(fragment, key).error_conflict as string),
       ]);
     });
   });

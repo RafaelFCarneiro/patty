@@ -1673,19 +1673,14 @@ function renderPendingWidget() {
     });
 }
 
-// Wire codes a confirmation is refused with (models/transaction.ts, models/error.ts), each with the page's words.
-const CONFIRM_REFUSALS = { unknown_transaction: 'error_confirm_unknown', conflict: 'error_confirm_conflict' };
+const CODE = window.PATTY.errorCode;
+const REFUSALS = {
+    [CODE.unknownTransaction]: () => text.t('error_confirm_unknown'),
+    [CODE.conflict]: () => text.t('error_confirm_conflict')
+};
 
-// Message of a refused confirmation: the page's words for a code it knows, else the server's reasons, else its generic words.
-async function refusalMessage(res) {
-    const body = await res.json().catch(() => ({}));
-    const error = (body && body.error) || {};
-    if (typeof error.code === 'string' && Object.hasOwn(CONFIRM_REFUSALS, error.code)) {
-        return text.t(CONFIRM_REFUSALS[error.code]);
-    }
-    const issues = Array.isArray(error.issues) ? error.issues.filter((issue) => typeof issue === 'string' && issue.trim()) : [];
-    return issues.length > 0 ? issues.join(' ') : text.t('error_confirm_fallback');
-}
+const refusalMessage = (res) =>
+    window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t('error_confirm_fallback') });
 
 async function confirmPendingTransaction(id, description) {
     const isActiveFragment = window.PATTY.current();
