@@ -2409,14 +2409,22 @@ window.cardsPage = {
             });
         }
 
-        function populateBillCycles(refMonth, refYear) {
-            const cycleSelect = document.getElementById('add-bill-cycle');
-            cycleSelect.innerHTML = `<option value="auto" data-i18n="bill_cycle_auto">${text.t('bill_cycle_auto')}</option>`;
-            [
+        // A kept attempt's cycle (a "month_year" value) joins the options when the month on screen has moved away from it.
+        function billCycleOptions(refMonth, refYear, keptCycle) {
+            const around = [
                 getBillCycleInfo('past', refMonth, refYear),
                 { month: refMonth, year: refYear },
                 getBillCycleInfo('future', refMonth, refYear)
-            ].forEach(cy => {
+            ];
+            const [keptMonth, keptYear] = String(keptCycle || '').split('_').map(Number);
+            const missing = keptMonth && keptYear && !around.some((cy) => cy.month === keptMonth && cy.year === keptYear);
+            return missing ? [{ month: keptMonth, year: keptYear }, ...around] : around;
+        }
+
+        function populateBillCycles(refMonth, refYear, keptCycle) {
+            const cycleSelect = document.getElementById('add-bill-cycle');
+            cycleSelect.innerHTML = `<option value="auto" data-i18n="bill_cycle_auto">${text.t('bill_cycle_auto')}</option>`;
+            billCycleOptions(refMonth, refYear, keptCycle).forEach(cy => {
                 const opt = document.createElement('option');
                 opt.value = `${cy.month}_${cy.year}`;
                 opt.textContent = `${monthLabel(cy.month)} ${cy.year}`;
@@ -2428,11 +2436,11 @@ window.cardsPage = {
         }
 
         // A fresh form: empty values, the default date and bill, a new token.
-        function resetPurchaseForm(refMonth, refYear) {
+        function resetPurchaseForm(refMonth, refYear, keptCycle) {
             purchaseToken = newAttemptToken();
             document.getElementById('form-add-tx').reset();
             document.getElementById('add-date').value = `${refYear}-${String(refMonth).padStart(2, '0')}-01`;
-            populateBillCycles(refMonth, refYear);
+            populateBillCycles(refMonth, refYear, keptCycle);
             showRetainedPurchase(false);
         }
 
@@ -2442,7 +2450,7 @@ window.cardsPage = {
             const refMonth = parseInt(monthSelect.value);
             const refYear = parseInt(yearSelect.value);
             const kept = readPurchaseAttempts()[activeCard.id];
-            resetPurchaseForm(refMonth, refYear);
+            resetPurchaseForm(refMonth, refYear, kept && kept.values.billCycle);
             if (kept) {
                 purchaseToken = kept.token;
                 restorePurchaseValues(kept.values);

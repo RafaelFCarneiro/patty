@@ -388,6 +388,19 @@ describe('cards.html sends only what its routes take', () => {
     expect(locked.some(Boolean)).toBe(false);
   });
 
+  it('a kept purchase keeps its bill cycle when the month on screen has changed', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment, { 'add-bill-cycle': '7_2026' });
+    set(fragment, { 'month-select': '10' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    const cycles = fragment.document.getElementById('add-bill-cycle').children.map((option) => option.value);
+    expect(cycles).toContain('7_2026');
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes[1]?.body).toMatchObject({ billMonth: 7, billYear: 2026 });
+    expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+  });
+
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
     const { fragment, api } = pageWith('en-US');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
