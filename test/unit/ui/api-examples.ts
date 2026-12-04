@@ -167,3 +167,15 @@ export const BUDGET_STATUS = BudgetStatusOutSchema.parse({
   ],
   converted: { displayCurrency: 'USD', total: 42.5, stale: false, asOf: null, excluded: [] },
 });
+
+export const PENDING_TRANSFER = TransactionViewSchema.parse({
+  ...PENDING_TRANSACTION,
+  id: 'tx-pending-transfer',
+  description: 'Savings',
+  type: 'transfer',
+  amount: 30,
+  toAccountId: 'acc-reserve',
+  toAccountName: 'Reserve',
+  categoryId: undefined,
+  categoryName: undefined,
+});

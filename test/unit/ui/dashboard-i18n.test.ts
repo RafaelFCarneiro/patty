@@ -1509,7 +1509,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'confirm refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: confirmPending,
       request: pendingConfirmRequest,
       expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),
@@ -1554,7 +1554,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'delete refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: deletePending,
       request: deleteRequest,
       expected: (t) => fill(t.toast_delete_error as string, { message: REFUSAL }),
