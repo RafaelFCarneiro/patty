@@ -98,7 +98,7 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   mislabel that USD zero as BRL). These are locale-independent operations (`addMultiCurrency` intentionally
   mutates its `map` argument in place — an accumulator, not a pure function — the rest don't mutate their
   inputs), so they're defined once here instead of copy-pasted into every fragment. A fragment that formats money
-  keeps a thin local `formatCurrency` over `window.formatMoney`; `overview.html` and `pending.html` call the
+  keeps a thin local `formatCurrency` over `window.formatMoney`; `overview.html`, `pending.html` and `accounts.html` call the
   shell's `window.PATTY.formatMoney` instead, which already knows the PATTY language. A fragment that renders
   several currencies side by side adds a one-line `formatMultiCurrency(map, delimiter)` that delegates to
   `formatMultiCurrencyWith(map, formatCurrency, delimiter)`: this shell-loaded, load-once module has no access to
@@ -283,7 +283,7 @@ every guide class against `ui/app.css`):
     seconds, so it shows whichever dashboard is on screen when a write completes.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
-  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`), and the
+  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`), and the
   handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
