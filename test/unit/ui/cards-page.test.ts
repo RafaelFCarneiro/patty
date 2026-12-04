@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { billErrors } from '../../../src/models/bill.js';
 import { cardErrors } from '../../../src/models/credit-card.js';
@@ -261,6 +262,16 @@ describe('cards.html talks to the API in its real shapes', () => {
       const { fragment } = await succeed();
       expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['success']);
     });
+  });
+});
+
+describe('cards.html lets a card go without a limit', () => {
+  const CARDS_HTML = readFileSync(new URL('../../../ui/dashboards/cards.html', import.meta.url), 'utf-8');
+
+  it.each(['card-add-limit', 'card-edit-limit'])('does not require the limit input %s', (id) => {
+    const input = new RegExp(`<input[^>]*\\bid="${id}"[^>]*>`).exec(CARDS_HTML)?.[0] ?? '';
+    expect(input).toContain(`id="${id}"`);
+    expect(input).not.toMatch(/\srequired\b/);
   });
 });
 
