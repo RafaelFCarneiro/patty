@@ -193,7 +193,7 @@ const tracked = (value: unknown, steps: string[], onRead: (steps: string[]) => v
 };
 
 type Answer =
-  | { kind: 'ok'; status: number; body: unknown; schema: Schema }
+  | { kind: 'ok'; status: number; produce: (url: string) => unknown; schema: Schema }
   | { kind: 'refused'; status: number; body: unknown }
   | { kind: 'offline' };
 
@@ -203,7 +203,10 @@ const jsonReply = (status: number, body: () => Promise<unknown>) =>
 export type Contract = {
   /** The page's fetch: records every request and answers what `serve` / `refuse` gave its route. */
   fetch: (url: string, init?: Init) => Promise<unknown>;
-  /** Answers the route with a parsed example of its output schema (an example the schema refuses throws). */
+  /**
+   * Answers the route with a parsed example of its output schema (an example the schema refuses throws). A function
+   * is asked for the example of each request by its URL, e.g. to hand out the pages of a cursor walk.
+   */
   serve: (method: string, path: string, example: unknown, status?: number) => Contract;
   /** Answers the route with an error reply whose body is parsed by the API's error schema of that status. */
   refuse: (method: string, path: string, status: number, error: unknown) => Contract;
@@ -229,7 +232,9 @@ export const contract = (): Contract => {
     serve(method, path, example, status = HTTP_OK) {
       const definition = route(method, path);
       const schema = responseSchemaOf(definition, status);
-      answers.set(routeKey(definition), { kind: 'ok', status, body: schema.parse(example), schema });
+      const produce = typeof example === 'function' ? (example as (url: string) => unknown) : () => example;
+      if (typeof example !== 'function') schema.parse(example);
+      answers.set(routeKey(definition), { kind: 'ok', status, produce, schema });
       return self;
     },
     refuse(method, path, status, error) {
@@ -254,10 +259,11 @@ export const contract = (): Contract => {
       const key = routeKey(definition);
       const reading = reads.get(key) ?? new Set<string>();
       reads.set(key, reading);
+      const parsed = answer.kind === 'ok' ? answer.schema.parse(answer.produce(url)) : answer.body;
       const body = () =>
-        answer.body === undefined
+        parsed === undefined
           ? Promise.reject(new Error('not json'))
-          : Promise.resolve(tracked(answer.body, [], (steps) => reading.add(steps.join('/'))));
+          : Promise.resolve(tracked(parsed, [], (steps) => reading.add(steps.join('/'))));
       return jsonReply(answer.status, body);
     },
     violations() {

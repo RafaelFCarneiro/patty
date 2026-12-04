@@ -1,5 +1,6 @@
 import { AccountBalanceSchema, AccountSchema } from '../../../src/models/account.js';
 import { SettledBillSchema } from '../../../src/models/bill.js';
+import { BudgetStatusOutSchema } from '../../../src/wire/out/budgets.js';
 import { DashboardSchema } from '../../../src/models/dashboard.js';
 import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
 import { CreditCardSchema } from '../../../src/models/credit-card.js';
@@ -119,3 +120,50 @@ export const DASHBOARD = DashboardSchema.parse({
 });
 
 export const DASHBOARD_LIST_ITEM = (({ html: _html, ...item }) => item)(DASHBOARD);
+
+export const INCOME_TRANSACTION = TransactionViewSchema.parse({
+  ...TRANSACTION,
+  id: 'tx-salary',
+  description: 'Salary',
+  type: 'income',
+  amount: 500,
+  categoryName: 'Salary',
+});
+
+// A card purchase is booked on the card's own internal account, and names the card too.
+export const CARD_TRANSACTION = TransactionViewSchema.parse({
+  ...TRANSACTION,
+  id: 'tx-card',
+  description: 'Groceries',
+  amount: 30,
+  accountId: 'acc-card-1',
+  accountName: 'Card: Visa',
+  cardId: 'card-1',
+  cardName: 'Visa',
+  billId: 'bill-1',
+});
+
+const MEASURE = (amount: number, limit: number) => ({ amount, pct: amount / limit });
+
+export const BUDGET_STATUS = BudgetStatusOutSchema.parse({
+  period: { month: 7, year: 2026 },
+  categories: [
+    {
+      category: CATEGORY.name,
+      lines: [
+        {
+          id: 'budget-1',
+          currency: 'USD',
+          limit: 100,
+          period: 'monthly',
+          category: CATEGORY.name,
+          effective: MEASURE(12.5, 100),
+          committed: MEASURE(42.5, 100),
+          pending: MEASURE(30, 100),
+          remaining: 57.5,
+        },
+      ],
+    },
+  ],
+  converted: { displayCurrency: 'USD', total: 42.5, stale: false, asOf: null, excluded: [] },
+});
