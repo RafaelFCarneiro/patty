@@ -1907,7 +1907,7 @@ window.cardsPage = {
                     }
                 }
 
-                const fmtLimit = window.formatMoney(c.limit, c.currency, { locale: 'pt-BR' });
+                const fmtLimit = window.PATTY.formatMoney(c.limit, c.currency);
 
                 div.innerHTML = `
                     <div class="card-header-mock">
@@ -2555,7 +2555,7 @@ window.cardsPage = {
             const limitInput = document.getElementById('card-add-limit');
             
             const name = nameInput.value || text.t('label_card_name');
-            const limitVal = parseFloat(limitInput.value) || 0;
+            const limitVal = parseFloat(limitInput.value);
             const currency = document.getElementById('card-add-currency').value || window.DEFAULT_CURRENCY;
             applyCurrencyPrecision(['card-add-limit'], currency);
             
@@ -2601,7 +2601,7 @@ window.cardsPage = {
                 }
             }
             
-            const fmtLimit = window.formatMoney(limitVal, currency, { locale: 'pt-BR' });
+            const fmtLimit = window.PATTY.formatMoney(limitVal, currency);
             
             previewEl.innerHTML = `
                 <div class="card-header-mock">
@@ -2736,7 +2736,7 @@ window.cardsPage = {
             const limitInput = document.getElementById('card-edit-limit');
             
             const name = nameInput.value || text.t('label_card_name');
-            const limitVal = parseFloat(limitInput.value) || 0;
+            const limitVal = parseFloat(limitInput.value);
             const currency = document.getElementById('card-edit-currency').value || window.DEFAULT_CURRENCY;
             
             // Determine card brand logo
@@ -2781,7 +2781,7 @@ window.cardsPage = {
                 }
             }
             
-            const fmtLimit = window.formatMoney(limitVal, currency, { locale: 'pt-BR' });
+            const fmtLimit = window.PATTY.formatMoney(limitVal, currency);
             
             previewEl.innerHTML = `
                 <div class="card-header-mock">

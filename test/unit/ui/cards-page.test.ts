@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { billErrors } from '../../../src/models/bill.js';
-import { cardErrors } from '../../../src/models/credit-card.js';
+import { cardErrors, CreditCardSchema } from '../../../src/models/credit-card.js';
 import { ambiguous, conflict, notFound, validation } from '../../../src/models/error.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
 import { contract, PATH, STATUS } from './api-contract.js';
@@ -262,6 +262,28 @@ describe('cards.html talks to the API in its real shapes', () => {
       const { fragment } = await succeed();
       expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['success']);
     });
+  });
+});
+
+describe.each(LANGUAGES)('cards.html in %s shows a card without a limit as no limit', (tag) => {
+  const { limit: _limit, ...schemaFields } = CREDIT_CARD;
+  const WITHOUT_LIMIT = CreditCardSchema.parse(schemaFields);
+  const NO_LIMIT = 'card-limit-value">—<';
+
+  it('draws the carousel card with a dash, not a zero amount', async () => {
+    const { fragment, api } = pageWith(tag, apiOfACard().serve('GET', PATH.cards, [WITHOUT_LIMIT]));
+    await fragment.scope.loadCreditCards();
+    expect(fragment.document.getElementById('cards-container').innerHTML).toContain(NO_LIMIT);
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('previews a blank limit of the add and the edit form with a dash', () => {
+    const { fragment } = pageWith(tag);
+    set(fragment, { 'card-add-name': 'Master', 'card-add-limit': '', 'card-edit-name': 'Visa', 'card-edit-limit': '' });
+    fragment.sandbox.cardsPage.updateCardPreview();
+    fragment.sandbox.cardsPage.updateCardEditPreview();
+    expect(fragment.document.getElementById('card-preview-element').innerHTML).toContain(NO_LIMIT);
+    expect(fragment.document.getElementById('card-edit-preview-element').innerHTML).toContain(NO_LIMIT);
   });
 });
 
