@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { TAG } from './api-examples.js';
+import { contract, parsedError, requestIssues } from './api-contract.js';
+
+describe('api-contract: what a request is held to', () => {
+  it('accepts a request its route takes, a body-less one included', () => {
+    expect(requestIssues({ method: 'POST', url: '/api/tags', body: { name: 'work' } })).toEqual([]);
+    expect(requestIssues({ method: 'DELETE', url: '/api/tags/tag-1' })).toEqual([]);
+    expect(requestIssues({ method: 'POST', url: '/api/transactions/tx-1/confirm' })).toEqual([]);
+  });
+
+  it('names a route the API does not have', () => {
+    expect(requestIssues({ method: 'GET', url: '/api/nothing' })).toEqual([
+      'GET /api/nothing: the API has no such route',
+    ]);
+  });
+
+  it('refuses a field the route does not take, and a required one that is missing', () => {
+    expect(requestIssues({ method: 'POST', url: '/api/tags', body: { name: 'a', extra: 1 } })).toHaveLength(1);
+    expect(requestIssues({ method: 'POST', url: '/api/tags', body: {} })).toHaveLength(1);
+  });
+
+  it('refuses an empty string where the schema forbids it', () => {
+    expect(requestIssues({ method: 'POST', url: '/api/tags', body: { name: '' } })).toHaveLength(1);
+  });
+
+  it('refuses a query the route does not take, and one its schema refuses', () => {
+    expect(requestIssues({ method: 'GET', url: '/api/tags?sort=name' })).toHaveLength(1);
+    expect(requestIssues({ method: 'GET', url: '/api/budgets/status?month=13&year=2026' })).toHaveLength(1);
+    expect(requestIssues({ method: 'GET', url: '/api/budgets/status?month=7&year=2026' })).toEqual([]);
+  });
+
+  it('refuses a body on a route that takes none', () => {
+    expect(requestIssues({ method: 'DELETE', url: '/api/tags/tag-1', body: { a: 1 } })).toHaveLength(1);
+  });
+});
+
+describe('api-contract: what a response is held to', () => {
+  const read = async (answer: (api: ReturnType<typeof contract>) => unknown, use: (body: any) => void) => {
+    const api = contract();
+    answer(api);
+    const res = (await api.fetch('/api/tags')) as { json: () => Promise<unknown> };
+    use(await res.json());
+    return api.violations();
+  };
+
+  it('accepts reading the fields the schema has, and the array methods', async () => {
+    const violations = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => tags.map((tag: { id: string; name: string }) => `${tag.id}${tag.name}`),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('names a field the page reads that the schema lacks', async () => {
+    const violations = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => tags[0].color,
+    );
+    expect(violations).toEqual(['GET /api/tags 200: the page reads [].color, which the API never sends']);
+  });
+
+  it('refuses an example that is not a shape of the API', () => {
+    expect(() => contract().serve('GET', '/api/tags', [{ id: '', name: 1 }])).toThrow();
+  });
+
+  it('holds an error reply to the error schema of its status', async () => {
+    const api = contract().refuse('POST', '/api/tags', 409, { code: 'conflict' });
+    const res = (await api.fetch('/api/tags', { method: 'POST', body: '{"name":"a"}' })) as {
+      json: () => Promise<{ error: { code: string; message?: string } }>;
+    };
+    const body = await res.json();
+    expect(body.error.code).toBe('conflict');
+    expect(body.error.message).toBeUndefined();
+    expect(api.violations()).toEqual(['POST /api/tags 409: the page reads error.message, which the API never sends']);
+  });
+
+  it('refuses an error that is not one the API sends', () => {
+    expect(() => parsedError(422, { code: 'validation' })).toThrow();
+  });
+});

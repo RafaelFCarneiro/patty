@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AddAccountMovementSchema,
-  CreateTransferSchema,
-  UpdateAccountTransactionSchema,
-} from '../../../src/models/account.js';
+import { ACCOUNT, BALANCES, CATEGORY, TRANSACTION } from './api-examples.js';
+import { contract, parsedError, requestIssues } from './api-contract.js';
 import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
 
 // ui/dashboards/accounts.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
@@ -251,8 +248,12 @@ describe('accounts.html answers every action in the page language', () => {
       const { writes, fetch } = recording(() => ok([]));
       fragment.sandbox.fetch = fetch;
       await run(fragment);
-      return writes[0]?.body;
+      return writes[0] as Sent;
     };
+
+    it.each(WRITES)('$write: the request is one its route takes, in path, query and body', ({ request }) => {
+      expect(requestIssues(request)).toEqual([]);
+    });
 
     it.each([
       ['an expense', '', addExpense],
@@ -260,28 +261,28 @@ describe('accounts.html answers every action in the page language', () => {
       ['an income', '', addIncome],
       ['an income', 'monthly', addIncome],
     ])('accepts %s with the note "%s"', async (_kind, note, run) => {
-      const body = await sentBy((fragment) => run(fragment, { 'add-note': note }));
-      expect(AddAccountMovementSchema.safeParse(body).success).toBe(true);
-      expect('note' in (body as object)).toBe(note !== '');
-      expect('idempotencyKey' in (body as object)).toBe(false);
+      const sent = await sentBy((fragment) => run(fragment, { 'add-note': note }));
+      expect(requestIssues(sent)).toEqual([]);
+      expect('note' in (sent.body as object)).toBe(note !== '');
+      expect('idempotencyKey' in (sent.body as object)).toBe(false);
     });
 
     it.each([
       ['an expense', edit],
       ['a transfer', editTransfer],
     ])('accepts the edit of %s, whose id travels in the path', async (_kind, run) => {
-      const body = await sentBy(run);
-      expect(UpdateAccountTransactionSchema.omit({ id: true }).safeParse(body).success).toBe(true);
-      expect('id' in (body as object)).toBe(false);
+      const sent = await sentBy(run);
+      expect(requestIssues(sent)).toEqual([]);
+      expect('id' in (sent.body as object)).toBe(false);
     });
 
     it.each([
       ['with a description', transfer],
       ['without one', transferWithoutNote],
     ])('accepts a transfer %s', async (_kind, run) => {
-      const body = await sentBy(run);
-      expect(CreateTransferSchema.safeParse(body).success).toBe(true);
-      expect('idempotencyKey' in (body as object)).toBe(false);
+      const sent = await sentBy(run);
+      expect(requestIssues(sent)).toEqual([]);
+      expect('idempotencyKey' in (sent.body as object)).toBe(false);
     });
   });
 
@@ -833,8 +834,11 @@ describe('accounts.html reads the REST shapes', () => {
     await fragment.sandbox.accountsPage.deleteTx(TX_ID);
     return messagesOf(fragment);
   };
-  const refusal = (error: unknown) => () =>
-    Promise.resolve({ ok: false, status: 422, json: () => Promise.resolve({ error }) });
+  // The error body is one the API's own error schema of that status parses, never a hand-made object.
+  const refusal =
+    (error: unknown, status = 422) =>
+    () =>
+      Promise.resolve({ ok: false, status, json: () => Promise.resolve(parsedError(status, error)) });
 
   it('shows the issues of a validation refusal and the operation its hint names', async () => {
     const messages = await sentAfter(
@@ -845,12 +849,20 @@ describe('accounts.html reads the REST shapes', () => {
 
   it('shows the hint of a refusal that has no issues, such as a category of the wrong kind', async () => {
     const hint = 'This category is for income: record this as income instead';
-    const messages = await sentAfter(refusal({ code: 'category_kind_mismatch', hint }));
+    const messages = await sentAfter(
+      refusal({
+        code: 'category_kind_mismatch',
+        transactionType: 'expense',
+        categoryName: 'Salary',
+        categoryKind: 'income',
+        hint,
+      }),
+    );
     expect(messages[0]).toContain(hint);
   });
 
   it('falls back to the page wording for a refusal that carries no issues', async () => {
-    const messages = await sentAfter(refusal({ code: 'conflict' }));
+    const messages = await sentAfter(refusal({ code: 'conflict' }, 409));
     const table = tableOf(pageWith('en-US'), 'en');
     expect(messages).toEqual([
       fill(table.toast_delete_error as string, { message: table.error_delete_fallback as string }),
@@ -957,6 +969,24 @@ describe.each(LANGUAGES)('accounts.html in %s answers a replayed write and an em
       tableOf(fragment, key).active_account_statement,
     );
     expect(fragment.scope.activeAccount).toBeNull();
+  });
+});
+
+describe('accounts.html reads what the API sends', () => {
+  it('loads the accounts, balances, categories and transactions through fields their schemas have', async () => {
+    const api = contract()
+      .serve('GET', '/api/accounts', [ACCOUNT])
+      .serve('GET', '/api/categories', [CATEGORY])
+      .serve('GET', '/api/accounts/balances', BALANCES)
+      .serve('GET', '/api/transactions', { items: [TRANSACTION] });
+    const fragment = pageWith('en-US', []);
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope.fetchInitialData();
+    await fragment.scope.loadTransactions();
+    expect(cardsOf(html(fragment, 'accounts-container'))).toEqual([
+      ['Main', fragment.sandbox.PATTY.formatMoney(90, 'USD')],
+    ]);
+    expect(api.violations()).toEqual([]);
   });
 });
 

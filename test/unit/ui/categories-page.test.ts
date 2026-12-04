@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
-import * as wireInCategories from '../../../src/wire/in/categories.js';
-import { DeletedOut } from '../../../src/wire/out/common.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
+import { contract, requestIssues } from './api-contract.js';
 import { LANGUAGES, loadFragment, makeStubElement, type StubElement } from './fragment-sandbox.js';
 
 // ui/dashboards/categories.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
@@ -178,6 +177,10 @@ describe('categories.html answers every action in the page language', () => {
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     describe.each(ACTIONS)('$name', (action) => {
       const table = (fragment: Fragment) => tableOf(fragment, key);
+
+      it('sends a request its route takes', () => {
+        expect(requestIssues(action.request)).toEqual([]);
+      });
 
       it('sends the write and reports it in the page language, then reloads the tree', async () => {
         const fragment = pageWith(tag);
@@ -478,43 +481,56 @@ describe('categories.html sends what the API accepts', () => {
     const { writes, fetch } = recording(listsOf([], []));
     fragment.sandbox.fetch = fetch;
     await run(fragment);
-    return writes[0]?.body;
+    return writes[0] as Sent;
   };
 
   it.each(['expense', 'income', 'both'])(
-    'a %s category parses with the create schema, with no extra field',
+    'a %s category is one the create route takes, with no extra field',
     async (kind) => {
-      const body = await sentBy((fragment) => {
+      const sent = await sentBy((fragment) => {
         inputs(fragment, { 'cat-name': 'Leisure', 'cat-kind': kind });
         return fragment.sandbox.categoriesPage.handleCreateCategory(submit);
       });
-      expect(wireInCategories.CreateCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
-      expect(body).toEqual({ name: 'Leisure', kind });
+      expect(requestIssues(sent)).toEqual([]);
+      expect(sent.body).toEqual({ name: 'Leisure', kind });
     },
   );
 
-  it('a sub-category parses with the create schema: the parent travels as parentId, with no extra field', async () => {
-    const body = await sentBy((fragment) => {
+  it('a sub-category is one the create route takes: the parent travels as parentId, with no extra field', async () => {
+    const sent = await sentBy((fragment) => {
       const copy = nodeCopy('u-food');
       copy.input.value = 'Snacks';
       return fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger);
     });
-    expect(wireInCategories.CreateSubCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
-    expect(body).toEqual({ parentId: 'u-food', name: 'Snacks' });
+    expect(requestIssues(sent)).toEqual([]);
+    expect(sent.body).toEqual({ parentId: 'u-food', name: 'Snacks' });
   });
 
-  it('the old sub-category body (categoryId) is what the schema refuses', () => {
+  it('the old sub-category body (categoryId) is what the route refuses', () => {
     expect(
-      wireInCategories.CreateSubCategorySchema.strict().safeParse({ categoryId: 'u-food', name: 'x' }).success,
-    ).toBe(false);
+      requestIssues({ method: 'POST', url: '/api/sub-categories', body: { categoryId: 'u-food', name: 'x' } }),
+    ).not.toEqual([]);
   });
 });
 
 describe('categories.html reads the REST shapes', () => {
-  it('the rows it is given are rows the output schemas describe', () => {
-    expect(() => [FOOD, SALARY, REFUNDS].forEach((row) => CategorySchema.parse(row))).not.toThrow();
-    expect(() => [GROCERIES, BAKERY].forEach((row) => SubCategorySchema.parse(row))).not.toThrow();
-    expect(DeletedOut.safeParse({ deleted: true }).success).toBe(true);
+  it('the rows it is given are rows the output schemas describe, and it reads only their fields', async () => {
+    const api = contract()
+      .serve('GET', '/api/categories', [FOOD, SALARY, REFUNDS])
+      .serve('GET', '/api/sub-categories', [GROCERIES, BAKERY]);
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope.loadData();
+    expect(html(fragment, 'expense-tree-list')).toContain('Groceries');
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('answers every delete with the shape the routes send', () => {
+    expect(() =>
+      contract()
+        .serve('DELETE', '/api/categories/:name', { deleted: true })
+        .serve('DELETE', '/api/sub-categories/:name', { deleted: true }),
+    ).not.toThrow();
   });
 
   it('draws a tree from only id, name and kind of a category and id, name and parentId of a sub-category', () => {
