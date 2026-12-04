@@ -2449,7 +2449,7 @@ window.cardsPage = {
         // Open modal to Add transaction
         function openAddTxModal() {
             if (!activeCard) return;
-            purchaseTarget = { id: activeCard.id, name: activeCard.name, closingDay: activeCard.closingDay };
+            purchaseTarget = { id: activeCard.id, name: activeCard.name, closingDay: activeCard.closingDay, currency: activeCard.currency };
             const refMonth = parseInt(monthSelect.value);
             const refYear = parseInt(yearSelect.value);
             const kept = readPurchaseAttempts()[purchaseTarget.id];
@@ -2459,7 +2459,7 @@ window.cardsPage = {
                 restorePurchaseValues(kept.values);
                 showRetainedPurchase(true);
             }
-            applyCurrencyPrecision(['add-amount'], activeCard?.currency ?? window.DEFAULT_CURRENCY);
+            applyCurrencyPrecision(['add-amount'], purchaseTarget.currency ?? window.DEFAULT_CURRENCY);
             openModal('modal-add-tx');
         }
 
@@ -2468,7 +2468,7 @@ window.cardsPage = {
             if (!purchaseTarget) return;
             clearUnfinishedPurchase(purchaseTarget.id, purchaseToken);
             resetPurchaseForm(parseInt(monthSelect.value), parseInt(yearSelect.value));
-            applyCurrencyPrecision(['add-amount'], activeCard?.currency ?? window.DEFAULT_CURRENCY);
+            applyCurrencyPrecision(['add-amount'], purchaseTarget.currency ?? window.DEFAULT_CURRENCY);
         }
 
         const CODE = window.PATTY.errorCode;

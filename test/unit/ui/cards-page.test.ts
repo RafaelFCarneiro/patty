@@ -433,9 +433,9 @@ describe('cards.html sends only what its routes take', () => {
   });
 
   const SECOND_CARD = { ...CREDIT_CARD, id: 'card-2', name: 'Second' };
-  const refreshedPage = () => {
-    const api = apiOfACard().serve('GET', PATH.cards, [CREDIT_CARD, SECOND_CARD]);
-    return pageWith('en-US', api, SECOND_CARD);
+  const refreshedPage = (second: Record<string, unknown> = SECOND_CARD) => {
+    const api = apiOfACard().serve('GET', PATH.cards, [CREDIT_CARD, second]);
+    return pageWith('en-US', api, second);
   };
   const liveRefresh = async (fragment: Fragment) => {
     fragment.sandbox.onAppDataChanged(['transaction']);
@@ -473,6 +473,17 @@ describe('cards.html sends only what its routes take', () => {
     await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
     expect(api.writes[0]?.body).toMatchObject({ card: 'Second' });
     expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+  });
+
+  it('a new purchase keeps the amount precision of the card its form is for after a live refresh', async () => {
+    const { fragment } = refreshedPage({ ...SECOND_CARD, currency: 'BTC' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fillAndSubmit(fragment);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await liveRefresh(fragment);
+    fragment.sandbox.cardsPage.startNewPurchase();
+    const amount = fragment.document.getElementById('add-amount');
+    expect([amount.step, amount.min]).toEqual(['0.00000001', '0.00000001']);
   });
 
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
