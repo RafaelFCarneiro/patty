@@ -44,7 +44,7 @@ describe('accounts.html onAppDataChanged', () => {
     USER_SETTINGS_ENTITY_TAG,
     ASSET_PRICE_ENTITY_TAG,
     INVESTMENT_EVENT_ENTITY_TAG,
-  ])('refetches on %s, even right after the page loaded and before its first answer', (tag) => {
+  ])('refetches on %s while its first load is still waiting for an answer', (tag) => {
     const { fragment, requested } = loadRecording();
     expect(accountLoads(requested)).toBe(1);
 
@@ -59,7 +59,7 @@ describe('accounts.html onAppDataChanged', () => {
     expect(accountLoads(requested)).toBe(1);
   });
 
-  it('registers the hook as soon as the script runs, before any answer', () => {
+  it('registers the hook once the script has run', () => {
     const { fragment } = loadRecording();
     expect(typeof fragment.sandbox.onAppDataChanged).toBe('function');
   });

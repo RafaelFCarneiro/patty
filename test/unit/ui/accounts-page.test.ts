@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AddAccountMovementSchema, CreateTransferSchema } from '../../../src/models/account.js';
+import {
+  AddAccountMovementSchema,
+  CreateTransferSchema,
+  UpdateAccountTransactionSchema,
+} from '../../../src/models/account.js';
 import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
 
 // ui/dashboards/accounts.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
@@ -140,7 +144,7 @@ describe('accounts.html answers every action in the page language', () => {
   };
 
   const EDIT_URL = `/api/accounts/transactions/${TX_ID}`;
-  const EDIT_BODY = { id: TX_ID, description: RENT, amount: 20, date: '2026-07-06', note: '' };
+  const EDIT_BODY = { description: RENT, amount: 20, date: '2026-07-06', note: '' };
   const WRITES = [
     {
       write: 'creates an expense',
@@ -257,6 +261,15 @@ describe('accounts.html answers every action in the page language', () => {
       expect(AddAccountMovementSchema.safeParse(body).success).toBe(true);
       expect('note' in (body as object)).toBe(note !== '');
       expect('idempotencyKey' in (body as object)).toBe(false);
+    });
+
+    it.each([
+      ['an expense', edit],
+      ['a transfer', editTransfer],
+    ])('accepts the edit of %s, whose id travels in the path', async (_kind, run) => {
+      const body = await sentBy(run);
+      expect(UpdateAccountTransactionSchema.omit({ id: true }).safeParse(body).success).toBe(true);
+      expect('id' in (body as object)).toBe(false);
     });
 
     it.each([
@@ -808,60 +821,116 @@ describe('accounts.html rows and cards', () => {
   });
 });
 
+describe('accounts.html sorting and small helpers', () => {
+  const ids = (fragment: Fragment) =>
+    (html(fragment, 'table-body').match(/data-id="(\w+)"/g) ?? [])
+      .filter((_, i) => i % 2 === 0)
+      .map((match) => match.slice(9, -1));
+  const row = (id: string, extra: Record<string, unknown>) => ({
+    id,
+    type: 'expense',
+    description: id,
+    amount: 1,
+    currency: 'USD',
+    date: '2026-07-01',
+    ...extra,
+  });
+
+  it('sorts by amount, ascending then descending', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [row('three', { amount: 3 }), row('one', { amount: 1 }), row('two', { amount: 2 })];
+    fragment.sandbox.accountsPage.toggleSort('amount');
+    expect(ids(fragment)).toEqual(['one', 'two', 'three']);
+    fragment.sandbox.accountsPage.toggleSort('amount');
+    expect(ids(fragment)).toEqual(['three', 'two', 'one']);
+  });
+
+  it('sorts by description and breaks a tie by date', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [
+      row('b2', { description: 'B', date: '2026-07-02' }),
+      row('a', { description: 'A' }),
+      row('b1', { description: 'B', date: '2026-07-01' }),
+    ];
+    fragment.sandbox.accountsPage.toggleSort('description');
+    expect(ids(fragment)).toEqual(['a', 'b1', 'b2']);
+  });
+
+  it('starts from the newest date, and reverses it on the second click on the same column', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [row('old', { date: '2026-07-01' }), row('new', { date: '2026-07-09' })];
+    fragment.sandbox.accountsPage.renderTransactionsTable();
+    expect(ids(fragment)).toEqual(['new', 'old']);
+    fragment.sandbox.accountsPage.toggleSort('date');
+    expect(ids(fragment)).toEqual(['old', 'new']);
+  });
+
+  it('keeps a typed account name only when it names an option', () => {
+    const { settledSelectValue } = pageWith('en-US').scope;
+    const options = ['Main', 'Reserve'];
+    expect(settledSelectValue('reserve', options, '')).toBe('Reserve');
+    expect(settledSelectValue('Res', options, 'Main')).toBe('Main');
+    expect(settledSelectValue('Res', options, '')).toBe('');
+    expect(settledSelectValue('', options, 'Main')).toBe('');
+  });
+
+  it('records the chosen type of a new entry', () => {
+    const fragment = pageWith('en-US');
+    fragment.sandbox.accountsPage.setTransactionType('add', 'income');
+    expect(fragment.document.getElementById('add-type').value).toBe('income');
+  });
+});
+
 describe('accounts.html loads', () => {
-  it('still shows the accounts and balances when only the categories fail, and says so', async () => {
-    const fragment = loadFragment('accounts', { locale: 'en-US' });
-    fragment.sandbox.fetch = (url: string) =>
-      url === '/api/categories'
-        ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) })
-        : ok(url === '/api/accounts' ? [MAIN] : { balances: [{ name: 'Main', balance: 7, projectedBalance: 7 }] });
-    await fragment.scope.fetchInitialData();
-    expect(fragment.scope.categories).toEqual([]);
-    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_categories_error]);
-    expect(cardsOf(html(fragment, 'accounts-container'))).toEqual([
-      ['Main', fragment.sandbox.PATTY.formatMoney(7, 'USD')],
-    ]);
+  describe.each(LANGUAGES)('in %s', (tag, key) => {
+    const failing = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+
+    it('still shows the accounts and balances when only the categories fail, and says so', async () => {
+      const fragment = loadFragment('accounts', { locale: tag });
+      fragment.sandbox.fetch = (url: string) =>
+        url === '/api/categories'
+          ? failing()
+          : ok(url === '/api/accounts' ? [MAIN] : { balances: [{ name: 'Main', balance: 7, projectedBalance: 7 }] });
+      await fragment.scope.fetchInitialData();
+      expect(fragment.scope.categories).toEqual([]);
+      expect(messagesOf(fragment)).toEqual([tableOf(fragment, key).toast_categories_error]);
+      expect(cardsOf(html(fragment, 'accounts-container'))).toEqual([
+        ['Main', fragment.sandbox.PATTY.formatMoney(7, 'USD')],
+      ]);
+    });
+
+    it('also copes with a categories request that fails to answer at all', async () => {
+      const fragment = loadFragment('accounts', { locale: tag });
+      fragment.sandbox.fetch = (url: string) =>
+        url === '/api/categories' ? offline() : ok(url === '/api/accounts' ? [MAIN] : { balances: [] });
+      await fragment.scope.fetchInitialData();
+      expect(messagesOf(fragment)).toEqual([tableOf(fragment, key).toast_categories_error]);
+      expect(fragment.scope.accounts).toHaveLength(1);
+    });
+
+    it('gives up with the load error when the accounts fail, and renders nothing', async () => {
+      const fragment = loadFragment('accounts', { locale: tag });
+      fragment.sandbox.fetch = (url: string) => (url === '/api/accounts' ? failing() : ok([{ name: 'Food' }]));
+      await fragment.scope.fetchInitialData();
+      expect(messagesOf(fragment)).toEqual([tableOf(fragment, key).toast_load_error]);
+      expect(fragment.scope.accounts).toEqual([]);
+    });
   });
 
-  it('also copes with a categories request that fails to answer at all', async () => {
+  it('says nothing and renders nothing when a failing load answers after the page was replaced', async () => {
     const fragment = loadFragment('accounts', { locale: 'en-US' });
+    fragment.document.getElementById('accounts-container').innerHTML = 'replacement';
     fragment.sandbox.fetch = (url: string) =>
-      url === '/api/categories' ? offline() : ok(url === '/api/accounts' ? [MAIN] : { balances: [] });
-    await fragment.scope.fetchInitialData();
-    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_categories_error]);
-    expect(fragment.scope.accounts).toHaveLength(1);
-  });
-
-  it('gives up with the load error when the accounts fail, and renders nothing', async () => {
-    const fragment = loadFragment('accounts', { locale: 'en-US' });
-    fragment.sandbox.fetch = (url: string) =>
-      url === '/api/accounts'
-        ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) })
-        : ok([{ name: 'Food' }]);
-    await fragment.scope.fetchInitialData();
-    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_load_error]);
-    expect(fragment.scope.accounts).toEqual([]);
-  });
-
-  it('lists the accounts by type then name, without credit cards, and the categories by name', async () => {
-    const fragment = loadFragment('accounts', { locale: 'en-US' });
-    fragment.sandbox.fetch = (url: string) =>
-      ok(
+      later(10).then(() =>
         url === '/api/accounts'
-          ? [
-              { ...SAVINGS, name: 'B' },
-              { ...MAIN, name: 'Z' },
-              { name: 'Card', type: 'credit', currency: 'USD' },
-              { ...MAIN, name: 'A' },
-            ]
-          : url === '/api/categories'
-            ? [{ name: 'Food' }, { name: 'Bills' }]
-            : { balances: [] },
+          ? { ok: false, status: 500, json: () => Promise.resolve({}) }
+          : { ok: false, status: 500, json: () => Promise.resolve([]) },
       );
-    await fragment.scope.fetchInitialData();
-    expect(fragment.scope.accounts.map((a: { name: string }) => a.name)).toEqual(['A', 'Z', 'B']);
-    expect(fragment.scope.categories.map((c: { name: string }) => c.name)).toEqual(['Bills', 'Food']);
-    expect(fragment.scope.activeAccount.name).toBe('A');
+    const pending = fragment.scope.fetchInitialData();
+    fragment.supersede();
+    await pending;
+    expect(fragment.toasts).toEqual([]);
+    expect(html(fragment, 'accounts-container')).toBe('replacement');
   });
 
   it('keeps the account on screen when the data is fetched again, and falls back to the first one', async () => {

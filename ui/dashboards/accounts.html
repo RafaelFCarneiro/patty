@@ -1612,7 +1612,7 @@ const WRAPPER = {
     transferTo: 'tf-to-wrapper',
 };
 const MODAL = { addTx: 'modal-add-tx', addTransfer: 'modal-add-transfer', editTx: 'modal-edit-tx' };
-const METHOD_POST = 'POST';
+const METHOD = { post: 'POST', patch: 'PATCH', delete: 'DELETE' };
 const MISSING_BALANCE = { balance: null, projectedBalance: null };
 const TRANSFER_SORT_BLOCK = '\uffff';
 const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'filter-type': '130px' };
@@ -2245,7 +2245,7 @@ async function handleAddTxSubmit(e) {
     closeModal(MODAL.addTx);
     await runWrite({
         url: type === TX_TYPE.income ? Api.income : Api.expenses,
-        method: METHOD_POST,
+        method: METHOD.post,
         body: {
             description: desc,
             amount: amt,
@@ -2292,7 +2292,7 @@ async function handleAddTransferSubmit(e) {
     closeModal(MODAL.addTransfer);
     await runWrite({
         url: Api.transfers,
-        method: METHOD_POST,
+        method: METHOD.post,
         body: {
             from: fromAcc,
             to: toAcc,
@@ -2339,25 +2339,23 @@ async function handleEditTxSubmit(e) {
     e.preventDefault();
     const txId = document.getElementById('edit-id').value;
     const target = transactions.find((tx) => tx.id === txId);
-    const body = {
-        id: txId,
+    const base = {
         description: document.getElementById('edit-desc').value,
         amount: parseFloat(document.getElementById('edit-amount').value),
         date: document.getElementById('edit-date').value,
         note: document.getElementById('edit-note').value,
     };
-    if (!target || target.type !== TX_TYPE.transfer) {
-        const account = document.getElementById('edit-account').value;
-        const category = document.getElementById('edit-category').value;
-        if (!account) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
-        if (!category) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
-        Object.assign(body, { type: document.getElementById('edit-type').value, category, account });
-    }
+    const isTransfer = Boolean(target) && target.type === TX_TYPE.transfer;
+    const account = document.getElementById('edit-account').value;
+    const category = document.getElementById('edit-category').value;
+    if (!isTransfer && !account) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
+    if (!isTransfer && !category) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
+    const body = isTransfer ? base : { ...base, type: document.getElementById('edit-type').value, category, account };
 
     closeModal(MODAL.editTx);
     await runWrite({
         url: Api.transaction(txId),
-        method: 'PATCH',
+        method: METHOD.patch,
         body,
         success: text.t('toast_tx_updated'),
         failureKey: 'toast_edit_error',
@@ -2372,7 +2370,7 @@ async function deleteTx(id) {
 
     await runWrite({
         url: `${Api.transaction(id)}?confirm=true`,
-        method: 'DELETE',
+        method: METHOD.delete,
         success: text.fill('toast_tx_deleted', { description }),
         failureKey: 'toast_delete_error',
         fallbackKey: 'error_delete_fallback',
