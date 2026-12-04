@@ -62,6 +62,19 @@ describe('api-contract: what a response is held to', () => {
     expect(violations).toEqual([]);
   });
 
+  it('reports a length read on an object, and allows one on an array', async () => {
+    const onObject = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => tags[0].length,
+    );
+    expect(onObject).toEqual(['GET /api/tags 200: the page reads [].length, which the API never sends']);
+    const onArray = await read(
+      (api) => api.serve('GET', '/api/tags', [TAG]),
+      (tags) => tags.length,
+    );
+    expect(onArray).toEqual([]);
+  });
+
   it('names a field the page reads that the schema lacks', async () => {
     const violations = await read(
       (api) => api.serve('GET', '/api/tags', [TAG]),

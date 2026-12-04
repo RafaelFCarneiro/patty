@@ -194,7 +194,7 @@ const mayRead = (answer: Answer, steps: string[]): boolean =>
     ? hasPath(answer.schema, steps)
     : steps[0] === 'error' && answer.shapes.some((shape) => hasPath(shape, steps.slice(1)));
 
-const IGNORED_KEYS = new Set(['then', 'toJSON', 'constructor', 'length', 'hasOwnProperty']);
+const IGNORED_KEYS = new Set(['then', 'toJSON']);
 const isMember = (target: object, key: string) =>
   IGNORED_KEYS.has(key) ||
   (Array.isArray(target) && key in Array.prototype) ||
