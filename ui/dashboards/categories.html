@@ -606,6 +606,8 @@ const TRANSLATIONS = {
         error_delete_subcategory_fallback: "The server did not delete the sub-category.",
         error_default_read_only: "Default categories can't be deleted; create your own instead.",
         error_ambiguous_subcategory: 'Several sub-categories match "{name}" ({candidates}), so the server cannot tell which one to delete.',
+        error_unknown_category: 'Category "{name}" no longer exists.',
+        error_unknown_subcategory: 'Sub-category "{name}" no longer exists.',
         error_duplicate_category: 'A category named "{name}" already exists.',
         error_duplicate_subcategory: 'A sub-category named "{name}" already exists in this category.',
         error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}).',
@@ -648,6 +650,8 @@ const TRANSLATIONS = {
         error_delete_subcategory_fallback: "O servidor não excluiu a subcategoria.",
         error_default_read_only: "As categorias padrão não podem ser excluídas; crie a sua própria.",
         error_ambiguous_subcategory: 'Várias subcategorias correspondem a "{name}" ({candidates}); o servidor não sabe qual excluir.',
+        error_unknown_category: 'A categoria "{name}" não existe mais.',
+        error_unknown_subcategory: 'A subcategoria "{name}" não existe mais.',
         error_duplicate_category: 'Já existe uma categoria chamada "{name}".',
         error_duplicate_subcategory: 'Já existe uma subcategoria chamada "{name}" nesta categoria.',
         error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}).',
@@ -690,6 +694,8 @@ const TRANSLATIONS = {
         error_delete_subcategory_fallback: "El servidor no eliminó la subcategoría.",
         error_default_read_only: "Las categorías predeterminadas no se pueden eliminar; crea la tuya.",
         error_ambiguous_subcategory: 'Varias subcategorías coinciden con "{name}" ({candidates}); el servidor no sabe cuál eliminar.',
+        error_unknown_category: 'La categoría "{name}" ya no existe.',
+        error_unknown_subcategory: 'La subcategoría "{name}" ya no existe.',
         error_duplicate_category: 'Ya existe una categoría llamada "{name}".',
         error_duplicate_subcategory: 'Ya existe una subcategoría llamada "{name}" en esta categoría.',
         error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}).',
@@ -715,6 +721,8 @@ const ERROR_CODE = {
     inUse: 'in_use',
     validation: 'validation',
     ambiguousSubCategory: 'ambiguous_sub_category',
+    unknownCategory: 'unknown_category',
+    unknownSubCategory: 'unknown_sub_category',
 };
 const METHOD = { post: 'POST', delete: 'DELETE' };
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -722,6 +730,13 @@ const TOAST_SUCCESS = 'success';
 const TOAST_ERROR = 'error';
 const CLASS = { hidden: 'hidden', collapsed: 'collapsed', active: 'active' };
 const FIELD = { categoryName: 'cat-name', categoryKind: 'cat-kind' };
+const ID = {
+    loading: 'list-loading',
+    incomeList: 'income-tree-list',
+    expenseList: 'expense-tree-list',
+    categoryFormContainer: 'add-category-form-container',
+    categoryForm: 'category-form',
+};
 const SELECTOR = {
     node: '.tree-node-parent',
     nest: '.subcategories-nest',
@@ -749,7 +764,11 @@ const WRITES = {
     deleteCategory: {
         success: 'toast_category_deleted',
         fallback: 'error_delete_category_fallback',
-        refusals: { [ERROR_CODE.inUse]: 'error_category_in_use', [ERROR_CODE.validation]: 'error_default_read_only' },
+        refusals: {
+            [ERROR_CODE.inUse]: 'error_category_in_use',
+            [ERROR_CODE.validation]: 'error_default_read_only',
+            [ERROR_CODE.unknownCategory]: 'error_unknown_category',
+        },
     },
     deleteSubCategory: {
         success: 'toast_subcategory_deleted',
@@ -758,6 +777,7 @@ const WRITES = {
             [ERROR_CODE.inUse]: 'error_subcategory_in_use',
             [ERROR_CODE.validation]: 'error_default_read_only',
             [ERROR_CODE.ambiguousSubCategory]: 'error_ambiguous_subcategory',
+            [ERROR_CODE.unknownSubCategory]: 'error_unknown_subcategory',
         },
     },
 };
@@ -767,16 +787,16 @@ let subcategories = [];
 let latestLoad = 0;
 const collapsedCategories = new Map();
 
-const listLoading = document.getElementById('list-loading');
-const incomeTreeList = document.getElementById('income-tree-list');
-const expenseTreeList = document.getElementById('expense-tree-list');
+const listLoading = document.getElementById(ID.loading);
+const incomeTreeList = document.getElementById(ID.incomeList);
+const expenseTreeList = document.getElementById(ID.expenseList);
 
 function httpError(status) {
     return new Error(`HTTP ${status}`);
 }
 
 function setBusy(busy) {
-    listLoading.classList[busy ? 'add' : 'remove'](CLASS.active);
+    listLoading.classList.toggle(CLASS.active, busy);
 }
 
 function byName(a, b) {
@@ -814,10 +834,10 @@ function setCategoryKind(kind) {
 }
 
 function toggleAddCategoryForm() {
-    const container = document.getElementById('add-category-form-container');
+    const container = document.getElementById(ID.categoryFormContainer);
     container.classList.toggle(CLASS.hidden);
     if (!container.classList.contains(CLASS.hidden)) {
-        document.getElementById('category-form').reset();
+        document.getElementById(ID.categoryForm).reset();
         setCategoryKind(KIND.expense);
         document.getElementById(FIELD.categoryName).focus();
     }
@@ -887,11 +907,12 @@ function subcategoryRowHtml(sub) {
         </div>`;
 }
 
-// A default category is shared by every user and read-only: it offers no delete.
+const isDefaultCategory = (c) => c.names !== null;
+
 function categoryActionsHtml(c) {
     const addTitle = escapeHtml(text.t('title_add_subcategory'));
     const deleteTitle = escapeHtml(text.t('title_delete_category'));
-    const deleteButton = c.names !== null ? '' : `
+    const deleteButton = isDefaultCategory(c) ? '' : `
             <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" onclick="categoriesPage.handleDeleteCategory(this.dataset.name)">
                 <i class="fa-regular fa-trash-can"></i>
             </button>`;
@@ -921,7 +942,7 @@ function categoryNodeHtml(c) {
         ? `<div class="empty-nest">${escapeHtml(text.t('no_subcategories'))}</div>`
         : children.map(subcategoryRowHtml).join('');
     const badge = c.kind === KIND.both
-        ? `<span class="category-badge badge-both">${escapeHtml(text.t('kind_both'))}</span>`
+        ? `<span class="category-badge">${escapeHtml(text.t('kind_both'))}</span>`
         : '';
     return `
         <div class="tree-node-parent${classIf(collapsed, CLASS.collapsed)}" data-id="${id}">
@@ -952,7 +973,6 @@ async function errorOf(res) {
     return (body && body.error) || {};
 }
 
-// What the server says when the page has no message for the refusal: its issues, then its hint.
 function serverMessage(error) {
     const issues = Array.isArray(error.issues) ? error.issues : [];
     return [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim()).join(' ');

@@ -213,8 +213,7 @@ describe('categories.html answers every action in the page language', () => {
         const fragment = pageWith(tag);
         const overlay: string[] = [];
         const { classList } = fragment.document.getElementById('list-loading');
-        classList.add = () => overlay.push('add');
-        classList.remove = () => overlay.push('remove');
+        classList.toggle = ((_name: string, force?: boolean) => overlay.push(force ? 'add' : 'remove')) as never;
         fragment.sandbox.fetch = answer;
 
         await action.prepare(fragment).run();
@@ -419,6 +418,34 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     },
   );
 
+  it.each([
+    [
+      'a category',
+      'unknown_category',
+      'error_unknown_category',
+      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteCategory('Gone'),
+    ],
+    [
+      'a sub-category',
+      'unknown_sub_category',
+      'error_unknown_subcategory',
+      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteSubcategory('Gone'),
+    ],
+  ])('deleting %s that no longer exists says so by name', async (_name, code, messageKey, run) => {
+    const fragment = pageWith(tag);
+    const message = await refusal(() => run(fragment), { code, query: 'Gone', candidates: [] })(fragment);
+    expect(message).toBe(fill(tableOf(fragment, key)[messageKey] ?? '', { name: 'Gone' }));
+  });
+
+  it('any validation refusal of a delete reads as the read-only sentence (known limit)', async () => {
+    const fragment = pageWith(tag);
+    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
+      code: 'validation',
+      issues: ['some other reason'],
+    })(fragment);
+    expect(message).toBe(tableOf(fragment, key).error_default_read_only);
+  });
+
   it('an ambiguous sub-category name, listing the candidates the API names', async () => {
     const fragment = pageWith(tag);
     const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
@@ -527,7 +554,7 @@ describe.each(LANGUAGES)('categories.html in %s draws the tree', (tag, key) => {
   it('puts a category of kind both in each column, with the Both badge in the page language', () => {
     const fragment = pageWith(tag, { categories: [FOOD, SALARY, REFUNDS], subs: [] });
     const table = tableOf(fragment, key);
-    const badge = `badge-both">${table.kind_both}<`;
+    const badge = `category-badge">${table.kind_both}<`;
     expect(html(fragment, 'income-tree-list')).toContain(badge);
     expect(html(fragment, 'expense-tree-list')).toContain(badge);
     expect(html(fragment, 'expense-tree-list')).not.toContain('Salary');
@@ -613,11 +640,14 @@ describe('categories.html inline forms and keys', () => {
     fragment.sandbox.fetch = fetch;
     const copy = nodeCopy('u-food');
     copy.input.value = 'Snacks';
+    fragment.sandbox.categoriesPage.toggleAddSubcatForm(copy.trigger, true);
 
     await fragment.sandbox.categoriesPage.handleSubcatKeyDown(key('a'), copy.trigger);
     expect(writes).toEqual([]);
     await fragment.sandbox.categoriesPage.handleSubcatKeyDown(key('Enter'), copy.trigger);
     expect(writes).toHaveLength(1);
+    await later(20);
+    expect(copy.form.classes.has('hidden')).toBe(true);
 
     fragment.sandbox.categoriesPage.toggleAddSubcatForm(copy.trigger, true);
     copy.input.value = 'typed';
