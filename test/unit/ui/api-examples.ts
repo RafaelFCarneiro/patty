@@ -1,5 +1,6 @@
 import { AccountBalanceSchema, AccountSchema } from '../../../src/models/account.js';
 import { SettledBillSchema } from '../../../src/models/bill.js';
+import { DashboardSchema } from '../../../src/models/dashboard.js';
 import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
 import { CreditCardSchema } from '../../../src/models/credit-card.js';
 import { TransactionViewSchema } from '../../../src/models/transaction.js';
@@ -109,3 +110,12 @@ export const BILL_VIEW = {
   transactions: [{ ...TRANSACTION, version: 1 }],
   total: 12.5,
 };
+
+export const DASHBOARD = DashboardSchema.parse({
+  name: 'weekly',
+  html: '<section><script>window.weekly = true;</script></section>',
+  updatedAt: '2026-07-05T12:00:00.000Z',
+  source: 'inline',
+});
+
+export const DASHBOARD_LIST_ITEM = (({ html: _html, ...item }) => item)(DASHBOARD);
