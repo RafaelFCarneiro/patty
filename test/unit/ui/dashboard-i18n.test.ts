@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parsedError } from './api-contract.js';
 import { LANGUAGES, LEGACY_PAGES, loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
 
 const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
@@ -1401,6 +1402,13 @@ describe('overview.html and pending.html answer every action in the page languag
       status: 409,
       json: () => (message ? Promise.resolve({ error: { message } }) : Promise.reject(new Error('not json'))),
     });
+  // A validation refusal as the API sends it: the reasons travel as `issues`, never as a `message`.
+  const refusedWithIssue = (issue: string) => () =>
+    Promise.resolve({
+      ok: false,
+      status: 422,
+      json: () => Promise.resolve(parsedError(422, { code: 'validation', issues: [issue] })),
+    });
   const offline = () => Promise.reject(new Error('offline'));
   const submit = { preventDefault() {} };
 
@@ -1465,7 +1473,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'overview',
       name: 'confirm refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: confirmOverview,
       request: overviewConfirmRequest,
       expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),

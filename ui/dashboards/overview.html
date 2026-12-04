@@ -860,7 +860,9 @@ const TRANSLATIONS = {
         toast_confirm_success: 'Entry "{description}" confirmed successfully!',
         toast_confirm_error: "Error: {message}",
         toast_confirm_network_error: "Network error confirming the entry.",
-        error_confirm_fallback: "Could not confirm the entry on the server."
+        error_confirm_fallback: "Could not confirm the entry on the server.",
+        error_confirm_unknown: "This entry no longer exists.",
+        error_confirm_conflict: "The entry changed at the same time. Try again."
     },
     pt: {
         overview_title: "Visão Geral",
@@ -916,7 +918,9 @@ const TRANSLATIONS = {
         toast_confirm_success: 'Lançamento "{description}" efetivado com sucesso!',
         toast_confirm_error: "Erro: {message}",
         toast_confirm_network_error: "Erro de rede ao efetivar o lançamento.",
-        error_confirm_fallback: "Falha ao confirmar o lançamento no servidor."
+        error_confirm_fallback: "Falha ao confirmar o lançamento no servidor.",
+        error_confirm_unknown: "Este lançamento não existe mais.",
+        error_confirm_conflict: "O lançamento foi alterado ao mesmo tempo. Tente novamente."
     },
     es: {
         overview_title: "Vista General",
@@ -972,7 +976,9 @@ const TRANSLATIONS = {
         toast_confirm_success: '¡Movimiento "{description}" confirmado con éxito!',
         toast_confirm_error: "Error: {message}",
         toast_confirm_network_error: "Error de red al confirmar el movimiento.",
-        error_confirm_fallback: "No se pudo confirmar el movimiento en el servidor."
+        error_confirm_fallback: "No se pudo confirmar el movimiento en el servidor.",
+        error_confirm_unknown: "Este movimiento ya no existe.",
+        error_confirm_conflict: "El movimiento cambió al mismo tiempo. Inténtalo de nuevo."
     }
 };
 
@@ -1667,10 +1673,18 @@ function renderPendingWidget() {
     });
 }
 
-// Message of a refused write: the server's own, else the page's wording for it.
+// Wire codes a confirmation is refused with (models/transaction.ts, models/error.ts), each with the page's words.
+const CONFIRM_REFUSALS = { unknown_transaction: 'error_confirm_unknown', conflict: 'error_confirm_conflict' };
+
+// Message of a refused confirmation: the page's words for a code it knows, else the server's reasons, else its generic words.
 async function refusalMessage(res) {
     const body = await res.json().catch(() => ({}));
-    return (body && body.error && body.error.message) || text.t('error_confirm_fallback');
+    const error = (body && body.error) || {};
+    if (typeof error.code === 'string' && Object.hasOwn(CONFIRM_REFUSALS, error.code)) {
+        return text.t(CONFIRM_REFUSALS[error.code]);
+    }
+    const issues = Array.isArray(error.issues) ? error.issues.filter((issue) => typeof issue === 'string' && issue.trim()) : [];
+    return issues.length > 0 ? issues.join(' ') : text.t('error_confirm_fallback');
 }
 
 async function confirmPendingTransaction(id, description) {
