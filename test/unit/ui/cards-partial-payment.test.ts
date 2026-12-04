@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parsedError, STATUS } from './api-contract.js';
-import { loadFragment, makeSessionStorage } from './fragment-sandbox.js';
+import { loadFragment, makeSessionStorage, submit } from './fragment-sandbox.js';
 
 // A bill shows "pago X de Y" and what remains once any part is paid; the pay form offers the remaining
 // amount to change, and the revert button appears for a part-paid bill, not only a paid one.
@@ -200,7 +200,7 @@ describe('cards.html unfinished payments', () => {
     const answer = (reply: Reply) => async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
       if (reply === 'network') throw new Error('offline');
-      if (reply === 'ok') return { ok: true, status: 200, json: async () => ({}) };
+      if (reply === 'ok') return { ok: true, status: STATUS.ok, json: async () => ({}) };
       return {
         ok: false,
         status: reply === 'refused' ? 422 : 503,
@@ -210,17 +210,17 @@ describe('cards.html unfinished payments', () => {
     const show = (shown: ReturnType<typeof bill>) => {
       scope.currentBill = { bill: shown, cardName: card.name, transactions: [], total: 100 };
     };
-    const submit = (fill: Record<string, string> = {}) => {
+    const submitPay = (fill: Record<string, string> = {}) => {
       const account = document.getElementById('pay-account');
       account.value = account.value || 'Checking';
       Object.entries(fill).forEach(([id, value]) => (document.getElementById(id).value = value));
-      return sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+      return sandbox.cardsPage.handlePaySubmit(submit);
     };
     const pay = async (shown: ReturnType<typeof bill>, reply: Reply, fill: Record<string, string> = {}) => {
       sandbox.fetch = answer(reply);
       show(shown);
       await sandbox.cardsPage.openPayModal();
-      await submit(fill);
+      await submitPay(fill);
       return sent[sent.length - 1] as Sent;
     };
     const reopen = async (shown: ReturnType<typeof bill>, reply: Reply) => {
@@ -228,14 +228,14 @@ describe('cards.html unfinished payments', () => {
       show(shown);
       await sandbox.cardsPage.openPayModal();
     };
-    return { sandbox, scope, document, sent, answer, show, submit, pay, reopen, navigateBack };
+    return { sandbox, scope, document, sent, answer, show, submitPay, pay, reopen, navigateBack };
   };
   const kept = (storage: ReturnType<typeof makeSessionStorage>) =>
     Object.keys(JSON.parse(storage.getItem('patty.cards.payAttempts') ?? '{}'));
 
   it('reopening a bill with an unfinished payment resends it unchanged before a new payment is offered', async () => {
     const storage = makeSessionStorage();
-    const { scope, sent, pay, reopen, submit } = open(storage);
+    const { scope, sent, pay, reopen, submitPay } = open(storage);
     const lost = await pay(billA, 'network', { 'pay-amount': '70' });
 
     await reopen(billA, 'ok');
@@ -243,7 +243,7 @@ describe('cards.html unfinished payments', () => {
     expect(sent[1]).toEqual(lost);
     expect(kept(storage)).toEqual([]);
     expect(scope.payTarget).not.toBeNull();
-    await submit({ 'pay-amount': '30' });
+    await submitPay({ 'pay-amount': '30' });
     expect(sent[2]?.discriminator).not.toBe(lost.discriminator);
     expect(sent[2]?.amount).toBe(30);
   });
@@ -287,7 +287,7 @@ describe('cards.html unfinished payments', () => {
   });
 
   it('with A in flight, opening B and submitting it sends B’s own token and does not disturb A', async () => {
-    const { sandbox, document, sent, answer, show, submit } = open();
+    const { sandbox, document, sent, answer, show, submitPay } = open();
     let finishA: (value: unknown) => void = () => undefined;
     sandbox.fetch = async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
@@ -295,23 +295,23 @@ describe('cards.html unfinished payments', () => {
     };
     show(billA);
     sandbox.cardsPage.openPayModal();
-    const inFlightA = submit();
+    const inFlightA = submitPay();
     expect(document.getElementById('btn-pay-bill').disabled).toBe(true);
 
     show(billB);
     sandbox.cardsPage.openPayModal();
-    finishA({ ok: true, status: 200, json: async () => ({}) });
+    finishA({ ok: true, status: STATUS.ok, json: async () => ({}) });
     await inFlightA;
     sandbox.fetch = answer('ok');
-    await submit();
+    await submitPay();
 
     expect(sent.map((s) => s.month)).toEqual([6, 7]);
     expect(sent[1]?.discriminator).not.toBe(sent[0]?.discriminator);
     expect(document.getElementById('btn-pay-bill').disabled).toBe(false);
   });
 
-  it('refuses a second submit of the same form while its request is in flight', async () => {
-    const { sandbox, sent, show, submit } = open();
+  it('refuses a second submitPay of the same form while its request is in flight', async () => {
+    const { sandbox, sent, show, submitPay } = open();
     sandbox.fetch = async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
       return new Promise(() => undefined);
@@ -319,20 +319,20 @@ describe('cards.html unfinished payments', () => {
     show(billA);
     sandbox.cardsPage.openPayModal();
 
-    void submit();
-    void submit();
+    void submitPay();
+    void submitPay();
 
     expect(sent).toHaveLength(1);
   });
 
   it('submits the bill the form was opened for, even when the bill on screen reloads meanwhile', async () => {
-    const { sandbox, sent, answer, show, submit } = open();
+    const { sandbox, sent, answer, show, submitPay } = open();
     sandbox.fetch = answer('ok');
     show(billA);
     sandbox.cardsPage.openPayModal();
 
     show(billB);
-    await submit();
+    await submitPay();
 
     expect(sent[0]).toMatchObject({ card: 'Nubank', month: 6, year: 2026 });
   });
@@ -394,7 +394,7 @@ describe('cards.html unfinished payments', () => {
         };
       };
       await sandbox.cardsPage.openPayModal();
-      await sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+      await sandbox.cardsPage.handlePaySubmit(submit);
       expect(toasts[0]?.kind).toBe('error');
       toastsOf.push(toasts[0]?.message ?? '');
     };
@@ -431,7 +431,7 @@ describe('cards.html unfinished payments', () => {
 
   it('does not resend a payment in flight after navigating back; its late answer clears only itself', async () => {
     const storage = makeSessionStorage();
-    const { sandbox, scope, sent, show, submit, navigateBack } = open(storage);
+    const { sandbox, scope, sent, show, submitPay, navigateBack } = open(storage);
     let finish: (value: unknown) => void = () => undefined;
     sandbox.fetch = async (_url: string, init: { body: string }) => {
       sent.push(JSON.parse(init.body));
@@ -439,7 +439,7 @@ describe('cards.html unfinished payments', () => {
     };
     show(billA);
     sandbox.cardsPage.openPayModal();
-    const inFlight = submit();
+    const inFlight = submitPay();
 
     navigateBack();
     show(billA);
@@ -489,7 +489,7 @@ describe('cards.html unfinished payments', () => {
     await sandbox.cardsPage.openPayModal();
     const outgoing = (buttons[generation] as Record<string, { disabled: boolean }>)['btn-pay-bill'];
     expect(outgoing).toBeDefined();
-    const inFlight = sandbox.cardsPage.handlePaySubmit({ preventDefault: () => undefined });
+    const inFlight = sandbox.cardsPage.handlePaySubmit(submit);
 
     generation = 1;
     reload();

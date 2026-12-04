@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { contract } from './api-contract.js';
+import { contract, PATH } from './api-contract.js';
 import { BUDGET_STATUS, CARD_TRANSACTION, INCOME_TRANSACTION, TRANSACTION } from './api-examples.js';
 import { loadFragment } from './fragment-sandbox.js';
 
 // ui/dashboards/budget.html against the API: it only reads, so what it asks for and what it reads of the answers.
-const STATUS = '/api/budgets/status';
-const TRANSACTIONS = '/api/transactions';
+
 const FIRST_PAGE = { items: [INCOME_TRANSACTION, TRANSACTION], nextCursor: 'page-2' };
 const LAST_PAGE = { items: [CARD_TRANSACTION] };
 
@@ -14,8 +13,8 @@ const html = (fragment: ReturnType<typeof loadFragment>, id: string) =>
 
 const loadedPage = async () => {
   const api = contract()
-    .serve('GET', STATUS, BUDGET_STATUS)
-    .serve('GET', TRANSACTIONS, (url: string) => (url.includes('cursor=') ? LAST_PAGE : FIRST_PAGE));
+    .serve('GET', PATH.budgetStatus, BUDGET_STATUS)
+    .serve('GET', PATH.transactions, (url: string) => (url.includes('cursor=') ? LAST_PAGE : FIRST_PAGE));
   const fragment = loadFragment('budget', { locale: 'en-US' });
   fragment.sandbox.fetch = api.fetch;
   fragment.document.getElementById('month-select').value = '7';
@@ -30,7 +29,7 @@ describe('budget.html talks to the API in its real shapes', () => {
   it('asks only for what the status and the transactions routes take, and walks every page', async () => {
     const { api } = await loadedPage();
     const requests = api.sent.map((request) => request.url.split('?')[0]);
-    expect(requests.filter((url) => url === TRANSACTIONS).length).toBeGreaterThanOrEqual(2);
+    expect(requests.filter((url) => url === PATH.transactions).length).toBeGreaterThanOrEqual(2);
     expect(api.sent.some((request) => request.url.includes('cursor=page-2'))).toBe(true);
     expect(api.violations()).toEqual([]);
   });

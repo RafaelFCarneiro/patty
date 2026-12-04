@@ -1098,7 +1098,7 @@ describe('tags.html and dashboards.html answer every action in the page language
 
 describe('a request that outlives its page keeps that page’s own words', () => {
   const answerLate = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
-  const messagesOf = (toasts: { message: string }[]) => toasts.map((toast) => toast.message);
+  const messagesOfToasts = (toasts: { message: string }[]) => toasts.map((toast) => toast.message);
 
   it.each([
     ['tags', 'en-US', 'en'],
@@ -1117,10 +1117,10 @@ describe('a request that outlives its page keeps that page’s own words', () =>
       replaceWith(next);
       await pending;
 
-      expect(messagesOf(toasts)).toEqual([
+      expect(messagesOfToasts(toasts)).toEqual([
         scope.TRANSLATIONS[language].toast_charge_deleted.replace('{description}', 'Coffee'),
       ]);
-      expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
+      expect(messagesOfToasts(toasts)[0]).not.toMatch(/^toast_/);
     },
   );
 
@@ -1136,8 +1136,10 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     replaceWith('dashboards');
     await pending;
 
-    expect(messagesOf(toasts)).toEqual([scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank')]);
-    expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
+    expect(messagesOfToasts(toasts)).toEqual([
+      scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank'),
+    ]);
+    expect(messagesOfToasts(toasts)[0]).not.toMatch(/^toast_/);
   });
 
   it('budget: a load failing after both other dashboards ran leaves the page untouched, in its own words', async () => {

@@ -26,6 +26,7 @@ export const PATH = {
   dashboardByName: '/api/dashboards/:name',
   tags: '/api/tags',
   tagById: '/api/tags/:id',
+  budgetStatus: '/api/budgets/status',
   transactions: '/api/transactions',
   confirm: '/api/transactions/:id/confirm',
 } as const;
