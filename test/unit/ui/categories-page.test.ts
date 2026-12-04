@@ -7,7 +7,7 @@ import {
 } from '../../../src/models/category.js';
 import { ambiguous, notFound, validation } from '../../../src/models/error.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE, sharedDefaultErrors } from '../../../src/models/tenancy.js';
-import { contract, parsedError, requestIssues, STATUS } from './api-contract.js';
+import { contract, PATH, requestIssues, STATUS, type Init, type Sent } from './api-contract.js';
 import {
   LANGUAGES,
   loadFragment,
@@ -23,18 +23,26 @@ import {
 
 // ui/dashboards/categories.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
 // unless a test gives it an answer, so the page's own first load stays dormant.
-type Init = { method?: string; body?: string };
-type Sent = { method: string; url: string; body?: unknown };
 type Answer = (url: string, init?: Init) => Promise<unknown>;
 
-const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-const refusedWith = (status: number, error?: Record<string, unknown>) => () =>
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: STATUS.ok, json: () => Promise.resolve(body) });
+// A refusal that is not one of the API's replies, as a proxy or a crashed server sends it.
+const refusedMalformed = (status: number, error?: Record<string, unknown>) => () =>
   Promise.resolve({
     ok: false,
     status,
     json: () => (error ? Promise.resolve({ error }) : Promise.reject(new Error('not json'))),
   });
 const offline = () => Promise.reject(new Error('offline'));
+const WRITE_ROUTES = [
+  ['POST', PATH.categories],
+  ['POST', PATH.subCategories],
+  ['DELETE', PATH.categoryByName],
+  ['DELETE', PATH.subCategoryByName],
+] as const;
+// The contract answering every write the page makes with the same refusal, built by the API's own error schema.
+const refusing = (status: number, error: unknown) =>
+  WRITE_ROUTES.reduce((api, [method, path]) => api.refuse(method, path, status, error), contract());
 
 type Row = Record<string, unknown>;
 // A default is shared by every user: the seed's id and its localized names. The rest are a user's own (names: null).
@@ -73,7 +81,7 @@ const recording = (answer: Answer) => {
 const listsOf =
   (categories: unknown[], subCategories: unknown[]): Answer =>
   (url, init) =>
-    init?.method ? ok({}) : ok(url === '/api/categories' ? categories : subCategories);
+    init?.method ? ok({}) : ok(url === PATH.categories ? categories : subCategories);
 
 const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
@@ -148,7 +156,7 @@ describe('categories.html answers every action in the page language', () => {
           typed: fragment.document.getElementById('cat-name'),
         };
       },
-      request: { method: 'POST', url: '/api/categories', body: { name: 'Leisure', kind: 'income' } },
+      request: { method: 'POST', url: PATH.categories, body: { name: 'Leisure', kind: 'income' } },
       success: 'toast_category_created',
       fallback: 'error_create_category_fallback',
       subject: 'Leisure',
@@ -160,7 +168,7 @@ describe('categories.html answers every action in the page language', () => {
         copy.input.value = ' Snacks ';
         return { run: () => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger), typed: copy.input };
       },
-      request: { method: 'POST', url: '/api/sub-categories', body: { parentId: 'u-food', name: 'Snacks' } },
+      request: { method: 'POST', url: PATH.subCategories, body: { parentId: 'u-food', name: 'Snacks' } },
       success: 'toast_subcategory_created',
       fallback: 'error_create_subcategory_fallback',
       subject: 'Snacks',
@@ -202,24 +210,25 @@ describe('categories.html answers every action in the page language', () => {
         expect(writes).toEqual([action.request]);
         expect(messagesOf(fragment)).toEqual([fill(table(fragment)[action.success] ?? '', { name: action.subject })]);
         expect(fragment.toasts[0]?.kind).toBe('success');
-        expect(requested.slice(-2).sort()).toEqual(['/api/categories', '/api/sub-categories']);
+        expect(requested.slice(-2).sort()).toEqual([PATH.categories, PATH.subCategories]);
         if (typed) expect(typed.value).toBe('');
       });
 
       it('keeps what was typed and reloads nothing when the server refuses', async () => {
         const fragment = pageWith(tag);
-        const { requested, fetch } = recording(refusedWith(409, { code: 'validation', issues: ['no'] }));
-        fragment.sandbox.fetch = fetch;
+        const api = refusing(STATUS.unprocessable, validation(['no']));
+        fragment.sandbox.fetch = api.fetch;
         const { run, typed } = action.prepare(fragment);
         await run();
 
-        expect(requested).toEqual([action.request.url]);
+        expect(api.sent.map((request) => request.url)).toEqual([action.request.url]);
+        expect(api.violations()).toEqual([]);
         if (typed) expect(typed.value).not.toBe('');
       });
 
       it.each([
         ['succeeds', listsOf([], [])],
-        ['is refused', refusedWith(409, { code: 'validation', issues: ['no'] })],
+        ['is refused', refusing(STATUS.unprocessable, validation(['no'])).fetch],
         ['is lost to the network', offline],
       ])('shows the loading overlay for the whole write and hides it once it %s', async (_outcome, answer) => {
         const fragment = pageWith(tag);
@@ -234,23 +243,24 @@ describe('categories.html answers every action in the page language', () => {
         expect(overlay.at(-1)).toBe('remove');
       });
 
-      it('reports the server’s own words when it refuses with issues and a hint', async () => {
-        const fragment = pageWith(tag);
-        fragment.sandbox.fetch = refusedWith(422, {
-          code: 'something_else',
-          issues: ['too short', 'no'],
-          hint: 'try again',
+      // A validation refusal of a delete reads as the read-only sentence, so only a create shows the server's reasons.
+      if (action.request.method === 'POST') {
+        it('reports the server’s own words when it refuses with issues and a hint', async () => {
+          const fragment = pageWith(tag);
+          const api = refusing(STATUS.unprocessable, { ...validation(['too short', 'no']), hint: 'try again' });
+          fragment.sandbox.fetch = api.fetch;
+
+          await action.prepare(fragment).run();
+
+          expect(api.violations()).toEqual([]);
+          expect(messagesOf(fragment)).toEqual(['too short no try again']);
+          expect(fragment.toasts[0]?.kind).toBe('error');
         });
-
-        await action.prepare(fragment).run();
-
-        expect(messagesOf(fragment)).toEqual(['too short no try again']);
-        expect(fragment.toasts[0]?.kind).toBe('error');
-      });
+      }
 
       it.each([
-        ['an empty 500', refusedWith(500)],
-        ['an error without issues', refusedWith(500, { code: 'something_else' })],
+        ['an empty 500', refusedMalformed(500)],
+        ['an error without issues', refusedMalformed(500, { code: 'something_else' })],
         ['a lost network', offline],
       ])('falls back to the write’s own message for %s', async (_name, answer) => {
         const fragment = pageWith(tag);
@@ -263,7 +273,7 @@ describe('categories.html answers every action in the page language', () => {
 
       it('does not treat a code that looks like an object member as one it knows', async () => {
         const fragment = pageWith(tag);
-        fragment.sandbox.fetch = refusedWith(409, { code: 'constructor', issues: ['plain issue'] });
+        fragment.sandbox.fetch = refusedMalformed(409, { code: 'constructor', issues: ['plain issue'] });
         await action.prepare(fragment).run();
         expect(messagesOf(fragment)).toEqual(['plain issue']);
       });
@@ -341,9 +351,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   const refusal =
     (write: () => Promise<unknown>, error: unknown, status: number = STATUS.conflict) =>
     async (fragment: Fragment) => {
-      fragment.sandbox.fetch = () =>
-        Promise.resolve({ ok: false, status, json: () => Promise.resolve(parsedError(status, error)) });
+      const api = refusing(status, error);
+      fragment.sandbox.fetch = api.fetch;
       await write();
+      expect(api.violations()).toEqual([]);
       return messagesOf(fragment).at(-1);
     };
 
@@ -510,7 +521,7 @@ describe('categories.html sends what the API accepts', () => {
 
   it('the old sub-category body (categoryId) is what the route refuses', () => {
     expect(
-      requestIssues({ method: 'POST', url: '/api/sub-categories', body: { categoryId: 'u-food', name: 'x' } }),
+      requestIssues({ method: 'POST', url: PATH.subCategories, body: { categoryId: 'u-food', name: 'x' } }),
     ).not.toEqual([]);
   });
 });
@@ -518,8 +529,8 @@ describe('categories.html sends what the API accepts', () => {
 describe('categories.html reads the REST shapes', () => {
   it('the rows it is given are rows the output schemas describe, and it reads only their fields', async () => {
     const api = contract()
-      .serve('GET', '/api/categories', [FOOD, SALARY, REFUNDS])
-      .serve('GET', '/api/sub-categories', [GROCERIES, BAKERY]);
+      .serve('GET', PATH.categories, [FOOD, SALARY, REFUNDS])
+      .serve('GET', PATH.subCategories, [GROCERIES, BAKERY]);
     const fragment = loadFragment('categories', { locale: 'en-US' });
     fragment.sandbox.fetch = api.fetch;
     await fragment.scope.loadData();
@@ -530,8 +541,8 @@ describe('categories.html reads the REST shapes', () => {
   it('answers every delete with the shape the routes send', () => {
     expect(() =>
       contract()
-        .serve('DELETE', '/api/categories/:name', { deleted: true })
-        .serve('DELETE', '/api/sub-categories/:name', { deleted: true }),
+        .serve('DELETE', PATH.categoryByName, { deleted: true })
+        .serve('DELETE', PATH.subCategoryByName, { deleted: true }),
     ).not.toThrow();
   });
 
@@ -614,7 +625,7 @@ describe.each(LANGUAGES)('categories.html in %s draws the tree', (tag, key) => {
 
   it('writes the static text of its markup in the page language', () => {
     const { scope, markupNodes } = loadFragment('categories', { locale: tag, markup: true });
-    const table = scope.TRANSLATIONS[key];
+    const table = tableOf({ scope } as Fragment, key);
     const heading = markupNodes.find((node) => node.attributes['data-i18n'] === 'page_title');
     const placeholder = markupNodes.find(
       (node) => node.attributes['data-i18n-placeholder'] === 'placeholder_category_name',
@@ -723,7 +734,7 @@ describe('categories.html inline forms and keys', () => {
       await fragment.sandbox.categoriesPage.saveSubcategory(expense.trigger);
 
       expect(writes).toEqual([
-        { method: 'POST', url: '/api/sub-categories', body: { parentId: 'u-refunds', name: 'Gifts' } },
+        { method: 'POST', url: PATH.subCategories, body: { parentId: 'u-refunds', name: 'Gifts' } },
       ]);
       expect(income.input.value).toBe('not this one');
       expect([...income.node.classes, ...income.nest.classes, ...income.form.classes]).toEqual(incomeBefore);
@@ -742,7 +753,7 @@ describe('categories.html inline forms and keys', () => {
 describe('categories.html loads and live updates', () => {
   it('shows a load error in the page language when either list is refused, and keeps the tree it had', async () => {
     const fragment = pageWith('pt-BR');
-    fragment.sandbox.fetch = (url: string) => (url === '/api/categories' ? ok([]) : refusedWith(500)());
+    fragment.sandbox.fetch = (url: string) => (url === PATH.categories ? ok([]) : refusedMalformed(500)());
     const before = html(fragment, 'expense-tree-list');
 
     await fragment.scope.loadData();
@@ -754,7 +765,7 @@ describe('categories.html loads and live updates', () => {
   it('drops the answer of an older load that arrives after a newer one', async () => {
     const fragment = loadFragment('categories', { locale: 'en-US' });
     fragment.sandbox.fetch = (url: string) =>
-      later(40).then(() => ({ ok: true, json: () => Promise.resolve(url === '/api/categories' ? [FOOD] : []) }));
+      later(40).then(() => ({ ok: true, json: () => Promise.resolve(url === PATH.categories ? [FOOD] : []) }));
     const older = fragment.scope.loadData();
     fragment.sandbox.fetch = listsOf([SALARY], []);
     const newer = fragment.scope.loadData();
@@ -771,7 +782,7 @@ describe('categories.html loads and live updates', () => {
     fragment.sandbox.onAppDataChanged(['transaction', 'account']);
     expect(requested).toEqual([]);
     fragment.sandbox.onAppDataChanged(['account', 'category']);
-    expect([...requested].sort()).toEqual(['/api/categories', '/api/sub-categories']);
+    expect([...requested].sort()).toEqual([PATH.categories, PATH.subCategories]);
   });
 
   it('names the handler of a page reloaded in the same window as its own, not the former page’s', () => {
