@@ -1000,7 +1000,6 @@ let selectedYear = 2026;
 let allTransactions = [];
 let accounts = [];
 let creditCards = [];
-let categories = [];
 let consolidatedNetWorth = null; // { baseCurrency, total, excluded } from the balances fetch
 let expensePieChartInstance = null;
 let latestLoad = 0;
@@ -1227,14 +1226,13 @@ async function loadDashboardData() {
     try {
         const projectedAsOfStr = `${selectedYear}-${pad2(selectedMonth)}-${getLastDay(selectedYear, selectedMonth)}`;
 
-        const [accountsData, balancesData, cardsData, categoriesData] = await Promise.all([
+        const [accountsData, balancesData, cardsData] = await Promise.all([
             fetch('/api/accounts').then(r => r.json()),
             fetch(`/api/accounts/balances?projectedAsOf=${projectedAsOfStr}`).then(r => r.json()).catch(err => {
                 console.error("Failed to load balances", err);
                 return { balances: [], consolidatedNetWorth: null };
             }),
-            fetch('/api/credit-cards').then(r => r.json()),
-            fetch('/api/categories').then(r => r.json())
+            fetch('/api/credit-cards').then(r => r.json())
         ]);
         if (!isCurrent()) return;
 
@@ -1248,7 +1246,6 @@ async function loadDashboardData() {
         consolidatedNetWorth = balancesData.consolidatedNetWorth || null;
 
         creditCards = cardsData;
-        categories = categoriesData;
 
         const monthTransactions = await fetchMonthTransactions(selectedYear, selectedMonth);
         if (!isCurrent()) return;
