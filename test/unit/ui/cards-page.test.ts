@@ -1,0 +1,412 @@
+import { describe, expect, it } from 'vitest';
+import { contract, later } from './api-contract.js';
+import {
+  ACCOUNT,
+  BILL_VIEW,
+  CARD_PURCHASE_RESULT,
+  CATEGORY,
+  CREDIT_CARD,
+  SETTLED_BILL,
+  TRANSACTION,
+} from './api-examples.js';
+import { LANGUAGES, loadFragment, makeSessionStorage } from './fragment-sandbox.js';
+
+// ui/dashboards/cards.html against the API: what each write sends, what the page reads of each answer and how it
+// words each refusal. `fetch` is the contract's: every request is checked against its route's schemas.
+type Fragment = ReturnType<typeof loadFragment>;
+
+const submit = { preventDefault() {} };
+const CARDS = '/api/credit-cards';
+const CARD_BY_NAME = '/api/credit-cards/:name';
+const PURCHASES = '/api/credit-cards/purchases';
+const CARD_TX = '/api/credit-cards/transactions/:id';
+const CONFIRM = '/api/transactions/:id/confirm';
+const BILLS = '/api/bills';
+const PAY = '/api/bills/pay';
+const REVERT = '/api/bills/revert';
+const TX_ID = 'tx-card';
+
+const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
+const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => String(value)), template);
+const set = (fragment: Fragment, values: Record<string, string>) =>
+  Object.entries(values).forEach(([id, value]) => {
+    fragment.document.getElementById(id).value = value;
+  });
+
+const apiOfACard = () =>
+  contract()
+    .serve('GET', CARDS, [CREDIT_CARD])
+    .serve('GET', '/api/accounts', [ACCOUNT])
+    .serve('GET', '/api/categories', [CATEGORY])
+    .serve('GET', BILLS, BILL_VIEW);
+
+const pageWith = (locale: string, api = apiOfACard(), card: Record<string, unknown> = CREDIT_CARD) => {
+  const fragment = loadFragment('cards', { locale, sessionStorage: makeSessionStorage() });
+  fragment.sandbox.fetch = api.fetch;
+  fragment.sandbox.confirm = () => true;
+  set(fragment, { 'month-select': '7', 'year-select': '2026' });
+  fragment.scope.activeCard = card;
+  fragment.scope.accounts = [ACCOUNT];
+  fragment.scope.currentBill = BILL_VIEW;
+  fragment.scope.loadBillDetails = async () => undefined;
+  return { fragment, api };
+};
+
+// What the user does for each write, with every field of its form filled.
+const addPurchase = (fragment: Fragment, extra: Record<string, string> = {}) => {
+  fragment.sandbox.cardsPage.openAddTxModal();
+  set(fragment, {
+    'add-desc': 'Groceries',
+    'add-amount': '30',
+    'add-date': '2026-07-05',
+    'add-category': 'Housing',
+    'add-bill-cycle': 'auto',
+    'add-note': '',
+    'add-tags': '',
+    ...extra,
+  });
+  return fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+};
+const addCard = (fragment: Fragment, extra: Record<string, string> = {}) => {
+  set(fragment, {
+    'card-add-name': 'Master',
+    'card-add-limit': '2000',
+    'card-add-closing-day': '3',
+    'card-add-due-day': '13',
+    'card-add-currency': 'USD',
+    'card-add-payment-account': '',
+    ...extra,
+  });
+  return fragment.sandbox.cardsPage.handleAddCardSubmit(submit);
+};
+const editCard = (fragment: Fragment, extra: Record<string, string> = {}) => {
+  set(fragment, {
+    'card-edit-name': CREDIT_CARD.name,
+    'card-edit-limit': '1500',
+    'card-edit-closing-day': '6',
+    'card-edit-due-day': '16',
+    'card-edit-payment-account': '',
+    ...extra,
+  });
+  return fragment.sandbox.cardsPage.handleEditCardSubmit(submit);
+};
+const reassign = (fragment: Fragment) => {
+  set(fragment, { 'reassign-tx-id': TX_ID, 'reassign-cycle': '8_2026' });
+  return fragment.sandbox.cardsPage.handleReassignSubmit(submit);
+};
+const confirmCharge = (fragment: Fragment) => {
+  set(fragment, {
+    'confirm-tx-id': TX_ID,
+    'confirm-tx-date': '2026-07-06',
+    'confirm-tx-amount': '31',
+  });
+  return fragment.sandbox.cardsPage.handleConfirmSubmit(submit);
+};
+const deleteCharge = (fragment: Fragment) => fragment.sandbox.cardsPage.deleteTx(TX_ID, 'Groceries');
+const payBill = async (fragment: Fragment) => {
+  await fragment.sandbox.cardsPage.openPayModal();
+  set(fragment, { 'pay-account': ACCOUNT.name, 'pay-date': '2026-07-10', 'pay-amount': '12.5' });
+  return fragment.sandbox.cardsPage.handlePaySubmit(submit);
+};
+const revertPayment = (fragment: Fragment) => fragment.scope.submitRevert('tx-payment');
+
+type Write = {
+  write: string;
+  run: (fragment: Fragment) => Promise<unknown>;
+  method: string;
+  path: string;
+  url: string;
+  status: number;
+  answer: unknown;
+  failure: string;
+  fallback: string;
+};
+const WRITES: Write[] = [
+  {
+    write: 'adds a purchase',
+    run: addPurchase,
+    method: 'POST',
+    path: PURCHASES,
+    url: PURCHASES,
+    status: 201,
+    answer: CARD_PURCHASE_RESULT,
+    failure: 'toast_purchase_error',
+    fallback: 'purchase_create_fallback',
+  },
+  {
+    write: 'adds a card',
+    run: addCard,
+    method: 'POST',
+    path: CARDS,
+    url: CARDS,
+    status: 201,
+    answer: CREDIT_CARD,
+    failure: 'toast_card_create_error',
+    fallback: 'card_create_fallback',
+  },
+  {
+    write: 'edits a card',
+    run: editCard,
+    method: 'PATCH',
+    path: CARD_BY_NAME,
+    url: `${CARDS}/${CREDIT_CARD.name}`,
+    status: 200,
+    answer: CREDIT_CARD,
+    failure: 'toast_card_update_error',
+    fallback: 'card_update_fallback',
+  },
+  {
+    write: 'moves a charge to another bill',
+    run: reassign,
+    method: 'PATCH',
+    path: CARD_TX,
+    url: `${CARDS}/transactions/${TX_ID}`,
+    status: 200,
+    answer: TRANSACTION,
+    failure: 'toast_reassign_error',
+    fallback: 'reassign_fallback',
+  },
+  {
+    write: 'confirms a charge',
+    run: confirmCharge,
+    method: 'POST',
+    path: CONFIRM,
+    url: `/api/transactions/${TX_ID}/confirm`,
+    status: 200,
+    answer: TRANSACTION,
+    failure: 'toast_confirm_error',
+    fallback: 'confirm_fallback',
+  },
+  {
+    write: 'deletes a charge',
+    run: deleteCharge,
+    method: 'DELETE',
+    path: CARD_TX,
+    url: `${CARDS}/transactions/${TX_ID}?confirm=true`,
+    status: 200,
+    answer: { deleted: true, transaction: TRANSACTION },
+    failure: 'toast_delete_error',
+    fallback: 'delete_fallback',
+  },
+  {
+    write: 'pays a bill',
+    run: payBill,
+    method: 'POST',
+    path: PAY,
+    url: PAY,
+    status: 200,
+    answer: SETTLED_BILL,
+    failure: 'pay_error_toast',
+    fallback: 'pay_error_fallback',
+  },
+  {
+    write: 'reverts a payment',
+    run: revertPayment,
+    method: 'POST',
+    path: REVERT,
+    url: REVERT,
+    status: 200,
+    answer: SETTLED_BILL,
+    failure: 'revert_error_toast',
+    fallback: 'revert_error_fallback',
+  },
+];
+
+describe('cards.html talks to the API in its real shapes', () => {
+  const loaded = async (bill: unknown) => {
+    const api = apiOfACard().serve('GET', BILLS, bill);
+    const fragment = loadFragment('cards', { sessionStorage: makeSessionStorage() });
+    fragment.sandbox.fetch = api.fetch;
+    set(fragment, { 'month-select': '7', 'year-select': '2026' });
+    await fragment.scope.fetchInitialData();
+    await later(30);
+    return { fragment, api };
+  };
+
+  it('loads cards, accounts, categories and the bill through fields their schemas have', async () => {
+    const { fragment, api } = await loaded(BILL_VIEW);
+    expect(fragment.scope.creditCards).toHaveLength(1);
+    expect(api.sent.some((request) => request.url.startsWith(BILLS))).toBe(true);
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('draws a paid bill with its payments, from the settled-bill fields', async () => {
+    const payment = { id: 'tx-payment', date: '2026-07-10', amount: 12.5, account: ACCOUNT.name };
+    const bill = { ...SETTLED_BILL, status: 'paid', paidAmount: 12.5, remaining: 0, payments: [payment] };
+    const { fragment, api } = await loaded({ ...BILL_VIEW, bill });
+    expect(fragment.document.getElementById('bill-paid-val').textContent).not.toBe('');
+    expect(api.violations()).toEqual([]);
+  });
+
+  describe.each(WRITES)('$write', (write) => {
+    const succeed = async () => {
+      const { fragment, api } = pageWith('en-US');
+      api.serve(write.method, write.path, write.answer, write.status);
+      await write.run(fragment);
+      return { fragment, api };
+    };
+
+    it('sends a request its route takes, and reads only fields its answer has', async () => {
+      const { api } = await succeed();
+      expect(api.writes.map(({ method, url }) => ({ method, url }))).toEqual([
+        { method: write.method, url: write.url },
+      ]);
+      expect(api.violations()).toEqual([]);
+    });
+
+    it('reports the success', async () => {
+      const { fragment } = await succeed();
+      expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['success']);
+    });
+  });
+});
+
+describe('cards.html sends only what its routes take', () => {
+  const sent = async (run: (fragment: Fragment) => Promise<unknown>, answer: Write, card = CREDIT_CARD) => {
+    const { fragment, api } = pageWith('en-US', apiOfACard(), card);
+    api.serve(answer.method, answer.path, answer.answer, answer.status);
+    await run(fragment);
+    return api.writes[0]?.body as Record<string, unknown>;
+  };
+  const purchases = WRITES[0] as Write;
+  const edits = WRITES[2] as Write;
+
+  it('a purchase carries no idempotency key, which the server derives, and no empty note', async () => {
+    const body = await sent((fragment) => addPurchase(fragment), purchases);
+    expect(body).not.toHaveProperty('idempotencyKey');
+    expect(body).not.toHaveProperty('note');
+    expect(body).not.toHaveProperty('tags');
+  });
+
+  it('a purchase carries the note and the tags the user typed, and an explicit bill cycle', async () => {
+    const body = await sent(
+      (fragment) =>
+        addPurchase(fragment, { 'add-note': 'monthly', 'add-tags': 'food, home', 'add-bill-cycle': '8_2026' }),
+      purchases,
+    );
+    expect(body).toMatchObject({ note: 'monthly', tags: ['food', 'home'], billMonth: 8, billYear: 2026 });
+  });
+
+  it('an edit of a card that has no limit keeps it without one, rather than sending an empty limit', async () => {
+    const { limit: _limit, ...withoutLimit } = CREDIT_CARD;
+    const body = await sent((fragment) => editCard(fragment, { 'card-edit-limit': '' }), edits, withoutLimit as never);
+    expect(body).not.toHaveProperty('limit');
+  });
+});
+
+describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (tag, key) => {
+  type Refusal = { status: number; error: unknown; shown: (t: Record<string, string>) => string };
+  const issue = 'this bill is paid; its transactions cannot be added, removed, or reassigned';
+  const named = (code: string) => ({ code, query: 'Visa', candidates: ['Visa Gold'] });
+  const REFUSALS = {
+    'a validation refusal': {
+      status: 422,
+      error: { code: 'validation', issues: [issue] },
+      shown: () => issue,
+    },
+    'a validation refusal that names the operation to use instead': {
+      status: 422,
+      error: { code: 'validation', issues: [issue], hint: 'use POST /api/bills/revert' },
+      shown: () => `${issue} use POST /api/bills/revert`,
+    },
+    'a category of the wrong kind': {
+      status: 422,
+      error: {
+        code: 'category_kind_mismatch',
+        transactionType: 'expense',
+        categoryName: 'Salary',
+        categoryKind: 'income',
+        hint: 'This category is for income',
+      },
+      shown: () => 'This category is for income',
+    },
+    'a card that is gone': {
+      status: 404,
+      error: named('unknown_card'),
+      shown: (t) => fill(t.error_unknown_card as string, { query: 'Visa' }),
+    },
+    'several cards of that name': {
+      status: 409,
+      error: named('ambiguous_card'),
+      shown: (t) => fill(t.error_ambiguous_card as string, { query: 'Visa', candidates: 'Visa Gold' }),
+    },
+    'a card name already taken': {
+      status: 409,
+      error: { code: 'duplicate_name', entity: 'credit_card', name: 'Master' },
+      shown: (t) => fill(t.error_duplicate_card as string, { name: 'Master' }),
+    },
+    'an account that is gone': {
+      status: 404,
+      error: named('unknown_account'),
+      shown: (t) => fill(t.error_unknown_account as string, { query: 'Visa' }),
+    },
+    'several accounts of that name': {
+      status: 409,
+      error: named('ambiguous_account'),
+      shown: (t) => fill(t.error_ambiguous_account as string, { query: 'Visa', candidates: 'Visa Gold' }),
+    },
+    'a category that is gone': {
+      status: 404,
+      error: named('unknown_category'),
+      shown: (t) => fill(t.error_unknown_category as string, { query: 'Visa' }),
+    },
+    'a bill that is gone': {
+      status: 404,
+      error: { code: 'unknown_bill', card: 'Visa', month: 7, year: 2026 },
+      shown: (t) => fill(t.error_unknown_bill as string, { card: 'Visa', month: 7, year: 2026 }),
+    },
+    'a transaction that is gone': {
+      status: 404,
+      error: { code: 'unknown_transaction', id: TX_ID },
+      shown: (t) => t.error_unknown_transaction as string,
+    },
+    'a concurrent update': { status: 409, error: { code: 'conflict' }, shown: (t) => t.error_conflict as string },
+  } satisfies Record<string, Refusal>;
+  type Name = keyof typeof REFUSALS;
+
+  const validation: Name[] = ['a validation refusal', 'a validation refusal that names the operation to use instead'];
+  const cards: Name[] = ['a card that is gone', 'several cards of that name'];
+  const accountsOf: Name[] = ['an account that is gone', 'several accounts of that name'];
+  const transactionRefusals: Name[] = [...validation, 'a transaction that is gone', 'a concurrent update'];
+  // The refusals the API can send to each write (its route's 404, 409 and 422 replies).
+  const REFUSED_WITH: Record<string, Name[]> = {
+    'adds a purchase': [
+      ...validation,
+      'a category of the wrong kind',
+      ...cards,
+      'a category that is gone',
+      'a concurrent update',
+    ],
+    'adds a card': [...validation, 'a card name already taken', ...accountsOf, 'a concurrent update'],
+    'edits a card': [...validation, ...cards, 'a card name already taken', ...accountsOf, 'a concurrent update'],
+    'moves a charge to another bill': transactionRefusals,
+    'confirms a charge': transactionRefusals,
+    'deletes a charge': transactionRefusals,
+    'pays a bill': [...validation, ...cards, ...accountsOf, 'a bill that is gone', 'a concurrent update'],
+    'reverts a payment': [...validation, ...cards, 'a bill that is gone', 'a concurrent update'],
+  };
+
+  describe.each(WRITES)('$write', (write) => {
+    it.each(REFUSED_WITH[write.write] as Name[])('and it reports %s', async (name) => {
+      const refusal: Refusal = REFUSALS[name];
+      const { fragment, api } = pageWith(tag);
+      api.refuse(write.method, write.path, refusal.status, refusal.error);
+      await write.run(fragment);
+      const table = tableOf(fragment, key);
+      expect(messagesOf(fragment)).toEqual([fill(table[write.failure] as string, { message: refusal.shown(table) })]);
+      expect(api.violations()).toEqual([]);
+    });
+
+    it('and keeps its generic words for a refusal that says nothing more', async () => {
+      const { fragment, api } = pageWith(tag);
+      api.refuse(write.method, write.path, 422, { code: 'validation', issues: [] });
+      await write.run(fragment);
+      const table = tableOf(fragment, key);
+      expect(messagesOf(fragment)).toEqual([
+        fill(table[write.failure] as string, { message: table[write.fallback] as string }),
+      ]);
+    });
+  });
+});

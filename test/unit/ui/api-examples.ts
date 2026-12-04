@@ -179,3 +179,9 @@ export const PENDING_TRANSFER = TransactionViewSchema.parse({
   categoryId: undefined,
   categoryName: undefined,
 });
+
+export const CARD_PURCHASE_RESULT = {
+  transaction: CARD_TRANSACTION,
+  created: true,
+  classification: { method: 'user', confidence: 1 },
+};
