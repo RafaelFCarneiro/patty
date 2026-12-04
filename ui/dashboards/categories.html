@@ -716,14 +716,7 @@ const Api = {
 };
 const ENTITY_TAGS = ['category'];
 const KIND = { expense: 'expense', income: 'income', both: 'both' };
-const ERROR_CODE = {
-    duplicateName: 'duplicate_name',
-    inUse: 'in_use',
-    validation: 'validation',
-    ambiguousSubCategory: 'ambiguous_sub_category',
-    unknownCategory: 'unknown_category',
-    unknownSubCategory: 'unknown_sub_category',
-};
+const CODE = window.PATTY.errorCode;
 const METHOD = { post: 'POST', delete: 'DELETE' };
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const TOAST_SUCCESS = 'success';
@@ -750,34 +743,53 @@ const NOTHING = () => {};
 const KEY_ENTER = 'Enter';
 const KEY_ESCAPE = 'Escape';
 
+// The toast escapes what it shows, so the names go in as they are.
+function namesOf(candidates) {
+    return Array.isArray(candidates) ? candidates.filter((name) => typeof name === 'string').join(', ') : '';
+}
+
+const noValues = () => ({});
+const nameValues = (error) => ({ name: error.name });
+const lookupValues = (error) => ({ name: error.query, candidates: namesOf(error.candidates) });
+function inUseValues(error) {
+    const references = error.references && typeof error.references === 'object' ? error.references : {};
+    return {
+        name: error.name,
+        transactions: window.PATTY.formatNumber(references.transactions),
+        recurring: window.PATTY.formatNumber(references.recurring),
+        subCategories: window.PATTY.formatNumber(references.subCategories),
+    };
+}
+
+// Each write: its success words, its generic words, and per refusal code the key of its words and the values it fills.
 const WRITES = {
     createCategory: {
         success: 'toast_category_created',
         fallback: 'error_create_category_fallback',
-        refusals: { [ERROR_CODE.duplicateName]: 'error_duplicate_category' },
+        refusals: { [CODE.duplicateName]: ['error_duplicate_category', nameValues] },
     },
     createSubCategory: {
         success: 'toast_subcategory_created',
         fallback: 'error_create_subcategory_fallback',
-        refusals: { [ERROR_CODE.duplicateName]: 'error_duplicate_subcategory' },
+        refusals: { [CODE.duplicateName]: ['error_duplicate_subcategory', nameValues] },
     },
     deleteCategory: {
         success: 'toast_category_deleted',
         fallback: 'error_delete_category_fallback',
         refusals: {
-            [ERROR_CODE.inUse]: 'error_category_in_use',
-            [ERROR_CODE.validation]: 'error_default_read_only',
-            [ERROR_CODE.unknownCategory]: 'error_unknown_category',
+            [CODE.inUse]: ['error_category_in_use', inUseValues],
+            [CODE.validation]: ['error_default_read_only', noValues],
+            [CODE.unknownCategory]: ['error_unknown_category', lookupValues],
         },
     },
     deleteSubCategory: {
         success: 'toast_subcategory_deleted',
         fallback: 'error_delete_subcategory_fallback',
         refusals: {
-            [ERROR_CODE.inUse]: 'error_subcategory_in_use',
-            [ERROR_CODE.validation]: 'error_default_read_only',
-            [ERROR_CODE.ambiguousSubCategory]: 'error_ambiguous_subcategory',
-            [ERROR_CODE.unknownSubCategory]: 'error_unknown_subcategory',
+            [CODE.inUse]: ['error_subcategory_in_use', inUseValues],
+            [CODE.validation]: ['error_default_read_only', noValues],
+            [CODE.ambiguousSubCategory]: ['error_ambiguous_subcategory', lookupValues],
+            [CODE.unknownSubCategory]: ['error_unknown_subcategory', lookupValues],
         },
     },
 };
@@ -968,45 +980,18 @@ function handleSubcatKeyDown(e, input) {
     else if (e.key === KEY_ESCAPE) toggleAddSubcatForm(input);
 }
 
-async function errorOf(res) {
-    const body = await res.json().catch(() => ({}));
-    return (body && body.error) || {};
-}
-
-function serverMessage(error) {
-    const issues = Array.isArray(error.issues) ? error.issues : [];
-    return [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim()).join(' ');
-}
-
-// The toast escapes what it shows, so the names go in as they are.
-function namesOf(candidates) {
-    return Array.isArray(candidates) ? candidates.filter((name) => typeof name === 'string').join(', ') : '';
-}
-
-function knownRefusal(write, error, name) {
-    const references = error.references && typeof error.references === 'object' ? error.references : {};
-    return text.fill(write.refusals[error.code], {
-        name,
-        transactions: window.PATTY.formatNumber(references.transactions),
-        recurring: window.PATTY.formatNumber(references.recurring),
-        subCategories: window.PATTY.formatNumber(references.subCategories),
-        candidates: namesOf(error.candidates),
-    });
-}
-
-async function refusalMessage(res, write, name) {
-    const error = await errorOf(res);
-    if (typeof error.code === 'string' && Object.hasOwn(write.refusals, error.code)) {
-        return knownRefusal(write, error, name);
-    }
-    return serverMessage(error) || text.t(write.fallback);
+function refusalMessage(res, write) {
+    const words = Object.fromEntries(
+        Object.entries(write.refusals).map(([code, [key, values]]) => [code, (error) => text.fill(key, values(error))]),
+    );
+    return window.PATTY.refusal(res, { words, fallback: text.t(write.fallback) });
 }
 
 async function sendWrite({ write, url, method, body, name }) {
     const init = body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
     try {
         const res = await fetch(url, init);
-        return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write, name) };
+        return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write) };
     } catch (err) {
         console.error('Write failed', err);
         return { done: false, message: text.t(write.fallback) };
