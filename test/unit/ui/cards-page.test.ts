@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { billPeriodFor } from '../../../src/logic/bill.js';
 import { billErrors } from '../../../src/models/bill.js';
 import { cardErrors, CreditCardSchema } from '../../../src/models/credit-card.js';
 import { ambiguous, conflict, notFound, validation } from '../../../src/models/error.js';
@@ -402,6 +403,33 @@ describe('cards.html sends only what its routes take', () => {
     await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
     expect(api.writes[1]?.body).toMatchObject({ billMonth: 7, billYear: 2026 });
     expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+  });
+
+  it('an automatic cycle is pinned at the first send: a changed closing day does not move the resend', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment, { 'add-date': '2026-07-05' });
+    fragment.scope.activeCard = { ...CREDIT_CARD, closingDay: 10 };
+    fragment.sandbox.cardsPage.openAddTxModal();
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes[0]?.body).toMatchObject({ billMonth: 8, billYear: 2026 });
+    expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+  });
+
+  it.each([
+    ['2026-07-04', 5],
+    ['2026-07-05', 5],
+    ['2026-07-06', 5],
+    ['2026-12-20', 15],
+    ['2026-12-14', 15],
+    ['2026-01-31', 31],
+    ['2026-02-01', 1],
+  ])('an automatic cycle for %s with closing day %i is the one the server gives', async (date, closingDay) => {
+    const { fragment, api } = pageWith('en-US', apiOfACard(), { ...CREDIT_CARD, closingDay });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
+    await addPurchase(fragment, { 'add-date': date as string });
+    const { month, year } = billPeriodFor(date as string, closingDay as number, 1);
+    expect(api.writes[0]?.body).toMatchObject({ billMonth: month, billYear: year });
   });
 
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {

@@ -2498,6 +2498,19 @@ window.cardsPage = {
             );
         }
 
+        var BILL_CYCLE_AUTO = 'auto';
+        var LAST_MONTH = 12;
+
+        // The cycle the server gives a purchase on that date (a purchase from the closing day on is in the next
+        // month's bill): fixed at the first send, so a changed closing day cannot move a resend to another bill.
+        function pinBillCycle(values, closingDay) {
+            if (values.billCycle !== BILL_CYCLE_AUTO || !Number.isInteger(closingDay)) return values;
+            const [year, month, day] = values.date.split('-').map(Number);
+            const next = month === LAST_MONTH ? { month: 1, year: year + 1 } : { month: month + 1, year };
+            const cycle = day >= closingDay ? next : { month, year };
+            return { ...values, billCycle: `${cycle.month}_${cycle.year}` };
+        }
+
         // The request of an attempt, built from its saved values and token only.
         function purchasePayload(values, token) {
             const tags = values.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
@@ -2512,7 +2525,7 @@ window.cardsPage = {
             };
             if (values.note.trim()) payload.note = values.note;
             if (tags.length > 0) payload.tags = tags;
-            if (values.billCycle !== 'auto') {
+            if (values.billCycle !== BILL_CYCLE_AUTO) {
                 const [month, year] = values.billCycle.split('_');
                 payload.billMonth = parseInt(month);
                 payload.billYear = parseInt(year);
@@ -2529,7 +2542,7 @@ window.cardsPage = {
             const token = purchaseToken;
             if (purchaseSession.inFlight[cardId]) return;
             const kept = readPurchaseAttempts()[cardId];
-            const values = kept && kept.token === token ? kept.values : readPurchaseValues();
+            const values = kept && kept.token === token ? kept.values : pinBillCycle(readPurchaseValues(), activeCard.closingDay);
             const payload = purchasePayload(values, token);
             const desc = values.description;
 
