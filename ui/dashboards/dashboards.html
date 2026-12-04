@@ -658,18 +658,22 @@ const TRANSLATIONS = {
 const text = window.PATTY.i18n(TRANSLATIONS);
 
 
-// Wire codes the dashboard routes refuse with (models/dashboard.ts, models/error.ts).
-        var ERROR_CODE = { validation: 'validation', conflict: 'conflict', unknownDashboard: 'unknown_dashboard' };
-        // Each write or read: the words for the refusals it tells apart, and its generic words for any other. A
-        // validation refusal of an upload carries the server's reasons; one of a delete can only be a default.
-        var CALLS = {
-            upload: { refusals: { [ERROR_CODE.conflict]: 'toast_conflict' }, fallback: 'toast_upload_error' },
+        var CODE = window.PATTY.errorCode;
+        var unknownDashboardWords = {
+            [CODE.unknownDashboard]: (error) => text.fill('error_unknown_dashboard', { name: error.query })
+        };
+        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
+        var REFUSALS = {
+            upload: { words: { [CODE.conflict]: () => text.t('toast_conflict') }, fallback: 'toast_upload_error' },
             remove: {
-                refusals: { [ERROR_CODE.conflict]: 'toast_conflict', [ERROR_CODE.validation]: 'error_default_read_only' },
+                words: {
+                    [CODE.conflict]: () => text.t('toast_conflict'),
+                    [CODE.validation]: () => text.t('error_default_read_only')
+                },
                 fallback: 'toast_delete_error'
             },
-            code: { refusals: { [ERROR_CODE.unknownDashboard]: 'error_unknown_dashboard' }, fallback: 'toast_code_error' },
-            download: { refusals: { [ERROR_CODE.unknownDashboard]: 'error_unknown_dashboard' }, fallback: 'toast_download_error' }
+            code: { words: unknownDashboardWords, fallback: 'toast_code_error' },
+            download: { words: unknownDashboardWords, fallback: 'toast_download_error' }
         };
 
         // State
@@ -788,16 +792,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
             reader.readAsText(file);
         }
 
-        // The words of a refused call: its own for a code it knows, else the server's reasons, else its generic words.
-        async function refusalMessage(res, call, name) {
-            const body = await res.json().catch(() => ({}));
-            const error = (body && body.error) || {};
-            if (typeof error.code === 'string' && Object.hasOwn(call.refusals, error.code)) {
-                return text.fill(call.refusals[error.code], { name });
-            }
-            const issues = Array.isArray(error.issues) ? error.issues.filter((issue) => typeof issue === 'string' && issue.trim()) : [];
-            return issues.length > 0 ? issues.join(' ') : text.t(call.fallback);
-        }
+        const refusalMessage = (res, call) => window.PATTY.refusal(res, { words: call.words, fallback: text.t(call.fallback) });
 
         // Handle Dashboard Upload
         async function handleUploadDashboard(e) {
@@ -831,7 +826,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     uploadedHtmlContent = '';
                     await loadDashboards();
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, CALLS.upload, name), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.upload), "error");
                 }
             } catch (err) {
                 console.error("Error uploading dashboard:", err);
@@ -858,7 +853,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     document.getElementById('modal-code-viewer').textContent = html;
                     openModal('modal-view-code');
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, CALLS.code, name), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.code), "error");
                 }
             } catch (err) {
                 console.error("Error reading dashboard code:", err);
@@ -884,7 +879,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     window.PATTY.toast(text.fill('toast_delete_success', { name }));
                     if (isActiveFragment()) await loadDashboards();
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, CALLS.remove, name), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.remove), "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
@@ -912,7 +907,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     URL.revokeObjectURL(link.href);
                     window.PATTY.toast(text.fill('toast_download_started', { name }));
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, CALLS.download, name), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.download), "error");
                 }
             } catch (err) {
                 console.error("Error downloading file:", err);

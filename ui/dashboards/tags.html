@@ -250,16 +250,17 @@ window.tagsPage = {
 };
 // State variables
         var tagsList = [];
-        // Wire codes the tag routes refuse with (models/tag.ts, models/error.ts).
-        var ERROR_CODE = { duplicateName: 'duplicate_name', conflict: 'conflict' };
-        // Each write: the words for the refusals it can tell apart, and its generic words for any other.
-        var WRITES = {
+        var CODE = window.PATTY.errorCode;
+        var REFUSALS = {
             create: {
-                refusals: { [ERROR_CODE.duplicateName]: 'toast_create_duplicate', [ERROR_CODE.conflict]: 'toast_conflict' },
+                words: {
+                    [CODE.duplicateName]: () => text.t('toast_create_duplicate'),
+                    [CODE.conflict]: () => text.t('toast_conflict')
+                },
                 fallback: 'toast_create_error'
             },
             remove: {
-                refusals: { [ERROR_CODE.conflict]: 'toast_conflict' },
+                words: { [CODE.conflict]: () => text.t('toast_conflict') },
                 fallback: 'toast_delete_error'
             }
         };
@@ -331,16 +332,7 @@ window.tagsPage = {
             }
         }
 
-        // The words of a refused write: its own for a code it knows, else the server's reasons, else its generic words.
-        async function refusalMessage(res, write) {
-            const body = await res.json().catch(() => ({}));
-            const error = (body && body.error) || {};
-            if (typeof error.code === 'string' && Object.hasOwn(write.refusals, error.code)) {
-                return text.t(write.refusals[error.code]);
-            }
-            const issues = Array.isArray(error.issues) ? error.issues.filter((issue) => typeof issue === 'string' && issue.trim()) : [];
-            return issues.length > 0 ? issues.join(' ') : text.t(write.fallback);
-        }
+        const refusalMessage = (res, write) => window.PATTY.refusal(res, { words: write.words, fallback: text.t(write.fallback) });
 
         // Handle Form Submission (Create tag)
         async function handleCreateTag(event) {
@@ -368,7 +360,7 @@ window.tagsPage = {
                     toggleAddTagForm();
                     await loadTagsData();
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, WRITES.create), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.create), "error");
                 }
             } catch (err) {
                 console.error("Error creating tag:", err);
@@ -395,7 +387,7 @@ window.tagsPage = {
                     window.PATTY.toast(text.fill('toast_success_tag_deleted', { name }));
                     if (isActiveFragment()) await loadTagsData();
                 } else {
-                    window.PATTY.toast(await refusalMessage(res, WRITES.remove), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.remove), "error");
                 }
             } catch (err) {
                 console.error("Error deleting tag:", err);
