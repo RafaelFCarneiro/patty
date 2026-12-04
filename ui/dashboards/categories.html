@@ -113,7 +113,7 @@
             box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.15);
         }
 
-        /* Grouped Columns Grid (Receitas x Despesas) */
+        /* Grouped columns grid (income x expense) */
         .tree-columns-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -416,7 +416,7 @@
             pointer-events: all;
         }
 
-        /* Segmented control for type selections (Receita/Despesa/Ambos) */
+        /* Segmented control for the entry type (expense / income / both) */
         .segmented-control {
             display: flex;
             background: rgba(255, 255, 255, 0.04);
@@ -604,6 +604,8 @@ const TRANSLATIONS = {
         error_create_subcategory_fallback: "The server did not create the sub-category.",
         error_delete_category_fallback: "The server did not delete the category.",
         error_delete_subcategory_fallback: "The server did not delete the sub-category.",
+        error_default_read_only: "Default categories can't be deleted; create your own instead.",
+        error_ambiguous_subcategory: 'Several sub-categories match "{name}" ({candidates}), so the server cannot tell which one to delete.',
         error_duplicate_category: 'A category named "{name}" already exists.',
         error_duplicate_subcategory: 'A sub-category named "{name}" already exists in this category.',
         error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}).',
@@ -644,6 +646,8 @@ const TRANSLATIONS = {
         error_create_subcategory_fallback: "O servidor não criou a subcategoria.",
         error_delete_category_fallback: "O servidor não excluiu a categoria.",
         error_delete_subcategory_fallback: "O servidor não excluiu a subcategoria.",
+        error_default_read_only: "As categorias padrão não podem ser excluídas; crie a sua própria.",
+        error_ambiguous_subcategory: 'Várias subcategorias correspondem a "{name}" ({candidates}); o servidor não sabe qual excluir.',
         error_duplicate_category: 'Já existe uma categoria chamada "{name}".',
         error_duplicate_subcategory: 'Já existe uma subcategoria chamada "{name}" nesta categoria.',
         error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}).',
@@ -684,6 +688,8 @@ const TRANSLATIONS = {
         error_create_subcategory_fallback: "El servidor no creó la subcategoría.",
         error_delete_category_fallback: "El servidor no eliminó la categoría.",
         error_delete_subcategory_fallback: "El servidor no eliminó la subcategoría.",
+        error_default_read_only: "Las categorías predeterminadas no se pueden eliminar; crea la tuya.",
+        error_ambiguous_subcategory: 'Varias subcategorías coinciden con "{name}" ({candidates}); el servidor no sabe cuál eliminar.',
         error_duplicate_category: 'Ya existe una categoría llamada "{name}".',
         error_duplicate_subcategory: 'Ya existe una subcategoría llamada "{name}" en esta categoría.',
         error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}).',
@@ -704,21 +710,26 @@ const Api = {
 };
 const ENTITY_TAGS = ['category'];
 const KIND = { expense: 'expense', income: 'income', both: 'both' };
-const ERROR_CODE = { duplicateName: 'duplicate_name', inUse: 'in_use' };
+const ERROR_CODE = {
+    duplicateName: 'duplicate_name',
+    inUse: 'in_use',
+    validation: 'validation',
+    ambiguousSubCategory: 'ambiguous_sub_category',
+};
 const METHOD = { post: 'POST', delete: 'DELETE' };
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const TOAST_SUCCESS = 'success';
 const TOAST_ERROR = 'error';
 const CLASS = { hidden: 'hidden', collapsed: 'collapsed', active: 'active' };
 const FIELD = { categoryName: 'cat-name', categoryKind: 'cat-kind' };
-const DOM_ID = {
-    kindButton: (kind) => `btn-kind-${kind}`,
-    node: (id) => `node-${id}`,
-    collapseButton: (id) => `collapse-btn-${id}`,
-    nest: (id) => `nest-${id}`,
-    subcategoryForm: (id) => `subcat-form-${id}`,
-    subcategoryInput: (id) => `subcat-input-${id}`,
+const SELECTOR = {
+    node: '.tree-node-parent',
+    nest: '.subcategories-nest',
+    collapse: '.btn-collapse',
+    form: '.inline-subcat-form',
+    input: '.inline-subcat-form input',
 };
+const kindButtonId = (kind) => `btn-kind-${kind}`;
 const classIf = (condition, name) => (condition ? ` ${name}` : '');
 const NOTHING = () => {};
 const KEY_ENTER = 'Enter';
@@ -738,12 +749,16 @@ const WRITES = {
     deleteCategory: {
         success: 'toast_category_deleted',
         fallback: 'error_delete_category_fallback',
-        refusals: { [ERROR_CODE.inUse]: 'error_category_in_use' },
+        refusals: { [ERROR_CODE.inUse]: 'error_category_in_use', [ERROR_CODE.validation]: 'error_default_read_only' },
     },
     deleteSubCategory: {
         success: 'toast_subcategory_deleted',
         fallback: 'error_delete_subcategory_fallback',
-        refusals: { [ERROR_CODE.inUse]: 'error_subcategory_in_use' },
+        refusals: {
+            [ERROR_CODE.inUse]: 'error_subcategory_in_use',
+            [ERROR_CODE.validation]: 'error_default_read_only',
+            [ERROR_CODE.ambiguousSubCategory]: 'error_ambiguous_subcategory',
+        },
     },
 };
 
@@ -794,7 +809,7 @@ async function loadData() {
 function setCategoryKind(kind) {
     document.getElementById(FIELD.categoryKind).value = kind;
     Object.values(KIND).forEach((option) => {
-        document.getElementById(DOM_ID.kindButton(option)).classList.toggle(CLASS.active, option === kind);
+        document.getElementById(kindButtonId(option)).classList.toggle(CLASS.active, option === kind);
     });
 }
 
@@ -819,19 +834,26 @@ function isCollapsed(categoryId) {
         : subcategoriesOf(categoryId).length === 0;
 }
 
-function toggleCategoryNode(categoryId) {
-    const collapsed = !isCollapsed(categoryId);
-    collapsedCategories.set(categoryId, collapsed);
-    document.getElementById(DOM_ID.nest(categoryId)).classList.toggle(CLASS.hidden, collapsed);
-    document.getElementById(DOM_ID.collapseButton(categoryId)).classList.toggle(CLASS.collapsed, collapsed);
-    document.getElementById(DOM_ID.node(categoryId)).classList.toggle(CLASS.collapsed, collapsed);
+// A category of kind both is drawn in both columns, so every control finds its parts from the node it sits in.
+function nodeOf(trigger) {
+    return trigger.closest(SELECTOR.node);
 }
 
-function toggleAddSubcatForm(categoryId, forceShow = false) {
-    if (isCollapsed(categoryId)) toggleCategoryNode(categoryId);
+function toggleCategoryNode(trigger) {
+    const node = nodeOf(trigger);
+    const collapsed = !node.classList.contains(CLASS.collapsed);
+    collapsedCategories.set(node.dataset.id, collapsed);
+    node.classList.toggle(CLASS.collapsed, collapsed);
+    node.querySelector(SELECTOR.nest).classList.toggle(CLASS.hidden, collapsed);
+    node.querySelector(SELECTOR.collapse).classList.toggle(CLASS.collapsed, collapsed);
+}
 
-    const form = document.getElementById(DOM_ID.subcategoryForm(categoryId));
-    const input = document.getElementById(DOM_ID.subcategoryInput(categoryId));
+function toggleAddSubcatForm(trigger, forceShow = false) {
+    const node = nodeOf(trigger);
+    if (node.classList.contains(CLASS.collapsed)) toggleCategoryNode(node);
+
+    const form = node.querySelector(SELECTOR.form);
+    const input = node.querySelector(SELECTOR.input);
     if (forceShow) {
         form.classList.remove(CLASS.hidden);
         input.focus();
@@ -865,28 +887,28 @@ function subcategoryRowHtml(sub) {
         </div>`;
 }
 
+// A default category is shared by every user and read-only: it offers no delete.
 function categoryActionsHtml(c) {
-    const id = escapeHtml(c.id);
     const addTitle = escapeHtml(text.t('title_add_subcategory'));
     const deleteTitle = escapeHtml(text.t('title_delete_category'));
-    return `
-        <div class="category-actions">
-            <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id, true)">
-                <i class="fa-solid fa-plus"></i>
-            </button>
+    const deleteButton = c.names !== null ? '' : `
             <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" onclick="categoriesPage.handleDeleteCategory(this.dataset.name)">
                 <i class="fa-regular fa-trash-can"></i>
-            </button>
+            </button>`;
+    return `
+        <div class="category-actions">
+            <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" onclick="categoriesPage.toggleAddSubcatForm(this, true)">
+                <i class="fa-solid fa-plus"></i>
+            </button>${deleteButton}
         </div>`;
 }
 
-function subcategoryFormHtml(categoryId) {
-    const id = escapeHtml(categoryId);
+function subcategoryFormHtml() {
     return `
-        <div class="inline-subcat-form ${CLASS.hidden}" id="${DOM_ID.subcategoryForm(id)}">
-            <input type="text" id="${DOM_ID.subcategoryInput(id)}" data-id="${id}" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" onkeydown="categoriesPage.handleSubcatKeyDown(event, this.dataset.id)">
-            <button type="button" class="btn-inline-action save" data-id="${id}" onclick="categoriesPage.saveSubcategory(this.dataset.id)">${escapeHtml(text.t('btn_save'))}</button>
-            <button type="button" class="btn-inline-action cancel" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id)">${escapeHtml(text.t('btn_cancel'))}</button>
+        <div class="inline-subcat-form ${CLASS.hidden}">
+            <input type="text" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" onkeydown="categoriesPage.handleSubcatKeyDown(event, this)">
+            <button type="button" class="btn-inline-action save" onclick="categoriesPage.saveSubcategory(this)">${escapeHtml(text.t('btn_save'))}</button>
+            <button type="button" class="btn-inline-action cancel" onclick="categoriesPage.toggleAddSubcatForm(this)">${escapeHtml(text.t('btn_cancel'))}</button>
         </div>`;
 }
 
@@ -902,10 +924,10 @@ function categoryNodeHtml(c) {
         ? `<span class="category-badge badge-both">${escapeHtml(text.t('kind_both'))}</span>`
         : '';
     return `
-        <div class="tree-node-parent${classIf(collapsed, CLASS.collapsed)}" id="${DOM_ID.node(id)}">
+        <div class="tree-node-parent${classIf(collapsed, CLASS.collapsed)}" data-id="${id}">
             <div class="category-row-item">
                 <div class="category-info">
-                    <button type="button" class="btn-collapse${classIf(collapsed, CLASS.collapsed)}" id="${DOM_ID.collapseButton(id)}" data-id="${id}" onclick="categoriesPage.toggleCategoryNode(this.dataset.id)" title="${toggleTitle}" aria-label="${toggleTitle}">
+                    <button type="button" class="btn-collapse${classIf(collapsed, CLASS.collapsed)}" onclick="categoriesPage.toggleCategoryNode(this)" title="${toggleTitle}" aria-label="${toggleTitle}">
                         <i class="fa-solid fa-chevron-down"></i>
                     </button>
                     <span class="category-name">${escapeHtml(c.name)}</span>
@@ -913,16 +935,16 @@ function categoryNodeHtml(c) {
                 </div>
                 ${categoryActionsHtml(c)}
             </div>
-            <div class="subcategories-nest${classIf(collapsed, CLASS.hidden)}" id="${DOM_ID.nest(id)}">
-                ${subcategoryFormHtml(c.id)}
+            <div class="subcategories-nest${classIf(collapsed, CLASS.hidden)}">
+                ${subcategoryFormHtml()}
                 ${subsHtml}
             </div>
         </div>`;
 }
 
-function handleSubcatKeyDown(e, categoryId) {
-    if (e.key === KEY_ENTER) saveSubcategory(categoryId);
-    else if (e.key === KEY_ESCAPE) toggleAddSubcatForm(categoryId);
+function handleSubcatKeyDown(e, input) {
+    if (e.key === KEY_ENTER) saveSubcategory(input);
+    else if (e.key === KEY_ESCAPE) toggleAddSubcatForm(input);
 }
 
 async function errorOf(res) {
@@ -936,6 +958,11 @@ function serverMessage(error) {
     return [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim()).join(' ');
 }
 
+// The toast escapes what it shows, so the names go in as they are.
+function namesOf(candidates) {
+    return Array.isArray(candidates) ? candidates.filter((name) => typeof name === 'string').join(', ') : '';
+}
+
 function knownRefusal(write, error, name) {
     const references = error.references && typeof error.references === 'object' ? error.references : {};
     return text.fill(write.refusals[error.code], {
@@ -943,6 +970,7 @@ function knownRefusal(write, error, name) {
         transactions: window.PATTY.formatNumber(references.transactions),
         recurring: window.PATTY.formatNumber(references.recurring),
         subCategories: window.PATTY.formatNumber(references.subCategories),
+        candidates: namesOf(error.candidates),
     });
 }
 
@@ -999,8 +1027,9 @@ async function handleCreateCategory(e) {
     });
 }
 
-async function saveSubcategory(categoryId) {
-    const input = document.getElementById(DOM_ID.subcategoryInput(categoryId));
+async function saveSubcategory(trigger) {
+    const node = nodeOf(trigger);
+    const input = node.querySelector(SELECTOR.input);
     const name = input.value.trim();
     if (!name) return window.PATTY.toast(text.t('toast_subcategory_name_required'), TOAST_ERROR);
 
@@ -1008,11 +1037,11 @@ async function saveSubcategory(categoryId) {
         write: WRITES.createSubCategory,
         url: Api.subCategories,
         method: METHOD.post,
-        body: { parentId: categoryId, name },
+        body: { parentId: node.dataset.id, name },
         name,
         afterSuccess: () => {
             input.value = '';
-            toggleAddSubcatForm(categoryId);
+            toggleAddSubcatForm(node);
         },
     });
 }

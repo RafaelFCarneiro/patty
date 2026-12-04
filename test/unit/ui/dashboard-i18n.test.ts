@@ -1229,6 +1229,8 @@ const MIGRATED_PAGES = [
       'error_duplicate_subcategory',
       'error_category_in_use',
       'error_subcategory_in_use',
+      'error_default_read_only',
+      'error_ambiguous_subcategory',
     ],
     sameAsEnglish: { pt: [], es: [] },
   },
