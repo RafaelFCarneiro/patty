@@ -1571,8 +1571,8 @@ const { escapeHtml } = window.PATTY;
 const Api = {
     accounts: '/api/accounts',
     categories: '/api/categories',
-    balances: '/api/accounts/balances',
-    transactions: '/api/transactions',
+    balances: (projectedAsOf) => `/api/accounts/balances?projectedAsOf=${projectedAsOf}`,
+    transactions: (query) => `/api/transactions?${query}`,
     income: '/api/accounts/income',
     expenses: '/api/accounts/expenses',
     transfers: '/api/transfers',
@@ -1900,7 +1900,7 @@ async function loadBalances() {
 
     accountsLoading.classList.add('active');
     try {
-        const res = await fetch(`${Api.balances}?projectedAsOf=${projectedAsOf()}`);
+        const res = await fetch(Api.balances(projectedAsOf()));
         if (!res.ok) throw httpError(res.status);
         const data = await res.json();
         if (!isLatest()) return;
@@ -2004,7 +2004,7 @@ async function fetchMonthTransactions(accountName) {
     do {
         const query = new URLSearchParams({ month, year, account: accountName, sort: DEFAULT_SORT.column, dir: DEFAULT_SORT.direction });
         if (cursor) query.set('cursor', cursor);
-        const res = await fetch(`${Api.transactions}?${query.toString()}`);
+        const res = await fetch(Api.transactions(query.toString()));
         if (!res.ok) throw httpError(res.status);
         const page = await res.json();
         const isEnvelope = page && !Array.isArray(page) && Array.isArray(page.items);
