@@ -843,6 +843,12 @@ describe('accounts.html reads the REST shapes', () => {
     expect(messages[0]).toContain('Cannot delete a bill payment use POST /api/bills/pay');
   });
 
+  it('shows the hint of a refusal that has no issues, such as a category of the wrong kind', async () => {
+    const hint = 'This category is for income: record this as income instead';
+    const messages = await sentAfter(refusal({ code: 'category_kind_mismatch', hint }));
+    expect(messages[0]).toContain(hint);
+  });
+
   it('falls back to the page wording for a refusal that carries no issues', async () => {
     const messages = await sentAfter(refusal({ code: 'conflict' }));
     const table = tableOf(pageWith('en-US'), 'en');
@@ -903,6 +909,54 @@ describe('accounts.html reads the REST shapes', () => {
     await pending;
     expect(fragment.scope.transactions).toEqual([]);
     expect(html(fragment, 'table-body')).toBe('');
+  });
+});
+
+describe.each(LANGUAGES)('accounts.html in %s answers a replayed write and an emptied page', (tag, key) => {
+  const replay = (body: unknown) => () => ok(body);
+
+  it.each([
+    ['an expense', 'toast_tx_already_recorded', 'creates an expense'],
+    ['a transfer', 'toast_transfer_already_recorded', 'transfers'],
+  ])('says %s was already recorded when the server answers created:false', async (kind, toastKey) => {
+    const fragment = pageWith(tag);
+    fragment.sandbox.fetch = replay({ created: false });
+    if (kind === 'a transfer') {
+      inputs(fragment, { 'tf-from': 'Main', 'tf-to': 'Reserve', 'tf-amount': '30', 'tf-date': '2026-07-07' });
+      await fragment.sandbox.accountsPage.handleAddTransferSubmit(submit);
+    } else {
+      inputs(fragment, {
+        'add-desc': RENT,
+        'add-amount': '12.5',
+        'add-date': '2026-07-05',
+        'add-type': 'expense',
+        'add-account': 'Main',
+        'add-category': 'Housing',
+      });
+      await fragment.sandbox.accountsPage.handleAddTxSubmit(submit);
+    }
+    const table = tableOf(fragment, key);
+    expect(messagesOf(fragment)).toEqual([fill(table[toastKey] as string, { description: RENT })]);
+  });
+
+  it('says it was created when the server says created:true', async () => {
+    const fragment = pageWith(tag);
+    fragment.sandbox.fetch = replay({ created: true });
+    inputs(fragment, { 'tf-from': 'Main', 'tf-to': 'Reserve', 'tf-amount': '30', 'tf-date': '2026-07-07' });
+    await fragment.sandbox.accountsPage.handleAddTransferSubmit(submit);
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, key).toast_transfer_done]);
+  });
+
+  it('forgets the account of the statement heading when the last account goes away', async () => {
+    const fragment = pageWith(tag);
+    fragment.scope.selectAccount(MAIN.name);
+    expect(html(fragment, 'active-account-title')).toContain(MAIN.name);
+    fragment.scope.accounts = [];
+    await fragment.scope.loadBalances();
+    expect(fragment.document.getElementById('active-account-title').textContent).toBe(
+      tableOf(fragment, key).active_account_statement,
+    );
+    expect(fragment.scope.activeAccount).toBeNull();
   });
 });
 

@@ -1329,6 +1329,8 @@ const TRANSLATIONS = {
         toast_pick_destination: "Please select a destination account in the same currency.",
         toast_tx_created: 'Transaction "{description}" created!',
         toast_transfer_done: "Transfer completed!",
+        toast_tx_already_recorded: 'Transaction "{description}" was already recorded; nothing changed.',
+        toast_transfer_already_recorded: "This transfer was already recorded; nothing changed.",
         toast_tx_updated: "Transaction updated!",
         toast_tx_deleted: 'Transaction "{description}" removed!',
         toast_add_error: "Could not add the transaction: {message}",
@@ -1436,6 +1438,8 @@ const TRANSLATIONS = {
         toast_pick_destination: "Por favor, selecione uma conta de destino na mesma moeda.",
         toast_tx_created: 'Lançamento "{description}" criado com sucesso!',
         toast_transfer_done: "Transferência efetuada com sucesso!",
+        toast_tx_already_recorded: 'O lançamento "{description}" já estava registrado; nada foi alterado.',
+        toast_transfer_already_recorded: "Esta transferência já estava registrada; nada foi alterado.",
         toast_tx_updated: "Lançamento atualizado com sucesso!",
         toast_tx_deleted: 'Lançamento "{description}" removido com sucesso!',
         toast_add_error: "Erro ao adicionar: {message}",
@@ -1543,6 +1547,8 @@ const TRANSLATIONS = {
         toast_pick_destination: "Por favor, selecciona una cuenta de destino en la misma moneda.",
         toast_tx_created: '¡Movimiento "{description}" creado con éxito!',
         toast_transfer_done: "¡Transferencia realizada con éxito!",
+        toast_tx_already_recorded: 'El movimiento "{description}" ya estaba registrado; no se cambió nada.',
+        toast_transfer_already_recorded: "Esta transferencia ya estaba registrada; no se cambió nada.",
         toast_tx_updated: "¡Movimiento actualizado con éxito!",
         toast_tx_deleted: '¡Movimiento "{description}" eliminado con éxito!',
         toast_add_error: "Error al agregar: {message}",
@@ -1688,6 +1694,18 @@ function httpError(status) {
     return new Error(`HTTP ${status}`);
 }
 
+function renderStatementTitle() {
+    const title = document.getElementById('active-account-title');
+    if (!activeAccount) {
+        title.textContent = text.t('active_account_statement');
+        return;
+    }
+    title.innerHTML = `
+        <i class="fa-solid ${accountViewOf(activeAccount.type).icon}"></i>
+        ${escapeHtml(text.fill('statement_of', { name: activeAccount.name }))}
+    `;
+}
+
 function selectAccount(accName) {
     const accObj = accounts.find((a) => a.name === accName);
     if (!accObj) return;
@@ -1697,10 +1715,7 @@ function selectAccount(accName) {
         card.classList.remove('active');
         if (card.dataset.name === accName) card.classList.add('active');
     });
-    document.getElementById('active-account-title').innerHTML = `
-        <i class="fa-solid ${accountViewOf(activeAccount.type).icon}"></i>
-        ${escapeHtml(text.fill('statement_of', { name: activeAccount.name }))}
-    `;
+    renderStatementTitle();
     loadTransactions();
 }
 
@@ -1886,6 +1901,8 @@ function showNoAccounts() {
     consolidatedNetWorth = null;
     latestTransactions++;
     txLoading.classList.remove('active');
+    activeAccount = null;
+    renderStatementTitle();
     transactions = [];
     renderAccountsGrid();
     renderNetWorth();
@@ -2212,13 +2229,13 @@ function openAddTxModal() {
 async function refusalMessage(res, fallbackKey) {
     const body = await res.json().catch(() => ({}));
     const error = (body && body.error) || {};
-    const issues = Array.isArray(error.issues) ? error.issues.filter(Boolean) : [];
-    if (issues.length === 0) return text.t(fallbackKey);
-    return [...issues, error.hint].filter(Boolean).join(' ');
+    const issues = Array.isArray(error.issues) ? error.issues : [];
+    const parts = [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim());
+    return parts.length > 0 ? parts.join(' ') : text.t(fallbackKey);
 }
 
 // Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the balances.
-async function runWrite({ url, method, body, success, failureKey, fallbackKey }) {
+async function runWrite({ url, method, body, success, replayed, failureKey, fallbackKey }) {
     const isActiveFragment = window.PATTY.current();
     setBusy(true);
     try {
@@ -2229,7 +2246,8 @@ async function runWrite({ url, method, body, success, failureKey, fallbackKey })
             window.PATTY.toast(text.fill(failureKey, { message }), TOAST_ERROR);
             return;
         }
-        window.PATTY.toast(success, TOAST_SUCCESS);
+        const answer = method === METHOD.post ? await res.json().catch(() => ({})) : {};
+        window.PATTY.toast(answer && answer.created === false ? replayed : success, TOAST_SUCCESS);
         if (isActiveFragment()) await loadBalances();
     } catch (err) {
         console.error('Write failed', err);
@@ -2264,6 +2282,7 @@ async function handleAddTxSubmit(e) {
             ...(note ? { note } : {}),
         },
         success: text.fill('toast_tx_created', { description: desc }),
+        replayed: text.fill('toast_tx_already_recorded', { description: desc }),
         failureKey: 'toast_add_error',
         fallbackKey: 'error_add_fallback',
     });
@@ -2310,6 +2329,7 @@ async function handleAddTransferSubmit(e) {
             description: desc || text.fill('transfer_default_description', { from: fromAcc, to: toAcc }),
         },
         success: text.t('toast_transfer_done'),
+        replayed: text.t('toast_transfer_already_recorded'),
         failureKey: 'toast_transfer_error',
         fallbackKey: 'error_transfer_fallback',
     });
