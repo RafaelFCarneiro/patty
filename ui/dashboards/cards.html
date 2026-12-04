@@ -1290,6 +1290,7 @@
                 <span data-i18n="new_charge">Novo Lançamento</span>
             </div>
             <form id="form-add-tx" onsubmit="cardsPage.handleAddTxSubmit(event)">
+                <div id="add-tx-retained" class="form-hint" style="display:none; padding: 0 1rem 0.75rem;" data-i18n="purchase_attempt_kept">The last attempt may already be recorded; submitting again will not duplicate it.</div>
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
@@ -1335,6 +1336,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" id="btn-new-purchase" class="btn-action-secondary" onclick="cardsPage.startNewPurchase()" style="width:auto; display:none;" data-i18n="btn_new_purchase">New purchase</button>
                     <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-add-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_add">Adicionar</button>
                 </div>
@@ -1602,6 +1604,7 @@ window.cardsPage = {
     handleTxSearch: handleTxSearch,
     openAddCardModal: openAddCardModal,
     openAddTxModal: openAddTxModal,
+    startNewPurchase: startNewPurchase,
     openEditCardModal: openEditCardModal,
     openPayModal: openPayModal,
     openReassignModal: openReassignModal,
@@ -2345,35 +2348,71 @@ window.cardsPage = {
             }
         }
 
-        // One token per opening of the purchase form: a resubmit of the same form is the same purchase, and a new form
-        // is a new one even with the same card, date, description and amount.
+        // One token per purchase attempt. A form opened fresh mints one; an attempt whose reply never came back is kept
+        // per card (token and submitted values) and reopened with the same token, so resending it cannot duplicate it.
         var purchaseToken = '';
+        var PURCHASE_ATTEMPTS_KEY = 'patty.cards.purchaseAttempts';
+        var PURCHASE_FIELDS = {
+            description: 'add-desc',
+            amount: 'add-amount',
+            date: 'add-date',
+            category: 'add-category',
+            billCycle: 'add-bill-cycle',
+            note: 'add-note',
+            tags: 'add-tags'
+        };
+        var purchaseSession = (window.pattyCardsPurchase = window.pattyCardsPurchase || { attempts: {}, storageFailed: false, inFlight: {} });
 
-        // Open modal to Add transaction
-        function openAddTxModal() {
-            if (!activeCard) return;
-            purchaseToken = newAttemptToken();
+        function readPurchaseAttempts() {
+            if (purchaseSession.storageFailed) return purchaseSession.attempts;
+            try {
+                return JSON.parse(sessionStorage.getItem(PURCHASE_ATTEMPTS_KEY) || '{}') || {};
+            } catch (e) {
+                purchaseSession.storageFailed = true;
+                return purchaseSession.attempts;
+            }
+        }
 
-            // Reset form
-            document.getElementById('form-add-tx').reset();
+        function writePurchaseAttempts(attempts) {
+            purchaseSession.attempts = attempts;
+            try {
+                sessionStorage.setItem(PURCHASE_ATTEMPTS_KEY, JSON.stringify(attempts));
+            } catch (e) {
+                purchaseSession.storageFailed = true;
+            }
+        }
 
-            // Set default date
-            const refMonth = parseInt(monthSelect.value);
-            const refYear = parseInt(yearSelect.value);
-            const padMonth = String(refMonth).padStart(2, '0');
-            document.getElementById('add-date').value = `${refYear}-${padMonth}-01`;
+        function saveUnfinishedPurchase(cardId, attempt) {
+            writePurchaseAttempts({ ...readPurchaseAttempts(), [cardId]: attempt });
+        }
 
-            // Populate Bill cycle options (Past, Current, Future relative)
+        // Only the attempt's own token clears it: a late reply never clears a newer attempt of the card.
+        function clearUnfinishedPurchase(cardId, token) {
+            const { [cardId]: settled, ...others } = readPurchaseAttempts();
+            if (settled && settled.token !== token) return;
+            writePurchaseAttempts(others);
+        }
+
+        function showRetainedPurchase(visible) {
+            const display = visible ? '' : 'none';
+            document.getElementById('add-tx-retained').style.display = display;
+            document.getElementById('btn-new-purchase').style.display = display;
+        }
+
+        function restorePurchaseValues(values) {
+            Object.keys(PURCHASE_FIELDS).forEach((name) => {
+                document.getElementById(PURCHASE_FIELDS[name]).value = values[name] ?? '';
+            });
+        }
+
+        function populateBillCycles(refMonth, refYear) {
             const cycleSelect = document.getElementById('add-bill-cycle');
             cycleSelect.innerHTML = `<option value="auto" data-i18n="bill_cycle_auto">${text.t('bill_cycle_auto')}</option>`;
-            
-            const optionsCycles = [
+            [
                 getBillCycleInfo('past', refMonth, refYear),
                 { month: refMonth, year: refYear },
                 getBillCycleInfo('future', refMonth, refYear)
-            ];
-
-            optionsCycles.forEach(cy => {
+            ].forEach(cy => {
                 const opt = document.createElement('option');
                 opt.value = `${cy.month}_${cy.year}`;
                 opt.textContent = `${monthLabel(cy.month)} ${cy.year}`;
@@ -2382,9 +2421,39 @@ window.cardsPage = {
                 }
                 cycleSelect.appendChild(opt);
             });
+        }
 
+        // A fresh form: empty values, the default date and bill, a new token.
+        function resetPurchaseForm(refMonth, refYear) {
+            purchaseToken = newAttemptToken();
+            document.getElementById('form-add-tx').reset();
+            document.getElementById('add-date').value = `${refYear}-${String(refMonth).padStart(2, '0')}-01`;
+            populateBillCycles(refMonth, refYear);
+            showRetainedPurchase(false);
+        }
+
+        // Open modal to Add transaction
+        function openAddTxModal() {
+            if (!activeCard) return;
+            const refMonth = parseInt(monthSelect.value);
+            const refYear = parseInt(yearSelect.value);
+            const kept = readPurchaseAttempts()[activeCard.id];
+            resetPurchaseForm(refMonth, refYear);
+            if (kept) {
+                purchaseToken = kept.token;
+                restorePurchaseValues(kept.values);
+                showRetainedPurchase(true);
+            }
             applyCurrencyPrecision(['add-amount'], activeCard?.currency ?? window.DEFAULT_CURRENCY);
             openModal('modal-add-tx');
+        }
+
+        // The explicit way out of a kept attempt: forget it and start an empty form with a new token.
+        function startNewPurchase() {
+            if (!activeCard) return;
+            clearUnfinishedPurchase(activeCard.id, purchaseToken);
+            resetPurchaseForm(parseInt(monthSelect.value), parseInt(yearSelect.value));
+            applyCurrencyPrecision(['add-amount'], activeCard?.currency ?? window.DEFAULT_CURRENCY);
         }
 
         const CODE = window.PATTY.errorCode;
@@ -2423,6 +2492,9 @@ window.cardsPage = {
             const billCycle = document.getElementById('add-bill-cycle').value;
             const note = document.getElementById('add-note').value;
             const tagsStr = document.getElementById('add-tags').value;
+            const cardId = activeCard.id;
+            const token = purchaseToken;
+            if (purchaseSession.inFlight[cardId]) return;
             const tags = tagsStr.split(',')
                 .map(t => t.trim())
                 .filter(t => t.length > 0);
@@ -2452,6 +2524,11 @@ window.cardsPage = {
                 payload.billYear = parseInt(parts[1]);
             }
 
+            const values = Object.fromEntries(
+                Object.keys(PURCHASE_FIELDS).map((name) => [name, document.getElementById(PURCHASE_FIELDS[name]).value])
+            );
+            saveUnfinishedPurchase(cardId, { token, values });
+            purchaseSession.inFlight[cardId] = true;
             closeModal('modal-add-tx');
             txLoading.classList.add('active');
             billLoading.classList.add('active');
@@ -2464,6 +2541,8 @@ window.cardsPage = {
                     body: JSON.stringify(payload)
                 });
 
+                // A reply that came back settles the attempt; a server error does not say what was recorded.
+                if (res.status < 500) clearUnfinishedPurchase(cardId, token);
                 if (!res.ok) throw new Error(await refusalText(res, 'purchase_create_fallback'));
 
                 const answer = await res.json().catch(() => ({}));
@@ -2474,6 +2553,7 @@ window.cardsPage = {
                 console.error("Add transaction error", err);
                 window.PATTY.toast(text.fill('toast_purchase_error', { message: err.message }), 'error');
             } finally {
+                delete purchaseSession.inFlight[cardId];
                 if (isActiveFragment()) {
                     txLoading.classList.remove('active');
                     billLoading.classList.remove('active');
@@ -3537,6 +3617,8 @@ const TRANSLATIONS = {
         error_conflict: "The data changed at the same time. Try again.",
         error_category_kind_mismatch: "The category \"{category}\" does not fit this charge. Pick another category.",
         toast_purchase_replayed: "Purchase \"{description}\" was already recorded; nothing was added.",
+        purchase_attempt_kept: "The last attempt may already be recorded. Submitting again will not duplicate it.",
+        btn_new_purchase: "New purchase",
         toast_limit_cannot_clear: "A card limit cannot be removed once it is set. Enter a new limit.",
         pay_error_fallback: "Payment error",
         pay_error_toast: "Error paying the bill: {message}",
@@ -3836,6 +3918,8 @@ const TRANSLATIONS = {
         error_conflict: "Os dados foram alterados ao mesmo tempo. Tente novamente.",
         error_category_kind_mismatch: "A categoria \"{category}\" não serve para este lançamento. Escolha outra categoria.",
         toast_purchase_replayed: "A compra \"{description}\" já estava registrada; nada foi adicionado.",
+        purchase_attempt_kept: "A última tentativa pode já ter sido registrada. Enviar de novo não a duplicará.",
+        btn_new_purchase: "Nova compra",
         toast_limit_cannot_clear: "O limite de um cartão não pode ser removido depois de definido. Informe um novo limite.",
         pay_error_fallback: "Erro no pagamento",
         pay_error_toast: "Erro ao pagar fatura: {message}",
@@ -4135,6 +4219,8 @@ const TRANSLATIONS = {
         error_conflict: "Los datos cambiaron al mismo tiempo. Inténtalo de nuevo.",
         error_category_kind_mismatch: "La categoría \"{category}\" no sirve para este movimiento. Elige otra categoría.",
         toast_purchase_replayed: "La compra \"{description}\" ya estaba registrada; no se agregó nada.",
+        purchase_attempt_kept: "El último intento puede estar ya registrado. Enviar de nuevo no lo duplicará.",
+        btn_new_purchase: "Nueva compra",
         toast_limit_cannot_clear: "El límite de una tarjeta no se puede quitar una vez definido. Indica un nuevo límite.",
         pay_error_fallback: "Error en el pago",
         pay_error_toast: "Error al pagar la factura: {message}",

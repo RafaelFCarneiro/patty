@@ -31,6 +31,7 @@ import {
 // words each refusal. `fetch` is the contract's: every request is checked against its route's schemas.
 
 const TX_ID = 'tx-card';
+const PURCHASE_FIELDS = ['add-desc', 'add-amount', 'add-category', 'add-note', 'add-tags'];
 
 const set = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
@@ -49,6 +50,9 @@ const pageWith = (locale: string, api = apiOfACard(), card: Record<string, unkno
   fragment.sandbox.fetch = api.fetch;
   fragment.sandbox.confirm = () => true;
   set(fragment, { 'month-select': '7', 'year-select': '2026' });
+  // The stub form does not clear its fields; a browser's reset does.
+  fragment.document.getElementById('form-add-tx').reset = () =>
+    set(fragment, Object.fromEntries(PURCHASE_FIELDS.map((id) => [id, ''])));
   fragment.scope.activeCard = card;
   fragment.scope.accounts = [ACCOUNT];
   fragment.scope.currentBill = BILL_VIEW;
@@ -334,6 +338,74 @@ describe('cards.html sends only what its routes take', () => {
     expect(tokens[1]).toBe(tokens[0]);
     expect(tokens[2]).not.toBe(tokens[0]);
     expect(api.violations()).toEqual([]);
+  });
+
+  const tokenOf = (request: { body: unknown }) => (request.body as { discriminator?: string }).discriminator;
+  const reopen = (fragment: Fragment) => {
+    fragment.sandbox.cardsPage.openAddTxModal();
+    set(fragment, { 'add-desc': 'Fuel', 'add-amount': '10', 'add-category': 'Housing' });
+    return fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+  };
+
+  it('a purchase with no reply is kept: reopened with its values and token, it is resent as is', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment, { 'add-note': 'monthly', 'add-tags': 'food, home' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    expect(fragment.document.getElementById('add-desc').value).toBe('Groceries');
+    expect(fragment.document.getElementById('add-note').value).toBe('monthly');
+    expect(fragment.document.getElementById('add-tags').value).toBe('food, home');
+    expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('');
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes).toHaveLength(2);
+    expect(tokenOf(api.writes[1] as never)).toBe(tokenOf(api.writes[0] as never));
+    expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+    expect(messagesOf(fragment).at(-1)).toBe(
+      fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
+    );
+    expect(api.violations()).toEqual(['POST /api/credit-cards/purchases: no answer was given for this route']);
+  });
+
+  it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
+    const { fragment, api } = pageWith('en-US');
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
+    await addPurchase(fragment);
+    await reopen(fragment);
+    expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('none');
+    expect(tokenOf(api.writes[1] as never)).not.toBe(tokenOf(api.writes[0] as never));
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('a purchase the server refused with a body ends its attempt: the next form has a new token', async () => {
+    const { fragment, api } = pageWith('en-US');
+    api.refuse('POST', PATH.purchases, STATUS.unprocessable, validation([]));
+    await addPurchase(fragment);
+    await reopen(fragment);
+    expect(tokenOf(api.writes[1] as never)).not.toBe(tokenOf(api.writes[0] as never));
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('a new purchase asked for by the user forgets the kept attempt: empty values and a new token', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    fragment.sandbox.cardsPage.startNewPurchase();
+    expect(fragment.document.getElementById('add-desc').value).toBe('');
+    expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('none');
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
+    set(fragment, { 'add-desc': 'Fuel', 'add-amount': '10', 'add-category': 'Housing' });
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(tokenOf(api.writes[1] as never)).not.toBe(tokenOf(api.writes[0] as never));
+    expect(api.violations()).toEqual(['POST /api/credit-cards/purchases: no answer was given for this route']);
+  });
+
+  it('a kept purchase belongs to its card: the form of another card starts fresh', async () => {
+    const { fragment } = pageWith('en-US');
+    await addPurchase(fragment);
+    fragment.scope.activeCard = { ...CREDIT_CARD, id: 'other-card', name: 'Other' };
+    fragment.sandbox.cardsPage.openAddTxModal();
+    expect(fragment.document.getElementById('add-desc').value).toBe('');
+    expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('none');
   });
 
   it('a card added without a limit is sent without one, rather than with an empty limit', async () => {

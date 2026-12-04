@@ -468,6 +468,18 @@ currency `<select>`s from `window.__appCurrencies` (sorted, code plus symbol): t
 `DEFAULT_CURRENCY`, the edit form (read-only) shows the card's own currency, and every fallback is
 `DEFAULT_CURRENCY`.
 
+## Write attempts in `cards.html`
+
+A write whose outcome can be unknown carries a token (`discriminator`) so a resend is the same write. An unfinished
+bill payment is kept per bill (`window.pattyCardsPay`, `sessionStorage` key `patty.cards.payAttempts`). An added
+purchase is kept per card in its own namespace (`window.pattyCardsPurchase`, key `patty.cards.purchaseAttempts`): the
+attempt is the token plus the submitted values, saved before the request is sent. A reply that came back (2xx or a
+4xx refusal) ends it, and the next opening of the form mints a new token; a request that never got a reply (a network
+error, or a 5xx that does not say what was recorded) keeps it, and the next opening of the form for that card restores
+the values, reuses the token and notes that the last attempt may already be recorded and sending it again will not
+duplicate it. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.
+Storage that is unavailable falls back to memory, which survives the page being navigated away from and back.
+
 ## Dashboard text and the PATTY language
 
 Every visible string of a bundled dashboard comes from its i18n table (`data-i18n`, `data-i18n-placeholder`, or
