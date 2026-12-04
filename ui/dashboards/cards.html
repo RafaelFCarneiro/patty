@@ -2393,7 +2393,11 @@ window.cardsPage = {
             writePurchaseAttempts(others);
         }
 
+        // While an attempt is kept the form is read-only: a changed value would be another purchase, not a resend.
         function showRetainedPurchase(visible) {
+            Object.values(PURCHASE_FIELDS).forEach((id) => {
+                document.getElementById(id).disabled = visible;
+            });
             const display = visible ? '' : 'none';
             document.getElementById('add-tx-retained').style.display = display;
             document.getElementById('btn-new-purchase').style.display = display;
@@ -2480,53 +2484,47 @@ window.cardsPage = {
         const refusalText = (res, fallbackKey) =>
             window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t(fallbackKey) });
 
+        function readPurchaseValues() {
+            return Object.fromEntries(
+                Object.keys(PURCHASE_FIELDS).map((name) => [name, document.getElementById(PURCHASE_FIELDS[name]).value])
+            );
+        }
+
+        // The request of an attempt, built from its saved values and token only.
+        function purchasePayload(values, token) {
+            const tags = values.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
+            const payload = {
+                description: values.description,
+                amount: parseFloat(values.amount),
+                type: 'expense',
+                date: values.date,
+                card: activeCard.name,
+                category: values.category,
+                discriminator: token
+            };
+            if (values.note.trim()) payload.note = values.note;
+            if (tags.length > 0) payload.tags = tags;
+            if (values.billCycle !== 'auto') {
+                const [month, year] = values.billCycle.split('_');
+                payload.billMonth = parseInt(month);
+                payload.billYear = parseInt(year);
+            }
+            return payload;
+        }
+
         // Add Transaction submit
         async function handleAddTxSubmit(e) {
             e.preventDefault();
             if (!activeCard) return;
 
-            const desc = document.getElementById('add-desc').value;
-            const amt = parseFloat(document.getElementById('add-amount').value);
-            const dt = document.getElementById('add-date').value;
-            const cat = document.getElementById('add-category').value;
-            const billCycle = document.getElementById('add-bill-cycle').value;
-            const note = document.getElementById('add-note').value;
-            const tagsStr = document.getElementById('add-tags').value;
             const cardId = activeCard.id;
             const token = purchaseToken;
             if (purchaseSession.inFlight[cardId]) return;
-            const tags = tagsStr.split(',')
-                .map(t => t.trim())
-                .filter(t => t.length > 0);
+            const kept = readPurchaseAttempts()[cardId];
+            const values = kept && kept.token === token ? kept.values : readPurchaseValues();
+            const payload = purchasePayload(values, token);
+            const desc = values.description;
 
-            const payload = {
-                description: desc,
-                amount: amt,
-                type: 'expense',
-                date: dt,
-                card: activeCard.name,
-                category: cat,
-                discriminator: purchaseToken
-            };
-
-            if (note.trim()) {
-                payload.note = note;
-            }
-
-            if (tags.length > 0) {
-                payload.tags = tags;
-            }
-
-            // Explicit bill re-assignment if not auto
-            if (billCycle !== 'auto') {
-                const parts = billCycle.split('_');
-                payload.billMonth = parseInt(parts[0]);
-                payload.billYear = parseInt(parts[1]);
-            }
-
-            const values = Object.fromEntries(
-                Object.keys(PURCHASE_FIELDS).map((name) => [name, document.getElementById(PURCHASE_FIELDS[name]).value])
-            );
             saveUnfinishedPurchase(cardId, { token, values });
             purchaseSession.inFlight[cardId] = true;
             closeModal('modal-add-tx');

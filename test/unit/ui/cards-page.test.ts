@@ -366,6 +366,28 @@ describe('cards.html sends only what its routes take', () => {
     expect(api.violations()).toEqual(['POST /api/credit-cards/purchases: no answer was given for this route']);
   });
 
+  it('a kept purchase is resent exactly as it was first sent, whatever the form now says', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment, { 'add-note': 'monthly', 'add-bill-cycle': '8_2026' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    const locked = PURCHASE_FIELDS.map((id) => fragment.document.getElementById(id).disabled);
+    expect(locked.every(Boolean)).toBe(true);
+    set(fragment, { 'add-desc': 'Fuel', 'add-amount': '99', 'add-date': '2026-07-20', 'add-bill-cycle': 'auto' });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
+    expect(api.writes[1]?.body).toMatchObject({ description: 'Groceries', amount: 30, billMonth: 8, billYear: 2026 });
+  });
+
+  it('the fields are editable again once the user asks for a new purchase', async () => {
+    const { fragment } = pageWith('en-US');
+    await addPurchase(fragment);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    fragment.sandbox.cardsPage.startNewPurchase();
+    const locked = PURCHASE_FIELDS.map((id) => fragment.document.getElementById(id).disabled);
+    expect(locked.some(Boolean)).toBe(false);
+  });
+
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
     const { fragment, api } = pageWith('en-US');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
