@@ -1966,7 +1966,7 @@ const FORMER_PAGE_GLOBALS = [
   'loadTransactions',
   'selectAccount',
   'renderAccountsGrid',
-  'handleFiltersChange',
+  'renderTransactionsTable',
   'initSearchableSelect',
 ];
 

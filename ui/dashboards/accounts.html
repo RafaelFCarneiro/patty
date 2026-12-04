@@ -952,11 +952,11 @@
                 <div class="filter-bar">
                     <div class="filter-item">
                         <label for="filter-text" data-i18n="filter_search_label">Search</label>
-                        <input type="text" id="filter-text" class="filter-control" placeholder="Type to filter..." data-i18n-placeholder="filter_search_placeholder" oninput="accountsPage.handleFiltersChange()">
+                        <input type="text" id="filter-text" class="filter-control" placeholder="Type to filter..." data-i18n-placeholder="filter_search_placeholder" oninput="accountsPage.renderTransactionsTable()">
                     </div>
                     <div class="filter-item">
                         <label for="filter-type" data-i18n="filter_type_label">Type</label>
-                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.handleFiltersChange()">
+                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
                             <option value="all" data-i18n="filter_all">All</option>
                             <option value="income" data-i18n="filter_type_income">Income</option>
                             <option value="expense" data-i18n="filter_type_expense">Expenses</option>
@@ -965,7 +965,7 @@
                     </div>
                     <div class="filter-item">
                         <label for="filter-category" data-i18n="filter_category_label">Category</label>
-                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.handleFiltersChange()">
+                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
                             <option value="all" data-i18n="filter_all_categories">All</option>
                             <!-- Dynamic list -->
                         </select>
@@ -1229,7 +1229,7 @@ window.accountsPage = {
     selectAccountTypeFilter: selectAccountTypeFilter,
     openAddTxModal: openAddTxModal,
     openAddTransferModal: openAddTransferModal,
-    handleFiltersChange: handleFiltersChange,
+    renderTransactionsTable: renderTransactionsTable,
     toggleSort: toggleSort,
     closeModal: closeModal,
     setTransactionType: setTransactionType,
@@ -1583,27 +1583,32 @@ const ENTITY_TAGS = [
 const FILTER_ALL = 'all';
 const CREDIT_ACCOUNT_TYPE = 'credit';
 const TX_TYPE = { income: 'income', expense: 'expense', transfer: 'transfer' };
-const ACCOUNT_TYPES = ['checking', 'savings', 'investment', 'wallet'];
-const ACCOUNT_TYPE_ICONS = {
-    checking: 'fa-building-columns',
-    savings: 'fa-piggy-bank',
-    investment: 'fa-chart-line',
-    wallet: 'fa-wallet',
+const ACCOUNT_TYPE_VIEWS = {
+    checking: { icon: 'fa-building-columns', cardClass: 'acc-checking' },
+    savings: { icon: 'fa-piggy-bank', cardClass: 'acc-savings' },
+    investment: { icon: 'fa-chart-line', cardClass: 'acc-investment' },
+    wallet: { icon: 'fa-wallet', cardClass: 'acc-wallet' },
 };
-const ACCOUNT_CARD_CLASSES = {
-    checking: 'acc-checking',
-    savings: 'acc-savings',
-    investment: 'acc-investment',
-    wallet: 'acc-wallet',
-};
-const DEFAULT_ACCOUNT_ICON = ACCOUNT_TYPE_ICONS.wallet;
-const DEFAULT_ACCOUNT_CARD_CLASS = ACCOUNT_CARD_CLASSES.checking;
+const DEFAULT_ACCOUNT_VIEW = { icon: ACCOUNT_TYPE_VIEWS.wallet.icon, cardClass: ACCOUNT_TYPE_VIEWS.checking.cardClass };
+const ACCOUNT_TYPES = Object.keys(ACCOUNT_TYPE_VIEWS);
 const TX_VIEWS = {
     income: { icon: 'fa-arrow-trend-up', badge: 'type-income', amount: 'income', sign: '+', titleKey: 'type_income' },
     expense: { icon: 'fa-arrow-trend-down', badge: 'type-expense', amount: 'expense', sign: '-', titleKey: 'type_expense' },
     transfer: { icon: 'fa-right-arrow-left', badge: 'type-transfer', amount: 'expense', sign: '-', titleKey: 'type_transfer' },
 };
 const SORT_COLUMNS = ['date', 'description', 'category', 'amount'];
+const SORT_DIRECTION = { asc: 'asc', desc: 'desc' };
+const DEFAULT_SORT = { column: SORT_COLUMNS[0], direction: SORT_DIRECTION.desc };
+const WRAPPER = {
+    addAccount: 'add-account-wrapper',
+    addCategory: 'add-category-wrapper',
+    editAccount: 'edit-account-wrapper',
+    editCategory: 'edit-category-wrapper',
+    transferFrom: 'tf-from-wrapper',
+    transferTo: 'tf-to-wrapper',
+};
+const MODAL = { addTx: 'modal-add-tx', addTransfer: 'modal-add-transfer', editTx: 'modal-edit-tx' };
+const METHOD_POST = 'POST';
 const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'filter-type': '130px' };
 const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
 const BILL_PAYMENT_KEY_PREFIX = 'billpay-';
@@ -1612,20 +1617,20 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const TOAST_SUCCESS = 'success';
 const TOAST_ERROR = 'error';
 
-let accounts = []; // not credit cards
+let accounts = [];
 let activeAccount = null;
 let accountBalances = new Map(); // account name -> balance info (a Map: names are free text)
-let consolidatedNetWorth = null; // { baseCurrency, total, excluded } from the balances fetch
+let consolidatedNetWorth = null;
 let transactions = [];
 let categories = [];
-let selectedTypeFilter = 'checking';
-let sortColumn = 'date';
-let sortDirection = 'desc';
+let selectedTypeFilter = ACCOUNT_TYPES[0];
+let sortColumn = DEFAULT_SORT.column;
+let sortDirection = DEFAULT_SORT.direction;
 let openModalId = null;
 let latestLoad = 0;
 let latestBalances = 0;
 let latestTransactions = 0;
-const searchableSelects = new Map(); // wrapper id -> its controller
+const searchableSelects = new Map();
 
 const monthSelect = document.getElementById('month-select');
 const yearSelect = document.getElementById('year-select');
@@ -1669,8 +1674,12 @@ function listenWhileOnScreen(type, handler) {
     document.addEventListener(type, listener);
 }
 
-function accountIconOf(type) {
-    return ACCOUNT_TYPE_ICONS[type] || DEFAULT_ACCOUNT_ICON;
+function accountViewOf(type) {
+    return ACCOUNT_TYPE_VIEWS[type] || DEFAULT_ACCOUNT_VIEW;
+}
+
+function httpError(status) {
+    return new Error(`HTTP ${status}`);
 }
 
 function selectAccount(accName) {
@@ -1683,7 +1692,7 @@ function selectAccount(accName) {
         if (card.dataset.name === accName) card.classList.add('active');
     });
     document.getElementById('active-account-title').innerHTML = `
-        <i class="fa-solid ${accountIconOf(activeAccount.type)}"></i>
+        <i class="fa-solid ${accountViewOf(activeAccount.type).icon}"></i>
         ${escapeHtml(text.fill('statement_of', { name: activeAccount.name }))}
     `;
     loadTransactions();
@@ -1698,7 +1707,32 @@ function selectAccountTypeFilter(type) {
     renderAccountsGrid();
 }
 
-function initSearchableSelect(wrapperId, onSelect) {
+function renderSelectOptions(dropdown, list, choose) {
+    dropdown.innerHTML = '';
+    if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'searchable-select-option no-results';
+        empty.textContent = text.t('no_results');
+        dropdown.appendChild(empty);
+        return;
+    }
+    list.forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'searchable-select-option';
+        item.textContent = option;
+        item.onclick = () => choose(option);
+        dropdown.appendChild(item);
+    });
+}
+
+// Leaving the field keeps a typed value only when it names an option; otherwise it reverts to the last choice.
+function settledSelectValue(typed, options, chosen) {
+    const match = options.find((option) => option.toLowerCase() === typed.toLowerCase());
+    if (match) return match;
+    return typed === '' || !chosen ? '' : chosen;
+}
+
+function createSearchableSelect(wrapperId, onSelect) {
     const base = wrapperId.replace(/-wrapper$/, '');
     const wrapper = document.getElementById(wrapperId);
     const searchInput = document.getElementById(`${base}-search`);
@@ -1706,88 +1740,56 @@ function initSearchableSelect(wrapperId, onSelect) {
     const dropdown = wrapper.querySelector('.searchable-select-dropdown');
     let options = [];
 
-    function close() {
+    const setValue = (value) => {
+        searchInput.value = value || '';
+        hiddenInput.value = value || '';
+    };
+    const close = () => {
         dropdown.style.display = 'none';
         wrapper.classList.remove('open');
-    }
-
-    function open() {
+    };
+    const open = () => {
         dropdown.style.display = 'block';
         wrapper.classList.add('open');
-    }
-
-    function choose(option) {
-        searchInput.value = option;
-        hiddenInput.value = option;
+    };
+    const choose = (option) => {
+        setValue(option);
         close();
         if (onSelect) onSelect(option);
-    }
-
-    function renderOptions(list) {
-        dropdown.innerHTML = '';
-        if (list.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'searchable-select-option no-results';
-            empty.textContent = text.t('no_results');
-            dropdown.appendChild(empty);
-            return;
-        }
-        list.forEach((option) => {
-            const item = document.createElement('div');
-            item.className = 'searchable-select-option';
-            item.textContent = option;
-            item.onclick = () => choose(option);
-            dropdown.appendChild(item);
-        });
-    }
-
-    // Leaving the field keeps a typed value only when it names an option; otherwise it reverts to the last choice.
-    function settle() {
+    };
+    const show = (list) => renderSelectOptions(dropdown, list, choose);
+    const settle = () => {
         close();
-        const typed = searchInput.value;
-        const match = options.find((option) => option.toLowerCase() === typed.toLowerCase());
-        if (match) {
-            searchInput.value = match;
-            hiddenInput.value = match;
-        } else if (typed === '' || !hiddenInput.value) {
-            searchInput.value = '';
-            hiddenInput.value = '';
-        } else {
-            searchInput.value = hiddenInput.value;
-        }
-    }
+        setValue(settledSelectValue(searchInput.value, options, hiddenInput.value));
+    };
 
     searchInput.addEventListener('focus', () => {
         searchableSelects.forEach((other, id) => {
             if (id !== wrapperId) other.close();
         });
         open();
-        renderOptions(options);
+        show(options);
     });
     searchInput.addEventListener('input', (event) => {
         const term = event.target.value.toLowerCase();
-        renderOptions(options.filter((option) => option.toLowerCase().includes(term)));
+        show(options.filter((option) => option.toLowerCase().includes(term)));
         open();
     });
-
-    searchableSelects.set(wrapperId, {
+    show(options);
+    return {
         wrapper,
         close,
         settle,
+        setValue,
         setOptions(list) {
             options = [...list];
-            renderOptions(options);
+            show(options);
         },
-        setValue(value) {
-            searchInput.value = value || '';
-            hiddenInput.value = value || '';
-        },
-    });
-    renderOptions(options);
+    };
 }
 
-function setSearchableSelectValue(wrapperId, value) {
-    searchableSelects.get(wrapperId).setValue(value);
+function initSearchableSelect(wrapperId, onSelect) {
+    searchableSelects.set(wrapperId, createSearchableSelect(wrapperId, onSelect));
 }
 
 function setDateInputValue(id, value) {
@@ -1822,11 +1824,11 @@ function fillFilterCategories() {
 function fillSearchableSelects() {
     const accountNames = accounts.map((a) => a.name);
     const categoryNames = categories.map((c) => c.name);
-    searchableSelects.get('add-account-wrapper').setOptions(accountNames);
-    searchableSelects.get('add-category-wrapper').setOptions(categoryNames);
-    searchableSelects.get('edit-account-wrapper').setOptions(accountNames);
-    searchableSelects.get('edit-category-wrapper').setOptions(categoryNames);
-    searchableSelects.get('tf-from-wrapper').setOptions(accountNames);
+    searchableSelects.get(WRAPPER.addAccount).setOptions(accountNames);
+    searchableSelects.get(WRAPPER.addCategory).setOptions(categoryNames);
+    searchableSelects.get(WRAPPER.editAccount).setOptions(accountNames);
+    searchableSelects.get(WRAPPER.editCategory).setOptions(categoryNames);
+    searchableSelects.get(WRAPPER.transferFrom).setOptions(accountNames);
     handleTransferSourceChange();
 }
 
@@ -1837,7 +1839,7 @@ async function fetchInitialData() {
     accountsLoading.classList.add('active');
     try {
         const [accsRes, catsRes] = await Promise.all([fetch(Api.accounts), fetch(Api.categories)]);
-        if (!accsRes.ok || !catsRes.ok) throw new Error(`HTTP ${accsRes.ok ? catsRes.status : accsRes.status}`);
+        if (!accsRes.ok || !catsRes.ok) throw httpError(accsRes.ok ? catsRes.status : accsRes.status);
         const [rawAccounts, rawCategories] = await Promise.all([accsRes.json(), catsRes.json()]);
         if (!isLatest()) return;
 
@@ -1879,7 +1881,7 @@ async function loadBalances() {
     accountsLoading.classList.add('active');
     try {
         const res = await fetch(`${Api.balances}?projectedAsOf=${projectedAsOf()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw httpError(res.status);
         const data = await res.json();
         if (!isLatest()) return;
 
@@ -1921,7 +1923,8 @@ function balanceOf(account) {
 }
 
 // Hidden when the account is already in the base currency: its own currency stays the primary figure.
-function convertedHtml(account, balInfo) {
+function convertedHtml(account) {
+    const balInfo = balanceOf(account);
     if (!consolidatedNetWorth || account.currency === consolidatedNetWorth.baseCurrency) return '';
     if (!balInfo.converted) return `<div class="acc-converted-bal na">${escapeHtml(text.t('rate_missing'))}</div>`;
     const converted = window.PATTY.formatMoney(balInfo.converted.value, consolidatedNetWorth.baseCurrency);
@@ -1931,14 +1934,15 @@ function convertedHtml(account, balInfo) {
     return `<div class="acc-converted-bal ${balInfo.converted.stale ? 'stale' : ''}">≈ ${escapeHtml(converted)}${staleIcon}</div>`;
 }
 
-function accountCardHtml(account, balInfo) {
+function accountCardHtml(account) {
+    const balInfo = balanceOf(account);
     const current = window.PATTY.formatMoney(balInfo.balance, account.currency);
     const projected = window.PATTY.formatMoney(balInfo.projectedBalance, account.currency);
     return `
         <div class="acc-info-left">
             <div class="acc-name-title">${escapeHtml(account.name)}</div>
             <div class="acc-sub-type">
-                <i class="fa-solid ${accountIconOf(account.type)}"></i>
+                <i class="fa-solid ${accountViewOf(account.type).icon}"></i>
                 ${escapeHtml(account.typeLabel)}
             </div>
         </div>
@@ -1947,7 +1951,7 @@ function accountCardHtml(account, balInfo) {
             <div class="acc-projected-bal ${balInfo.projectedBalance < 0 ? 'negative' : ''}">
                 ${escapeHtml(text.t('projected_prefix'))} <span>${escapeHtml(projected)}</span>
             </div>
-            ${convertedHtml(account, balInfo)}
+            ${convertedHtml(account)}
         </div>
     `;
 }
@@ -1964,10 +1968,10 @@ function renderAccountsGrid() {
     visible.forEach((account) => {
         const card = document.createElement('div');
         const isActive = activeAccount && activeAccount.name === account.name;
-        card.className = `account-card ${ACCOUNT_CARD_CLASSES[account.type] || DEFAULT_ACCOUNT_CARD_CLASS} ${isActive ? 'active' : ''}`;
+        card.className = `account-card ${accountViewOf(account.type).cardClass} ${isActive ? 'active' : ''}`;
         card.dataset.name = account.name;
         card.onclick = () => selectAccount(account.name);
-        card.innerHTML = accountCardHtml(account, balanceOf(account));
+        card.innerHTML = accountCardHtml(account);
         accountsContainer.appendChild(card);
     });
 }
@@ -1978,10 +1982,10 @@ async function fetchMonthTransactions(accountName) {
     const month = String(Number(monthSelect.value));
     const year = String(Number(yearSelect.value));
     do {
-        const query = new URLSearchParams({ month, year, account: accountName, sort: 'date', dir: 'desc' });
+        const query = new URLSearchParams({ month, year, account: accountName, sort: DEFAULT_SORT.column, dir: DEFAULT_SORT.direction });
         if (cursor) query.set('cursor', cursor);
         const res = await fetch(`${Api.transactions}?${query.toString()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw httpError(res.status);
         const page = await res.json();
         const isEnvelope = page && !Array.isArray(page) && Array.isArray(page.items);
         items = items.concat(Array.isArray(page) ? page : isEnvelope ? page.items : []);
@@ -2009,16 +2013,12 @@ async function loadTransactions() {
     }
 }
 
-function handleFiltersChange() {
-    renderTransactionsTable();
-}
-
 function toggleSort(col) {
     if (sortColumn === col) {
-        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+        sortDirection = sortDirection === SORT_DIRECTION.asc ? SORT_DIRECTION.desc : SORT_DIRECTION.asc;
     } else {
         sortColumn = col;
-        sortDirection = 'asc';
+        sortDirection = SORT_DIRECTION.asc;
     }
     updateSortHeaders();
     renderTransactionsTable();
@@ -2028,7 +2028,7 @@ function updateSortHeaders() {
     SORT_COLUMNS.forEach((col) => {
         const icon = document.getElementById(`sort-icon-${col}`);
         if (sortColumn === col) {
-            icon.className = `fa-solid fa-sort-${sortDirection === 'asc' ? 'up' : 'down'}`;
+            icon.className = `fa-solid fa-sort-${sortDirection === SORT_DIRECTION.asc ? 'up' : 'down'}`;
             icon.style.opacity = '1';
             icon.style.color = 'var(--accent-primary)';
         } else {
@@ -2054,22 +2054,23 @@ function matchesFilters(tx, filters) {
     return tx.type !== TX_TYPE.transfer && categoryLabelOf(tx) === filters.category;
 }
 
+const SORT_KEYS = {
+    date: (tx) => tx.date,
+    description: (tx) => tx.description.toLowerCase(),
+    category: (tx) => (tx.type === TX_TYPE.transfer ? counterpartOf(tx) : categoryLabelOf(tx)).toLowerCase(),
+    amount: (tx) => tx.amount,
+};
+
 function sortKeyOf(tx) {
-    const keys = {
-        date: () => tx.date,
-        description: () => tx.description.toLowerCase(),
-        category: () => (tx.type === TX_TYPE.transfer ? counterpartOf(tx) : categoryLabelOf(tx)).toLowerCase(),
-        amount: () => tx.amount,
-    };
-    return keys[sortColumn]();
+    return SORT_KEYS[sortColumn](tx);
 }
 
 function compareTransactions(a, b) {
     const keyA = sortKeyOf(a);
     const keyB = sortKeyOf(b);
-    const direction = sortDirection === 'asc' ? 1 : -1;
+    const direction = sortDirection === SORT_DIRECTION.asc ? 1 : -1;
     if (keyA !== keyB) return keyA < keyB ? -direction : direction;
-    return sortColumn === 'date' ? 0 : a.date.localeCompare(b.date);
+    return sortColumn === DEFAULT_SORT.column ? 0 : a.date.localeCompare(b.date);
 }
 
 function isBillPayment(tx) {
@@ -2099,20 +2100,21 @@ function viewOf(tx) {
     return Object.assign({}, view, { amount: 'income', sign: '+' });
 }
 
-function actionButtonHtml(kind, tx, locked) {
-    const isEdit = kind === 'edit';
-    const labelKey = isEdit
-        ? (locked ? 'bill_payment_not_editable' : 'action_edit')
-        : (locked ? 'bill_payment_not_deletable' : 'action_delete');
-    const label = escapeHtml(text.t(labelKey));
-    return `<button class="action-btn ${isEdit ? 'btn-edit-icon' : 'btn-delete-icon'}" title="${label}" aria-label="${label}" data-id="${escapeHtml(tx.id)}" onclick="accountsPage.${isEdit ? 'openEditTxModal' : 'deleteTx'}(this.dataset.id)" ${locked ? 'disabled' : ''}>
-        <i class="fa-solid ${isEdit ? 'fa-pen-to-square' : 'fa-trash-can'}"></i>
+const ACTION_BUTTONS = {
+    edit: { css: 'btn-edit-icon', handler: 'openEditTxModal', icon: 'fa-pen-to-square', label: 'action_edit', lockedLabel: 'bill_payment_not_editable' },
+    delete: { css: 'btn-delete-icon', handler: 'deleteTx', icon: 'fa-trash-can', label: 'action_delete', lockedLabel: 'bill_payment_not_deletable' },
+};
+
+function actionButtonHtml(action, tx) {
+    const locked = isBillPayment(tx);
+    const label = escapeHtml(text.t(locked ? action.lockedLabel : action.label));
+    return `<button class="action-btn ${action.css}" title="${label}" aria-label="${label}" data-id="${escapeHtml(tx.id)}" onclick="accountsPage.${action.handler}(this.dataset.id)" ${locked ? 'disabled' : ''}>
+        <i class="fa-solid ${action.icon}"></i>
     </button>`;
 }
 
 function transactionRowHtml(tx) {
     const view = viewOf(tx);
-    const locked = isBillPayment(tx);
     const title = escapeHtml(text.t(view.titleKey));
     const amount = window.PATTY.formatMoney(tx.amount, tx.currency);
     return `
@@ -2130,8 +2132,8 @@ function transactionRowHtml(tx) {
         <td class="amount-cell ${view.amount}">${view.sign} ${escapeHtml(amount)}</td>
         <td style="text-align: center;">
             <div class="actions-cell">
-                ${actionButtonHtml('edit', tx, locked)}
-                ${actionButtonHtml('delete', tx, locked)}
+                ${actionButtonHtml(ACTION_BUTTONS.edit, tx)}
+                ${actionButtonHtml(ACTION_BUTTONS.delete, tx)}
             </div>
         </td>
     `;
@@ -2171,10 +2173,10 @@ function openAddTxModal() {
     document.getElementById('form-add-tx').reset();
     setTransactionType('add', TX_TYPE.expense);
     setDateInputValue('add-date', firstDayOfReferenceMonth());
-    setSearchableSelectValue('add-account-wrapper', activeAccount ? activeAccount.name : '');
-    setSearchableSelectValue('add-category-wrapper', '');
+    searchableSelects.get(WRAPPER.addAccount).setValue(activeAccount ? activeAccount.name : '');
+    searchableSelects.get(WRAPPER.addCategory).setValue('');
     document.getElementById('add-note').value = '';
-    openModal('modal-add-tx');
+    openModal(MODAL.addTx);
 }
 
 async function refusalMessage(res, fallbackKey) {
@@ -2215,10 +2217,10 @@ async function handleAddTxSubmit(e) {
     if (!accName) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
     if (!cat) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
 
-    closeModal('modal-add-tx');
+    closeModal(MODAL.addTx);
     await runWrite({
         url: type === TX_TYPE.income ? Api.income : Api.expenses,
-        method: 'POST',
+        method: METHOD_POST,
         body: {
             description: desc,
             amount: amt,
@@ -2237,11 +2239,11 @@ async function handleAddTxSubmit(e) {
 function openAddTransferModal() {
     document.getElementById('form-add-transfer').reset();
     setDateInputValue('tf-date', firstDayOfReferenceMonth());
-    setSearchableSelectValue('tf-from-wrapper', activeAccount ? activeAccount.name : '');
-    setSearchableSelectValue('tf-to-wrapper', '');
+    searchableSelects.get(WRAPPER.transferFrom).setValue(activeAccount ? activeAccount.name : '');
+    searchableSelects.get(WRAPPER.transferTo).setValue('');
     document.getElementById('tf-desc').value = '';
     handleTransferSourceChange();
-    openModal('modal-add-transfer');
+    openModal(MODAL.addTransfer);
 }
 
 function handleTransferSourceChange() {
@@ -2251,8 +2253,8 @@ function handleTransferSourceChange() {
     const destinations = accounts
         .filter((a) => a.name !== sourceName && a.currency === source.currency)
         .map((a) => a.name);
-    searchableSelects.get('tf-to-wrapper').setOptions(destinations);
-    if (!destinations.includes(document.getElementById('tf-to').value)) setSearchableSelectValue('tf-to-wrapper', '');
+    searchableSelects.get(WRAPPER.transferTo).setOptions(destinations);
+    if (!destinations.includes(document.getElementById('tf-to').value)) searchableSelects.get(WRAPPER.transferTo).setValue('');
 }
 
 async function handleAddTransferSubmit(e) {
@@ -2263,10 +2265,10 @@ async function handleAddTransferSubmit(e) {
     if (!fromAcc) return window.PATTY.toast(text.t('toast_pick_source'), TOAST_ERROR);
     if (!toAcc) return window.PATTY.toast(text.t('toast_pick_destination'), TOAST_ERROR);
 
-    closeModal('modal-add-transfer');
+    closeModal(MODAL.addTransfer);
     await runWrite({
         url: Api.transfers,
-        method: 'POST',
+        method: METHOD_POST,
         body: {
             from: fromAcc,
             to: toAcc,
@@ -2304,10 +2306,10 @@ function openEditTxModal(id) {
     showEditFields(isTransfer);
     if (!isTransfer) {
         setTransactionType('edit', tx.type);
-        setSearchableSelectValue('edit-account-wrapper', tx.accountName || activeAccount.name);
-        setSearchableSelectValue('edit-category-wrapper', tx.categoryName || '');
+        searchableSelects.get(WRAPPER.editAccount).setValue(tx.accountName || activeAccount.name);
+        searchableSelects.get(WRAPPER.editCategory).setValue(tx.categoryName || '');
     }
-    openModal('modal-edit-tx');
+    openModal(MODAL.editTx);
 }
 
 async function handleEditTxSubmit(e) {
@@ -2329,7 +2331,7 @@ async function handleEditTxSubmit(e) {
         Object.assign(body, { type: document.getElementById('edit-type').value, category, account });
     }
 
-    closeModal('modal-edit-tx');
+    closeModal(MODAL.editTx);
     await runWrite({
         url: Api.transaction(txId),
         method: 'PATCH',
@@ -2388,73 +2390,82 @@ function datePickerOptions() {
     };
 }
 
-function initCustomSelects() {
-    document.querySelectorAll('select.select-custom').forEach((select) => {
-        select.style.display = 'none';
-        const container = document.createElement('div');
-        container.className = 'select-container-custom';
-        if (SELECT_MIN_WIDTHS[select.id]) container.style.minWidth = SELECT_MIN_WIDTHS[select.id];
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
+}
 
-        const trigger = document.createElement('div');
-        trigger.className = 'select-trigger-custom';
-        const triggerSpan = document.createElement('span');
-        trigger.appendChild(triggerSpan);
-        container.appendChild(trigger);
-        const optionsContainer = document.createElement('div');
-        optionsContainer.className = 'select-options-custom';
-        container.appendChild(optionsContainer);
-
-        function syncSelected() {
-            const selectedOpt = select.options[select.selectedIndex] || select.options[0];
-            if (!selectedOpt) return;
-            triggerSpan.textContent = selectedOpt.textContent;
-            Array.from(optionsContainer.children).forEach((child) => {
-                child.classList.toggle('selected', child.getAttribute('data-value') === select.value);
-            });
-        }
-
-        function populateOptions() {
-            optionsContainer.innerHTML = '';
-            Array.from(select.options).forEach((opt) => {
-                const optDiv = document.createElement('div');
-                optDiv.className = 'select-option-custom';
-                optDiv.textContent = opt.textContent;
-                optDiv.setAttribute('data-value', opt.value);
-                optDiv.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    select.value = opt.value;
-                    select.dispatchEvent(new Event('change'));
-                    syncSelected();
-                    container.classList.remove('open');
-                });
-                optionsContainer.appendChild(optDiv);
-            });
-        }
-
-        trigger.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isOpen = container.classList.contains('open');
-            document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
-            if (isOpen) return;
-            populateOptions();
-            syncSelected();
-            container.classList.add('open');
-            setTimeout(() => {
-                const selectedEl = optionsContainer.querySelector('.select-option-custom.selected');
-                if (selectedEl) optionsContainer.scrollTop = Math.max(0, selectedEl.offsetTop - (selectedEl.offsetHeight || 36));
-            }, 10);
-        });
-
-        populateOptions();
-        syncSelected();
-        select.parentNode.insertBefore(container, select.nextSibling);
-        select.addEventListener('change', syncSelected);
-        new MutationObserver(syncSelected).observe(select, { childList: true, subtree: true });
+function syncCustomSelect(select, triggerLabel, optionsContainer) {
+    const selectedOption = select.options[select.selectedIndex] || select.options[0];
+    if (!selectedOption) return;
+    triggerLabel.textContent = selectedOption.textContent;
+    Array.from(optionsContainer.children).forEach((child) => {
+        child.classList.toggle('selected', child.getAttribute('data-value') === select.value);
     });
 }
 
+function populateCustomSelect(select, container, optionsContainer, sync) {
+    optionsContainer.innerHTML = '';
+    Array.from(select.options).forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'select-option-custom';
+        item.textContent = option.textContent;
+        item.setAttribute('data-value', option.value);
+        item.addEventListener('click', (event) => {
+            event.stopPropagation();
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+            sync();
+            container.classList.remove('open');
+        });
+        optionsContainer.appendChild(item);
+    });
+}
+
+function buildCustomSelect(select) {
+    select.style.display = 'none';
+    const container = document.createElement('div');
+    container.className = 'select-container-custom';
+    if (SELECT_MIN_WIDTHS[select.id]) container.style.minWidth = SELECT_MIN_WIDTHS[select.id];
+    const trigger = document.createElement('div');
+    trigger.className = 'select-trigger-custom';
+    const triggerLabel = document.createElement('span');
+    trigger.appendChild(triggerLabel);
+    const optionsContainer = document.createElement('div');
+    optionsContainer.className = 'select-options-custom';
+    container.append(trigger, optionsContainer);
+    return { container, trigger, triggerLabel, optionsContainer };
+}
+
+function initCustomSelect(select) {
+    const { container, trigger, triggerLabel, optionsContainer } = buildCustomSelect(select);
+    const sync = () => syncCustomSelect(select, triggerLabel, optionsContainer);
+    const populate = () => populateCustomSelect(select, container, optionsContainer, sync);
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const isOpen = container.classList.contains('open');
+        closeCustomSelects();
+        if (isOpen) return;
+        populate();
+        sync();
+        container.classList.add('open');
+        setTimeout(() => {
+            const selected = optionsContainer.querySelector('.select-option-custom.selected');
+            if (selected) optionsContainer.scrollTop = Math.max(0, selected.offsetTop - (selected.offsetHeight || 36));
+        }, 10);
+    });
+    populate();
+    sync();
+    select.parentNode.insertBefore(container, select.nextSibling);
+    select.addEventListener('change', sync);
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true });
+}
+
+function initCustomSelects() {
+    document.querySelectorAll('select.select-custom').forEach(initCustomSelect);
+}
+
 function handleDocumentClick(event) {
-    document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
+    closeCustomSelects();
     searchableSelects.forEach((select) => {
         if (!select.wrapper.contains(event.target)) select.settle();
     });
@@ -2470,9 +2481,9 @@ function handleAppDataChanged(entities) {
 
 text.translate();
 initCustomSelects();
-['add-account-wrapper', 'add-category-wrapper', 'edit-account-wrapper', 'edit-category-wrapper', 'tf-to-wrapper']
+[WRAPPER.addAccount, WRAPPER.addCategory, WRAPPER.editAccount, WRAPPER.editCategory, WRAPPER.transferTo]
     .forEach((id) => initSearchableSelect(id));
-initSearchableSelect('tf-from-wrapper', handleTransferSourceChange);
+initSearchableSelect(WRAPPER.transferFrom, handleTransferSourceChange);
 flatpickr(['add-date', 'tf-date', 'edit-date'].map((id) => document.getElementById(id)), datePickerOptions());
 monthSelect.addEventListener('change', loadBalances);
 yearSelect.addEventListener('change', loadBalances);

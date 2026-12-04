@@ -683,15 +683,15 @@ describe('accounts.html texts built from data', () => {
       (html(fragment, 'table-body').match(/data-id="(\w+)" onclick="accountsPage.openEditTxModal/g) ?? []).length;
 
     inputs(fragment, { 'filter-type': 'transfer' });
-    fragment.sandbox.accountsPage.handleFiltersChange();
+    fragment.sandbox.accountsPage.renderTransactionsTable();
     expect(rows()).toBe(3);
 
     inputs(fragment, { 'filter-type': 'all', 'filter-category': 'Food' });
-    fragment.sandbox.accountsPage.handleFiltersChange();
+    fragment.sandbox.accountsPage.renderTransactionsTable();
     expect(rows()).toBe(2);
 
     inputs(fragment, { 'filter-category': 'all', 'filter-text': 'zzz' });
-    fragment.sandbox.accountsPage.handleFiltersChange();
+    fragment.sandbox.accountsPage.renderTransactionsTable();
     expect(rows()).toBe(0);
     expect(fragment.document.getElementById('no-tx-msg').style.display).toBe('block');
     expect(fragment.document.getElementById('txs-table').style.display).toBe('none');
@@ -917,7 +917,7 @@ describe('accounts.html keeps its script private', () => {
         'handleAddTransferSubmit',
         'handleAddTxSubmit',
         'handleEditTxSubmit',
-        'handleFiltersChange',
+        'renderTransactionsTable',
         'openAddTransferModal',
         'openAddTxModal',
         'openEditTxModal',
