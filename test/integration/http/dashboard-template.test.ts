@@ -134,18 +134,18 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
     const res = await inject({ method: 'GET', url: '/api/dashboards/overview' });
     const { html } = res.json() as { html: string };
 
-    // Anchored to the boot initializer itself (`initOverview`), not just the first occurrence of
-    // either literal anywhere in the fragment — the file also contains an unrelated
-    // `loadDashboardData();` call inside the month/year filter's change handler, textually earlier
-    // than the initializer, which an unanchored search would match instead of the real init call.
-    const initializerStart = html.indexOf('initOverview');
-    expect(initializerStart).toBeGreaterThan(-1);
+    // Anchored to the boot sequence at the end of the script (it starts at `text.translate();`), not to the first
+    // `loadDashboardData();` of the fragment: the month/year filter's change handler calls it too, textually earlier.
+    const hookIndex = html.indexOf('window.onAppDataChanged =');
+    const bootStart = html.indexOf('text.translate();');
+    expect(bootStart).toBeGreaterThan(-1);
+    expect(hookIndex).toBeGreaterThan(bootStart);
 
-    // A stray SSE message arriving mid-init must never call a handler whose sections haven't
-    // rendered yet, so within the initializer the hook must be registered after the initial load call.
-    const initialLoadCallIndex = html.indexOf('loadDashboardData();', initializerStart);
+    // A stray SSE message arriving mid-init must never call a handler whose first render has not been kicked off,
+    // so within the boot sequence the hook is registered after the initial load call.
+    const initialLoadCallIndex = html.indexOf('loadDashboardData();', bootStart);
     expect(initialLoadCallIndex).toBeGreaterThan(-1);
-    expect(initialLoadCallIndex).toBeLessThan(html.indexOf('window.onAppDataChanged =', initializerStart));
+    expect(initialLoadCallIndex).toBeLessThan(hookIndex);
   });
 
   it('covers every file-backed default with no drift', async () => {

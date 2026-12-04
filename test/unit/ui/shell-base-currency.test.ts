@@ -261,6 +261,17 @@ describe('shell boot (ui/app.js)', () => {
       expect(defaults.font.family).toBe('Test Sans');
     });
 
+    it.each([
+      ['pt', 'pt-BR'],
+      ['es', 'es'],
+      ['en', 'en-US'],
+    ])('sets the Chart.js number locale for %s to the tag of PATTY.locale (%s)', async (locale, tag) => {
+      const defaults = { font: {}, plugins: { legend: { labels: {} } } } as Record<string, any>;
+      const { sandbox } = await bootShell(statusFor(locale), { chart: { defaults } });
+      expect(defaults.locale).toBe(page(sandbox).locale);
+      expect(defaults.locale).toBe(tag);
+    });
+
     it('leaves Chart.js defaults alone for a variable the theme does not define', async () => {
       const defaults = { color: 'keep', font: {}, plugins: { legend: { labels: {} } } } as Record<string, any>;
       await bootShell(statusFor('en'), { chart: { defaults } });

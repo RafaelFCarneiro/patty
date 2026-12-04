@@ -130,6 +130,8 @@ export type ShellHelpers = {
   i18n(table: unknown): Translator;
   escapeHtml(text: unknown): string;
   toast(message: string, kind?: string): void;
+  formatNumber(value: unknown, opts?: Record<string, unknown>): string;
+  formatDate(value: unknown, opts?: Record<string, unknown>): string;
   locale: string;
 };
 
@@ -213,10 +215,21 @@ const shellHelpers = new Map(
 // The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
 export const stillOnScreenShell = () => ({ current: () => () => true, toast: () => undefined });
 
+// The shell's window.PATTY.locale tag and the table key a fragment maps it to.
+export const LANGUAGES = [
+  ['en-US', 'en'],
+  ['pt-BR', 'pt'],
+  ['es', 'es'],
+] as const;
+
 export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => [currency.code, currency]));
 
 const SCOPE_ACCESSOR = '__pageScope';
 const SCOPE_VALUE = '__pageScopeValue';
+const IIFE_OPENING = '(function () {';
+// Pages whose script still runs in the global scope and whose text is not yet translated; a page leaves the list
+// when it wraps its script (a stale entry fails the load) and a new page never joins it.
+export const LEGACY_PAGES = ['accounts', 'categories', 'comparative', 'projections'];
 
 export type FragmentSandbox = {
   // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.
@@ -235,6 +248,7 @@ export type FragmentSandbox = {
   markupNodes: MarkupNode[];
   // The messages the page showed through the shell, oldest first.
   toasts: Toast[];
+  flatpickrCalls: unknown[][];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -257,6 +271,7 @@ export const loadFragment = (
   const markupNodes = markup ? markupNodesOf(readFileSync(dashboardPath(name), 'utf-8')) : [];
   const document = makeStubDocument(markupNodes);
   const charts: FragmentSandbox['charts'] = [];
+  const flatpickrCalls: unknown[][] = [];
   const sandbox: Record<string, unknown> = {
     document,
     console: { ...console, log() {} },
@@ -280,7 +295,7 @@ export const loadFragment = (
     setTimeout,
     clearTimeout,
     fetch: () => new Promise(() => {}),
-    flatpickr() {},
+    flatpickr: (...args: unknown[]) => void flatpickrCalls.push(args),
     MutationObserver: class {
       observe() {}
     },
@@ -312,6 +327,16 @@ export const loadFragment = (
       toastSink = toasts;
       helpers.toast(message, kind);
     },
+    // The shell's money formatter over this window's own ui/money.js, read at call time so a test can replace it.
+    formatMoney: (value: unknown, code: string, opts?: Record<string, unknown>) =>
+      value === null || value === undefined || Number.isNaN(Number(value))
+        ? '—'
+        : (sandbox.formatMoney as (...args: unknown[]) => string)(value, code, { locale: helpers.locale, ...opts }),
+    formatNumber: helpers.formatNumber,
+    formatDate: helpers.formatDate,
+    get baseCurrency() {
+      return (sandbox.BASE_CURRENCY ?? sandbox.DEFAULT_CURRENCY) as string;
+    },
     // Stands in for the shell's Intl formatter: a recognizable text that differs from toLocaleString.
     formatDateTime: (value: string) => `[${locale}] ${value}`,
     current: () => {
@@ -329,7 +354,12 @@ export const loadFragment = (
   const scopeOf = (page: string) => {
     const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
     const close = script.lastIndexOf('})();');
-    if (!script.trimStart().startsWith('(function () {') || close === -1) return script;
+    const wrapped = script.trimStart().startsWith(IIFE_OPENING) && close !== -1;
+    if (LEGACY_PAGES.includes(page)) {
+      if (wrapped) throw new Error(`${page}.html wraps its script: remove it from LEGACY_PAGES`);
+      return script;
+    }
+    if (!wrapped) throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };
   let evaluate: (source: string) => unknown = () => undefined;
@@ -351,6 +381,7 @@ export const loadFragment = (
     scope,
     document,
     charts,
+    flatpickrCalls,
     markupNodes,
     toasts,
     reload: () => {

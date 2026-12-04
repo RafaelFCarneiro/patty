@@ -277,6 +277,7 @@
 
   function syncLanguage() {
     document.documentElement.lang = htmlLang();
+    if (window.Chart && window.Chart.defaults) window.Chart.defaults.locale = htmlLang();
   }
 
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.
@@ -459,10 +460,8 @@
   }
 
   function renderFragment(container, html) {
-    // Reset before tearing down the outgoing fragment's DOM, not after injecting the new one — a
-    // stale closure referencing already-removed elements must never fire again, and a fragment
-    // whose own script errors before reaching its own registration simply gets no live update
-    // rather than the previous fragment's.
+    // The slot is cleared when a load starts (loadDashboard) and again here: a fragment whose own script errors
+    // before it registers gets no live update rather than the previous fragment's.
     window.onAppDataChanged = null;
     clearNode(container);
     var temp = document.createElement('div');
@@ -478,6 +477,7 @@
 
   function loadDashboard(name) {
     var container = document.getElementById('content');
+    window.onAppDataChanged = null;
     setLoading(container, 'Loading dashboard…');
     var ticket = ++loadTicket;
     return fetchJson(Api.dashboard(name) + '?t=' + Date.now())

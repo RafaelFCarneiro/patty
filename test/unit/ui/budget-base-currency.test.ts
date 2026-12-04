@@ -33,8 +33,10 @@ describe('budget.html display currency on a userSettings event', () => {
 
   it('ignores a base currency the instance does not know', () => {
     const { sandbox, scope } = loadBudget();
+    const before = scope.currentDisplayCurrency;
     sandbox.BASE_CURRENCY = 'XYZ';
     sandbox.onAppDataChanged([USER_SETTINGS_ENTITY_TAG]);
-    expect(scope.currentDisplayCurrency).toBe('');
+    expect(scope.currentDisplayCurrency).toBe(before);
+    expect(scope.currentDisplayCurrency).not.toBe('XYZ');
   });
 });

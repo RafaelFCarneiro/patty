@@ -30,7 +30,15 @@ const boot = async (statusCode: number | typeof NETWORK_ERROR) => {
   let onReady: (() => void) | undefined;
   const location = { pathname: '/ui/cards', search: '?month=3', href: '' };
   let booted = false;
+  const windowHandlers: Record<string, () => void> = {};
+  const held = { on: false, release: [] as Array<() => void> };
   const fetchStatus = vi.fn((url: string) => {
+    if (held.on && url.startsWith('/api/dashboards/')) {
+      const dashboard = { name: 'cards', html: '<p>cards</p>' };
+      return new Promise((resolve) =>
+        held.release.push(() => resolve({ ok: true, status: 200, json: () => Promise.resolve(dashboard) })),
+      );
+    }
     const checking = booted && url === '/api/status';
     if (checking && statusCode === NETWORK_ERROR) return Promise.reject(new Error('offline'));
     const status = checking ? statusCode : 200;
@@ -67,7 +75,7 @@ const boot = async (statusCode: number | typeof NETWORK_ERROR) => {
     EventSource: FakeSource,
     location,
     history: { pushState() {} },
-    addEventListener() {},
+    addEventListener: (type: string, handler: () => void) => void (windowHandlers[type] = handler),
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -78,7 +86,7 @@ const boot = async (statusCode: number | typeof NETWORK_ERROR) => {
   booted = true;
   const calls: string[][] = [];
   sandbox.onAppDataChanged = (entities: string[]) => calls.push(entities);
-  return { location, calls, fetchStatus };
+  return { sandbox, location, calls, fetchStatus, windowHandlers, held };
 };
 
 const statusChecks = (fetchStatus: ReturnType<typeof vi.fn>) =>
@@ -96,6 +104,23 @@ describe('shell event stream (ui/app.js)', () => {
     const { calls } = await boot(200);
     FakeSource.all[0]?.onmessage?.({ data: JSON.stringify({ entities: [BILL_ENTITY_TAG] }) });
     expect(calls).toEqual([[BILL_ENTITY_TAG]]);
+  });
+
+  it('stops forwarding to the outgoing fragment once a navigation starts, and forwards to the next', async () => {
+    const { sandbox, calls, windowHandlers, held } = await boot(200);
+    held.on = true;
+    windowHandlers.popstate?.();
+    await vi.advanceTimersByTimeAsync(0);
+    FakeSource.all[0]?.onmessage?.({ data: JSON.stringify({ entities: [BILL_ENTITY_TAG] }) });
+    expect(calls).toEqual([]);
+
+    held.release.forEach((release) => release());
+    await vi.advanceTimersByTimeAsync(0);
+    const next: string[][] = [];
+    sandbox.onAppDataChanged = (entities: string[]) => next.push(entities);
+    FakeSource.all[0]?.onmessage?.({ data: JSON.stringify({ entities: [BILL_ENTITY_TAG] }) });
+    expect(next).toEqual([[BILL_ENTITY_TAG]]);
+    expect(calls).toEqual([]);
   });
 
   it('goes to the login page with the current path when the stream is closed and the session lapsed', async () => {
