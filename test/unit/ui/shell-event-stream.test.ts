@@ -106,7 +106,7 @@ describe('shell event stream (ui/app.js)', () => {
     expect(calls).toEqual([[BILL_ENTITY_TAG]]);
   });
 
-  it('stops forwarding to the outgoing fragment as soon as a navigation starts, and forwards to the next one', async () => {
+  it('stops forwarding to the outgoing fragment once a navigation starts, and forwards to the next', async () => {
     const { sandbox, calls, windowHandlers, held } = await boot(200);
     held.on = true;
     windowHandlers.popstate?.();
