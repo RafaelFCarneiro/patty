@@ -1239,6 +1239,7 @@ window.accountsPage = {
     handleAddTransferSubmit: handleAddTransferSubmit,
     handleEditTxSubmit: handleEditTxSubmit,
 };
+window.onAppDataChanged = handleAppDataChanged;
 
 const TRANSLATIONS = {
     en: {
@@ -1318,7 +1319,8 @@ const TRANSLATIONS = {
         edit_transfer_note: "Transfer entry. Changing its accounts and category is restricted.",
         btn_save_tx: "Save Transaction",
         confirm_delete: 'Permanently delete the transaction "{description}"?',
-        toast_load_error: "Could not load the accounts and categories.",
+        toast_load_error: "Could not load the accounts.",
+        toast_categories_error: "Could not load the categories.",
         toast_balances_error: "Could not load the account balances.",
         toast_transactions_error: "Could not load the account's transactions.",
         toast_pick_account: "Please select a valid account.",
@@ -1424,7 +1426,8 @@ const TRANSLATIONS = {
         edit_transfer_note: "Lançamento de transferência. A alteração de contas e categoria é restrita.",
         btn_save_tx: "Salvar Lançamento",
         confirm_delete: 'Deseja realmente excluir permanentemente a movimentação "{description}"?',
-        toast_load_error: "Não foi possível carregar as contas e categorias.",
+        toast_load_error: "Não foi possível carregar as contas.",
+        toast_categories_error: "Não foi possível carregar as categorias.",
         toast_balances_error: "Não foi possível carregar os saldos das contas.",
         toast_transactions_error: "Não foi possível carregar os lançamentos da conta.",
         toast_pick_account: "Por favor, selecione uma conta válida.",
@@ -1530,7 +1533,8 @@ const TRANSLATIONS = {
         edit_transfer_note: "Movimiento de transferencia. El cambio de cuentas y categoría está restringido.",
         btn_save_tx: "Guardar Movimiento",
         confirm_delete: '¿Desea eliminar definitivamente el movimiento "{description}"?',
-        toast_load_error: "No se pudieron cargar las cuentas y categorías.",
+        toast_load_error: "No se pudieron cargar las cuentas.",
+        toast_categories_error: "No se pudieron cargar las categorías.",
         toast_balances_error: "No se pudieron cargar los saldos de las cuentas.",
         toast_transactions_error: "No se pudieron cargar los movimientos de la cuenta.",
         toast_pick_account: "Por favor, selecciona una cuenta válida.",
@@ -1609,6 +1613,8 @@ const WRAPPER = {
 };
 const MODAL = { addTx: 'modal-add-tx', addTransfer: 'modal-add-transfer', editTx: 'modal-edit-tx' };
 const METHOD_POST = 'POST';
+const MISSING_BALANCE = { balance: null, projectedBalance: null };
+const TRANSFER_SORT_BLOCK = '\uffff';
 const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'filter-type': '130px' };
 const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
 const BILL_PAYMENT_KEY_PREFIX = 'billpay-';
@@ -1675,7 +1681,7 @@ function listenWhileOnScreen(type, handler) {
 }
 
 function accountViewOf(type) {
-    return ACCOUNT_TYPE_VIEWS[type] || DEFAULT_ACCOUNT_VIEW;
+    return Object.hasOwn(ACCOUNT_TYPE_VIEWS, type) ? ACCOUNT_TYPE_VIEWS[type] : DEFAULT_ACCOUNT_VIEW;
 }
 
 function httpError(status) {
@@ -1832,19 +1838,31 @@ function fillSearchableSelects() {
     handleTransferSourceChange();
 }
 
+async function fetchCategories() {
+    try {
+        const res = await fetch(Api.categories);
+        if (!res.ok) throw httpError(res.status);
+        return await res.json();
+    } catch (err) {
+        console.error('Error loading categories', err);
+        return null;
+    }
+}
+
 async function fetchInitialData() {
     const isActiveFragment = window.PATTY.current();
     const load = ++latestLoad;
     const isLatest = () => isActiveFragment() && load === latestLoad;
     accountsLoading.classList.add('active');
     try {
-        const [accsRes, catsRes] = await Promise.all([fetch(Api.accounts), fetch(Api.categories)]);
-        if (!accsRes.ok || !catsRes.ok) throw httpError(accsRes.ok ? catsRes.status : accsRes.status);
-        const [rawAccounts, rawCategories] = await Promise.all([accsRes.json(), catsRes.json()]);
+        const [accsRes, rawCategories] = await Promise.all([fetch(Api.accounts), fetchCategories()]);
+        if (!accsRes.ok) throw httpError(accsRes.status);
+        const rawAccounts = await accsRes.json();
         if (!isLatest()) return;
+        if (!rawCategories) window.PATTY.toast(text.t('toast_categories_error'), TOAST_ERROR);
 
         accounts = sortByType(rawAccounts.filter((a) => a.type !== CREDIT_ACCOUNT_TYPE));
-        categories = [...rawCategories].sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
+        categories = [...(rawCategories || [])].sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
         fillFilterCategories();
         fillSearchableSelects();
         activeAccount = accounts.find((a) => activeAccount && a.name === activeAccount.name) || accounts[0] || null;
@@ -1919,14 +1937,14 @@ function renderNetWorth() {
 }
 
 function balanceOf(account) {
-    return accountBalances.get(account.name) || { balance: account.initialBalance, projectedBalance: account.initialBalance };
+    return accountBalances.get(account.name) || MISSING_BALANCE;
 }
 
 // Hidden when the account is already in the base currency: its own currency stays the primary figure.
 function convertedHtml(account) {
     const balInfo = balanceOf(account);
     if (!consolidatedNetWorth || account.currency === consolidatedNetWorth.baseCurrency) return '';
-    if (!balInfo.converted) return `<div class="acc-converted-bal na">${escapeHtml(text.t('rate_missing'))}</div>`;
+    if (!balInfo.converted || balInfo.converted.value == null) return `<div class="acc-converted-bal na">${escapeHtml(text.t('rate_missing'))}</div>`;
     const converted = window.PATTY.formatMoney(balInfo.converted.value, consolidatedNetWorth.baseCurrency);
     const staleIcon = balInfo.converted.stale
         ? ` <i class="fa-solid fa-triangle-exclamation" title="${escapeHtml(text.t('rate_stale_title'))}"></i>`
@@ -2051,13 +2069,19 @@ function matchesFilters(tx, filters) {
     if (filters.text && !tx.description.toLowerCase().includes(filters.text)) return false;
     if (filters.type !== FILTER_ALL && tx.type !== filters.type) return false;
     if (filters.category === FILTER_ALL) return true;
-    return tx.type !== TX_TYPE.transfer && categoryLabelOf(tx) === filters.category;
+    return tx.type !== TX_TYPE.transfer && tx.categoryName === filters.category;
+}
+
+function categorySortKey(tx) {
+    if (tx.type !== TX_TYPE.transfer) return categoryLabelOf(tx).toLowerCase();
+    const direction = tx.fromAccount === activeAccount.name ? '1' : '0';
+    return `${TRANSFER_SORT_BLOCK}${direction}${counterpartOf(tx).toLowerCase()}`;
 }
 
 const SORT_KEYS = {
     date: (tx) => tx.date,
     description: (tx) => tx.description.toLowerCase(),
-    category: (tx) => (tx.type === TX_TYPE.transfer ? counterpartOf(tx) : categoryLabelOf(tx)).toLowerCase(),
+    category: categorySortKey,
     amount: (tx) => tx.amount,
 };
 
@@ -2095,7 +2119,7 @@ function categoryCellHtml(tx) {
 
 // A transfer is a debit on the account it leaves and a credit on the one it enters.
 function viewOf(tx) {
-    const view = TX_VIEWS[tx.type] || TX_VIEWS.expense;
+    const view = Object.hasOwn(TX_VIEWS, tx.type) ? TX_VIEWS[tx.type] : TX_VIEWS.expense;
     if (tx.type !== TX_TYPE.transfer || tx.fromAccount === activeAccount.name) return view;
     return Object.assign({}, view, { amount: 'income', sign: '+' });
 }
@@ -2129,7 +2153,7 @@ function transactionRowHtml(tx) {
                 <i class="fa-solid ${view.icon}"></i>
             </span>
         </td>
-        <td class="amount-cell ${view.amount}">${view.sign} ${escapeHtml(amount)}</td>
+        <td class="amount-cell ${view.amount}">${tx.amount == null ? '' : `${view.sign} `}${escapeHtml(amount)}</td>
         <td style="text-align: center;">
             <div class="actions-cell">
                 ${actionButtonHtml(ACTION_BUTTONS.edit, tx)}
@@ -2214,6 +2238,7 @@ async function handleAddTxSubmit(e) {
     const type = document.getElementById('add-type').value;
     const accName = document.getElementById('add-account').value;
     const cat = document.getElementById('add-category').value;
+    const note = document.getElementById('add-note').value;
     if (!accName) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
     if (!cat) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
 
@@ -2227,8 +2252,7 @@ async function handleAddTxSubmit(e) {
             date: dt,
             account: accName,
             category: cat,
-            note: document.getElementById('add-note').value,
-            idempotencyKey: `${type}-${dt}-${desc}-${amt}-${Math.random().toString(36).slice(2, 11)}`,
+            ...(note ? { note } : {}),
         },
         success: text.fill('toast_tx_created', { description: desc }),
         failureKey: 'toast_add_error',
@@ -2275,7 +2299,6 @@ async function handleAddTransferSubmit(e) {
             amount: parseFloat(document.getElementById('tf-amount').value),
             date: document.getElementById('tf-date').value,
             description: desc || text.fill('transfer_default_description', { from: fromAcc, to: toAcc }),
-            idempotencyKey: `transfer_${Date.now()}`,
         },
         success: text.t('toast_transfer_done'),
         failureKey: 'toast_transfer_error',
@@ -2490,6 +2513,5 @@ yearSelect.addEventListener('change', loadBalances);
 listenWhileOnScreen('keydown', handleDocumentKeydown);
 listenWhileOnScreen('click', handleDocumentClick);
 fetchInitialData();
-window.onAppDataChanged = handleAppDataChanged;
 })();
 </script>

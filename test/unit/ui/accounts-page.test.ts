@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AddAccountMovementSchema, CreateTransferSchema } from '../../../src/models/account.js';
 import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
 
 // ui/dashboards/accounts.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
@@ -58,6 +59,7 @@ const pageWith = (locale: string, accounts: Record<string, unknown>[] = [MAIN, S
   return fragment;
 };
 const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
+const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
 const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
@@ -91,7 +93,6 @@ describe('accounts.html answers every action in the page language', () => {
     account: 'Main',
     category: 'Housing',
     note: 'monthly',
-    idempotencyKey: expect.stringContaining('expense-2026-07-05-Rent-12.5-'),
   };
   const EDIT_FIELDS = {
     'edit-id': TX_ID,
@@ -106,12 +107,12 @@ describe('accounts.html answers every action in the page language', () => {
   const TRANSFER_FIELDS = { 'tf-from': 'Main', 'tf-to': 'Reserve', 'tf-amount': '30', 'tf-date': '2026-07-07' };
   const TRANSFER_BODY = { from: 'Main', to: 'Reserve', amount: 30, date: '2026-07-07' };
 
-  const addExpense = (fragment: Fragment) => {
-    inputs(fragment, ADD_FIELDS);
+  const addExpense = (fragment: Fragment, extra: Record<string, string> = {}) => {
+    inputs(fragment, { ...ADD_FIELDS, ...extra });
     return fragment.sandbox.accountsPage.handleAddTxSubmit(submit);
   };
-  const addIncome = (fragment: Fragment) => {
-    inputs(fragment, { ...ADD_FIELDS, 'add-type': 'income' });
+  const addIncome = (fragment: Fragment, extra: Record<string, string> = {}) => {
+    inputs(fragment, { ...ADD_FIELDS, 'add-type': 'income', ...extra });
     return fragment.sandbox.accountsPage.handleAddTxSubmit(submit);
   };
   const transfer = (fragment: Fragment) => {
@@ -155,7 +156,7 @@ describe('accounts.html answers every action in the page language', () => {
       request: {
         method: 'POST',
         url: '/api/accounts/income',
-        body: { ...ADD_BODY, idempotencyKey: expect.stringContaining('income-2026-07-05-Rent-12.5-') },
+        body: ADD_BODY,
       },
       done: (t: Record<string, string>) => fill(t.toast_tx_created as string, { description: RENT }),
       failure: 'toast_add_error',
@@ -167,7 +168,7 @@ describe('accounts.html answers every action in the page language', () => {
       request: {
         method: 'POST',
         url: '/api/transfers',
-        body: { ...TRANSFER_BODY, description: 'Savings', idempotencyKey: expect.stringMatching(/^transfer_\d+$/) },
+        body: { ...TRANSFER_BODY, description: 'Savings' },
       },
       done: (t: Record<string, string>) => t.toast_transfer_done as string,
       failure: 'toast_transfer_error',
@@ -236,6 +237,37 @@ describe('accounts.html answers every action in the page language', () => {
     fragment.sandbox.fetch = fetch;
     return { ...fragment, requested, writes };
   };
+
+  describe('what it sends is accepted by the API schemas', () => {
+    const sentBy = async (run: (fragment: Fragment) => Promise<unknown>) => {
+      const fragment = pageWith('en-US');
+      const { writes, fetch } = recording(() => ok([]));
+      fragment.sandbox.fetch = fetch;
+      await run(fragment);
+      return writes[0]?.body;
+    };
+
+    it.each([
+      ['an expense', '', addExpense],
+      ['an expense', 'monthly', addExpense],
+      ['an income', '', addIncome],
+      ['an income', 'monthly', addIncome],
+    ])('accepts %s with the note "%s"', async (_kind, note, run) => {
+      const body = await sentBy((fragment) => run(fragment, { 'add-note': note }));
+      expect(AddAccountMovementSchema.safeParse(body).success).toBe(true);
+      expect('note' in (body as object)).toBe(note !== '');
+      expect('idempotencyKey' in (body as object)).toBe(false);
+    });
+
+    it.each([
+      ['with a description', transfer],
+      ['without one', transferWithoutNote],
+    ])('accepts a transfer %s', async (_kind, run) => {
+      const body = await sentBy(run);
+      expect(CreateTransferSchema.safeParse(body).success).toBe(true);
+      expect('idempotencyKey' in (body as object)).toBe(false);
+    });
+  });
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$name: sends its request and shows its toast in the page language', async (action) => {
@@ -497,7 +529,6 @@ describe('accounts.html modals', () => {
 
 describe('accounts.html texts built from data', () => {
   const NET_WORTH = { baseCurrency: 'USD', total: 1234.5, excluded: ['a'] };
-  const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
 
   it.each(LANGUAGES)('shows the consolidated net worth in the language and money format of %s', (tag, key) => {
     const fragment = pageWith(tag);
@@ -669,7 +700,7 @@ describe('accounts.html texts built from data', () => {
     expect(body).toContain(`amount-cell income">+ ${money(9, 'USD')}`);
     expect(body).toContain(`amount-cell expense">- ${money(5, 'USD')}`);
     expect(body).toContain(`amount-cell income">+ ${money(6, 'USD')}`);
-    expect(body).toContain('amount-cell expense">- —<');
+    expect(body).toContain('amount-cell expense">—<');
     expect(body.match(/disabled/g)).toHaveLength(2);
     expect(body).toContain('onclick="accountsPage.openEditTxModal(this.dataset.id)"');
     expect(body).toContain('onclick="accountsPage.deleteTx(this.dataset.id)"');
@@ -709,7 +740,109 @@ describe('accounts.html texts built from data', () => {
   });
 });
 
+describe('accounts.html rows and cards', () => {
+  const rowIds = (fragment: Fragment) =>
+    (html(fragment, 'table-body').match(/data-id="(\w+)"/g) ?? []).filter((_, i) => i % 2 === 0);
+  const tx = (id: string, extra: Record<string, unknown>) => ({
+    id,
+    type: 'expense',
+    description: id,
+    amount: 1,
+    currency: 'USD',
+    date: '2026-07-01',
+    ...extra,
+  });
+
+  it('keeps the transfers together as one block when sorting by category, incoming before outgoing', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [
+      tx('outReserve', { type: 'transfer', fromAccount: 'Main', toAccount: 'Reserve' }),
+      tx('food', { categoryName: 'Food' }),
+      tx('inZeta', { type: 'transfer', fromAccount: 'Zeta', toAccount: 'Main' }),
+      tx('none', {}),
+      tx('outAlpha', { type: 'transfer', fromAccount: 'Main', toAccount: 'Alpha' }),
+      tx('inBeta', { type: 'transfer', fromAccount: 'Beta', toAccount: 'Main' }),
+    ];
+    fragment.sandbox.accountsPage.toggleSort('category');
+    const ascending = ['food', 'none', 'inBeta', 'inZeta', 'outAlpha', 'outReserve'];
+    expect(rowIds(fragment)).toEqual(ascending.map((id) => `data-id="${id}"`));
+    fragment.sandbox.accountsPage.toggleSort('category');
+    expect(rowIds(fragment)).toEqual(ascending.reverse().map((id) => `data-id="${id}"`));
+  });
+
+  it('filters by the category name, not by the words shown for a transaction with none', () => {
+    const fragment = pageWith('en-US');
+    const uncategorized = tableOf(fragment, 'en').uncategorized as string;
+    fragment.scope.transactions = [tx('plain', {}), tx('named', { categoryName: uncategorized })];
+    inputs(fragment, { 'filter-category': uncategorized });
+    fragment.sandbox.accountsPage.renderTransactionsTable();
+    expect(rowIds(fragment)).toEqual(['data-id="named"']);
+  });
+
+  it('puts no sign before an amount it cannot show', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [tx('none', { amount: null })];
+    fragment.sandbox.accountsPage.renderTransactionsTable();
+    expect(html(fragment, 'table-body')).toContain('amount-cell expense">—<');
+  });
+
+  it('shows no approximation sign before a converted value it does not have', () => {
+    const fragment = pageWith('en-US', [EURO]);
+    fragment.scope.consolidatedNetWorth = { baseCurrency: 'USD', total: 1, excluded: [] };
+    fragment.scope.accountBalances = new Map([
+      [EURO.name, { balance: 5, projectedBalance: 5, converted: { value: null, stale: false } }],
+    ]);
+    fragment.scope.renderAccountsGrid();
+    const card = html(fragment, 'accounts-container');
+    expect(card).not.toContain('≈');
+    expect(card).toContain(tableOf(fragment, 'en').rate_missing);
+  });
+
+  it('treats a type named like an object member as an ordinary type', () => {
+    const fragment = pageWith('en-US', [{ ...MAIN, type: 'constructor' }]);
+    fragment.scope.transactions = [tx('odd', { type: 'toString' })];
+    fragment.scope.renderAccountsGrid();
+    fragment.sandbox.accountsPage.renderTransactionsTable();
+    expect(html(fragment, 'accounts-container')).toContain('fa-wallet');
+    expect(html(fragment, 'table-body')).toContain('type-expense');
+  });
+});
+
 describe('accounts.html loads', () => {
+  it('still shows the accounts and balances when only the categories fail, and says so', async () => {
+    const fragment = loadFragment('accounts', { locale: 'en-US' });
+    fragment.sandbox.fetch = (url: string) =>
+      url === '/api/categories'
+        ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) })
+        : ok(url === '/api/accounts' ? [MAIN] : { balances: [{ name: 'Main', balance: 7, projectedBalance: 7 }] });
+    await fragment.scope.fetchInitialData();
+    expect(fragment.scope.categories).toEqual([]);
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_categories_error]);
+    expect(cardsOf(html(fragment, 'accounts-container'))).toEqual([
+      ['Main', fragment.sandbox.PATTY.formatMoney(7, 'USD')],
+    ]);
+  });
+
+  it('also copes with a categories request that fails to answer at all', async () => {
+    const fragment = loadFragment('accounts', { locale: 'en-US' });
+    fragment.sandbox.fetch = (url: string) =>
+      url === '/api/categories' ? offline() : ok(url === '/api/accounts' ? [MAIN] : { balances: [] });
+    await fragment.scope.fetchInitialData();
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_categories_error]);
+    expect(fragment.scope.accounts).toHaveLength(1);
+  });
+
+  it('gives up with the load error when the accounts fail, and renders nothing', async () => {
+    const fragment = loadFragment('accounts', { locale: 'en-US' });
+    fragment.sandbox.fetch = (url: string) =>
+      url === '/api/accounts'
+        ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) })
+        : ok([{ name: 'Food' }]);
+    await fragment.scope.fetchInitialData();
+    expect(messagesOf(fragment)).toEqual([tableOf(fragment, 'en').toast_load_error]);
+    expect(fragment.scope.accounts).toEqual([]);
+  });
+
   it('lists the accounts by type then name, without credit cards, and the categories by name', async () => {
     const fragment = loadFragment('accounts', { locale: 'en-US' });
     fragment.sandbox.fetch = (url: string) =>
@@ -815,39 +948,32 @@ describe('accounts.html loads', () => {
 describe('accounts.html names accounts that look like object members (#180)', () => {
   const NAMES = ['__proto__', 'constructor', 'prototype', 'toString'];
   const ACCOUNTS_NAMED = NAMES.map((name) => ({ ...SAVINGS, name, initialBalance: 11 }));
-  const render = (
+  const render = async (
     balances: { name: string; balance: number; projectedBalance: number }[],
     accounts = ACCOUNTS_NAMED,
   ) => {
     const fragment = pageWith('en-US', accounts);
-    fragment.scope.accountBalances = new Map(balances.map((balance) => [balance.name, balance]));
-    fragment.scope.renderAccountsGrid();
+    fragment.sandbox.fetch = (url: string) =>
+      ok(url.startsWith('/api/accounts/balances') ? { balances, consolidatedNetWorth: null } : []);
+    await fragment.scope.loadBalances();
     const money = (value: number) => fragment.sandbox.PATTY.formatMoney(value, 'USD');
     return { cards: cardsOf(fragment.document.getElementById('accounts-container').innerHTML), money };
   };
+  const ALL_BALANCES = NAMES.map((n, i) => ({ name: n, balance: 100 + i, projectedBalance: 200 + i }));
 
-  it.each(NAMES)('shows the balance of the account named %s', (name) => {
-    const { cards, money } = render(NAMES.map((n, i) => ({ name: n, balance: 100 + i, projectedBalance: 200 + i })));
-    const index = NAMES.indexOf(name);
-    expect(cards.find(([shown]) => shown === name)?.[1]).toBe(money(100 + index));
+  it.each(NAMES)('shows the balance of the account named %s that the balances answer holds', async (name) => {
+    const { cards, money } = await render(ALL_BALANCES);
+    expect(cards.find(([shown]) => shown === name)?.[1]).toBe(money(100 + NAMES.indexOf(name)));
   });
 
-  it.each(NAMES)('shows the opening balance of the account named %s when no balance came back for it', (name) => {
-    const { cards, money } = render(
-      NAMES.filter((n) => n !== name).map((n) => ({ name: n, balance: 500, projectedBalance: 600 })),
-    );
-    expect(cards.find(([shown]) => shown === name)?.[1]).toBe(money(11));
+  it.each(NAMES)('shows a dash for the account named %s when no balance came back for it', async (name) => {
+    const { cards } = await render(ALL_BALANCES.filter((balance) => balance.name !== name));
+    expect(cards.find(([shown]) => shown === name)?.[1]).toBe('—');
   });
 
-  it('shows the opening balance of every such account when the response omitted them, after loading it', async () => {
-    const fragment = pageWith('en-US', ACCOUNTS_NAMED);
-    fragment.sandbox.fetch = (url: string) =>
-      ok(url.startsWith('/api/accounts/balances') ? { balances: [], consolidatedNetWorth: null } : []);
-    await fragment.scope.loadBalances();
-    fragment.scope.renderAccountsGrid();
-    const money = fragment.sandbox.PATTY.formatMoney(11, 'USD');
-    const cards = cardsOf(fragment.document.getElementById('accounts-container').innerHTML);
-    expect(cards.map(([, balance]) => balance)).toEqual(NAMES.map(() => money));
+  it('shows a dash on every such account when the answer holds none', async () => {
+    const { cards } = await render([]);
+    expect(cards.map(([, balance]) => balance)).toEqual(NAMES.map(() => '—'));
   });
 });
 
