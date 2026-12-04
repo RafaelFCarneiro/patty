@@ -190,7 +190,7 @@ dashboard data-less; the save endpoint won't catch a violation for you.
 11. **Format and translate with `window.PATTY`; keep the script private.** The shell sets the page language from the
     user's PATTY locale and exposes
     `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n,
-    escapeHtml, toast, current }`
+    errorCode, refusal, escapeHtml, toast, current }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
     language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
