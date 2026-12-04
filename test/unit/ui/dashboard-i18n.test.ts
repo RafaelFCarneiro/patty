@@ -1184,6 +1184,32 @@ const MIGRATED_PAGES = [
     ],
     sameAsEnglish: { pt: [], es: [] },
   },
+  {
+    name: 'accounts',
+    headingKey: 'page_title',
+    load: (fragment: Fragment) => fragment.scope.fetchInitialData(),
+    listId: 'accounts-container',
+    loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('accounts-loading'),
+    // Keys the page reaches through a variable: the net-worth count, type and action titles, each write's wording.
+    tableKeys: [
+      'nw_excluded_one',
+      'nw_excluded_other',
+      'type_transfer',
+      'action_edit',
+      'action_delete',
+      'bill_payment_not_editable',
+      'bill_payment_not_deletable',
+      'toast_add_error',
+      'toast_transfer_error',
+      'toast_edit_error',
+      'toast_delete_error',
+      'error_add_fallback',
+      'error_transfer_fallback',
+      'error_edit_fallback',
+      'error_delete_fallback',
+    ],
+    sameAsEnglish: { pt: ['type_investment'], es: [] },
+  },
 ];
 const LOAD_ERROR_KEY = 'toast_load_error';
 
@@ -1932,9 +1958,19 @@ const FORMER_PAGE_GLOBALS = [
   'selectedYear',
   'checkLocale',
   'getLastDay',
+  'accounts',
+  'activeAccount',
+  'accountBalances',
+  'fetchInitialData',
+  'loadBalances',
+  'loadTransactions',
+  'selectAccount',
+  'renderAccountsGrid',
+  'renderTransactionsTable',
+  'initSearchableSelect',
 ];
 
-describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending'])(
+describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending', 'accounts'])(
   '%s.html keeps its script private',
   (name) => {
     it('leaves none of its tables, helpers or state on the window, only its page object', () => {

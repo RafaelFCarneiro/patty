@@ -98,8 +98,8 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   mislabel that USD zero as BRL). These are locale-independent operations (`addMultiCurrency` intentionally
   mutates its `map` argument in place — an accumulator, not a pure function — the rest don't mutate their
   inputs), so they're defined once here instead of copy-pasted into every fragment. A fragment that formats money
-  keeps a thin local `formatCurrency` over `window.formatMoney`; `overview.html` and `pending.html` call the
-  shell's `window.PATTY.formatMoney` instead, which already knows the PATTY language. A fragment that renders
+  keeps a thin local `formatCurrency` over `window.formatMoney`; `overview.html`, `pending.html` and
+  `accounts.html` call the shell's `window.PATTY.formatMoney` instead, which already knows the PATTY language. A fragment that renders
   several currencies side by side adds a one-line `formatMultiCurrency(map, delimiter)` that delegates to
   `formatMultiCurrencyWith(map, formatCurrency, delimiter)`: this shell-loaded, load-once module has no access to
   the language, so the delegation is how a fragment reuses the shared sort/fallback logic without sharing that
@@ -186,13 +186,13 @@ Several components turned out too structurally divergent to share a *full* base 
 `dashboards.html`'s `.modal-card`/`.modal-header`/`.btn-close-modal` (a different markup shape from every
 other fragment's `.modal-box`, sharing only `.modal-overlay`/`.modal-title`'s name with the lifted base), and
 the `.toast` implementation in `categories.html` (solid background, no backdrop-filter, a different
-animation). The messages of `cards.html`, `budget.html`, `tags.html`, `dashboards.html`, `overview.html` and
-`pending.html` come from the shell's own toast container (`PATTY.toast`, below), styled by `app.css`.
-`accounts.html` and `categories.html` keep their own toast code, and fall back to `PATTY.toast` when their own
-container is no longer in the page (a write finishing after navigation). They still inherit the handful of
+animation). The messages of `cards.html`, `budget.html`, `tags.html`, `dashboards.html`, `overview.html`,
+`pending.html` and `accounts.html` come from the shell's own toast container (`PATTY.toast`, below), styled by
+`app.css`. `categories.html` keeps its own toast code, and falls back to `PATTY.toast` when its own
+container is no longer in the page (a write finishing after navigation). It still inherits the handful of
 `.toast`/`.toast-container` properties that *are* universal across every consumer (`align-items`, `border`,
-`border-radius`, `display`, `gap`) from `app.css`'s base — they're not fully self-contained — but every property
-specific to their own divergent shape (background, animation, timing, sizing, container geometry) stays in their
+`border-radius`, `display`, `gap`) from `app.css`'s base — it is not fully self-contained — but every property
+specific to its own divergent shape (background, animation, timing, sizing, container geometry) stays in its
 own `<style>` block, declared explicitly, so none of that divergent styling leaks between fragments.
 
 One property was deliberately kept local everywhere despite passing the rule above: `.btn-action-primary`'s
@@ -262,7 +262,7 @@ every guide class against `ui/app.css`):
     needs no refresh logic. A base-currency-only change is forwarded to `window.onAppDataChanged` as before. History
     navigation before the shell is ready is ignored: boot loads whatever the URL names by then, and only the latest
     dashboard load renders.
-  - The legacy dashboards (`accounts`, `categories`, `comparative`, `projections`) take
+  - The legacy dashboards (`categories`, `comparative`, `projections`) take
     `current()` before `checkLocale()`'s `/api/status` call and return before `translatePage()` if the dashboard was
     replaced meanwhile.
   - `window.PATTY.current()` returns a function that stays true only while the dashboard load that took it is still
@@ -283,7 +283,8 @@ every guide class against `ui/app.css`):
     seconds, so it shows whichever dashboard is on screen when a write completes.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
-  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`), and the
+  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`,
+  `accountsPage`), and the
   handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark

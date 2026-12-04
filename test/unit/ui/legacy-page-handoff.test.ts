@@ -39,7 +39,7 @@ describe.each(LEGACY_PAGES)('%s.html locale check on the page still on screen', 
   });
 });
 
-describe.each(['categories', 'accounts'])('%s.html toast that fires after navigation', (legacy) => {
+describe.each(['categories'])('%s.html toast that fires after navigation', (legacy) => {
   it('reports through the shell when the page that replaced it has no container of its own', () => {
     const fragment = loadFragment(legacy, { locale: 'en-US' });
     const getById = fragment.document.getElementById;

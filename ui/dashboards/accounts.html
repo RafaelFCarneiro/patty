@@ -646,34 +646,7 @@
             margin-top: 1.5rem;
         }
 
-        /* Toast system (.toast-container/.toast base: ui/app.css, #164) */
-        .toast {
-            color: var(--text-main);
-            border-left: 4px solid var(--accent-primary);
-            backdrop-filter: blur(12px);
-            min-width: 300px;
-            animation: slideIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-            position: relative;
-        }
-        .toast.success { border-left-color: var(--income-color); }
-        .toast.error { border-left-color: var(--expense-color); }
-
-        .toast-close {
-            position: absolute; right: 10px; top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-dark); cursor: pointer; font-size: 0.8rem;
-        }
-        .toast-close:hover { color: var(--text-main); }
-
-        @keyframes slideIn {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
-        }
-        @keyframes fadeOut {
-            to { opacity: 0; transform: translateY(20px); }
-        }
-
-        /* Segmented control for type selections (Receita/Despesa) */
+        /* Segmented control for type selections (income/expense) */
         .segmented-control {
             display: flex;
             background: rgba(255, 255, 255, 0.04);
@@ -886,31 +859,30 @@
             border-radius: 3px;
         }
 </style>
-
 <div class="dashboard-container">
         <!-- Header -->
         <header>
             <div class="header-title-area">
-                <h1><i class="fa-solid fa-building-columns"></i> Contas & Fluxo de Caixa</h1>
-                <p>Monitore saldos atuais e projetados, extratos de movimentações e realize transferências</p>
+                <h1><i class="fa-solid fa-building-columns"></i> <span data-i18n="page_title">Accounts &amp; Cash Flow</span></h1>
+                <p data-i18n="page_subtitle">Track current and projected balances, account statements and transfers</p>
             </div>
             <div class="controls-area">
                 <label for="month-select" data-i18n="reference_label">Reference:</label>
                 <select id="month-select" class="select-custom">
-                    <option value="1">Janeiro</option>
-                    <option value="2">Fevereiro</option>
-                    <option value="3">Março</option>
-                    <option value="4">Abril</option>
-                    <option value="5">Maio</option>
-                    <option value="6">Junho</option>
-                    <option value="7" selected>Julho</option>
-                    <option value="8">Agosto</option>
-                    <option value="9">Setembro</option>
-                    <option value="10">Outubro</option>
-                    <option value="11">Novembro</option>
-                    <option value="12">Dezembro</option>
+                    <option value="1" data-i18n="january">January</option>
+                    <option value="2" data-i18n="february">February</option>
+                    <option value="3" data-i18n="march">March</option>
+                    <option value="4" data-i18n="april">April</option>
+                    <option value="5" data-i18n="may">May</option>
+                    <option value="6" data-i18n="june">June</option>
+                    <option value="7" selected data-i18n="july">July</option>
+                    <option value="8" data-i18n="august">August</option>
+                    <option value="9" data-i18n="september">September</option>
+                    <option value="10" data-i18n="october">October</option>
+                    <option value="11" data-i18n="november">November</option>
+                    <option value="12" data-i18n="december">December</option>
                 </select>
-                <select id="year-select" class="select-custom">
+                <select id="year-select" class="select-custom" data-i18n-aria-label="year_label" aria-label="Year">
                     <option value="2025">2025</option>
                     <option value="2026" selected>2026</option>
                     <option value="2027">2027</option>
@@ -929,33 +901,33 @@
                     <i class="fa-solid fa-wallet" style="color: var(--accent-primary);"></i>
                     <span data-i18n="accounts_title">Bank Accounts</span>
                 </div>
-                <!-- Consolidated net worth (ADR-026 Phase 3) -->
+                <!-- Consolidated net worth -->
                 <div class="net-worth-summary" id="net-worth-summary" style="display:none;"></div>
                 <!-- Account Type Pills -->
                 <div class="type-filter-pills" id="type-pills">
-                    <button class="pill-btn" data-filter="all" onclick="selectAccountTypeFilter('all')">
+                    <button class="pill-btn" data-filter="all" onclick="accountsPage.selectAccountTypeFilter('all')" data-i18n-title="pill_all" title="All accounts" data-i18n-aria-label="pill_all" aria-label="All accounts">
                         <i class="fa-solid fa-border-all"></i>
                     </button>
-                    <button class="pill-btn active" data-filter="checking" onclick="selectAccountTypeFilter('checking')">
-                        <i class="fa-solid fa-building-columns"></i> Corrente
+                    <button class="pill-btn active" data-filter="checking" onclick="accountsPage.selectAccountTypeFilter('checking')" data-i18n="type_checking">
+                        <i class="fa-solid fa-building-columns"></i> Checking
                     </button>
-                    <button class="pill-btn" data-filter="savings" onclick="selectAccountTypeFilter('savings')">
-                        <i class="fa-solid fa-piggy-bank"></i> Poupança
+                    <button class="pill-btn" data-filter="savings" onclick="accountsPage.selectAccountTypeFilter('savings')" data-i18n="type_savings">
+                        <i class="fa-solid fa-piggy-bank"></i> Savings
                     </button>
-                    <button class="pill-btn" data-filter="investment" onclick="selectAccountTypeFilter('investment')">
+                    <button class="pill-btn" data-filter="investment" onclick="accountsPage.selectAccountTypeFilter('investment')" data-i18n="type_investment">
                         <i class="fa-solid fa-chart-line"></i> Invest.
                     </button>
-                    <button class="pill-btn" data-filter="wallet" onclick="selectAccountTypeFilter('wallet')">
-                        <i class="fa-solid fa-wallet"></i> Carteira
+                    <button class="pill-btn" data-filter="wallet" onclick="accountsPage.selectAccountTypeFilter('wallet')" data-i18n="type_wallet">
+                        <i class="fa-solid fa-wallet"></i> Wallet
                     </button>
                 </div>
                 <!-- Accounts vertical scrollable list -->
-                <div class="accounts-list-vertical" id="accounts-container">
+                <div class="accounts-list-vertical" id="accounts-container" aria-live="polite">
                     <!-- Dynamic compact cards -->
                 </div>
             </aside>
 
-            <!-- Main: Statement / Extrato Workspace Panel -->
+            <!-- Main: Statement Workspace Panel -->
             <section class="panel" style="position: relative;">
                 <div class="loading-overlay" id="tx-loading">
                     <div class="spinner"></div>
@@ -967,11 +939,11 @@
                         <span id="active-account-title" data-i18n="active_account_statement">Account Statement</span>
                     </div>
                     <div class="panel-actions-group">
-                        <button class="btn-panel-action btn-action-income" onclick="openAddTxModal()">
-                            <i class="fa-solid fa-plus"></i> Novo Lançamento
+                        <button class="btn-panel-action btn-action-income" onclick="accountsPage.openAddTxModal()" data-i18n="btn_new_tx">
+                            <i class="fa-solid fa-plus"></i> New Transaction
                         </button>
-                        <button class="btn-panel-action btn-action-transfer" onclick="openAddTransferModal()">
-                            <i class="fa-solid fa-right-arrow-left"></i> Nova Transferência
+                        <button class="btn-panel-action btn-action-transfer" onclick="accountsPage.openAddTransferModal()" data-i18n="btn_new_transfer">
+                            <i class="fa-solid fa-right-arrow-left"></i> New Transfer
                         </button>
                     </div>
                 </div>
@@ -979,22 +951,22 @@
                 <!-- Filter Search Bar -->
                 <div class="filter-bar">
                     <div class="filter-item">
-                        <label for="filter-text" data-i18n="search_description_placeholder">Type to search...</label>
-                        <input type="text" id="filter-text" class="filter-control" placeholder="Digite para filtrar..." oninput="handleFiltersChange()">
+                        <label for="filter-text" data-i18n="filter_search_label">Search</label>
+                        <input type="text" id="filter-text" class="filter-control" placeholder="Type to filter..." data-i18n-placeholder="filter_search_placeholder" oninput="accountsPage.renderTransactionsTable()">
                     </div>
                     <div class="filter-item">
                         <label for="filter-type" data-i18n="filter_type_label">Type</label>
-                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="handleFiltersChange()">
-                            <option value="all">Todos</option>
-                            <option value="income">Receitas</option>
-                            <option value="expense">Despesas</option>
-                            <option value="transfer">Transferências</option>
+                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
+                            <option value="all" data-i18n="filter_all">All</option>
+                            <option value="income" data-i18n="filter_type_income">Income</option>
+                            <option value="expense" data-i18n="filter_type_expense">Expenses</option>
+                            <option value="transfer" data-i18n="filter_type_transfer">Transfers</option>
                         </select>
                     </div>
                     <div class="filter-item">
-                        <label for="filter-category">Categoria</label>
-                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="handleFiltersChange()">
-                            <option value="all">Todas</option>
+                        <label for="filter-category" data-i18n="filter_category_label">Category</label>
+                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
+                            <option value="all" data-i18n="filter_all_categories">All</option>
                             <!-- Dynamic list -->
                         </select>
                     </div>
@@ -1005,21 +977,21 @@
                     <table id="txs-table">
                         <thead>
                             <tr>
-                                <th class="sortable" onclick="toggleSort('date')">Data <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
-                                <th class="sortable" onclick="toggleSort('description')">Descrição <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
-                                <th class="sortable" onclick="toggleSort('category')">Categoria / Destino <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
-                                <th style="text-align: center;">Tipo</th>
-                                <th class="sortable" onclick="toggleSort('amount')" style="text-align: right;">Valor <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
-                                <th style="text-align: center;">Ações</th>
+                                <th class="sortable" onclick="accountsPage.toggleSort('date')"><span data-i18n="col_date">Date</span> <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
+                                <th class="sortable" onclick="accountsPage.toggleSort('description')"><span data-i18n="col_description">Description</span> <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
+                                <th class="sortable" onclick="accountsPage.toggleSort('category')"><span data-i18n="col_category_destination">Category / Destination</span> <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
+                                <th style="text-align: center;" data-i18n="col_type">Type</th>
+                                <th class="sortable" onclick="accountsPage.toggleSort('amount')" style="text-align: right;"><span data-i18n="col_amount">Amount</span> <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
+                                <th style="text-align: center;" data-i18n="col_actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="table-body">
                             <!-- Populated dynamically -->
                         </tbody>
                     </table>
-                    <div id="no-tx-msg" class="no-data-msg" style="display: none;">
+                    <div id="no-tx-msg" class="no-data-msg" style="display: none;" data-i18n="empty_transactions">
                         <i class="fa-regular fa-folder-open"></i>
-                        Nenhuma transação encontrada para os filtros selecionados.
+                        No transactions found for the selected filters.
                     </div>
                 </div>
             </section>
@@ -1029,46 +1001,46 @@
     <!-- MODAL: ADD TRANSACTION -->
     <div class="modal-overlay" id="modal-add-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="closeModal('modal-add-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-add-tx')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-plus"></i>
-                <span>Novo Lançamento</span>
+                <span data-i18n="btn_new_tx">New Transaction</span>
             </div>
-            <form id="form-add-tx" onsubmit="handleAddTxSubmit(event)">
+            <form id="form-add-tx" onsubmit="accountsPage.handleAddTxSubmit(event)">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
-                            <label for="add-desc">Descrição</label>
-                            <input type="text" id="add-desc" class="form-control" placeholder="Ex: Salário" required>
+                            <label for="add-desc" data-i18n="label_description">Description</label>
+                            <input type="text" id="add-desc" class="form-control" placeholder="E.g. Salary" data-i18n-placeholder="placeholder_description" required>
                         </div>
                         <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
                             <div>
-                                <label for="add-amount">Valor</label>
-                                <input type="number" step="0.01" min="0.01" id="add-amount" class="form-control" placeholder="0,00" required>
+                                <label for="add-amount" data-i18n="label_amount">Amount</label>
+                                <input type="number" step="0.01" min="0.01" id="add-amount" class="form-control" placeholder="0.00" data-i18n-placeholder="placeholder_amount" required>
                             </div>
                             <div>
-                                <label for="add-date">Data</label>
+                                <label for="add-date" data-i18n="label_date">Date</label>
                                 <input type="date" id="add-date" class="form-control" required>
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>Tipo</label>
+                            <label data-i18n="label_type">Type</label>
                             <div class="segmented-control" id="add-type-control">
-                                <button type="button" class="segmented-btn expense active" onclick="setTransactionType('add', 'expense')">
-                                    <i class="fa-solid fa-arrow-trend-down"></i> Despesa
+                                <button type="button" class="segmented-btn expense active" onclick="accountsPage.setTransactionType('add', 'expense')" data-i18n="type_expense">
+                                    <i class="fa-solid fa-arrow-trend-down"></i> Expense
                                 </button>
-                                <button type="button" class="segmented-btn income" onclick="setTransactionType('add', 'income')">
-                                    <i class="fa-solid fa-arrow-trend-up"></i> Receita
+                                <button type="button" class="segmented-btn income" onclick="accountsPage.setTransactionType('add', 'income')" data-i18n="type_income">
+                                    <i class="fa-solid fa-arrow-trend-up"></i> Income
                                 </button>
                             </div>
                             <input type="hidden" id="add-type" value="expense">
                         </div>
                         <div class="form-group">
-                            <label>Conta</label>
+                            <label for="add-account-search" data-i18n="label_account">Account</label>
                             <div class="searchable-select-wrapper" id="add-account-wrapper">
                                 <div class="searchable-select-input-container">
-                                    <input type="text" id="add-account-search" class="form-control" placeholder="Selecione ou digite..." autocomplete="off">
+                                    <input type="text" id="add-account-search" class="form-control" placeholder="Select or type..." data-i18n-placeholder="placeholder_select_or_type" autocomplete="off">
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </div>
                                 <input type="hidden" id="add-account">
@@ -1076,10 +1048,10 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>Categoria</label>
+                            <label for="add-category-search" data-i18n="label_category">Category</label>
                             <div class="searchable-select-wrapper" id="add-category-wrapper">
                                 <div class="searchable-select-input-container">
-                                    <input type="text" id="add-category-search" class="form-control" placeholder="Selecione ou digite..." autocomplete="off">
+                                    <input type="text" id="add-category-search" class="form-control" placeholder="Select or type..." data-i18n-placeholder="placeholder_select_or_type" autocomplete="off">
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </div>
                                 <input type="hidden" id="add-category">
@@ -1088,20 +1060,20 @@
                         </div>
                     </div>
 
-                    <!-- Right Column: Observações -->
+                    <!-- Right Column: Notes -->
                     <div class="modal-column-right">
                         <div class="form-group" style="height: 100%; display:flex; flex-direction:column;">
-                            <label for="add-note">Observação / Notas da Transação</label>
-                            <textarea id="add-note" class="textarea-large" placeholder="Escreva observações sobre este lançamento..."></textarea>
+                            <label for="add-note" data-i18n="label_note">Notes about this transaction</label>
+                            <textarea id="add-note" class="textarea-large" placeholder="Write notes about this transaction..." data-i18n-placeholder="placeholder_note"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-add-tx')">
-                        <i class="fa-solid fa-ban"></i> Cancelar
+                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-add-tx')" data-i18n="btn_cancel">
+                        <i class="fa-solid fa-ban"></i> Cancel
                     </button>
-                    <button type="submit" class="btn-action-primary">
-                        <i class="fa-solid fa-check"></i> Criar Lançamento
+                    <button type="submit" class="btn-action-primary" data-i18n="btn_create_tx">
+                        <i class="fa-solid fa-check"></i> Create Transaction
                     </button>
                 </div>
             </form>
@@ -1111,17 +1083,17 @@
     <!-- MODAL: ADD TRANSFER -->
     <div class="modal-overlay" id="modal-add-transfer">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-add-transfer')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-add-transfer')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-right-arrow-left"></i>
-                <span>Nova Transferência</span>
+                <span data-i18n="btn_new_transfer">New Transfer</span>
             </div>
-            <form id="form-add-transfer" onsubmit="handleAddTransferSubmit(event)">
+            <form id="form-add-transfer" onsubmit="accountsPage.handleAddTransferSubmit(event)">
                 <div class="form-group">
-                    <label>Conta Origem (De)</label>
+                    <label for="tf-from-search" data-i18n="label_from">From account</label>
                     <div class="searchable-select-wrapper" id="tf-from-wrapper">
                         <div class="searchable-select-input-container">
-                            <input type="text" id="tf-from-search" class="form-control" placeholder="Selecione conta origem..." autocomplete="off">
+                            <input type="text" id="tf-from-search" class="form-control" placeholder="Select source account..." data-i18n-placeholder="placeholder_select_from" autocomplete="off">
                             <i class="fa-solid fa-chevron-down"></i>
                         </div>
                         <input type="hidden" id="tf-from">
@@ -1129,10 +1101,10 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>Conta Destino (Para)</label>
+                    <label for="tf-to-search" data-i18n="label_to">To account</label>
                     <div class="searchable-select-wrapper" id="tf-to-wrapper">
                         <div class="searchable-select-input-container">
-                            <input type="text" id="tf-to-search" class="form-control" placeholder="Selecione conta destino..." autocomplete="off">
+                            <input type="text" id="tf-to-search" class="form-control" placeholder="Select destination account..." data-i18n-placeholder="placeholder_select_to" autocomplete="off">
                             <i class="fa-solid fa-chevron-down"></i>
                         </div>
                         <input type="hidden" id="tf-to">
@@ -1141,24 +1113,24 @@
                 </div>
                 <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
                     <div>
-                        <label for="tf-amount">Valor</label>
-                        <input type="number" step="0.01" min="0.01" id="tf-amount" class="form-control" placeholder="0,00" required>
+                        <label for="tf-amount" data-i18n="label_amount">Amount</label>
+                        <input type="number" step="0.01" min="0.01" id="tf-amount" class="form-control" placeholder="0.00" data-i18n-placeholder="placeholder_amount" required>
                     </div>
                     <div>
-                        <label for="tf-date">Data</label>
+                        <label for="tf-date" data-i18n="label_date">Date</label>
                         <input type="date" id="tf-date" class="form-control" required>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label for="tf-desc">Descrição / Nota</label>
-                    <input type="text" id="tf-desc" class="form-control" placeholder="Ex: Aporte mensal poupança">
+                    <label for="tf-desc" data-i18n="label_transfer_description">Description / Note</label>
+                    <input type="text" id="tf-desc" class="form-control" placeholder="E.g. Monthly savings deposit" data-i18n-placeholder="placeholder_transfer_description">
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-add-transfer')">
-                        <i class="fa-solid fa-ban"></i> Cancelar
+                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-add-transfer')" data-i18n="btn_cancel">
+                        <i class="fa-solid fa-ban"></i> Cancel
                     </button>
-                    <button type="submit" class="btn-action-primary">
-                        <i class="fa-solid fa-paper-plane"></i> Efetuar Transferência
+                    <button type="submit" class="btn-action-primary" data-i18n="btn_do_transfer">
+                        <i class="fa-solid fa-paper-plane"></i> Make Transfer
                     </button>
                 </div>
             </form>
@@ -1168,47 +1140,47 @@
     <!-- MODAL: EDIT TRANSACTION -->
     <div class="modal-overlay" id="modal-edit-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="closeModal('modal-edit-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-edit-tx')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-pen-to-square"></i>
-                <span>Editar Lançamento</span>
+                <span data-i18n="modal_edit_title">Edit Transaction</span>
             </div>
-            <form id="form-edit-tx" onsubmit="handleEditTxSubmit(event)">
+            <form id="form-edit-tx" onsubmit="accountsPage.handleEditTxSubmit(event)">
                 <input type="hidden" id="edit-id">
                 <div class="modal-split-body">
                     <!-- Left Column: fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
-                            <label for="edit-desc">Descrição</label>
-                            <input type="text" id="edit-desc" class="form-control" placeholder="Descrição" required>
+                            <label for="edit-desc" data-i18n="label_description">Description</label>
+                            <input type="text" id="edit-desc" class="form-control" placeholder="Description" data-i18n-placeholder="label_description" required>
                         </div>
                         <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
                             <div>
-                                <label for="edit-amount">Valor</label>
-                                <input type="number" step="0.01" min="0.01" id="edit-amount" class="form-control" placeholder="0,00" required>
+                                <label for="edit-amount" data-i18n="label_amount">Amount</label>
+                                <input type="number" step="0.01" min="0.01" id="edit-amount" class="form-control" placeholder="0.00" data-i18n-placeholder="placeholder_amount" required>
                             </div>
                             <div>
-                                <label for="edit-date">Data</label>
+                                <label for="edit-date" data-i18n="label_date">Date</label>
                                 <input type="date" id="edit-date" class="form-control" required>
                             </div>
                         </div>
                         <div class="form-group" id="edit-type-container">
-                            <label>Tipo</label>
+                            <label data-i18n="label_type">Type</label>
                             <div class="segmented-control" id="edit-type-control">
-                                <button type="button" class="segmented-btn expense" onclick="setTransactionType('edit', 'expense')">
-                                    <i class="fa-solid fa-arrow-trend-down"></i> Despesa
+                                <button type="button" class="segmented-btn expense" onclick="accountsPage.setTransactionType('edit', 'expense')" data-i18n="type_expense">
+                                    <i class="fa-solid fa-arrow-trend-down"></i> Expense
                                 </button>
-                                <button type="button" class="segmented-btn income" onclick="setTransactionType('edit', 'income')">
-                                    <i class="fa-solid fa-arrow-trend-up"></i> Receita
+                                <button type="button" class="segmented-btn income" onclick="accountsPage.setTransactionType('edit', 'income')" data-i18n="type_income">
+                                    <i class="fa-solid fa-arrow-trend-up"></i> Income
                                 </button>
                             </div>
                             <input type="hidden" id="edit-type">
                         </div>
                         <div class="form-group" id="edit-account-container">
-                            <label>Conta</label>
+                            <label for="edit-account-search" data-i18n="label_account">Account</label>
                             <div class="searchable-select-wrapper" id="edit-account-wrapper">
                                 <div class="searchable-select-input-container">
-                                    <input type="text" id="edit-account-search" class="form-control" placeholder="Selecione conta..." autocomplete="off">
+                                    <input type="text" id="edit-account-search" class="form-control" placeholder="Select account..." data-i18n-placeholder="placeholder_select_account" autocomplete="off">
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </div>
                                 <input type="hidden" id="edit-account">
@@ -1216,1912 +1188,1357 @@
                             </div>
                         </div>
                         <div class="form-group" id="edit-category-container">
-                            <label>Categoria</label>
+                            <label for="edit-category-search" data-i18n="label_category">Category</label>
                             <div class="searchable-select-wrapper" id="edit-category-wrapper">
                                 <div class="searchable-select-input-container">
-                                    <input type="text" id="edit-category-search" class="form-control" placeholder="Selecione categoria..." autocomplete="off">
+                                    <input type="text" id="edit-category-search" class="form-control" placeholder="Select category..." data-i18n-placeholder="placeholder_select_category" autocomplete="off">
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </div>
                                 <input type="hidden" id="edit-category">
                                 <div class="searchable-select-dropdown"></div>
                             </div>
                         </div>
-                        <div id="edit-transfer-note" style="display:none; font-size:0.8rem; color:var(--text-muted); background:rgba(255,255,255,0.03); padding:0.75rem; border-radius:8px; border:1px solid var(--panel-border); margin-top:0.5rem;">
-                            <i class="fa-solid fa-circle-info"></i> Lançamento de transferência. Lógica de alteração de contas e categoria é restrita.
+                        <div id="edit-transfer-note" style="display:none; font-size:0.8rem; color:var(--text-muted); background:rgba(255,255,255,0.03); padding:0.75rem; border-radius:8px; border:1px solid var(--panel-border); margin-top:0.5rem;" data-i18n="edit_transfer_note">
+                            <i class="fa-solid fa-circle-info"></i> Transfer entry. Changing its accounts and category is restricted.
                         </div>
                     </div>
 
                     <!-- Right Column: Note -->
                     <div class="modal-column-right">
                         <div class="form-group" style="height: 100%; display:flex; flex-direction:column;">
-                            <label for="edit-note">Observação / Notas da Transação</label>
-                            <textarea id="edit-note" class="textarea-large" placeholder="Escreva observações sobre este lançamento..."></textarea>
+                            <label for="edit-note" data-i18n="label_note">Notes about this transaction</label>
+                            <textarea id="edit-note" class="textarea-large" placeholder="Write notes about this transaction..." data-i18n-placeholder="placeholder_note"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="closeModal('modal-edit-tx')">
-                        <i class="fa-solid fa-ban"></i> Cancelar
+                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-edit-tx')" data-i18n="btn_cancel">
+                        <i class="fa-solid fa-ban"></i> Cancel
                     </button>
-                    <button type="submit" class="btn-action-primary">
-                        <i class="fa-solid fa-check"></i> Salvar Lançamento
+                    <button type="submit" class="btn-action-primary" data-i18n="btn_save_tx">
+                        <i class="fa-solid fa-check"></i> Save Transaction
                     </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Toast Container -->
-    <div class="toast-container" id="toast-box"></div>
-
-    
-
 <script>
-// State
-        var accounts = []; // Filtered accounts (non-credit cards)
-        var activeAccount = null; // Current Account Object
-        var accountBalances = {}; // name -> balance info
-        var consolidatedNetWorth = null; // { baseCurrency, total, excluded } from get_account_balances (ADR-026)
-        var transactions = [];
-        var categories = [];
-        var selectedTypeFilter = 'checking'; // 'all' | 'checking' | 'savings' | 'investment' | 'wallet'
-
-        // Sorting state
-        var sortColumn = 'date';
-        var sortDirection = 'desc';
-
-        // Elements
-        var monthSelect = document.getElementById('month-select');
-        var yearSelect = document.getElementById('year-select');
-        var accountsContainer = document.getElementById('accounts-container');
-        var tableBody = document.getElementById('table-body');
-        var noTxMsg = document.getElementById('no-tx-msg');
-        var accountsLoading = document.getElementById('accounts-loading');
-        var txLoading = document.getElementById('tx-loading');
-
-        // Initial setup
-        var now = new Date();
-        var params = new URLSearchParams(window.location.search);
-        var defaultMonth = parseInt(params.get('month')) || (now.getMonth() + 1);
-        var defaultYear = parseInt(params.get('year')) || now.getFullYear();
-        monthSelect.value = String(defaultMonth);
-        yearSelect.value = String(defaultYear);
-
-        // Toast system helper
-        function showToast(message, type = 'info') {
-            const toastBox = document.getElementById('toast-box');
-            if (!toastBox) return window.PATTY.toast(message, type);
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            
-            let iconClass = 'fa-circle-info';
-            if (type === 'success') iconClass = 'fa-circle-check';
-            if (type === 'error') iconClass = 'fa-circle-exclamation';
-
-            toast.innerHTML = `
-                <i class="fa-solid ${iconClass}"></i>
-                <span>${escapeHtml(message)}</span>
-                <i class="fa-solid fa-xmark toast-close"></i>
-            `;
-            
-            toast.querySelector('.toast-close').addEventListener('click', () => {
-                toast.style.animation = 'fadeOut 0.3s forwards';
-                setTimeout(() => toast.remove(), 300);
-            });
-
-            toastBox.appendChild(toast);
-            setTimeout(() => {
-                if (toast.parentNode) {
-                    toast.style.animation = 'fadeOut 0.3s forwards';
-                    setTimeout(() => toast.remove(), 300);
-                }
-            }, 4000);
-        }
-
-        // Modals management
-        function openModal(id) {
-            document.getElementById(id).classList.add('open');
-        }
-
-        function closeModal(id) {
-            document.getElementById(id).classList.remove('open');
-        }
-
-        // Close modal on ESC key
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const activeModal = document.querySelector('.modal-overlay.open');
-                if (activeModal) {
-                    closeModal(activeModal.id);
-                }
-            }
-        });
-
-        // Setup Month/Year tabs dates
-        function getLastDayOfMonth(year, month) {
-            return new Date(year, month, 0).getDate();
-        }
-
-        // Selection of account
-        function selectAccount(accName) {
-            const accObj = accounts.find(a => a.name === accName);
-            if (!accObj) return;
-
-            activeAccount = accObj;
-
-            document.querySelectorAll('.account-card').forEach(c => {
-                c.classList.remove('active');
-                if (c.dataset.name === accName) {
-                    c.classList.add('active');
-                }
-            });
-
-            document.getElementById('active-account-title').innerHTML = `
-                <i class="fa-solid ${getAccountIconClass(activeAccount.type)}"></i>
-                Extrato de ${escapeHtml(activeAccount.name)}
-            `;
-
-            loadTransactions();
-        }
-
-        function getAccountIconClass(type) {
-            switch(type) {
-                case 'checking': return 'fa-building-columns';
-                case 'savings': return 'fa-piggy-bank';
-                case 'investment': return 'fa-chart-line';
-                case 'wallet': return 'fa-wallet';
-                default: return 'fa-wallet';
-            }
-        }
-
-        // Account type sidebar filter selection
-        function selectAccountTypeFilter(type) {
-            selectedTypeFilter = type;
-            
-            // Update active pill button
-            document.querySelectorAll('#type-pills .pill-btn').forEach(btn => {
-                btn.classList.remove('active');
-                if (btn.dataset.filter === type) {
-                    btn.classList.add('active');
-                }
-            });
-
-            renderAccountsGrid();
-        }
-
-        // Searchable Custom Autocomplete Combobox Initialization
-        function initSearchableSelect(wrapperId, optionsList, onSelectCallback) {
-            const wrapper = document.getElementById(wrapperId);
-            if (!wrapper) return;
-            
-            const searchInput = wrapper.querySelector('input[type="text"]');
-            const hiddenInput = wrapper.querySelector('input[type="hidden"]');
-            const dropdown = wrapper.querySelector('.searchable-select-dropdown');
-            
-            let currentOptions = [...optionsList];
-
-            function renderOptions(filteredOptions) {
-                dropdown.innerHTML = '';
-                if (filteredOptions.length === 0) {
-                    const div = document.createElement('div');
-                    div.className = 'searchable-select-option no-results';
-                    div.textContent = 'Nenhum resultado encontrado';
-                    dropdown.appendChild(div);
-                    return;
-                }
-                
-                filteredOptions.forEach(opt => {
-                    const div = document.createElement('div');
-                    div.className = 'searchable-select-option';
-                    div.textContent = opt;
-                    div.onclick = () => {
-                        searchInput.value = opt;
-                        hiddenInput.value = opt;
-                        dropdown.style.display = 'none';
-                        wrapper.classList.remove('open');
-                        if (onSelectCallback) onSelectCallback(opt);
-                    };
-                    dropdown.appendChild(div);
-                });
-            }
-            
-            // Register options update hook on the wrapper object
-            wrapper.updateOptionsList = function(newList) {
-                currentOptions = [...newList];
-                renderOptions(currentOptions);
-            };
-
-            // Initial render
-            renderOptions(currentOptions);
-            
-            searchInput.addEventListener('focus', () => {
-                // Close all other open searchable select dropdowns
-                document.querySelectorAll('.searchable-select-wrapper').forEach(w => {
-                    if (w.id !== wrapperId) {
-                        w.classList.remove('open');
-                        w.querySelector('.searchable-select-dropdown').style.display = 'none';
-                    }
-                });
-                dropdown.style.display = 'block';
-                wrapper.classList.add('open');
-                renderOptions(currentOptions); // Reset options to full list
-            });
-            
-            searchInput.addEventListener('input', (e) => {
-                const term = e.target.value.toLowerCase();
-                const filtered = currentOptions.filter(opt => opt.toLowerCase().includes(term));
-                renderOptions(filtered);
-                dropdown.style.display = 'block';
-                wrapper.classList.add('open');
-            });
-            
-            // Close dropdown click away handler
-            document.addEventListener('click', (e) => {
-                if (!wrapper.contains(e.target)) {
-                    dropdown.style.display = 'none';
-                    wrapper.classList.remove('open');
-                    
-                    const currentValue = searchInput.value;
-                    const match = currentOptions.find(opt => opt.toLowerCase() === currentValue.toLowerCase());
-                    if (match) {
-                        searchInput.value = match;
-                        hiddenInput.value = match;
-                    } else {
-                        if (currentValue === '') {
-                            hiddenInput.value = '';
-                        } else if (hiddenInput.value) {
-                            // Revert input to last set valid hidden value
-                            searchInput.value = hiddenInput.value;
-                        } else {
-                            searchInput.value = '';
-                            hiddenInput.value = '';
-                        }
-                    }
-                }
-            });
-        }
-
-        // Helper to set Combobox value
-        function setSearchableSelectValue(wrapperId, value) {
-            const wrapper = document.getElementById(wrapperId);
-            if (!wrapper) return;
-            const searchInput = wrapper.querySelector('input[type="text"]');
-            const hiddenInput = wrapper.querySelector('input[type="hidden"]');
-            searchInput.value = value || '';
-            hiddenInput.value = value || '';
-        }
-
-        // Helper to set Flatpickr Date value safely
-        function setDateInputValue(id, value) {
-            const el = document.getElementById(id);
-            if (!el) return;
-            if (el._flatpickr) {
-                el._flatpickr.setDate(value || '', true);
-            } else {
-                el.value = value || '';
-            }
-        }
-
-        // Fetch initial list of accounts and categories
-        async function fetchInitialData() {
-            accountsLoading.classList.add('active');
-            try {
-                const [accsRes, catsRes] = await Promise.all([
-                    fetch('/api/accounts'),
-                    fetch('/api/categories')
-                ]);
-
-                if (accsRes.ok) {
-                    const rawAccs = await accsRes.json();
-                    // Filter out credit card accounts
-                    accounts = rawAccs.filter(a => a.type !== 'credit');
-                    
-                    // Sort accounts by type priority (checking, savings, investment, wallet), then by name
-                    const typePriority = {
-                        'checking': 1,
-                        'savings': 2,
-                        'investment': 3,
-                        'wallet': 4
-                    };
-                    accounts.sort((a, b) => {
-                        const prioA = typePriority[a.type] || 99;
-                        const prioB = typePriority[b.type] || 99;
-                        if (prioA !== prioB) return prioA - prioB;
-                        return a.name.localeCompare(b.name);
-                    });
-                }
-
-                if (catsRes.ok) {
-                    categories = await catsRes.json();
-                    categories.sort((a,b) => a.name.localeCompare(b.name));
-                }
-
-                // Populate filter categories
-                const filterCat = document.getElementById('filter-category');
-                filterCat.innerHTML = '<option value="all">Todas</option>';
-                categories.forEach(c => {
-                    const opt = document.createElement('option');
-                    opt.value = c.name;
-                    opt.textContent = c.name;
-                    filterCat.appendChild(opt);
-                });
-
-                // Initialize Searchable selects
-                const accountNamesList = accounts.map(a => a.name);
-                const categoryNamesList = categories.map(c => c.name);
-
-                initSearchableSelect('add-account-wrapper', accountNamesList);
-                initSearchableSelect('add-category-wrapper', categoryNamesList);
-                
-                initSearchableSelect('edit-account-wrapper', accountNamesList);
-                initSearchableSelect('edit-category-wrapper', categoryNamesList);
-                
-                initSearchableSelect('tf-from-wrapper', accountNamesList, handleTransferSourceChange);
-                initSearchableSelect('tf-to-wrapper', []); // Populated dynamically in handleTransferSourceChange
-
-                // Set initial default account
-                if (accounts.length > 0) {
-                    activeAccount = accounts[0];
-                }
-
-                await loadBalances();
-            } catch (err) {
-                console.error("Error loading initial data", err);
-                showToast("Erro ao carregar dados de contas e categorias.", "error");
-            } finally {
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // Load account balances (Actual & Projected)
-        async function loadBalances() {
-            if (accounts.length === 0) return;
-
-            accountsLoading.classList.add('active');
-            
-            const month = parseInt(monthSelect.value);
-            const year = parseInt(yearSelect.value);
-            const lastDay = getLastDayOfMonth(year, month);
-            const projectedAsOfStr = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-
-            try {
-                const res = await fetch(`/api/accounts/balances?projectedAsOf=${projectedAsOfStr}`);
-                if (!res.ok) throw new Error("Erro ao carregar saldos das contas");
-
-                const data = await res.json();
-                accountBalances = {};
-                data.balances.forEach(b => {
-                    accountBalances[b.name] = b;
-                });
-                consolidatedNetWorth = data.consolidatedNetWorth;
-
-                renderAccountsGrid();
-                renderNetWorth();
-
-                // Keep active account selected or fallback
-                if (activeAccount) {
-                    selectAccount(activeAccount.name);
-                }
-            } catch (err) {
-                console.error("Error loading balances", err);
-                showToast("Erro ao carregar saldos das contas.", "error");
-            } finally {
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // Render consolidated net worth summary (ADR-026)
-        function renderNetWorth() {
-            const el = document.getElementById('net-worth-summary');
-            if (!consolidatedNetWorth) {
-                el.style.display = 'none';
-                return;
-            }
-            const totalText = window.formatMoney(consolidatedNetWorth.total, consolidatedNetWorth.baseCurrency);
-            const excludedCount = consolidatedNetWorth.excluded.length;
-            el.innerHTML = `
-                <div class="nw-label">Patrimônio Consolidado</div>
-                <div class="nw-total">${totalText}</div>
-                ${excludedCount > 0
-                    ? `<div class="nw-excluded"><i class="fa-solid fa-triangle-exclamation"></i> ${excludedCount} conta(s) sem cotação</div>`
-                    : ''}
-            `;
-            el.style.display = 'block';
-        }
-
-        // Render Accounts Grid inside Sidebar (Compact list cards)
-        function renderAccountsGrid() {
-            accountsContainer.innerHTML = '';
-
-            // Filter accounts by type filter
-            const filteredAccounts = selectedTypeFilter === 'all' 
-                ? accounts 
-                : accounts.filter(a => a.type === selectedTypeFilter);
-
-            if (filteredAccounts.length === 0) {
-                accountsContainer.innerHTML = '<div style="text-align:center; color:var(--text-dark); font-size:0.85rem; padding: 2rem 0;">Nenhuma conta encontrada.</div>';
-                return;
-            }
-
-            // Fallback selection if current active account is hidden by filter
-            if (activeAccount) {
-                const isActiveVisible = filteredAccounts.some(a => a.name === activeAccount.name);
-                if (!isActiveVisible && filteredAccounts.length > 0) {
-                    selectAccount(filteredAccounts[0].name);
-                }
-            }
-
-            filteredAccounts.forEach(a => {
-                const balInfo = accountBalances[a.name] || { balance: a.initialBalance, projectedBalance: a.initialBalance };
-                
-                let cardClass = 'acc-checking';
-                if (a.type === 'savings') cardClass = 'acc-savings';
-                if (a.type === 'investment') cardClass = 'acc-investment';
-                if (a.type === 'wallet') cardClass = 'acc-wallet';
-
-                const div = document.createElement('div');
-                div.className = `account-card ${cardClass} ${activeAccount && activeAccount.name === a.name ? 'active' : ''}`;
-                div.dataset.name = a.name;
-                div.onclick = () => selectAccount(a.name);
-
-                const currentBalText = window.formatMoney(balInfo.balance, a.currency);
-                const projBalText = window.formatMoney(balInfo.projectedBalance, a.currency);
-                const isProjNegative = balInfo.projectedBalance < 0;
-
-                // Hidden when the account is already in the base currency — native stays primary (ADR-026).
-                let convertedHtml = '';
-                if (consolidatedNetWorth && a.currency !== consolidatedNetWorth.baseCurrency) {
-                    if (balInfo.converted) {
-                        const convertedText = window.formatMoney(balInfo.converted.value, consolidatedNetWorth.baseCurrency);
-                        convertedHtml = `
-                            <div class="acc-converted-bal ${balInfo.converted.stale ? 'stale' : ''}">
-                                ≈ ${convertedText}${balInfo.converted.stale ? ' <i class="fa-solid fa-triangle-exclamation" title="Cotação desatualizada"></i>' : ''}
-                            </div>`;
-                    } else {
-                        convertedHtml = '<div class="acc-converted-bal na">Sem cotação</div>';
-                    }
-                }
-
-                div.innerHTML = `
-                    <div class="acc-info-left">
-                        <div class="acc-name-title">${escapeHtml(a.name)}</div>
-                        <div class="acc-sub-type">
-                            <i class="fa-solid ${getAccountIconClass(a.type)}"></i>
-                            ${escapeHtml(a.typeLabel)}
-                        </div>
-                    </div>
-                    <div class="acc-info-right">
-                        <div class="acc-current-bal">${currentBalText}</div>
-                        <div class="acc-projected-bal ${isProjNegative ? 'negative' : ''}">
-                            Proj: <span>${projBalText}</span>
-                        </div>
-                        ${convertedHtml}
-                    </div>
-                `;
-                accountsContainer.appendChild(div);
-            });
-        }
-
-        // Load active account transactions
-        async function loadTransactions() {
-            if (!activeAccount) return;
-
-            txLoading.classList.add('active');
-
-            const month = parseInt(monthSelect.value);
-            const year = parseInt(yearSelect.value);
-
-            try {
-                async function fetchMonthTransactions(year, month, accountName) {
-                    let allItems = [];
-                    let cursor = null;
-                    
-                    while (true) {
-                        const queryParams = new URLSearchParams({
-                            month: String(month),
-                            year: String(year),
-                            account: accountName,
-                            sort: 'date',
-                            dir: 'desc'
-                        });
-                        if (cursor) {
-                            queryParams.set('cursor', cursor);
-                        }
-                        
-                        const url = `/api/transactions?${queryParams.toString()}`;
-                        const res = await fetch(url);
-                        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-                        
-                        const data = await res.json();
-                        
-                        let items = [];
-                        let nextCursor = null;
-                        if (data && typeof data === 'object') {
-                            if (Array.isArray(data.items)) {
-                                items = data.items;
-                                nextCursor = data.nextCursor;
-                            } else if (Array.isArray(data)) {
-                                items = data;
-                            }
-                        }
-                        
-                        allItems.push(...items);
-                        
-                        if (!nextCursor) {
-                            break;
-                        }
-                        cursor = nextCursor;
-                    }
-                    
-                    return allItems;
-                }
-
-                transactions = await fetchMonthTransactions(year, month, activeAccount.name);
-                renderTransactionsTable();
-            } catch (err) {
-                console.error("Error loading transactions", err);
-                showToast("Erro ao carregar lançamentos da conta.", "error");
-            } finally {
-                txLoading.classList.remove('active');
-            }
-        }
-
-        // Handle local searches and drop-downs
-        function handleFiltersChange() {
-            renderTransactionsTable();
-        }
-
-        // Toggle table sorting
-        function toggleSort(col) {
-            if (sortColumn === col) {
-                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-            } else {
-                sortColumn = col;
-                sortDirection = 'asc';
-            }
-            updateSortHeaders();
-            renderTransactionsTable();
-        }
-
-        function updateSortHeaders() {
-            const columns = ['date', 'description', 'category', 'amount'];
-            columns.forEach(col => {
-                const icon = document.getElementById(`sort-icon-${col}`);
-                if (!icon) return;
-                
-                if (sortColumn === col) {
-                    icon.className = `fa-solid fa-sort-${sortDirection === 'asc' ? 'up' : 'down'}`;
-                    icon.style.opacity = '1';
-                    icon.style.color = 'var(--accent-primary)';
-                } else {
-                    icon.className = 'fa-solid fa-sort';
-                    icon.style.opacity = '0.3';
-                    icon.style.color = 'inherit';
-                }
-            });
-        }
-
-        // Render transactions list
-        function renderTransactionsTable() {
-            tableBody.innerHTML = '';
-            
-            const filterTextVal = document.getElementById('filter-text').value.toLowerCase();
-            const filterTypeVal = document.getElementById('filter-type').value;
-            const filterCategoryVal = document.getElementById('filter-category').value;
-
-            // Local filters
-            let filteredTxs = transactions.filter(t => {
-                // Description search
-                if (filterTextVal && !t.description.toLowerCase().includes(filterTextVal)) {
-                    return false;
-                }
-
-                // Type filter
-                if (filterTypeVal !== 'all' && t.type !== filterTypeVal) {
-                    return false;
-                }
-
-                // Category filter
-                if (filterCategoryVal !== 'all') {
-                    if (t.type === 'transfer') return false; // Transfers don't have categories
-                    if ((t.categoryName || 'Sem Categoria') !== filterCategoryVal) {
-                        return false;
-                    }
-                }
-
-                return true;
-            });
-
-            if (filteredTxs.length === 0) {
-                noTxMsg.style.display = 'block';
-                document.getElementById('txs-table').style.display = 'none';
-                return;
-            }
-
-            noTxMsg.style.display = 'none';
-            document.getElementById('txs-table').style.display = 'table';
-
-            // Sorting logic
-            filteredTxs.sort((a, b) => {
-                let valA, valB;
-
-                if (sortColumn === 'date') {
-                    valA = a.date;
-                    valB = b.date;
-                } else if (sortColumn === 'description') {
-                    valA = a.description.toLowerCase();
-                    valB = b.description.toLowerCase();
-                } else if (sortColumn === 'category') {
-                    if (a.type === 'transfer') {
-                        valA = (a.fromAccount === activeAccount.name ? 'transferência para ' + a.toAccount : 'transferência de ' + a.fromAccount).toLowerCase();
-                    } else {
-                        valA = (a.categoryName || 'Sem Categoria').toLowerCase();
-                    }
-                    if (b.type === 'transfer') {
-                        valB = (b.fromAccount === activeAccount.name ? 'transferência para ' + b.toAccount : 'transferência de ' + b.fromAccount).toLowerCase();
-                    } else {
-                        valB = (b.categoryName || 'Sem Categoria').toLowerCase();
-                    }
-                } else if (sortColumn === 'amount') {
-                    valA = a.amount;
-                    valB = b.amount;
-                }
-
-                if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
-                if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
-
-                if (sortColumn !== 'date') {
-                    return a.date.localeCompare(b.date);
-                }
-                return 0;
-            });
-
-            filteredTxs.forEach(t => {
-                const tr = document.createElement('tr');
-
-                // Date
-                const dateObj = new Date(t.date + 'T12:00:00');
-                const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-
-                // Category or Destination
-                let catDestHtml = '';
-                if (t.type === 'transfer') {
-                    if (t.fromAccount === activeAccount.name) {
-                        catDestHtml = `<span style="font-weight: 500; color:var(--text-muted);"><i class="fa-solid fa-arrow-right-long" style="margin-right:4px;"></i> ${escapeHtml(t.toAccount)}</span>`;
-                    } else {
-                        catDestHtml = `<span style="font-weight: 500; color:var(--text-muted);"><i class="fa-solid fa-arrow-left-long" style="margin-right:4px;"></i> ${escapeHtml(t.fromAccount)}</span>`;
-                    }
-                } else {
-                    const catName = t.categoryName || 'Sem Categoria';
-                    catDestHtml = `<span class="badge-cat">${escapeHtml(catName)}</span>`;
-                }
-
-                // Type details
-                let typeIcon = 'fa-arrow-trend-down';
-                let typeClass = 'type-expense';
-                let amtClass = 'expense';
-                let prefixSymbol = '-';
-
-                if (t.type === 'income') {
-                    typeIcon = 'fa-arrow-trend-up';
-                    typeClass = 'type-income';
-                    amtClass = 'income';
-                    prefixSymbol = '+';
-                } else if (t.type === 'transfer') {
-                    typeIcon = 'fa-right-arrow-left';
-                    typeClass = 'type-transfer';
-                    
-                    // Determine if it was a debit or credit for the active account
-                    if (t.fromAccount === activeAccount.name) {
-                        amtClass = 'expense';
-                        prefixSymbol = '-';
-                    } else {
-                        amtClass = 'income';
-                        prefixSymbol = '+';
-                    }
-                }
-
-                // Currency formatting
-                const rawAmt = t.amount;
-                const amtFormatted = window.formatMoney(rawAmt, t.currency);
-
-                // Check if it's a credit card bill payment
-                const isBillPayment = t.type === 'transfer' && (t.billId || (t.idempotencyKey && t.idempotencyKey.startsWith('billpay-')) || (t.description && t.description.startsWith('Bill payment:')));
-
-                // Edit function call
-                const editCall = `openEditTxModal('${t.id}')`;
-
-                tr.innerHTML = `
-                    <td class="col-date">${dateStr}</td>
-                    <td class="col-desc">
-                        <div>${escapeHtml(t.description)}</div>
-                        ${t.tags && t.tags.length > 0 ? `<div style="margin-top: 4px; display:flex; gap: 4px; flex-wrap:wrap;">${t.tags.map(tag => `<span class="badge-cat" style="font-size:0.7rem; padding:1px 4px; border-radius:4px; color:#c084fc; border-color:rgba(192, 132, 252, 0.2); background:rgba(192, 132, 252, 0.05);"><i class="fa-solid fa-tag" style="font-size:0.6rem;"></i> ${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
-                    </td>
-                    <td>${catDestHtml}</td>
-                    <td style="text-align: center;">
-                        <span class="badge-type-icon ${typeClass}" title="${t.type === 'income' ? 'Receita' : (t.type === 'transfer' ? 'Transferência' : 'Despesa')}">
-                            <i class="fa-solid ${typeIcon}"></i>
-                        </span>
-                    </td>
-                    <td class="amount-cell ${amtClass}">${prefixSymbol} ${amtFormatted}</td>
-                    <td style="text-align: center;">
-                        <div class="actions-cell">
-                            <button class="action-btn btn-edit-icon" title="${isBillPayment ? 'Pagamento de fatura não editável' : 'Editar'}" onclick="${editCall}" ${isBillPayment ? 'disabled' : ''}>
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <button class="action-btn btn-delete-icon" title="${isBillPayment ? 'Pagamento de fatura não excluível por aqui' : 'Excluir'}" onclick="deleteTx('${t.id}', '${escapeJsAttr(t.description)}')" ${isBillPayment ? 'disabled' : ''}>
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
-                `;
-                tableBody.appendChild(tr);
-            });
-        }
-
-        // Helper to update active segmented button control
-        function setTransactionType(prefix, type) {
-            document.getElementById(`${prefix}-type`).value = type;
-            const control = document.getElementById(`${prefix}-type-control`);
-            if (control) {
-                control.querySelectorAll('.segmented-btn').forEach(btn => {
-                    btn.classList.remove('active');
-                    if (btn.classList.contains(type)) {
-                        btn.classList.add('active');
-                    }
-                });
-            }
-        }
-
-        // Open modal to Add transaction
-        function openAddTxModal() {
-            document.getElementById('form-add-tx').reset();
-            
-            // Set transaction type back to default
-            setTransactionType('add', 'expense');
-            
-            // Set default date to 1st of selected reference month
-            const month = parseInt(monthSelect.value);
-            const year = parseInt(yearSelect.value);
-            setDateInputValue('add-date', `${year}-${String(month).padStart(2,'0')}-01`);
-
-            // Default autocomplete comboboxes value pre-selection
-            if (activeAccount) {
-                setSearchableSelectValue('add-account-wrapper', activeAccount.name);
-            } else {
-                setSearchableSelectValue('add-account-wrapper', '');
-            }
-            
-            setSearchableSelectValue('add-category-wrapper', '');
-            document.getElementById('add-note').value = '';
-
-            openModal('modal-add-tx');
-        }
-
-        // Add Transaction submit
-        async function handleAddTxSubmit(e) {
-            e.preventDefault();
-
-            const desc = document.getElementById('add-desc').value;
-            const amt = parseFloat(document.getElementById('add-amount').value);
-            const dt = document.getElementById('add-date').value;
-            const type = document.getElementById('add-type').value;
-            
-            // Read from hidden fields
-            const accName = document.getElementById('add-account').value;
-            const cat = document.getElementById('add-category').value;
-            const note = document.getElementById('add-note').value;
-
-            if (!accName) {
-                showToast("Por favor, selecione uma conta válida.", "error");
-                return;
-            }
-            if (!cat) {
-                showToast("Por favor, selecione uma categoria válida.", "error");
-                return;
-            }
-
-            const payload = {
-                description: desc,
-                amount: amt,
-                date: dt,
-                account: accName,
-                category: cat,
-                note: note,
-                idempotencyKey: `${type}-${dt}-${desc}-${amt}-${Math.random().toString(36).substr(2, 9)}`
-            };
-
-            closeModal('modal-add-tx');
-            txLoading.classList.add('active');
-            accountsLoading.classList.add('active');
-
-            const endpoint = type === 'income' ? '/api/accounts/income' : '/api/accounts/expenses';
-
-            try {
-                const res = await fetch(endpoint, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if (!res.ok) {
-                    const errRes = await res.json();
-                    throw new Error(errRes.error?.message || "Falha ao criar transação");
-                }
-
-                showToast(`Lançamento "${desc}" criado com sucesso!`, 'success');
-                await loadBalances();
-            } catch (err) {
-                console.error("Add transaction error", err);
-                showToast(`Erro ao adicionar: ${err.message}`, 'error');
-            } finally {
-                txLoading.classList.remove('active');
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // Open Transfer Modal
-        function openAddTransferModal() {
-            document.getElementById('form-add-transfer').reset();
-            
-            // Default date
-            const month = parseInt(monthSelect.value);
-            const year = parseInt(yearSelect.value);
-            setDateInputValue('tf-date', `${year}-${String(month).padStart(2,'0')}-01`);
-
-            if (activeAccount) {
-                setSearchableSelectValue('tf-from-wrapper', activeAccount.name);
-            } else {
-                setSearchableSelectValue('tf-from-wrapper', '');
-            }
-            setSearchableSelectValue('tf-to-wrapper', '');
-            document.getElementById('tf-desc').value = '';
-
-            handleTransferSourceChange();
-            openModal('modal-add-transfer');
-        }
-
-        // Restrict Destination Account (To) dropdown based on Source Account (From) currency
-        function handleTransferSourceChange() {
-            const sourceName = document.getElementById('tf-from').value;
-            const sourceAcc = accounts.find(a => a.name === sourceName);
-            const toWrapper = document.getElementById('tf-to-wrapper');
-
-            if (!sourceAcc || !toWrapper) return;
-
-            // Only accounts sharing the SAME currency and not source account itself
-            const validDestinations = accounts
-                .filter(a => a.name !== sourceName && a.currency === sourceAcc.currency)
-                .map(a => a.name);
-            
-            // Update searchable select autocomplete options dynamically
-            if (toWrapper.updateOptionsList) {
-                toWrapper.updateOptionsList(validDestinations);
-            }
-            
-            // Clear destination text if it doesn't match the new valid list
-            const currentToVal = document.getElementById('tf-to').value;
-            if (!validDestinations.includes(currentToVal)) {
-                setSearchableSelectValue('tf-to-wrapper', '');
-            }
-        }
-
-        // Add Transfer Submit
-        async function handleAddTransferSubmit(e) {
-            e.preventDefault();
-
-            const fromAcc = document.getElementById('tf-from').value;
-            const toAcc = document.getElementById('tf-to').value;
-            const amount = parseFloat(document.getElementById('tf-amount').value);
-            const date = document.getElementById('tf-date').value;
-            const desc = document.getElementById('tf-desc').value;
-
-            if (!fromAcc) {
-                showToast("Por favor, selecione uma conta de origem.", "error");
-                return;
-            }
-            if (!toAcc) {
-                showToast("Por favor, selecione uma conta de destino válida sharing a mesma moeda.", "error");
-                return;
-            }
-
-            const payload = {
-                from: fromAcc,
-                to: toAcc,
-                amount: amount,
-                date: date,
-                description: desc || `Transferência de ${fromAcc} para ${toAcc}`,
-                idempotencyKey: `transfer_${Date.now()}`
-            };
-
-            closeModal('modal-add-transfer');
-            txLoading.classList.add('active');
-            accountsLoading.classList.add('active');
-
-            try {
-                const res = await fetch('/api/transfers', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if (!res.ok) {
-                    const errRes = await res.json();
-                    throw new Error(errRes.error?.message || "Erro ao efetuar transferência");
-                }
-
-                showToast(`Transferência efetuada com sucesso!`, 'success');
-                await loadBalances();
-            } catch (err) {
-                console.error("Transfer error", err);
-                showToast(`Erro ao transferir: ${err.message}`, 'error');
-            } finally {
-                txLoading.classList.remove('active');
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // Open edit transaction modal
-        function openEditTxModal(id) {
-            document.getElementById('form-edit-tx').reset();
-            
-            const t = transactions.find(tx => tx.id === id);
-            if (!t) return;
-
-            document.getElementById('edit-id').value = t.id;
-            document.getElementById('edit-desc').value = t.description;
-            document.getElementById('edit-amount').value = t.amount;
-            setDateInputValue('edit-date', t.date);
-            document.getElementById('edit-note').value = t.note || '';
-
-            const editTypeSel = document.getElementById('edit-type');
-
-            if (t.type === 'transfer') {
-                // Simplify for transfer: hide account and category selection fields since transfers link multiple accounts
-                document.getElementById('edit-type-container').style.display = 'none';
-                document.getElementById('edit-account-container').style.display = 'none';
-                document.getElementById('edit-category-container').style.display = 'none';
-                document.getElementById('edit-transfer-note').style.display = 'block';
-            } else {
-                document.getElementById('edit-type-container').style.display = 'flex';
-                document.getElementById('edit-account-container').style.display = 'flex';
-                document.getElementById('edit-category-container').style.display = 'flex';
-                document.getElementById('edit-transfer-note').style.display = 'none';
-
-                // Pre-select type
-                setTransactionType('edit', t.type);
-
-                // Pre-select searchable values
-                setSearchableSelectValue('edit-account-wrapper', t.accountName || activeAccount.name);
-                setSearchableSelectValue('edit-category-wrapper', t.categoryName || '');
-            }
-
-            openModal('modal-edit-tx');
-        }
-
-        // Edit Transaction Submit
-        async function handleEditTxSubmit(e) {
-            e.preventDefault();
-
-            const txId = document.getElementById('edit-id').value;
-            const desc = document.getElementById('edit-desc').value;
-            const amt = parseFloat(document.getElementById('edit-amount').value);
-            const dt = document.getElementById('edit-date').value;
-            const note = document.getElementById('edit-note').value;
-
-            // Find current type in state
-            const targetTx = transactions.find(t => t.id === txId);
-            const isTransfer = targetTx && targetTx.type === 'transfer';
-
-            const payload = {
-                id: txId,
-                description: desc,
-                amount: amt,
-                date: dt,
-                note: note
-            };
-
-            if (!isTransfer) {
-                const accVal = document.getElementById('edit-account').value;
-                const catVal = document.getElementById('edit-category').value;
-
-                if (!accVal) {
-                    showToast("Por favor, selecione uma conta válida.", "error");
-                    return;
-                }
-                if (!catVal) {
-                    showToast("Por favor, selecione uma categoria válida.", "error");
-                    return;
-                }
-
-                payload.type = document.getElementById('edit-type').value;
-                payload.category = catVal;
-                payload.account = accVal;
-            }
-
-            closeModal('modal-edit-tx');
-            txLoading.classList.add('active');
-            accountsLoading.classList.add('active');
-
-            try {
-                const res = await fetch(`/api/accounts/transactions/${txId}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if (!res.ok) {
-                    const errRes = await res.json();
-                    throw new Error(errRes.error?.message || "Erro ao salvar alterações");
-                }
-
-                showToast("Lançamento atualizado com sucesso!", "success");
-                await loadBalances();
-            } catch (err) {
-                console.error("Edit transaction error", err);
-                showToast(`Erro ao editar: ${err.message}`, "error");
-            } finally {
-                txLoading.classList.remove('active');
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // Delete Transaction
-        async function deleteTx(id, description) {
-            if (!confirm(`Deseja realmente excluir permanentemente a movimentação "${description}"?`)) {
-                return;
-            }
-
-            txLoading.classList.add('active');
-            accountsLoading.classList.add('active');
-
-            try {
-                const res = await fetch(`/api/accounts/transactions/${id}?confirm=true`, {
-                    method: 'DELETE'
-                });
-
-                if (!res.ok) throw new Error("Erro ao deletar transação do servidor");
-
-                showToast(`Lançamento "${description}" removido com sucesso!`, 'success');
-                await loadBalances();
-            } catch (err) {
-                console.error("Deletion error:", err);
-                showToast(`Erro ao excluir: ${err.message}`, 'error');
-            } finally {
-                txLoading.classList.remove('active');
-                accountsLoading.classList.remove('active');
-            }
-        }
-
-        // HTML escaping
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;")
-                      .replace(/</g, "&lt;")
-                      .replace(/>/g, "&gt;")
-                      .replace(/"/g, "&quot;")
-                      .replace(/'/g, "&#039;");
-        }
-
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). JS-escaping backslash+quote
-        // alone is not enough: the outer onclick="..." attribute is double-quoted, and the HTML
-        // parser (which finds the attribute's closing quote before any JS is parsed) doesn't
-        // understand a JS \" escape — a raw '"' still ends the attribute early. HTML-escaping the
-        // JS-escaped result closes that gap too.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
-
-        // Event listeners
-        monthSelect.addEventListener('change', loadBalances);
-        yearSelect.addEventListener('change', loadBalances);
-
-        // Initialize flatpickr on date inputs
-        
-// Translation engine and dictionaries
-var TRANSLATIONS = {
+(function () {
+window.accountsPage = {
+    selectAccountTypeFilter: selectAccountTypeFilter,
+    openAddTxModal: openAddTxModal,
+    openAddTransferModal: openAddTransferModal,
+    renderTransactionsTable: renderTransactionsTable,
+    toggleSort: toggleSort,
+    closeModal: closeModal,
+    setTransactionType: setTransactionType,
+    openEditTxModal: openEditTxModal,
+    deleteTx: deleteTx,
+    handleAddTxSubmit: handleAddTxSubmit,
+    handleAddTransferSubmit: handleAddTransferSubmit,
+    handleEditTxSubmit: handleEditTxSubmit,
+};
+window.onAppDataChanged = handleAppDataChanged;
+
+const TRANSLATIONS = {
     en: {
-        // Sidebar Menu
-        tooltip_overview: "Overview",
-        tooltip_pending: "Pending",
-        tooltip_comparative: "Comparative",
-        tooltip_projections: "Projections",
-        tooltip_accounts: "Bank Accounts",
-        tooltip_cards: "Credit Cards",
-        menu_categories: "Categories",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
+        page_title: "Accounts & Cash Flow",
+        page_subtitle: "Track current and projected balances, account statements and transfers",
+        reference_label: "Reference:",
+        year_label: "Year",
         january: "January", february: "February", march: "March", april: "April", may: "May", june: "June",
         july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
-        
-        // General UI terms
-        reference_label: "Reference:",
-        day_sun: "Sun", day_mon: "Mon", day_tue: "Tue", day_wed: "Wed", day_thu: "Thu", day_fri: "Fri", day_sat: "Sat",
-        paid: "Paid", unpaid: "Unpaid", active: "Active", inactive: "Inactive",
-        
-        // Overview Dashboard
-        overview_title: "Overview",
-        overview_subtitle: "Monthly financial summary, calendar, and quick shortcuts",
-        accounts_balance: "Accounts Balance",
-        expenses_month: "Expenses this Month",
-        card_bills: "Credit Card Bills",
-        incomes_month: "Incomes this Month",
-        final_projection: "Final Projection:",
-        recent_transactions: "Recent Transactions",
-        due_calendar: "Daily Flow & Dues",
-        expenses_distribution: "Expenses Distribution",
-        quick_shortcuts: "Quick Shortcuts",
-        new_transaction: "New Transaction",
-        new_transfer: "New Transfer",
-        new_category: "New Category",
-        new_card: "New Card",
-        new_account: "New Account",
-        no_expenses_month: "No expenses recorded this month.",
-        no_recent_transactions: "No recent transactions found.",
-        no_dues_period: "No transactions due in this period.",
-        income: "Income",
-        expense: "Expense",
-        paid_reconciled: "Paid / Reconciled",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Recurring & Installment Projections",
-        projections_subtitle: "Advanced visual mapping and projection of active recurrences and installments for the next months",
-        projection_label: "Projection:",
-        months_3: "3 Months",
-        months_6: "6 Months",
-        months_9: "9 Months",
-        months_12: "12 Months",
-        heatmap_income_title: "Recurrent / Installment Incomes",
-        heatmap_expense_title: "Recurrent / Installment Expenses",
-        total: "Total",
-        no_recurrent_incomes: "No active recurrent or installment incomes in the selected semester.",
-        no_recurrent_expenses: "No active recurrent or installment expenses in the selected semester.",
-        modal_details_title: "Projection Breakdown",
-        modal_details_subtitle: "Details of projected transactions for the category and month",
-        col_date: "Date",
-        col_desc: "Description",
-        col_value: "Value",
-        col_status: "Status",
-        btn_close: "Close",
-        
-        // Comparative Dashboard
-        comparative_title: "Comparative Dashboard",
-        comparative_subtitle: "Analysis and comparison of monthly incomes vs expenses, and category limits",
-        month_summary_title: "Month Summary",
-        cat_spending_title: "Spending by Category",
-        card_limits_title: "Category Budgets & Limits",
-        col_category: "Category",
-        col_limit: "Budget Limit",
-        col_spent: "Spent",
-        col_status_limit: "Status",
-        col_percentage: "Percentage",
-        within_limit: "Within Limit",
-        exceeded: "Exceeded",
-        reception: "Incomes",
-        deduction: "Expenses",
-        net_balance: "Net Balance",
-        performance: "Financial Health",
-        no_spending_month: "No category spend recorded this month.",
-        
-        // Accounts Dashboard
         accounts_title: "Bank Accounts",
-        accounts_subtitle: "Manage accounts, checking balances, and reviewing statements",
+        pill_all: "All accounts",
+        type_checking: "Checking",
+        type_savings: "Savings",
+        type_investment: "Invest.",
+        type_wallet: "Wallet",
         active_account_statement: "Account Statement",
-        btn_new_transaction: "New Transaction",
+        statement_of: "Statement of {name}",
+        btn_new_tx: "New Transaction",
         btn_new_transfer: "New Transfer",
-        search_description_placeholder: "Type to search...",
+        filter_search_label: "Search",
+        filter_search_placeholder: "Type to filter...",
         filter_type_label: "Type",
-        filter_type_all: "All",
-        filter_type_income: "Incomes",
+        filter_all: "All",
+        filter_type_income: "Income",
         filter_type_expense: "Expenses",
+        filter_type_transfer: "Transfers",
+        filter_category_label: "Category",
+        filter_all_categories: "All",
+        col_date: "Date",
+        col_description: "Description",
+        col_category_destination: "Category / Destination",
+        col_type: "Type",
+        col_amount: "Amount",
         col_actions: "Actions",
-        action_confirm: "Confirm",
+        empty_transactions: "No transactions found for the selected filters.",
+        empty_accounts: "No accounts found.",
+        uncategorized: "Uncategorized",
+        nw_label: "Consolidated Net Worth",
+        nw_excluded_one: "{count} account without an exchange rate",
+        nw_excluded_other: "{count} accounts without an exchange rate",
+        projected_prefix: "Projected:",
+        rate_stale_title: "Outdated exchange rate",
+        rate_missing: "No exchange rate",
+        type_expense: "Expense",
+        type_income: "Income",
+        type_transfer: "Transfer",
         action_edit: "Edit",
         action_delete: "Delete",
-        no_transactions_account: "No transactions recorded for this account in the selected month.",
-        confirm_delete_title: "Are you sure you want to permanently delete this transaction?",
-        modal_new_tx_title: "New Transaction",
-        modal_new_transfer_title: "New Transfer",
-        label_account: "Account",
+        bill_payment_not_editable: "A credit card bill payment cannot be edited",
+        bill_payment_not_deletable: "A credit card bill payment cannot be deleted here",
+        btn_close: "Close",
+        btn_cancel: "Cancel",
         label_description: "Description",
-        label_value: "Value",
+        placeholder_description: "E.g. Salary",
+        label_amount: "Amount",
+        placeholder_amount: "0.00",
         label_date: "Date",
-        label_category: "Category / Subcategory",
         label_type: "Type",
-        label_status: "Status",
-        status_pending: "Pending",
-        status_confirmed: "Paid / Confirmed",
-        btn_cancel: "Cancel",
-        btn_save: "Save",
-        label_origin: "Origin Account",
-        label_destination: "Destination Account",
-        
-        // Pending Dashboard
-        pending_title: "Pending Transactions",
-        pending_subtitle: "Monitoring and quick confirmation of pending or future transactions",
-        pending_kpi_total: "Total Pending",
-        pending_kpi_incomes: "Pending Incomes",
-        pending_kpi_expenses: "Pending Expenses",
-        pending_chart_incomes: "Pending Incomes Trend",
-        pending_chart_expenses: "Pending Expenses Trend",
-        btn_confirm: "Confirm",
-        btn_edit: "Edit",
-        btn_delete: "Delete",
-        no_pending_transactions: "No pending transactions found for this period.",
-        toast_success_confirm: "Transaction confirmed successfully!",
-        
-        // Categories Dashboard
-        categories_title: "Category Management",
-        categories_subtitle: "Visualize, search, and manage categories and subcategories in a clean tree list",
-        btn_new_category: "New Category",
-        search_category_placeholder: "Search categories...",
-        col_type: "Type",
-        col_actions_cat: "Actions",
-        subcategories_label: "Subcategories",
-        no_subcategories: "No subcategories registered.",
-        modal_new_cat_title: "New Category",
-        modal_new_subcat_title: "New Subcategory",
-        label_name: "Name",
-        label_color: "Color",
-        label_parent_category: "Parent Category (Read-Only)",
-        toast_success_cat: "Category created successfully!",
-        toast_success_subcat: "Subcategory created successfully!",
-        
-        // Cards Dashboard
-        cards_title: "Credit Cards",
-        cards_subtitle: "Manage credit cards, credit limits, and statement history",
-        card_bill_details: "Card Bill Details",
-        btn_pay_bill: "Pay Bill",
-        btn_revert_payment: "Revert Payment",
-        bill_status: "Bill Status:",
-        status_open: "Open",
-        status_closed: "Closed",
-        status_paid: "Paid",
-        no_card_transactions: "No transactions recorded for this card bill in the selected cycle.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Dashboards Monitor",
-        dashboards_subtitle: "List, view source, and upload patty dashboards",
-        col_dashboard: "Dashboard",
-        col_last_update: "Last Updated",
-        btn_view_source: "View Source",
-        btn_download: "Download",
-        upload_new_dashboard: "Upload New Dashboard",
-        placeholder_dashboard_name: "Dashboard Name (e.g. pending)",
-        upload_instructions: "Select or drop HTML file here to upload",
-        btn_upload: "Upload",
-        modal_source_title: "HTML Source Code",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Tag Management",
-        tags_subtitle: "Manage tags to label and organize your transactions",
-        panel_title_tags: "Active Tags",
-        btn_new_tag: "New Tag",
-        label_tag_name: "Tag Name",
-        placeholder_tag_name: "E.g. work, travel, refund",
-        empty_tags_message: "No tags registered.",
-        btn_save: "Save",
-        btn_cancel: "Cancel",
-        toast_success_tag_created: 'Tag "{name}" created successfully!',
-        toast_success_tag_deleted: 'Tag "{name}" deleted successfully!',
-        confirm_delete_tag: 'Are you sure you want to delete tag "{name}"?\n(This action will remove the tag from all linked transactions)'
+        label_account: "Account",
+        label_category: "Category",
+        label_note: "Notes about this transaction",
+        placeholder_note: "Write notes about this transaction...",
+        placeholder_select_or_type: "Select or type...",
+        placeholder_select_account: "Select account...",
+        placeholder_select_category: "Select category...",
+        no_results: "No results found",
+        btn_create_tx: "Create Transaction",
+        label_from: "From account",
+        label_to: "To account",
+        placeholder_select_from: "Select source account...",
+        placeholder_select_to: "Select destination account...",
+        label_transfer_description: "Description / Note",
+        placeholder_transfer_description: "E.g. Monthly savings deposit",
+        btn_do_transfer: "Make Transfer",
+        transfer_default_description: "Transfer from {from} to {to}",
+        modal_edit_title: "Edit Transaction",
+        edit_transfer_note: "Transfer entry. Changing its accounts and category is restricted.",
+        btn_save_tx: "Save Transaction",
+        confirm_delete: 'Permanently delete the transaction "{description}"?',
+        toast_load_error: "Could not load the accounts.",
+        toast_categories_error: "Could not load the categories.",
+        toast_balances_error: "Could not load the account balances.",
+        toast_transactions_error: "Could not load the account's transactions.",
+        toast_pick_account: "Please select a valid account.",
+        toast_pick_category: "Please select a valid category.",
+        toast_pick_source: "Please select a source account.",
+        toast_pick_destination: "Please select a destination account in the same currency.",
+        toast_tx_created: 'Transaction "{description}" created!',
+        toast_transfer_done: "Transfer completed!",
+        toast_tx_already_recorded: 'Transaction "{description}" was already recorded; nothing changed.',
+        toast_transfer_already_recorded: "This transfer was already recorded; nothing changed.",
+        toast_tx_updated: "Transaction updated!",
+        toast_tx_deleted: 'Transaction "{description}" removed!',
+        toast_add_error: "Could not add the transaction: {message}",
+        toast_transfer_error: "Could not transfer: {message}",
+        toast_edit_error: "Could not save the changes: {message}",
+        toast_delete_error: "Could not delete: {message}",
+        error_add_fallback: "The server did not accept the transaction.",
+        error_transfer_fallback: "The server did not accept the transfer.",
+        error_edit_fallback: "The server did not accept the changes.",
+        error_delete_fallback: "The server did not delete the transaction.",
+        date_picker_format: "m/d/Y",
+        picker_scroll_title: "Scroll to increment",
+        picker_toggle_title: "Click to toggle",
+        picker_month_label: "Month",
+        picker_year_label: "Year",
+        picker_hour_label: "Hour",
+        picker_minute_label: "Minute",
+        picker_range_separator: " to ",
+        picker_week_abbreviation: "Wk"
     },
     pt: {
-        // Sidebar Menu
-        tooltip_overview: "Visão Geral",
-        tooltip_pending: "Pendentes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Projeções",
-        tooltip_accounts: "Contas Bancárias",
-        tooltip_cards: "Cartões de Crédito",
-        menu_categories: "Categorias",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
+        page_title: "Contas & Fluxo de Caixa",
+        page_subtitle: "Monitore saldos atuais e projetados, extratos de movimentações e realize transferências",
+        reference_label: "Referência:",
+        year_label: "Ano",
         january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril", may: "Maio", june: "Junho",
         july: "Julho", august: "Agosto", september: "Setembro", october: "Outubro", november: "Novembro", december: "Dezembro",
-        
-        // General UI terms
-        reference_label: "Referência:",
-        day_sun: "Dom", day_mon: "Seg", day_tue: "Ter", day_wed: "Qua", day_thu: "Qui", day_fri: "Sex", day_sat: "Sáb",
-        paid: "Pago", unpaid: "Não Pago", active: "Ativo", inactive: "Inativo",
-        
-        // Overview Dashboard
-        overview_title: "Visão Geral",
-        overview_subtitle: "Consolidado financeiro mensal, calendário e atalhos rápidos",
-        accounts_balance: "Saldo em Contas",
-        expenses_month: "Despesas do Mês",
-        card_bills: "Faturas de Cartão",
-        incomes_month: "Receitas do Mês",
-        final_projection: "Projeção Final:",
-        recent_transactions: "Lançamentos Recentes",
-        due_calendar: "Fluxo Diário",
-        expenses_distribution: "Distribuição de Despesas",
-        quick_shortcuts: "Atalhos Rápidos",
-        new_transaction: "Novo Lançamento",
-        new_transfer: "Nova Transferência",
-        new_category: "Nova Categoria",
-        new_card: "Novo Cartão",
-        new_account: "Nova Conta",
-        no_expenses_month: "Sem despesas registradas neste mês.",
-        no_recent_transactions: "Nenhuma transação recente encontrada.",
-        no_dues_period: "Sem vencimentos neste período.",
-        income: "Receita",
-        expense: "Despesa",
-        paid_reconciled: "Pago / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Projeção de Recorrências e Parcelas",
-        projections_subtitle: "Mapeamento visual avançado e projeção de recorrências e parcelas ativas para os próximos meses",
-        projection_label: "Projeção:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Receitas Recorrentes / Parceladas",
-        heatmap_expense_title: "Despesas Recorrentes / Parceladas",
-        total: "Total",
-        no_recurrent_incomes: "Nenhuma receita recorrente/parcelada ativa no semestre.",
-        no_recurrent_expenses: "Nenhuma despesa recorrente/parcelada ativa no semestre.",
-        modal_details_title: "Detalhamento de Projeções",
-        modal_details_subtitle: "Detalhes das transações projetadas para a categoria e mês",
-        col_date: "Data",
-        col_desc: "Descrição",
-        col_value: "Valor",
-        col_status: "Status",
-        btn_close: "Fechar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análise e comparação mensal de receitas vs despesas e limites por categoria",
-        month_summary_title: "Resumo do Mês",
-        cat_spending_title: "Gastos por Categoria",
-        card_limits_title: "Orçamentos e Limites de Categorias",
-        col_category: "Categoria",
-        col_limit: "Limite de Orçamento",
-        col_spent: "Gasto",
-        col_status_limit: "Status",
-        col_percentage: "Porcentagem",
-        within_limit: "Dentro do Limite",
-        exceeded: "Excedido",
-        reception: "Receitas",
-        deduction: "Despesas",
-        net_balance: "Saldo Líquido",
-        performance: "Saúde Financeira",
-        no_spending_month: "Sem despesas registradas por categoria neste mês.",
-        
-        // Accounts Dashboard
-        accounts_title: "Minhas Contas",
-        accounts_subtitle: "Gerencie contas, consulte saldos e revise extratos",
-        active_account_statement: "Extrato de Conta",
-        btn_new_transaction: "Novo Lançamento",
+        accounts_title: "Contas Bancárias",
+        pill_all: "Todas as contas",
+        type_checking: "Corrente",
+        type_savings: "Poupança",
+        type_investment: "Invest.",
+        type_wallet: "Carteira",
+        active_account_statement: "Extrato da Conta",
+        statement_of: "Extrato de {name}",
+        btn_new_tx: "Novo Lançamento",
         btn_new_transfer: "Nova Transferência",
-        search_description_placeholder: "Digite para filtrar...",
+        filter_search_label: "Buscar",
+        filter_search_placeholder: "Digite para filtrar...",
         filter_type_label: "Tipo",
-        filter_type_all: "Todos",
+        filter_all: "Todos",
         filter_type_income: "Receitas",
         filter_type_expense: "Despesas",
+        filter_type_transfer: "Transferências",
+        filter_category_label: "Categoria",
+        filter_all_categories: "Todas",
+        col_date: "Data",
+        col_description: "Descrição",
+        col_category_destination: "Categoria / Destino",
+        col_type: "Tipo",
+        col_amount: "Valor",
         col_actions: "Ações",
-        action_confirm: "Confirmar",
+        empty_transactions: "Nenhuma transação encontrada para os filtros selecionados.",
+        empty_accounts: "Nenhuma conta encontrada.",
+        uncategorized: "Sem Categoria",
+        nw_label: "Patrimônio Consolidado",
+        nw_excluded_one: "{count} conta sem cotação",
+        nw_excluded_other: "{count} contas sem cotação",
+        projected_prefix: "Proj:",
+        rate_stale_title: "Cotação desatualizada",
+        rate_missing: "Sem cotação",
+        type_expense: "Despesa",
+        type_income: "Receita",
+        type_transfer: "Transferência",
         action_edit: "Editar",
         action_delete: "Excluir",
-        no_transactions_account: "Nenhum lançamento nesta conta para o mês selecionado.",
-        confirm_delete_title: "Deseja excluir definitivamente a transação?",
-        modal_new_tx_title: "Novo Lançamento",
-        modal_new_transfer_title: "Nova Transferência",
-        label_account: "Conta",
+        bill_payment_not_editable: "Pagamento de fatura não editável",
+        bill_payment_not_deletable: "Pagamento de fatura não excluível por aqui",
+        btn_close: "Fechar",
+        btn_cancel: "Cancelar",
         label_description: "Descrição",
-        label_value: "Valor",
+        placeholder_description: "Ex: Salário",
+        label_amount: "Valor",
+        placeholder_amount: "0,00",
         label_date: "Data",
-        label_category: "Categoria / Subcategoria",
         label_type: "Tipo",
-        label_status: "Status",
-        status_pending: "Pendente",
-        status_confirmed: "Pago / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Salvar",
-        label_origin: "Conta Origem",
-        label_destination: "Conta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transações Pendentes",
-        pending_subtitle: "Monitoramento e confirmação rápida de lançamentos pendentes ou futuros",
-        pending_kpi_total: "Total Pendente",
-        pending_kpi_incomes: "Receitas Pendentes",
-        pending_kpi_expenses: "Despesas Pendentes",
-        pending_chart_incomes: "Tendência de Receitas Pendentes",
-        pending_chart_expenses: "Tendência de Despesas Pendentes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Excluir",
-        no_pending_transactions: "Nenhuma transação pendente encontrada para este período.",
-        toast_success_confirm: "Transação confirmada com sucesso!",
-        
-        // Categories Dashboard
-        categories_title: "Gerenciamento de Categorias",
-        categories_subtitle: "Visualize, pesquise e gerencie categorias e subcategorias em árvore",
-        btn_new_category: "Nova Categoria",
-        search_category_placeholder: "Pesquisar categorias...",
-        col_type: "Tipo",
-        col_actions_cat: "Ações",
-        subcategories_label: "Subcategorias",
-        no_subcategories: "Nenhuma subcategoria cadastrada.",
-        modal_new_cat_title: "Nova Categoria",
-        modal_new_subcat_title: "Nova Subcategoria",
-        label_name: "Nome",
-        label_color: "Cor",
-        label_parent_category: "Categoria Pai (Somente Leitura)",
-        toast_success_cat: "Categoria criada com sucesso!",
-        toast_success_subcat: "Subcategoria criada com sucesso!",
-        
-        // Cards Dashboard
-        cards_title: "Cartões de Crédito",
-        cards_subtitle: "Gerencie cartões de crédito, limites e histórico de faturas",
-        card_bill_details: "Detalhamento de Fatura",
-        btn_pay_bill: "Pagar Fatura",
-        btn_revert_payment: "Estornar Pagamento",
-        bill_status: "Status da Fatura:",
-        status_open: "Aberta",
-        status_closed: "Fechada",
-        status_paid: "Paga",
-        no_card_transactions: "Nenhuma transação registrada nesta fatura para o ciclo selecionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Monitor de Dashboards",
-        dashboards_subtitle: "Liste, visualize o código fonte e envie dashboards para o servidor do patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Atualização",
-        btn_view_source: "Ver Código",
-        btn_download: "Baixar HTML",
-        upload_new_dashboard: "Enviar Novo Dashboard",
-        placeholder_dashboard_name: "Nome do Dashboard (ex: pending)",
-        upload_instructions: "Selecione ou solte o arquivo HTML aqui para upload",
-        btn_upload: "Fazer Upload",
-        modal_source_title: "Código Fonte HTML",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Gerenciar Tags",
-        tags_subtitle: "Gerencie as tags utilizadas para rotular e categorizar suas transações",
-        panel_title_tags: "Tags Ativas",
-        btn_new_tag: "Nova Tag",
-        label_tag_name: "Nome da Tag",
-        placeholder_tag_name: "Ex: trabalho, viagem, reembolso",
-        empty_tags_message: "Nenhuma tag cadastrada.",
-        btn_save: "Salvar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: 'Tag "{name}" criada com sucesso!',
-        toast_success_tag_deleted: 'Tag "{name}" excluída com sucesso!',
-        confirm_delete_tag: 'Deseja realmente excluir a tag "{name}"?\n(Esta ação removerá a tag de todas as transações vinculadas)'
+        label_account: "Conta",
+        label_category: "Categoria",
+        label_note: "Observações da transação",
+        placeholder_note: "Escreva observações sobre este lançamento...",
+        placeholder_select_or_type: "Selecione ou digite...",
+        placeholder_select_account: "Selecione a conta...",
+        placeholder_select_category: "Selecione a categoria...",
+        no_results: "Nenhum resultado encontrado",
+        btn_create_tx: "Criar Lançamento",
+        label_from: "Conta de origem",
+        label_to: "Conta de destino",
+        placeholder_select_from: "Selecione a conta de origem...",
+        placeholder_select_to: "Selecione a conta de destino...",
+        label_transfer_description: "Descrição / Nota",
+        placeholder_transfer_description: "Ex: Aporte mensal na poupança",
+        btn_do_transfer: "Efetuar Transferência",
+        transfer_default_description: "Transferência de {from} para {to}",
+        modal_edit_title: "Editar Lançamento",
+        edit_transfer_note: "Lançamento de transferência. A alteração de contas e categoria é restrita.",
+        btn_save_tx: "Salvar Lançamento",
+        confirm_delete: 'Deseja realmente excluir permanentemente a movimentação "{description}"?',
+        toast_load_error: "Não foi possível carregar as contas.",
+        toast_categories_error: "Não foi possível carregar as categorias.",
+        toast_balances_error: "Não foi possível carregar os saldos das contas.",
+        toast_transactions_error: "Não foi possível carregar os lançamentos da conta.",
+        toast_pick_account: "Por favor, selecione uma conta válida.",
+        toast_pick_category: "Por favor, selecione uma categoria válida.",
+        toast_pick_source: "Por favor, selecione uma conta de origem.",
+        toast_pick_destination: "Por favor, selecione uma conta de destino na mesma moeda.",
+        toast_tx_created: 'Lançamento "{description}" criado com sucesso!',
+        toast_transfer_done: "Transferência efetuada com sucesso!",
+        toast_tx_already_recorded: 'O lançamento "{description}" já estava registrado; nada foi alterado.',
+        toast_transfer_already_recorded: "Esta transferência já estava registrada; nada foi alterado.",
+        toast_tx_updated: "Lançamento atualizado com sucesso!",
+        toast_tx_deleted: 'Lançamento "{description}" removido com sucesso!',
+        toast_add_error: "Erro ao adicionar: {message}",
+        toast_transfer_error: "Erro ao transferir: {message}",
+        toast_edit_error: "Erro ao editar: {message}",
+        toast_delete_error: "Erro ao excluir: {message}",
+        error_add_fallback: "O servidor não aceitou o lançamento.",
+        error_transfer_fallback: "O servidor não aceitou a transferência.",
+        error_edit_fallback: "O servidor não aceitou as alterações.",
+        error_delete_fallback: "O servidor não excluiu o lançamento.",
+        date_picker_format: "d/m/Y",
+        picker_scroll_title: "Role para alterar",
+        picker_toggle_title: "Clique para alternar",
+        picker_month_label: "Mês",
+        picker_year_label: "Ano",
+        picker_hour_label: "Hora",
+        picker_minute_label: "Minuto",
+        picker_range_separator: " até ",
+        picker_week_abbreviation: "Sem"
     },
     es: {
-        // Sidebar Menu
-        tooltip_overview: "Vista General",
-        tooltip_pending: "Pendientes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Proyecciones",
-        tooltip_accounts: "Cuentas Bancárias",
-        tooltip_cards: "Tarjetas de Crédito",
-        menu_categories: "Categorías",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
+        page_title: "Cuentas y Flujo de Caja",
+        page_subtitle: "Controla saldos actuales y proyectados, extractos de movimientos y realiza transferencias",
+        reference_label: "Referencia:",
+        year_label: "Año",
         january: "Enero", february: "Febrero", march: "Marzo", april: "Abril", may: "Mayo", june: "Junio",
         july: "Julio", august: "Agosto", september: "Septiembre", october: "Octubre", november: "Noviembre", december: "Diciembre",
-        
-        // General UI terms
-        reference_label: "Referencia:",
-        day_sun: "Dom", day_mon: "Lun", day_tue: "Mar", day_wed: "Mié", day_thu: "Jue", day_fri: "Vie", day_sat: "Sáb",
-        paid: "Pagado", unpaid: "No Pagado", active: "Activo", inactive: "Inactivo",
-        
-        // Overview Dashboard
-        overview_title: "Vista General",
-        overview_subtitle: "Resumen financiero mensual, calendario y accesos rápidos",
-        accounts_balance: "Saldo en Cuentas",
-        expenses_month: "Gastos del Mes",
-        card_bills: "Facturas de Tarjeta",
-        incomes_month: "Ingresos del Mes",
-        final_projection: "Proyección Final:",
-        recent_transactions: "Transacciones Recientes",
-        due_calendar: "Calendario de Pagos",
-        expenses_distribution: "Distribución de Gastos",
-        quick_shortcuts: "Accesos Rápidos",
-        new_transaction: "Nueva Transacción",
-        new_transfer: "Nueva Transferencia",
-        new_category: "Nueva Categoría",
-        new_card: "Nueva Tarjeta",
-        new_account: "Nueva Cuenta",
-        no_expenses_month: "No hay gastos registrados este mes.",
-        no_recent_transactions: "No se encontraron transacciones recientes.",
-        no_dues_period: "Sin vencimientos en este período.",
-        income: "Ingreso",
-        expense: "Gasto",
-        paid_reconciled: "Pagado / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Proyección de Recurrencias y Cuotas",
-        projections_subtitle: "Mapeo visual avanzado y proyección de recurrencias y cuotas activas para los próximos meses",
-        projection_label: "Proyección:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Ingresos Recurrentes / Cuotas",
-        heatmap_expense_title: "Gastos Recurrentes / Cuotas",
-        total: "Total",
-        no_recurrent_incomes: "Ningún ingreso recurrente o en cuotas activo en el semestre seleccionado.",
-        no_recurrent_expenses: "Ningún gasto recurrente o en cuotas activo en el semestre seleccionado.",
-        modal_details_title: "Detalle de Proyecciones",
-        modal_details_subtitle: "Detalles de transacciones proyectadas para la categoría y mes",
-        col_date: "Fecha",
-        col_desc: "Descripción",
-        col_value: "Valor",
-        col_status: "Estado",
-        btn_close: "Cerrar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análisis y comparación mensual de ingresos vs gastos y límites por categoría",
-        month_summary_title: "Resumen del Mes",
-        cat_spending_title: "Gastos por Categoría",
-        card_limits_title: "Presupuestos y Límites de Categorías",
-        col_category: "Categoría",
-        col_limit: "Límite de Presupuesto",
-        col_spent: "Gastado",
-        col_status_limit: "Estado",
-        col_percentage: "Porcentaje",
-        within_limit: "Dentro del Límite",
-        exceeded: "Excedido",
-        reception: "Ingresos",
-        deduction: "Gastos",
-        net_balance: "Saldo Neto",
-        performance: "Salud Financiera",
-        no_spending_month: "No hay gastos registrados por categoría este mes.",
-        
-        // Accounts Dashboard
         accounts_title: "Cuentas Bancarias",
-        accounts_subtitle: "Administre cuentas, consulte saldos y revise extractos",
-        active_account_statement: "Extracto de Cuenta",
-        btn_new_transaction: "Nueva Transacción",
+        pill_all: "Todas las cuentas",
+        type_checking: "Corriente",
+        type_savings: "Ahorros",
+        type_investment: "Invers.",
+        type_wallet: "Billetera",
+        active_account_statement: "Extracto de la Cuenta",
+        statement_of: "Extracto de {name}",
+        btn_new_tx: "Nuevo Movimiento",
         btn_new_transfer: "Nueva Transferencia",
-        search_description_placeholder: "Escriba para filtrar...",
+        filter_search_label: "Buscar",
+        filter_search_placeholder: "Escribe para filtrar...",
         filter_type_label: "Tipo",
-        filter_type_all: "Todos",
+        filter_all: "Todos",
         filter_type_income: "Ingresos",
         filter_type_expense: "Gastos",
+        filter_type_transfer: "Transferencias",
+        filter_category_label: "Categoría",
+        filter_all_categories: "Todas",
+        col_date: "Fecha",
+        col_description: "Descripción",
+        col_category_destination: "Categoría / Destino",
+        col_type: "Tipo",
+        col_amount: "Importe",
         col_actions: "Acciones",
-        action_confirm: "Confirmar",
+        empty_transactions: "No se encontraron transacciones para los filtros seleccionados.",
+        empty_accounts: "No se encontraron cuentas.",
+        uncategorized: "Sin categoría",
+        nw_label: "Patrimonio Consolidado",
+        nw_excluded_one: "{count} cuenta sin cotización",
+        nw_excluded_other: "{count} cuentas sin cotización",
+        projected_prefix: "Proy:",
+        rate_stale_title: "Cotización desactualizada",
+        rate_missing: "Sin cotización",
+        type_expense: "Gasto",
+        type_income: "Ingreso",
+        type_transfer: "Transferencia",
         action_edit: "Editar",
         action_delete: "Eliminar",
-        no_transactions_account: "No hay transacciones registradas en esta cuenta en el mes seleccionado.",
-        confirm_delete_title: "¿Está seguro de eliminar definitivamente esta transacción?",
-        modal_new_tx_title: "Nueva Transacción",
-        modal_new_transfer_title: "Nueva Transferencia",
-        label_account: "Cuenta",
+        bill_payment_not_editable: "El pago de una factura no se puede editar",
+        bill_payment_not_deletable: "El pago de una factura no se puede eliminar aquí",
+        btn_close: "Cerrar",
+        btn_cancel: "Cancelar",
         label_description: "Descripción",
-        label_value: "Valor",
+        placeholder_description: "Ej: Salario",
+        label_amount: "Importe",
+        placeholder_amount: "0,00",
         label_date: "Fecha",
-        label_category: "Categoría / Subcategoría",
         label_type: "Tipo",
-        label_status: "Estado",
-        status_pending: "Pendiente",
-        status_confirmed: "Pagado / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Guardar",
-        label_origin: "Cuenta Origen",
-        label_destination: "Cuenta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transacciones Pendientes",
-        pending_subtitle: "Monitoreo y confirmación rápida de transacciones pendientes o futuras",
-        pending_kpi_total: "Total Pendiente",
-        pending_kpi_incomes: "Ingresos Pendientes",
-        pending_kpi_expenses: "Gastos Pendientes",
-        pending_chart_incomes: "Tendencia de Ingresos Pendientes",
-        pending_chart_expenses: "Tendencia de Gastos Pendientes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Eliminar",
-        no_pending_transactions: "No se encontraron transacciones pendientes en este período.",
-        toast_success_confirm: "¡Transacción confirmada con éxito!",
-        
-        // Categories Dashboard
-        categories_title: "Gestión de Categorías",
-        categories_subtitle: "Visualice, busque y gestione categorías y subcategorías en árbol",
-        btn_new_category: "Nueva Categoría",
-        search_category_placeholder: "Buscar categorías...",
-        col_type: "Tipo",
-        col_actions_cat: "Acciones",
-        subcategories_label: "Subcategorías",
-        no_subcategories: "Ninguna subcategoría registrada.",
-        modal_new_cat_title: "Nueva Categoría",
-        modal_new_subcat_title: "Nueva Subcategoría",
-        label_name: "Nombre",
-        label_color: "Color",
-        label_parent_category: "Categoría Padre (Solo Lectura)",
-        toast_success_cat: "¡Categoría creada con éxito!",
-        toast_success_subcat: "¡Subcategoría creada con éxito!",
-        
-        // Cards Dashboard
-        cards_title: "Tarjetas de Crédito",
-        cards_subtitle: "Gestione tarjetas de crédito, límites y facturas",
-        card_bill_details: "Detalle de Factura",
-        btn_pay_bill: "Pagar Factura",
-        btn_revert_payment: "Revertir Pago",
-        bill_status: "Estado de la Factura:",
-        status_open: "Abierta",
-        status_closed: "Cerrada",
-        status_paid: "Pagada",
-        no_card_transactions: "Ninguna transacción registrada en esta factura para el ciclo seleccionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Gestor de Dashboards",
-        dashboards_subtitle: "Liste, vea el código fuente y suba dashboards al servidor de patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Actualización",
-        btn_view_source: "Ver Código",
-        btn_download: "Descargar HTML",
-        upload_new_dashboard: "Subir Nuevo Dashboard",
-        placeholder_dashboard_name: "Nombre del Dashboard (ej: pending)",
-        upload_instructions: "Seleccione o arrastre el archivo HTML aquí para subir",
-        btn_upload: "Subir Dashboard",
-        modal_source_title: "Código Fuente HTML",
-        
-        // Tags Management
-        menu_tags: "Etiquetas",
-        tags_title: "Administrar Etiquetas",
-        tags_subtitle: "Administre las etiquetas utilizadas para etiquetar y organizar sus transacciones",
-        panel_title_tags: "Etiquetas Activas",
-        btn_new_tag: "Nueva Etiqueta",
-        label_tag_name: "Nombre de la Etiqueta",
-        placeholder_tag_name: "Ej: trabajo, viaje, reembolso",
-        empty_tags_message: "No hay etiquetas registradas.",
-        btn_save: "Guardar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: '¡Etiqueta "{name}" creada con éxito!',
-        toast_success_tag_deleted: '¡Etiqueta "{name}" eliminada con éxito!',
-        confirm_delete_tag: '¿Realmente deseja eliminar la etiqueta "{name}"?\n(Esta acción eliminará la etiqueta de todas las transacciones vinculadas)'
+        label_account: "Cuenta",
+        label_category: "Categoría",
+        label_note: "Notas de la transacción",
+        placeholder_note: "Escribe notas sobre este movimiento...",
+        placeholder_select_or_type: "Selecciona o escribe...",
+        placeholder_select_account: "Selecciona la cuenta...",
+        placeholder_select_category: "Selecciona la categoría...",
+        no_results: "No se encontraron resultados",
+        btn_create_tx: "Crear Movimiento",
+        label_from: "Cuenta de origen",
+        label_to: "Cuenta de destino",
+        placeholder_select_from: "Selecciona la cuenta de origen...",
+        placeholder_select_to: "Selecciona la cuenta de destino...",
+        label_transfer_description: "Descripción / Nota",
+        placeholder_transfer_description: "Ej: Aporte mensual a ahorros",
+        btn_do_transfer: "Realizar Transferencia",
+        transfer_default_description: "Transferencia de {from} a {to}",
+        modal_edit_title: "Editar Movimiento",
+        edit_transfer_note: "Movimiento de transferencia. El cambio de cuentas y categoría está restringido.",
+        btn_save_tx: "Guardar Movimiento",
+        confirm_delete: '¿Desea eliminar definitivamente el movimiento "{description}"?',
+        toast_load_error: "No se pudieron cargar las cuentas.",
+        toast_categories_error: "No se pudieron cargar las categorías.",
+        toast_balances_error: "No se pudieron cargar los saldos de las cuentas.",
+        toast_transactions_error: "No se pudieron cargar los movimientos de la cuenta.",
+        toast_pick_account: "Por favor, selecciona una cuenta válida.",
+        toast_pick_category: "Por favor, selecciona una categoría válida.",
+        toast_pick_source: "Por favor, selecciona una cuenta de origen.",
+        toast_pick_destination: "Por favor, selecciona una cuenta de destino en la misma moneda.",
+        toast_tx_created: '¡Movimiento "{description}" creado con éxito!',
+        toast_transfer_done: "¡Transferencia realizada con éxito!",
+        toast_tx_already_recorded: 'El movimiento "{description}" ya estaba registrado; no se cambió nada.',
+        toast_transfer_already_recorded: "Esta transferencia ya estaba registrada; no se cambió nada.",
+        toast_tx_updated: "¡Movimiento actualizado con éxito!",
+        toast_tx_deleted: '¡Movimiento "{description}" eliminado con éxito!',
+        toast_add_error: "Error al agregar: {message}",
+        toast_transfer_error: "Error al transferir: {message}",
+        toast_edit_error: "Error al editar: {message}",
+        toast_delete_error: "Error al eliminar: {message}",
+        error_add_fallback: "El servidor no aceptó el movimiento.",
+        error_transfer_fallback: "El servidor no aceptó la transferencia.",
+        error_edit_fallback: "El servidor no aceptó los cambios.",
+        error_delete_fallback: "El servidor no eliminó el movimiento.",
+        date_picker_format: "d/m/Y",
+        picker_scroll_title: "Desplázate para cambiar",
+        picker_toggle_title: "Haz clic para alternar",
+        picker_month_label: "Mes",
+        picker_year_label: "Año",
+        picker_hour_label: "Hora",
+        picker_minute_label: "Minuto",
+        picker_range_separator: " a ",
+        picker_week_abbreviation: "Sem"
     }
 };
 
-var currentLocale = 'en'; // English as default
+const text = window.PATTY.i18n(TRANSLATIONS);
+const { escapeHtml } = window.PATTY;
 
-// Helper to translate in JS
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
+const Api = {
+    accounts: '/api/accounts',
+    categories: '/api/categories',
+    balances: (projectedAsOf) => `/api/accounts/balances?projectedAsOf=${projectedAsOf}`,
+    transactions: (query) => `/api/transactions?${query}`,
+    income: '/api/accounts/income',
+    expenses: '/api/accounts/expenses',
+    transfers: '/api/transfers',
+    transaction: (id) => `/api/accounts/transactions/${encodeURIComponent(id)}`,
+};
+// asset_price and investment_event change the holdings behind the balances; currency_rate and userSettings change
+// the net-worth badge (stored rates, the base currency).
+const ENTITY_TAGS = [
+    'account', 'transaction', 'category', 'tag', 'currency_rate', 'userSettings', 'asset_price', 'investment_event',
+];
+
+const FILTER_ALL = 'all';
+const CREDIT_ACCOUNT_TYPE = 'credit';
+const TX_TYPE = { income: 'income', expense: 'expense', transfer: 'transfer' };
+const ACCOUNT_TYPE_VIEWS = {
+    checking: { icon: 'fa-building-columns', cardClass: 'acc-checking' },
+    savings: { icon: 'fa-piggy-bank', cardClass: 'acc-savings' },
+    investment: { icon: 'fa-chart-line', cardClass: 'acc-investment' },
+    wallet: { icon: 'fa-wallet', cardClass: 'acc-wallet' },
+};
+const DEFAULT_ACCOUNT_VIEW = { icon: ACCOUNT_TYPE_VIEWS.wallet.icon, cardClass: ACCOUNT_TYPE_VIEWS.checking.cardClass };
+const ACCOUNT_TYPES = Object.keys(ACCOUNT_TYPE_VIEWS);
+const TX_VIEWS = {
+    income: { icon: 'fa-arrow-trend-up', badge: 'type-income', amount: 'income', sign: '+', titleKey: 'type_income' },
+    expense: { icon: 'fa-arrow-trend-down', badge: 'type-expense', amount: 'expense', sign: '-', titleKey: 'type_expense' },
+    transfer: { icon: 'fa-right-arrow-left', badge: 'type-transfer', amount: 'expense', sign: '-', titleKey: 'type_transfer' },
+};
+const SORT_COLUMNS = ['date', 'description', 'category', 'amount'];
+const SORT_DIRECTION = { asc: 'asc', desc: 'desc' };
+const DEFAULT_SORT = { column: SORT_COLUMNS[0], direction: SORT_DIRECTION.desc };
+const WRAPPER = {
+    addAccount: 'add-account-wrapper',
+    addCategory: 'add-category-wrapper',
+    editAccount: 'edit-account-wrapper',
+    editCategory: 'edit-category-wrapper',
+    transferFrom: 'tf-from-wrapper',
+    transferTo: 'tf-to-wrapper',
+};
+const MODAL = { addTx: 'modal-add-tx', addTransfer: 'modal-add-transfer', editTx: 'modal-edit-tx' };
+const METHOD = { post: 'POST', patch: 'PATCH', delete: 'DELETE' };
+const MISSING_BALANCE = { balance: null, projectedBalance: null };
+const TRANSFER_SORT_BLOCK = '\uffff';
+const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'filter-type': '130px' };
+const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
+const BILL_PAYMENT_KEY_PREFIX = 'billpay-';
+const BILL_PAYMENT_DESCRIPTION_PREFIX = 'Bill payment:';
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const TOAST_SUCCESS = 'success';
+const TOAST_ERROR = 'error';
+
+let accounts = [];
+let activeAccount = null;
+let accountBalances = new Map(); // account name -> balance info (a Map: names are free text)
+let consolidatedNetWorth = null;
+let transactions = [];
+let categories = [];
+let selectedTypeFilter = ACCOUNT_TYPES[0];
+let sortColumn = DEFAULT_SORT.column;
+let sortDirection = DEFAULT_SORT.direction;
+let openModalId = null;
+let latestLoad = 0;
+let latestBalances = 0;
+let latestTransactions = 0;
+const searchableSelects = new Map();
+
+const monthSelect = document.getElementById('month-select');
+const yearSelect = document.getElementById('year-select');
+const accountsContainer = document.getElementById('accounts-container');
+const tableBody = document.getElementById('table-body');
+const noTxMsg = document.getElementById('no-tx-msg');
+const accountsLoading = document.getElementById('accounts-loading');
+const txLoading = document.getElementById('tx-loading');
+
+const now = new Date();
+const params = new URLSearchParams(window.location.search);
+monthSelect.value = String(parseInt(params.get('month')) || (now.getMonth() + 1));
+yearSelect.value = String(parseInt(params.get('year')) || now.getFullYear());
+
+function pad2(number) {
+    return String(number).padStart(2, '0');
 }
 
-async function checkLocale() {
+function openModal(id) {
+    document.getElementById(id).classList.add('open');
+    openModalId = id;
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+    if (openModalId === id) openModalId = null;
+}
+
+function setBusy(busy) {
+    [txLoading, accountsLoading].forEach((overlay) => overlay.classList[busy ? 'add' : 'remove']('active'));
+}
+
+// A document listener lives as long as the load that registered it: the first event after the page was replaced
+// removes it, so navigating back and forth never stacks handlers.
+function listenWhileOnScreen(type, handler) {
     const isActiveFragment = window.PATTY.current();
-    try {
-        const res = await fetch('/api/status');
-        if (res.ok) {
-            const data = await res.json();
-            if (data.locale && TRANSLATIONS[data.locale]) {
-                currentLocale = data.locale;
-            }
-        }
-    } catch (err) {
-        console.error("Failed to read locale preferences:", err);
-    }
-    if (!isActiveFragment()) return;
-    translatePage();
+    const listener = (event) => {
+        if (!isActiveFragment()) return document.removeEventListener(type, listener);
+        handler(event);
+    };
+    document.addEventListener(type, listener);
 }
 
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    
-    // 1. Static texts
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) {
-            const icon = el.querySelector('i');
-            if (icon) {
-                const iconOuter = icon.outerHTML;
-                el.innerHTML = iconOuter + ' ' + tDict[key];
-            } else {
-                el.textContent = tDict[key];
-            }
-        }
-    });
+function accountViewOf(type) {
+    return Object.hasOwn(ACCOUNT_TYPE_VIEWS, type) ? ACCOUNT_TYPE_VIEWS[type] : DEFAULT_ACCOUNT_VIEW;
+}
 
-    // 2. Placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) {
-            el.placeholder = tDict[key];
-        }
-    });
+function httpError(status) {
+    return new Error(`HTTP ${status}`);
+}
 
-    // 3. Tooltips
-    document.querySelectorAll('[data-i18n-tooltip]').forEach(el => {
-        const key = el.getAttribute('data-i18n-tooltip');
-        if (tDict[key]) {
-            el.setAttribute('data-tooltip', tDict[key]);
-        }
-    });
-    
-    // 4. Document title translation
-    if (tDict['overview_title'] && document.title.includes("Overview") || document.title.includes("Visão")) {
-        // dynamic title update fallback if needed
+function renderStatementTitle() {
+    const title = document.getElementById('active-account-title');
+    if (!activeAccount) {
+        title.textContent = text.t('active_account_statement');
+        return;
     }
+    title.innerHTML = `
+        <i class="fa-solid ${accountViewOf(activeAccount.type).icon}"></i>
+        ${escapeHtml(text.fill('statement_of', { name: activeAccount.name }))}
+    `;
+}
 
-    // 5. Translate select months
-    const monthSelects = [
-        document.getElementById('month-select'),
-        document.getElementById('start-month-select')
-    ];
-    monthSelects.forEach(monthSelect => {
-        if (monthSelect) {
-            const monthKeys = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-            Array.from(monthSelect.options).forEach((opt, idx) => {
-                const key = monthKeys[idx];
-                if (tDict[key]) {
-                    opt.textContent = tDict[key];
-                }
-            });
-        }
+function selectAccount(accName) {
+    const accObj = accounts.find((a) => a.name === accName);
+    if (!accObj) return;
+
+    activeAccount = accObj;
+    document.querySelectorAll('.account-card').forEach((card) => {
+        card.classList.remove('active');
+        if (card.dataset.name === accName) card.classList.add('active');
     });
+    renderStatementTitle();
+    loadTransactions();
+}
 
-    // 6. Translate projection months select options (3, 6, 9, 12 months)
-    const hmSelect = document.getElementById('heatmap-months-select');
-    if (hmSelect) {
-        Array.from(hmSelect.options).forEach(opt => {
-            const val = opt.value;
-            const key = `months_${val}`;
-            if (tDict[key]) {
-                opt.textContent = tDict[key];
-            }
+function selectAccountTypeFilter(type) {
+    selectedTypeFilter = type;
+    document.querySelectorAll('#type-pills .pill-btn').forEach((btn) => {
+        btn.classList.remove('active');
+        if (btn.dataset.filter === type) btn.classList.add('active');
+    });
+    renderAccountsGrid();
+}
+
+function renderSelectOptions(dropdown, list, choose) {
+    dropdown.innerHTML = '';
+    if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'searchable-select-option no-results';
+        empty.textContent = text.t('no_results');
+        dropdown.appendChild(empty);
+        return;
+    }
+    list.forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'searchable-select-option';
+        item.textContent = option;
+        item.onclick = () => choose(option);
+        dropdown.appendChild(item);
+    });
+}
+
+// Leaving the field keeps a typed value only when it names an option; otherwise it reverts to the last choice.
+function settledSelectValue(typed, options, chosen) {
+    const match = options.find((option) => option.toLowerCase() === typed.toLowerCase());
+    if (match) return match;
+    return typed === '' || !chosen ? '' : chosen;
+}
+
+function createSearchableSelect(wrapperId, onSelect) {
+    const base = wrapperId.replace(/-wrapper$/, '');
+    const wrapper = document.getElementById(wrapperId);
+    const searchInput = document.getElementById(`${base}-search`);
+    const hiddenInput = document.getElementById(base);
+    const dropdown = wrapper.querySelector('.searchable-select-dropdown');
+    let options = [];
+
+    const setValue = (value) => {
+        searchInput.value = value || '';
+        hiddenInput.value = value || '';
+    };
+    const close = () => {
+        dropdown.style.display = 'none';
+        wrapper.classList.remove('open');
+    };
+    const open = () => {
+        dropdown.style.display = 'block';
+        wrapper.classList.add('open');
+    };
+    const choose = (option) => {
+        setValue(option);
+        close();
+        if (onSelect) onSelect(option);
+    };
+    const show = (list) => renderSelectOptions(dropdown, list, choose);
+    const settle = () => {
+        close();
+        setValue(settledSelectValue(searchInput.value, options, hiddenInput.value));
+    };
+
+    searchInput.addEventListener('focus', () => {
+        searchableSelects.forEach((other, id) => {
+            if (id !== wrapperId) other.close();
         });
-    }
+        open();
+        show(options);
+    });
+    searchInput.addEventListener('input', (event) => {
+        const term = event.target.value.toLowerCase();
+        show(options.filter((option) => option.toLowerCase().includes(term)));
+        open();
+    });
+    show(options);
+    return {
+        wrapper,
+        close,
+        settle,
+        setValue,
+        setOptions(list) {
+            options = [...list];
+            show(options);
+        },
+    };
+}
 
-    // Automatically initialize/refresh custom selects on all pages
-    if (typeof initCustomSelects === 'function') {
-        initCustomSelects();
+function initSearchableSelect(wrapperId, onSelect) {
+    searchableSelects.set(wrapperId, createSearchableSelect(wrapperId, onSelect));
+}
+
+function setDateInputValue(id, value) {
+    const el = document.getElementById(id);
+    if (el._flatpickr) el._flatpickr.setDate(value || '', true);
+    else el.value = value || '';
+}
+
+function sortByType(list) {
+    const priority = (a) => {
+        const index = ACCOUNT_TYPES.indexOf(a.type);
+        return index === -1 ? ACCOUNT_TYPES.length : index;
+    };
+    return [...list].sort(
+        (a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name, window.PATTY.locale),
+    );
+}
+
+function fillFilterCategories() {
+    const select = document.getElementById('filter-category');
+    select.innerHTML = '';
+    [{ name: FILTER_ALL, label: text.t('filter_all_categories') }]
+        .concat(categories.map((c) => ({ name: c.name, label: c.name })))
+        .forEach(({ name, label }) => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = label;
+            select.appendChild(option);
+        });
+}
+
+function fillSearchableSelects() {
+    const accountNames = accounts.map((a) => a.name);
+    const categoryNames = categories.map((c) => c.name);
+    searchableSelects.get(WRAPPER.addAccount).setOptions(accountNames);
+    searchableSelects.get(WRAPPER.addCategory).setOptions(categoryNames);
+    searchableSelects.get(WRAPPER.editAccount).setOptions(accountNames);
+    searchableSelects.get(WRAPPER.editCategory).setOptions(categoryNames);
+    searchableSelects.get(WRAPPER.transferFrom).setOptions(accountNames);
+    handleTransferSourceChange();
+}
+
+async function fetchCategories() {
+    try {
+        const res = await fetch(Api.categories);
+        if (!res.ok) throw httpError(res.status);
+        return await res.json();
+    } catch (err) {
+        console.error('Error loading categories', err);
+        return null;
     }
 }
 
-// Custom Select Component implementation
-function initCustomSelects() {
-    document.querySelectorAll('select.select-custom').forEach(select => {
-        if (select.nextElementSibling && select.nextElementSibling.classList.contains('select-container-custom')) {
-            // Already initialized, just sync selected value
-            const container = select.nextElementSibling;
-            const triggerSpan = container.querySelector('.select-trigger-custom span');
-            const selectedOpt = select.options[select.selectedIndex];
-            if (selectedOpt && triggerSpan) {
-                triggerSpan.textContent = selectedOpt.textContent;
-            }
+async function fetchInitialData() {
+    const isActiveFragment = window.PATTY.current();
+    const load = ++latestLoad;
+    const isLatest = () => isActiveFragment() && load === latestLoad;
+    accountsLoading.classList.add('active');
+    try {
+        const [accsRes, rawCategories] = await Promise.all([fetch(Api.accounts), fetchCategories()]);
+        if (!accsRes.ok) throw httpError(accsRes.status);
+        const rawAccounts = await accsRes.json();
+        if (!isLatest()) return;
+        if (!rawCategories) window.PATTY.toast(text.t('toast_categories_error'), TOAST_ERROR);
+
+        accounts = sortByType(rawAccounts.filter((a) => a.type !== CREDIT_ACCOUNT_TYPE));
+        categories = [...(rawCategories || [])].sort((a, b) => a.name.localeCompare(b.name, window.PATTY.locale));
+        fillFilterCategories();
+        fillSearchableSelects();
+        activeAccount = accounts.find((a) => activeAccount && a.name === activeAccount.name) || accounts[0] || null;
+        await loadBalances();
+    } catch (err) {
+        console.error('Error loading initial data', err);
+        if (isLatest()) window.PATTY.toast(text.t('toast_load_error'), TOAST_ERROR);
+    } finally {
+        if (isLatest()) accountsLoading.classList.remove('active');
+    }
+}
+
+function projectedAsOf() {
+    const month = Number(monthSelect.value);
+    const year = Number(yearSelect.value);
+    return `${year}-${pad2(month)}-${pad2(new Date(year, month, 0).getDate())}`;
+}
+
+function showNoAccounts() {
+    accountBalances = new Map();
+    consolidatedNetWorth = null;
+    latestTransactions++;
+    txLoading.classList.remove('active');
+    activeAccount = null;
+    renderStatementTitle();
+    transactions = [];
+    renderAccountsGrid();
+    renderNetWorth();
+    renderTransactionsTable();
+}
+
+async function loadBalances() {
+    const isActiveFragment = window.PATTY.current();
+    const load = ++latestBalances;
+    const isLatest = () => isActiveFragment() && load === latestBalances;
+    if (accounts.length === 0) return showNoAccounts();
+
+    accountsLoading.classList.add('active');
+    try {
+        const res = await fetch(Api.balances(projectedAsOf()));
+        if (!res.ok) throw httpError(res.status);
+        const data = await res.json();
+        if (!isLatest()) return;
+
+        accountBalances = new Map(((data && data.balances) || []).map((balance) => [balance.name, balance]));
+        consolidatedNetWorth = (data && data.consolidatedNetWorth) || null;
+        renderAccountsGrid();
+        renderNetWorth();
+        if (activeAccount) selectAccount(activeAccount.name);
+    } catch (err) {
+        console.error('Error loading balances', err);
+        if (isLatest()) window.PATTY.toast(text.t('toast_balances_error'), TOAST_ERROR);
+    } finally {
+        if (isLatest()) accountsLoading.classList.remove('active');
+    }
+}
+
+function renderNetWorth() {
+    const el = document.getElementById('net-worth-summary');
+    if (!consolidatedNetWorth) {
+        el.style.display = 'none';
+        return;
+    }
+    const excludedCount = (consolidatedNetWorth.excluded || []).length;
+    const excludedKey = excludedCount === 1 ? 'nw_excluded_one' : 'nw_excluded_other';
+    const excludedText = text.fill(excludedKey, { count: window.PATTY.formatNumber(excludedCount) });
+    const total = window.PATTY.formatMoney(consolidatedNetWorth.total, consolidatedNetWorth.baseCurrency);
+    el.innerHTML = `
+        <div class="nw-label">${escapeHtml(text.t('nw_label'))}</div>
+        <div class="nw-total">${escapeHtml(total)}</div>
+        ${excludedCount > 0
+            ? `<div class="nw-excluded"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(excludedText)}</div>`
+            : ''}
+    `;
+    el.style.display = 'block';
+}
+
+function balanceOf(account) {
+    return accountBalances.get(account.name) || MISSING_BALANCE;
+}
+
+// Hidden when the account is already in the base currency: its own currency stays the primary figure.
+function convertedHtml(account) {
+    const balInfo = balanceOf(account);
+    if (!consolidatedNetWorth || account.currency === consolidatedNetWorth.baseCurrency) return '';
+    if (!balInfo.converted || balInfo.converted.value == null) return `<div class="acc-converted-bal na">${escapeHtml(text.t('rate_missing'))}</div>`;
+    const converted = window.PATTY.formatMoney(balInfo.converted.value, consolidatedNetWorth.baseCurrency);
+    const staleIcon = balInfo.converted.stale
+        ? ` <i class="fa-solid fa-triangle-exclamation" title="${escapeHtml(text.t('rate_stale_title'))}"></i>`
+        : '';
+    return `<div class="acc-converted-bal ${balInfo.converted.stale ? 'stale' : ''}">≈ ${escapeHtml(converted)}${staleIcon}</div>`;
+}
+
+function accountCardHtml(account) {
+    const balInfo = balanceOf(account);
+    const current = window.PATTY.formatMoney(balInfo.balance, account.currency);
+    const projected = window.PATTY.formatMoney(balInfo.projectedBalance, account.currency);
+    return `
+        <div class="acc-info-left">
+            <div class="acc-name-title">${escapeHtml(account.name)}</div>
+            <div class="acc-sub-type">
+                <i class="fa-solid ${accountViewOf(account.type).icon}"></i>
+                ${escapeHtml(account.typeLabel)}
+            </div>
+        </div>
+        <div class="acc-info-right">
+            <div class="acc-current-bal">${escapeHtml(current)}</div>
+            <div class="acc-projected-bal ${balInfo.projectedBalance < 0 ? 'negative' : ''}">
+                ${escapeHtml(text.t('projected_prefix'))} <span>${escapeHtml(projected)}</span>
+            </div>
+            ${convertedHtml(account)}
+        </div>
+    `;
+}
+
+function renderAccountsGrid() {
+    accountsContainer.innerHTML = '';
+    const visible = selectedTypeFilter === FILTER_ALL ? accounts : accounts.filter((a) => a.type === selectedTypeFilter);
+    if (visible.length === 0) {
+        accountsContainer.innerHTML = `<div style="text-align:center; color:var(--text-dark); font-size:0.85rem; padding: 2rem 0;">${escapeHtml(text.t('empty_accounts'))}</div>`;
+        return;
+    }
+    if (activeAccount && !visible.some((a) => a.name === activeAccount.name)) selectAccount(visible[0].name);
+
+    visible.forEach((account) => {
+        const card = document.createElement('div');
+        const isActive = activeAccount && activeAccount.name === account.name;
+        card.className = `account-card ${accountViewOf(account.type).cardClass} ${isActive ? 'active' : ''}`;
+        card.dataset.name = account.name;
+        card.onclick = () => selectAccount(account.name);
+        card.innerHTML = accountCardHtml(account);
+        accountsContainer.appendChild(card);
+    });
+}
+
+async function fetchMonthTransactions(accountName) {
+    let items = [];
+    let cursor = null;
+    const month = String(Number(monthSelect.value));
+    const year = String(Number(yearSelect.value));
+    do {
+        const query = new URLSearchParams({ month, year, account: accountName, sort: DEFAULT_SORT.column, dir: DEFAULT_SORT.direction });
+        if (cursor) query.set('cursor', cursor);
+        const res = await fetch(Api.transactions(query.toString()));
+        if (!res.ok) throw httpError(res.status);
+        const page = await res.json();
+        const isEnvelope = page && !Array.isArray(page) && Array.isArray(page.items);
+        items = items.concat(Array.isArray(page) ? page : isEnvelope ? page.items : []);
+        cursor = isEnvelope ? page.nextCursor : null;
+    } while (cursor);
+    return items;
+}
+
+async function loadTransactions() {
+    if (!activeAccount) return;
+    const isActiveFragment = window.PATTY.current();
+    const load = ++latestTransactions;
+    const isLatest = () => isActiveFragment() && load === latestTransactions;
+    txLoading.classList.add('active');
+    try {
+        const fetched = await fetchMonthTransactions(activeAccount.name);
+        if (!isLatest()) return;
+        transactions = fetched;
+        renderTransactionsTable();
+    } catch (err) {
+        console.error('Error loading transactions', err);
+        if (isLatest()) window.PATTY.toast(text.t('toast_transactions_error'), TOAST_ERROR);
+    } finally {
+        if (isLatest()) txLoading.classList.remove('active');
+    }
+}
+
+function toggleSort(col) {
+    if (sortColumn === col) {
+        sortDirection = sortDirection === SORT_DIRECTION.asc ? SORT_DIRECTION.desc : SORT_DIRECTION.asc;
+    } else {
+        sortColumn = col;
+        sortDirection = SORT_DIRECTION.asc;
+    }
+    updateSortHeaders();
+    renderTransactionsTable();
+}
+
+function updateSortHeaders() {
+    SORT_COLUMNS.forEach((col) => {
+        const icon = document.getElementById(`sort-icon-${col}`);
+        if (sortColumn === col) {
+            icon.className = `fa-solid fa-sort-${sortDirection === SORT_DIRECTION.asc ? 'up' : 'down'}`;
+            icon.style.opacity = '1';
+            icon.style.color = 'var(--accent-primary)';
+        } else {
+            icon.className = 'fa-solid fa-sort';
+            icon.style.opacity = '0.3';
+            icon.style.color = 'inherit';
+        }
+    });
+}
+
+function categoryLabelOf(tx) {
+    return tx.categoryName || text.t('uncategorized');
+}
+
+function isOutgoing(tx) {
+    return tx.accountName === activeAccount.name;
+}
+
+function counterpartOf(tx) {
+    return isOutgoing(tx) ? tx.toAccountName : tx.accountName;
+}
+
+function matchesFilters(tx, filters) {
+    if (filters.text && !tx.description.toLowerCase().includes(filters.text)) return false;
+    if (filters.type !== FILTER_ALL && tx.type !== filters.type) return false;
+    if (filters.category === FILTER_ALL) return true;
+    return tx.type !== TX_TYPE.transfer && tx.categoryName === filters.category;
+}
+
+function categorySortKey(tx) {
+    if (tx.type !== TX_TYPE.transfer) return categoryLabelOf(tx).toLowerCase();
+    const direction = isOutgoing(tx) ? '1' : '0';
+    return `${TRANSFER_SORT_BLOCK}${direction}${counterpartOf(tx).toLowerCase()}`;
+}
+
+const SORT_KEYS = {
+    date: (tx) => tx.date,
+    description: (tx) => tx.description.toLowerCase(),
+    category: categorySortKey,
+    amount: (tx) => tx.amount,
+};
+
+function sortKeyOf(tx) {
+    return SORT_KEYS[sortColumn](tx);
+}
+
+function compareTransactions(a, b) {
+    const keyA = sortKeyOf(a);
+    const keyB = sortKeyOf(b);
+    const direction = sortDirection === SORT_DIRECTION.asc ? 1 : -1;
+    if (keyA !== keyB) return keyA < keyB ? -direction : direction;
+    return sortColumn === DEFAULT_SORT.column ? 0 : a.date.localeCompare(b.date);
+}
+
+function isBillPayment(tx) {
+    return tx.type === TX_TYPE.transfer && Boolean(
+        tx.billId
+        || (tx.idempotencyKey && tx.idempotencyKey.startsWith(BILL_PAYMENT_KEY_PREFIX))
+        || (tx.description && tx.description.startsWith(BILL_PAYMENT_DESCRIPTION_PREFIX)),
+    );
+}
+
+function tagBadgesHtml(tags) {
+    if (!tags || tags.length === 0) return '';
+    const badges = tags.map((tag) => `<span class="badge-cat" style="font-size:0.7rem; padding:1px 4px; border-radius:4px; color:#c084fc; border-color:rgba(192, 132, 252, 0.2); background:rgba(192, 132, 252, 0.05);"><i class="fa-solid fa-tag" style="font-size:0.6rem;"></i> ${escapeHtml(tag)}</span>`);
+    return `<div style="margin-top: 4px; display:flex; gap: 4px; flex-wrap:wrap;">${badges.join('')}</div>`;
+}
+
+function categoryCellHtml(tx) {
+    if (tx.type !== TX_TYPE.transfer) return `<span class="badge-cat">${escapeHtml(categoryLabelOf(tx))}</span>`;
+    const arrow = isOutgoing(tx) ? 'fa-arrow-right-long' : 'fa-arrow-left-long';
+    return `<span style="font-weight: 500; color:var(--text-muted);"><i class="fa-solid ${arrow}" style="margin-right:4px;"></i> ${escapeHtml(counterpartOf(tx))}</span>`;
+}
+
+// A transfer is a debit on the account it leaves and a credit on the one it enters.
+function viewOf(tx) {
+    const view = Object.hasOwn(TX_VIEWS, tx.type) ? TX_VIEWS[tx.type] : TX_VIEWS.expense;
+    if (tx.type !== TX_TYPE.transfer || isOutgoing(tx)) return view;
+    return Object.assign({}, view, { amount: 'income', sign: '+' });
+}
+
+const ACTION_BUTTONS = {
+    edit: { css: 'btn-edit-icon', handler: 'openEditTxModal', icon: 'fa-pen-to-square', label: 'action_edit', lockedLabel: 'bill_payment_not_editable' },
+    delete: { css: 'btn-delete-icon', handler: 'deleteTx', icon: 'fa-trash-can', label: 'action_delete', lockedLabel: 'bill_payment_not_deletable' },
+};
+
+function actionButtonHtml(action, tx) {
+    const locked = isBillPayment(tx);
+    const label = escapeHtml(text.t(locked ? action.lockedLabel : action.label));
+    return `<button class="action-btn ${action.css}" title="${label}" aria-label="${label}" data-id="${escapeHtml(tx.id)}" onclick="accountsPage.${action.handler}(this.dataset.id)" ${locked ? 'disabled' : ''}>
+        <i class="fa-solid ${action.icon}"></i>
+    </button>`;
+}
+
+function transactionRowHtml(tx) {
+    const view = viewOf(tx);
+    const title = escapeHtml(text.t(view.titleKey));
+    const amount = window.PATTY.formatMoney(tx.amount, tx.currency);
+    return `
+        <td class="col-date">${escapeHtml(window.PATTY.formatDate(tx.date, SHORT_DAY_MONTH))}</td>
+        <td class="col-desc">
+            <div>${escapeHtml(tx.description)}</div>
+            ${tagBadgesHtml(tx.tags)}
+        </td>
+        <td>${categoryCellHtml(tx)}</td>
+        <td style="text-align: center;">
+            <span class="badge-type-icon ${view.badge}" title="${title}" aria-label="${title}">
+                <i class="fa-solid ${view.icon}"></i>
+            </span>
+        </td>
+        <td class="amount-cell ${view.amount}">${tx.amount == null ? '' : `${view.sign} `}${escapeHtml(amount)}</td>
+        <td style="text-align: center;">
+            <div class="actions-cell">
+                ${actionButtonHtml(ACTION_BUTTONS.edit, tx)}
+                ${actionButtonHtml(ACTION_BUTTONS.delete, tx)}
+            </div>
+        </td>
+    `;
+}
+
+function renderTransactionsTable() {
+    tableBody.innerHTML = '';
+    const filters = {
+        text: document.getElementById('filter-text').value.toLowerCase(),
+        type: document.getElementById('filter-type').value,
+        category: document.getElementById('filter-category').value,
+    };
+    const shown = transactions.filter((tx) => matchesFilters(tx, filters));
+    noTxMsg.style.display = shown.length === 0 ? 'block' : 'none';
+    document.getElementById('txs-table').style.display = shown.length === 0 ? 'none' : 'table';
+
+    shown.sort(compareTransactions).forEach((tx) => {
+        const row = document.createElement('tr');
+        row.innerHTML = transactionRowHtml(tx);
+        tableBody.appendChild(row);
+    });
+}
+
+function setTransactionType(prefix, type) {
+    document.getElementById(`${prefix}-type`).value = type;
+    document.getElementById(`${prefix}-type-control`).querySelectorAll('.segmented-btn').forEach((btn) => {
+        btn.classList.remove('active');
+        if (btn.classList.contains(type)) btn.classList.add('active');
+    });
+}
+
+function firstDayOfReferenceMonth() {
+    return `${Number(yearSelect.value)}-${pad2(Number(monthSelect.value))}-01`;
+}
+
+function openAddTxModal() {
+    document.getElementById('form-add-tx').reset();
+    setTransactionType('add', TX_TYPE.expense);
+    setDateInputValue('add-date', firstDayOfReferenceMonth());
+    searchableSelects.get(WRAPPER.addAccount).setValue(activeAccount ? activeAccount.name : '');
+    searchableSelects.get(WRAPPER.addCategory).setValue('');
+    document.getElementById('add-note').value = '';
+    openModal(MODAL.addTx);
+}
+
+async function refusalMessage(res, fallbackKey) {
+    const body = await res.json().catch(() => ({}));
+    const error = (body && body.error) || {};
+    const issues = Array.isArray(error.issues) ? error.issues : [];
+    const parts = [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim());
+    return parts.length > 0 ? parts.join(' ') : text.t(fallbackKey);
+}
+
+// Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the balances.
+async function runWrite({ url, method, body, success, replayed, failureKey, fallbackKey }) {
+    const isActiveFragment = window.PATTY.current();
+    setBusy(true);
+    try {
+        const init = body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
+        const res = await fetch(url, init);
+        if (!res.ok) {
+            const message = await refusalMessage(res, fallbackKey);
+            window.PATTY.toast(text.fill(failureKey, { message }), TOAST_ERROR);
             return;
         }
-        select.style.display = 'none';
-        const container = document.createElement('div');
-        container.className = 'select-container-custom';
-        
-        // Match specific element custom min-widths
-        if (select.id === 'heatmap-months-select') {
-            container.style.minWidth = '110px';
-        } else if (select.id === 'year-select') {
-            container.style.minWidth = '90px';
-        } else if (select.id === 'filter-type') {
-            container.style.minWidth = '130px';
-        }
-        
-        const trigger = document.createElement('div');
-        trigger.className = 'select-trigger-custom';
-        const triggerSpan = document.createElement('span');
-        trigger.appendChild(triggerSpan);
-        container.appendChild(trigger);
-        const optionsContainer = document.createElement('div');
-        optionsContainer.className = 'select-options-custom';
-        container.appendChild(optionsContainer);
-        
-        function syncSelected() {
-            const selectedOpt = select.options[select.selectedIndex] || select.options[0];
-            if (selectedOpt) {
-                triggerSpan.textContent = selectedOpt.textContent;
-                Array.from(optionsContainer.children).forEach(child => {
-                    if (child.getAttribute('data-value') === select.value) {
-                        child.classList.add('selected');
-                    } else {
-                        child.classList.remove('selected');
-                    }
-                });
-            }
-        }
-        
-        function populateOptions() {
-            optionsContainer.innerHTML = '';
-            Array.from(select.options).forEach(opt => {
-                const optDiv = document.createElement('div');
-                optDiv.className = 'select-option-custom';
-                optDiv.textContent = opt.textContent;
-                optDiv.setAttribute('data-value', opt.value);
-                optDiv.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    select.value = opt.value;
-                    select.dispatchEvent(new Event('change'));
-                    syncSelected();
-                    container.classList.remove('open');
-                });
-                optionsContainer.appendChild(optDiv);
-            });
-        }
-        
-        populateOptions();
-        syncSelected();
-        
-        trigger.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isOpen = container.classList.contains('open');
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-            if (!isOpen) {
-                populateOptions();
-                syncSelected();
-                container.classList.add('open');
-                setTimeout(() => {
-                    const selectedEl = optionsContainer.querySelector('.select-option-custom.selected');
-                    if (selectedEl) {
-                        const itemHeight = selectedEl.offsetHeight || 36;
-                        optionsContainer.scrollTop = Math.max(0, selectedEl.offsetTop - itemHeight);
-                    }
-                }, 10);
-            }
-        });
-        
-        select.parentNode.insertBefore(container, select.nextSibling);
-        select.addEventListener('change', syncSelected);
-        
-        // Watch for dynamic options updates
-        const observer = new MutationObserver(() => {
-            syncSelected();
-        });
-        observer.observe(select, { childList: true, subtree: true });
-        
-        setTimeout(syncSelected, 200);
-        setTimeout(syncSelected, 1000);
-    });
-    
-    // Global click listener to close options dropdowns when clicking outside
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
+        const answer = method === METHOD.post ? await res.json().catch(() => ({})) : {};
+        window.PATTY.toast(answer && answer.created === false ? replayed : success, TOAST_SUCCESS);
+        if (isActiveFragment()) await loadBalances();
+    } catch (err) {
+        console.error('Write failed', err);
+        window.PATTY.toast(text.fill(failureKey, { message: text.t(fallbackKey) }), TOAST_ERROR);
+    } finally {
+        if (isActiveFragment()) setBusy(false);
     }
 }
 
-        
-            checkLocale();
-            flatpickr("input[type='date']", {
-                locale: "pt",
-                dateFormat: "Y-m-d",
-                altInput: true,
-                altFormat: "d/m/Y",
-                allowInput: true,
-                disableMobile: true
-            });
-        checkLocale();
-        fetchInitialData();
+async function handleAddTxSubmit(e) {
+    e.preventDefault();
+    const desc = document.getElementById('add-desc').value;
+    const amt = parseFloat(document.getElementById('add-amount').value);
+    const dt = document.getElementById('add-date').value;
+    const type = document.getElementById('add-type').value;
+    const accName = document.getElementById('add-account').value;
+    const cat = document.getElementById('add-category').value;
+    const note = document.getElementById('add-note').value;
+    if (!accName) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
+    if (!cat) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
 
-// ADR-027 Live-update listener
-window.onAppDataChanged = function(entities) {
-    var affected = entities.some(function(tag) {
-        return ['account', 'transaction', 'category', 'tag', 'currency_rate', 'userSettings', 'asset_price', 'investment_event'].indexOf(tag) !== -1;
+    closeModal(MODAL.addTx);
+    await runWrite({
+        url: type === TX_TYPE.income ? Api.income : Api.expenses,
+        method: METHOD.post,
+        body: {
+            description: desc,
+            amount: amt,
+            date: dt,
+            account: accName,
+            category: cat,
+            ...(note ? { note } : {}),
+        },
+        success: text.fill('toast_tx_created', { description: desc }),
+        replayed: text.fill('toast_tx_already_recorded', { description: desc }),
+        failureKey: 'toast_add_error',
+        fallbackKey: 'error_add_fallback',
     });
-    if (affected) {
-        console.log("accounts refetching due to entity change:", entities);
-        fetchInitialData();
-    }
-};
+}
 
+function openAddTransferModal() {
+    document.getElementById('form-add-transfer').reset();
+    setDateInputValue('tf-date', firstDayOfReferenceMonth());
+    searchableSelects.get(WRAPPER.transferFrom).setValue(activeAccount ? activeAccount.name : '');
+    searchableSelects.get(WRAPPER.transferTo).setValue('');
+    document.getElementById('tf-desc').value = '';
+    handleTransferSourceChange();
+    openModal(MODAL.addTransfer);
+}
+
+function handleTransferSourceChange() {
+    const sourceName = document.getElementById('tf-from').value;
+    const source = accounts.find((a) => a.name === sourceName);
+    if (!source) return;
+    const destinations = accounts
+        .filter((a) => a.name !== sourceName && a.currency === source.currency)
+        .map((a) => a.name);
+    searchableSelects.get(WRAPPER.transferTo).setOptions(destinations);
+    if (!destinations.includes(document.getElementById('tf-to').value)) searchableSelects.get(WRAPPER.transferTo).setValue('');
+}
+
+async function handleAddTransferSubmit(e) {
+    e.preventDefault();
+    const fromAcc = document.getElementById('tf-from').value;
+    const toAcc = document.getElementById('tf-to').value;
+    const desc = document.getElementById('tf-desc').value;
+    if (!fromAcc) return window.PATTY.toast(text.t('toast_pick_source'), TOAST_ERROR);
+    if (!toAcc) return window.PATTY.toast(text.t('toast_pick_destination'), TOAST_ERROR);
+
+    closeModal(MODAL.addTransfer);
+    await runWrite({
+        url: Api.transfers,
+        method: METHOD.post,
+        body: {
+            from: fromAcc,
+            to: toAcc,
+            amount: parseFloat(document.getElementById('tf-amount').value),
+            date: document.getElementById('tf-date').value,
+            description: desc || text.fill('transfer_default_description', { from: fromAcc, to: toAcc }),
+        },
+        success: text.t('toast_transfer_done'),
+        replayed: text.t('toast_transfer_already_recorded'),
+        failureKey: 'toast_transfer_error',
+        fallbackKey: 'error_transfer_fallback',
+    });
+}
+
+function showEditFields(isTransfer) {
+    const display = isTransfer ? 'none' : 'flex';
+    document.getElementById('edit-type-container').style.display = display;
+    document.getElementById('edit-account-container').style.display = display;
+    document.getElementById('edit-category-container').style.display = display;
+    document.getElementById('edit-transfer-note').style.display = isTransfer ? 'block' : 'none';
+}
+
+function openEditTxModal(id) {
+    document.getElementById('form-edit-tx').reset();
+    const tx = transactions.find((candidate) => candidate.id === id);
+    if (!tx) return;
+
+    document.getElementById('edit-id').value = tx.id;
+    document.getElementById('edit-desc').value = tx.description;
+    document.getElementById('edit-amount').value = tx.amount;
+    setDateInputValue('edit-date', tx.date);
+    document.getElementById('edit-note').value = tx.note || '';
+
+    const isTransfer = tx.type === TX_TYPE.transfer;
+    showEditFields(isTransfer);
+    if (!isTransfer) {
+        setTransactionType('edit', tx.type);
+        searchableSelects.get(WRAPPER.editAccount).setValue(tx.accountName || activeAccount.name);
+        searchableSelects.get(WRAPPER.editCategory).setValue(tx.categoryName || '');
+    }
+    openModal(MODAL.editTx);
+}
+
+async function handleEditTxSubmit(e) {
+    e.preventDefault();
+    const txId = document.getElementById('edit-id').value;
+    const target = transactions.find((tx) => tx.id === txId);
+    const base = {
+        description: document.getElementById('edit-desc').value,
+        amount: parseFloat(document.getElementById('edit-amount').value),
+        date: document.getElementById('edit-date').value,
+        note: document.getElementById('edit-note').value,
+    };
+    const isTransfer = Boolean(target) && target.type === TX_TYPE.transfer;
+    const account = document.getElementById('edit-account').value;
+    const category = document.getElementById('edit-category').value;
+    if (!isTransfer && !account) return window.PATTY.toast(text.t('toast_pick_account'), TOAST_ERROR);
+    if (!isTransfer && !category) return window.PATTY.toast(text.t('toast_pick_category'), TOAST_ERROR);
+    const body = isTransfer ? base : { ...base, type: document.getElementById('edit-type').value, category, account };
+
+    closeModal(MODAL.editTx);
+    await runWrite({
+        url: Api.transaction(txId),
+        method: METHOD.patch,
+        body,
+        success: text.t('toast_tx_updated'),
+        failureKey: 'toast_edit_error',
+        fallbackKey: 'error_edit_fallback',
+    });
+}
+
+async function deleteTx(id) {
+    const tx = transactions.find((candidate) => candidate.id === id);
+    const description = tx ? tx.description : '';
+    if (!confirm(text.fill('confirm_delete', { description }))) return;
+
+    await runWrite({
+        url: `${Api.transaction(id)}?confirm=true`,
+        method: METHOD.delete,
+        success: text.fill('toast_tx_deleted', { description }),
+        failureKey: 'toast_delete_error',
+        fallbackKey: 'error_delete_fallback',
+    });
+}
+
+// Flatpickr names its months, weekdays and tooltips itself; the page hands it the PATTY language instead.
+function datePickerOptions() {
+    const names = (count, dateOf, opts) =>
+        Array.from({ length: count }, (_, i) => window.PATTY.formatDate(dateOf(i), opts));
+    const weekdayOf = (i) => `2023-01-${pad2(1 + i)}`; // 2023-01-01 is a Sunday
+    const monthOf = (i) => `2023-${pad2(1 + i)}-15`;
+    return {
+        locale: {
+            firstDayOfWeek: 0,
+            weekdays: {
+                shorthand: names(7, weekdayOf, { weekday: 'short' }),
+                longhand: names(7, weekdayOf, { weekday: 'long' }),
+            },
+            months: {
+                shorthand: names(12, monthOf, { month: 'short' }),
+                longhand: names(12, monthOf, { month: 'long' }),
+            },
+            scrollTitle: text.t('picker_scroll_title'),
+            toggleTitle: text.t('picker_toggle_title'),
+            monthAriaLabel: text.t('picker_month_label'),
+            yearAriaLabel: text.t('picker_year_label'),
+            hourAriaLabel: text.t('picker_hour_label'),
+            minuteAriaLabel: text.t('picker_minute_label'),
+            rangeSeparator: text.t('picker_range_separator'),
+            weekAbbreviation: text.t('picker_week_abbreviation'),
+        },
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: text.t('date_picker_format'),
+        allowInput: true,
+        disableMobile: true,
+    };
+}
+
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
+}
+
+function syncCustomSelect(select, triggerLabel, optionsContainer) {
+    const selectedOption = select.options[select.selectedIndex] || select.options[0];
+    if (!selectedOption) return;
+    triggerLabel.textContent = selectedOption.textContent;
+    Array.from(optionsContainer.children).forEach((child) => {
+        child.classList.toggle('selected', child.getAttribute('data-value') === select.value);
+    });
+}
+
+function populateCustomSelect(select, container, optionsContainer, sync) {
+    optionsContainer.innerHTML = '';
+    Array.from(select.options).forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'select-option-custom';
+        item.textContent = option.textContent;
+        item.setAttribute('data-value', option.value);
+        item.addEventListener('click', (event) => {
+            event.stopPropagation();
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+            sync();
+            container.classList.remove('open');
+        });
+        optionsContainer.appendChild(item);
+    });
+}
+
+function buildCustomSelect(select) {
+    select.style.display = 'none';
+    const container = document.createElement('div');
+    container.className = 'select-container-custom';
+    if (SELECT_MIN_WIDTHS[select.id]) container.style.minWidth = SELECT_MIN_WIDTHS[select.id];
+    const trigger = document.createElement('div');
+    trigger.className = 'select-trigger-custom';
+    const triggerLabel = document.createElement('span');
+    trigger.appendChild(triggerLabel);
+    const optionsContainer = document.createElement('div');
+    optionsContainer.className = 'select-options-custom';
+    container.append(trigger, optionsContainer);
+    return { container, trigger, triggerLabel, optionsContainer };
+}
+
+function initCustomSelect(select) {
+    const { container, trigger, triggerLabel, optionsContainer } = buildCustomSelect(select);
+    const sync = () => syncCustomSelect(select, triggerLabel, optionsContainer);
+    const populate = () => populateCustomSelect(select, container, optionsContainer, sync);
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const isOpen = container.classList.contains('open');
+        closeCustomSelects();
+        if (isOpen) return;
+        populate();
+        sync();
+        container.classList.add('open');
+        setTimeout(() => {
+            const selected = optionsContainer.querySelector('.select-option-custom.selected');
+            if (selected) optionsContainer.scrollTop = Math.max(0, selected.offsetTop - (selected.offsetHeight || 36));
+        }, 10);
+    });
+    populate();
+    sync();
+    select.parentNode.insertBefore(container, select.nextSibling);
+    select.addEventListener('change', sync);
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true });
+}
+
+function initCustomSelects() {
+    document.querySelectorAll('select.select-custom').forEach(initCustomSelect);
+}
+
+function handleDocumentClick(event) {
+    closeCustomSelects();
+    searchableSelects.forEach((select) => {
+        if (!select.wrapper.contains(event.target)) select.settle();
+    });
+}
+
+function handleDocumentKeydown(event) {
+    if (event.key === 'Escape' && openModalId) closeModal(openModalId);
+}
+
+function handleAppDataChanged(entities) {
+    if (entities.some((tag) => ENTITY_TAGS.includes(tag))) fetchInitialData();
+}
+
+text.translate();
+initCustomSelects();
+[WRAPPER.addAccount, WRAPPER.addCategory, WRAPPER.editAccount, WRAPPER.editCategory, WRAPPER.transferTo]
+    .forEach((id) => initSearchableSelect(id));
+initSearchableSelect(WRAPPER.transferFrom, handleTransferSourceChange);
+flatpickr(['add-date', 'tf-date', 'edit-date'].map((id) => document.getElementById(id)), datePickerOptions());
+monthSelect.addEventListener('change', loadBalances);
+yearSelect.addEventListener('change', loadBalances);
+listenWhileOnScreen('keydown', handleDocumentKeydown);
+listenWhileOnScreen('click', handleDocumentClick);
+fetchInitialData();
+})();
 </script>
