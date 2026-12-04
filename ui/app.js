@@ -292,6 +292,54 @@
       .then(syncLanguage);
   }
 
+  // The codes an API refusal carries in `error.code`: a page keys the words of each refusal by name, never by the bare
+  // string.
+  var ERROR_CODE = Object.freeze({
+    conflict: 'conflict',
+    duplicateName: 'duplicate_name',
+    inUse: 'in_use',
+    validation: 'validation',
+    categoryKindMismatch: 'category_kind_mismatch',
+    unknownAccount: 'unknown_account',
+    ambiguousAccount: 'ambiguous_account',
+    unknownCard: 'unknown_card',
+    ambiguousCard: 'ambiguous_card',
+    unknownCategory: 'unknown_category',
+    ambiguousCategory: 'ambiguous_category',
+    unknownSubCategory: 'unknown_sub_category',
+    ambiguousSubCategory: 'ambiguous_sub_category',
+    unknownDashboard: 'unknown_dashboard',
+    unknownTransaction: 'unknown_transaction',
+    unknownBill: 'unknown_bill',
+  });
+
+  function isNonBlankText(part) {
+    return typeof part === 'string' && part.trim() !== '';
+  }
+
+  // The words of a refused request: the page's own words for the error's code, else the reasons the server gives (its
+  // issues, then its hint), else the page's generic words. `words` maps a code to a function of the error body.
+  function describeRefusal(res, options) {
+    return Promise.resolve(res.json())
+      .catch(function () {
+        return {};
+      })
+      .then(function (body) {
+        var error = (body && body.error) || {};
+        var words = options.words || {};
+        if (
+          typeof error.code === 'string' &&
+          Object.hasOwn(words, error.code) &&
+          typeof words[error.code] === 'function'
+        ) {
+          return words[error.code](error);
+        }
+        var issues = Array.isArray(error.issues) ? error.issues : [];
+        var reasons = issues.concat([error.hint]).filter(isNonBlankText);
+        return reasons.length > 0 ? reasons.join(' ') : options.fallback;
+      });
+  }
+
   // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
   // and a missing value is EMPTY_VALUE, never a 0 or a 1970 date. Every member reads the current
   // locale and base currency when called, so a reference a fragment holds stays correct after a setting changes.
@@ -311,6 +359,8 @@
         };
       },
       i18n: createI18n,
+      errorCode: ERROR_CODE,
+      refusal: describeRefusal,
       escapeHtml: escapeHtml,
       toast: showToast,
       get baseCurrency() {

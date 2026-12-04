@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { AppError } from '../../../src/common/errors.js';
 import { bootShellHelpers, makeStubElement, type StubElement } from './fragment-sandbox.js';
 
 // The helpers ui/app.js hands every dashboard through window.PATTY: i18n(table), escapeHtml and toast, run from the
@@ -209,5 +210,95 @@ describe('the shell toast container', () => {
     const shell = await bootShellHelpers('en', { container, timer: () => undefined });
     shell.toast('x', 'warning');
     expect(shown[0]?.innerHTML).toContain('fa-circle-info');
+  });
+});
+
+// Every code the API sends in `error.code`: a code the shell names that is not one of these is a typo.
+const APP_ERROR_CODES = {
+  duplicate_name: true,
+  in_use: true,
+  validation: true,
+  conflict: true,
+  unknown_investment_event: true,
+  unknown_category: true,
+  ambiguous_category: true,
+  unknown_sub_category: true,
+  ambiguous_sub_category: true,
+  unknown_transaction: true,
+  category_kind_mismatch: true,
+  unknown_account: true,
+  ambiguous_account: true,
+  unknown_card: true,
+  ambiguous_card: true,
+  unknown_bill: true,
+  not_expense_category: true,
+  duplicate_budget: true,
+  unknown_budget: true,
+  unknown_dashboard: true,
+  unauthenticated: true,
+  invalid_credentials: true,
+  invalid_setup_code: true,
+  setup_unavailable: true,
+  unknown_user: true,
+  owner_unclaimed: true,
+  rate_limited: true,
+  forbidden_origin: true,
+  invalid_token: true,
+  insufficient_scope: true,
+  unknown_token: true,
+  session_required: true,
+  invalid_grant: true,
+  admin_required: true,
+  username_taken: true,
+  cannot_change_self: true,
+  last_admin: true,
+  invalid_invite: true,
+  user_disabled: true,
+  resource_metadata_unavailable: true,
+  unknown_asset: true,
+  ambiguous_asset: true,
+} satisfies Record<AppError['code'], true>;
+
+describe('PATTY.errorCode', () => {
+  it('names only codes the API sends', async () => {
+    const { errorCode } = await bootShellHelpers('en');
+    expect(Object.values(errorCode).filter((code) => !Object.hasOwn(APP_ERROR_CODES, code))).toEqual([]);
+  });
+});
+
+describe('PATTY.refusal', () => {
+  const FALLBACK = 'Could not save';
+  const reply = (body: unknown) => ({ json: () => Promise.resolve(body) });
+
+  it('answers with the page words of the error code, filled from the error it was sent', async () => {
+    const { refusal, errorCode } = await bootShellHelpers('en');
+    const words = { [errorCode.duplicateName as string]: (error: { name: string }) => `${error.name} is taken` };
+    const message = await refusal(reply({ error: { code: 'duplicate_name', entity: 'tag', name: 'work' } }), {
+      words,
+      fallback: FALLBACK,
+    });
+    expect(message).toBe('work is taken');
+  });
+
+  it('answers with the issues and then the hint of a code the page has no words for', async () => {
+    const { refusal } = await bootShellHelpers('en');
+    const body = { error: { code: 'validation', issues: ['too small: name', ' ', 'bad date'], hint: 'use PATCH' } };
+    expect(await refusal(reply(body), { words: {}, fallback: FALLBACK })).toBe('too small: name bad date use PATCH');
+  });
+
+  it('answers with the fallback when the refusal says nothing: no reasons, no body, or not JSON', async () => {
+    const { refusal } = await bootShellHelpers('en');
+    const noReasons = reply({ error: { code: 'validation', issues: [] } });
+    const notJson = { json: () => Promise.reject(new Error('not json')) };
+    const answers = await Promise.all(
+      [noReasons, reply({}), reply(null), notJson].map((res) => refusal(res, { fallback: FALLBACK })),
+    );
+    expect(answers).toEqual([FALLBACK, FALLBACK, FALLBACK, FALLBACK]);
+  });
+
+  it('does not take an inherited name for a code the page has words for', async () => {
+    const { refusal } = await bootShellHelpers('en');
+    const body = reply({ error: { code: 'toString', issues: ['reason'] } });
+    expect(await refusal(body, { words: {}, fallback: FALLBACK })).toBe('reason');
   });
 });

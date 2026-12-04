@@ -130,6 +130,8 @@ export type Translator = {
 export type ShellHelpers = {
   i18n(table: unknown): Translator;
   escapeHtml(text: unknown): string;
+  errorCode: Record<string, string>;
+  refusal(res: unknown, options: { words?: Record<string, (error: any) => string>; fallback: string }): Promise<string>;
   toast(message: string, kind?: string): void;
   formatNumber(value: unknown, opts?: Record<string, unknown>): string;
   formatDate(value: unknown, opts?: Record<string, unknown>): string;
@@ -324,6 +326,8 @@ export const loadFragment = (
       return { ...translator, translate: (root: unknown = document) => translator.translate(root) };
     },
     escapeHtml: helpers.escapeHtml,
+    errorCode: helpers.errorCode,
+    refusal: helpers.refusal,
     toast: (message: string, kind?: string) => {
       toastSink = toasts;
       helpers.toast(message, kind);
@@ -397,4 +401,29 @@ export const loadFragment = (
       evaluate = own;
     },
   };
+};
+
+export type Fragment = ReturnType<typeof loadFragment>;
+
+// What a page test does the same way for every dashboard.
+export const submit = { preventDefault() {} };
+
+export const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
+
+export const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
+
+export const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => String(value)), template);
+
+/** A dashboard loaded in a language, its `fetch` the one of `api`. */
+export const loadPage = <Api extends { fetch: (url: string, init?: any) => Promise<unknown> }>(
+  name: string,
+  locale: string,
+  api: Api,
+) => {
+  const fragment = loadFragment(name, { locale });
+  fragment.sandbox.fetch = api.fetch;
+  return { fragment, api };
 };
