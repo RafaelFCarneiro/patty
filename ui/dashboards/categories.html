@@ -468,6 +468,16 @@
         }
 
 
+        .category-badge {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            background: rgba(139, 92, 246, 0.15);
+            color: var(--accent-secondary);
+        }
+
         .tree-empty {
             text-align: center;
             padding: 1.5rem 0;
@@ -699,10 +709,21 @@ const METHOD = { post: 'POST', delete: 'DELETE' };
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const TOAST_SUCCESS = 'success';
 const TOAST_ERROR = 'error';
+const CLASS = { hidden: 'hidden', collapsed: 'collapsed', active: 'active' };
+const FIELD = { categoryName: 'cat-name', categoryKind: 'cat-kind' };
+const DOM_ID = {
+    kindButton: (kind) => `btn-kind-${kind}`,
+    node: (id) => `node-${id}`,
+    collapseButton: (id) => `collapse-btn-${id}`,
+    nest: (id) => `nest-${id}`,
+    subcategoryForm: (id) => `subcat-form-${id}`,
+    subcategoryInput: (id) => `subcat-input-${id}`,
+};
+const classIf = (condition, name) => (condition ? ` ${name}` : '');
+const NOTHING = () => {};
 const KEY_ENTER = 'Enter';
 const KEY_ESCAPE = 'Escape';
 
-// What each write says: its success toast, and the message of the refusals the page knows by code.
 const WRITES = {
     createCategory: {
         success: 'toast_category_created',
@@ -740,7 +761,7 @@ function httpError(status) {
 }
 
 function setBusy(busy) {
-    listLoading.classList[busy ? 'add' : 'remove']('active');
+    listLoading.classList[busy ? 'add' : 'remove'](CLASS.active);
 }
 
 function byName(a, b) {
@@ -771,19 +792,19 @@ async function loadData() {
 }
 
 function setCategoryKind(kind) {
-    document.getElementById('cat-kind').value = kind;
+    document.getElementById(FIELD.categoryKind).value = kind;
     Object.values(KIND).forEach((option) => {
-        document.getElementById(`btn-kind-${option}`).classList.toggle('active', option === kind);
+        document.getElementById(DOM_ID.kindButton(option)).classList.toggle(CLASS.active, option === kind);
     });
 }
 
 function toggleAddCategoryForm() {
     const container = document.getElementById('add-category-form-container');
-    container.classList.toggle('hidden');
-    if (!container.classList.contains('hidden')) {
+    container.classList.toggle(CLASS.hidden);
+    if (!container.classList.contains(CLASS.hidden)) {
         document.getElementById('category-form').reset();
         setCategoryKind(KIND.expense);
-        document.getElementById('cat-name').focus();
+        document.getElementById(FIELD.categoryName).focus();
     }
 }
 
@@ -801,23 +822,23 @@ function isCollapsed(categoryId) {
 function toggleCategoryNode(categoryId) {
     const collapsed = !isCollapsed(categoryId);
     collapsedCategories.set(categoryId, collapsed);
-    document.getElementById(`nest-${categoryId}`).classList.toggle('hidden', collapsed);
-    document.getElementById(`collapse-btn-${categoryId}`).classList.toggle('collapsed', collapsed);
-    document.getElementById(`node-${categoryId}`).classList.toggle('collapsed', collapsed);
+    document.getElementById(DOM_ID.nest(categoryId)).classList.toggle(CLASS.hidden, collapsed);
+    document.getElementById(DOM_ID.collapseButton(categoryId)).classList.toggle(CLASS.collapsed, collapsed);
+    document.getElementById(DOM_ID.node(categoryId)).classList.toggle(CLASS.collapsed, collapsed);
 }
 
 function toggleAddSubcatForm(categoryId, forceShow = false) {
     if (isCollapsed(categoryId)) toggleCategoryNode(categoryId);
 
-    const form = document.getElementById(`subcat-form-${categoryId}`);
-    const input = document.getElementById(`subcat-input-${categoryId}`);
+    const form = document.getElementById(DOM_ID.subcategoryForm(categoryId));
+    const input = document.getElementById(DOM_ID.subcategoryInput(categoryId));
     if (forceShow) {
-        form.classList.remove('hidden');
+        form.classList.remove(CLASS.hidden);
         input.focus();
         return;
     }
-    form.classList.toggle('hidden');
-    if (form.classList.contains('hidden')) input.value = '';
+    form.classList.toggle(CLASS.hidden);
+    if (form.classList.contains(CLASS.hidden)) input.value = '';
     else input.focus();
 }
 
@@ -844,13 +865,36 @@ function subcategoryRowHtml(sub) {
         </div>`;
 }
 
+function categoryActionsHtml(c) {
+    const id = escapeHtml(c.id);
+    const addTitle = escapeHtml(text.t('title_add_subcategory'));
+    const deleteTitle = escapeHtml(text.t('title_delete_category'));
+    return `
+        <div class="category-actions">
+            <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id, true)">
+                <i class="fa-solid fa-plus"></i>
+            </button>
+            <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" onclick="categoriesPage.handleDeleteCategory(this.dataset.name)">
+                <i class="fa-regular fa-trash-can"></i>
+            </button>
+        </div>`;
+}
+
+function subcategoryFormHtml(categoryId) {
+    const id = escapeHtml(categoryId);
+    return `
+        <div class="inline-subcat-form ${CLASS.hidden}" id="${DOM_ID.subcategoryForm(id)}">
+            <input type="text" id="${DOM_ID.subcategoryInput(id)}" data-id="${id}" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" onkeydown="categoriesPage.handleSubcatKeyDown(event, this.dataset.id)">
+            <button type="button" class="btn-inline-action save" data-id="${id}" onclick="categoriesPage.saveSubcategory(this.dataset.id)">${escapeHtml(text.t('btn_save'))}</button>
+            <button type="button" class="btn-inline-action cancel" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id)">${escapeHtml(text.t('btn_cancel'))}</button>
+        </div>`;
+}
+
 function categoryNodeHtml(c) {
     const children = subcategoriesOf(c.id);
     const collapsed = isCollapsed(c.id);
     const id = escapeHtml(c.id);
     const toggleTitle = escapeHtml(text.t('title_toggle'));
-    const addTitle = escapeHtml(text.t('title_add_subcategory'));
-    const deleteTitle = escapeHtml(text.t('title_delete_category'));
     const subsHtml = children.length === 0
         ? `<div class="empty-nest">${escapeHtml(text.t('no_subcategories'))}</div>`
         : children.map(subcategoryRowHtml).join('');
@@ -858,30 +902,19 @@ function categoryNodeHtml(c) {
         ? `<span class="category-badge badge-both">${escapeHtml(text.t('kind_both'))}</span>`
         : '';
     return `
-        <div class="tree-node-parent${collapsed ? ' collapsed' : ''}" id="node-${id}">
+        <div class="tree-node-parent${classIf(collapsed, CLASS.collapsed)}" id="${DOM_ID.node(id)}">
             <div class="category-row-item">
                 <div class="category-info">
-                    <button type="button" class="btn-collapse${collapsed ? ' collapsed' : ''}" id="collapse-btn-${id}" data-id="${id}" onclick="categoriesPage.toggleCategoryNode(this.dataset.id)" title="${toggleTitle}" aria-label="${toggleTitle}">
+                    <button type="button" class="btn-collapse${classIf(collapsed, CLASS.collapsed)}" id="${DOM_ID.collapseButton(id)}" data-id="${id}" onclick="categoriesPage.toggleCategoryNode(this.dataset.id)" title="${toggleTitle}" aria-label="${toggleTitle}">
                         <i class="fa-solid fa-chevron-down"></i>
                     </button>
                     <span class="category-name">${escapeHtml(c.name)}</span>
                     ${badge}
                 </div>
-                <div class="category-actions">
-                    <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id, true)">
-                        <i class="fa-solid fa-plus"></i>
-                    </button>
-                    <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" onclick="categoriesPage.handleDeleteCategory(this.dataset.name)">
-                        <i class="fa-regular fa-trash-can"></i>
-                    </button>
-                </div>
+                ${categoryActionsHtml(c)}
             </div>
-            <div class="subcategories-nest${collapsed ? ' hidden' : ''}" id="nest-${id}">
-                <div class="inline-subcat-form hidden" id="subcat-form-${id}">
-                    <input type="text" id="subcat-input-${id}" data-id="${id}" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" onkeydown="categoriesPage.handleSubcatKeyDown(event, this.dataset.id)">
-                    <button type="button" class="btn-inline-action save" data-id="${id}" onclick="categoriesPage.saveSubcategory(this.dataset.id)">${escapeHtml(text.t('btn_save'))}</button>
-                    <button type="button" class="btn-inline-action cancel" data-id="${id}" onclick="categoriesPage.toggleAddSubcatForm(this.dataset.id)">${escapeHtml(text.t('btn_cancel'))}</button>
-                </div>
+            <div class="subcategories-nest${classIf(collapsed, CLASS.hidden)}" id="${DOM_ID.nest(id)}">
+                ${subcategoryFormHtml(c.id)}
                 ${subsHtml}
             </div>
         </div>`;
@@ -892,43 +925,56 @@ function handleSubcatKeyDown(e, categoryId) {
     else if (e.key === KEY_ESCAPE) toggleAddSubcatForm(categoryId);
 }
 
-// The refusal in the page's words: the message the page has for its code, else what the server says (issues, then
-// hint), else the write's own fallback.
-async function refusalMessage(res, write, name) {
+async function errorOf(res) {
     const body = await res.json().catch(() => ({}));
-    const error = (body && body.error) || {};
-    if (typeof error.code === 'string' && Object.hasOwn(write.refusals, error.code)) {
-        const references = error.references && typeof error.references === 'object' ? error.references : {};
-        return text.fill(write.refusals[error.code], {
-            name,
-            transactions: window.PATTY.formatNumber(references.transactions),
-            recurring: window.PATTY.formatNumber(references.recurring),
-            subCategories: window.PATTY.formatNumber(references.subCategories),
-        });
-    }
-    const issues = Array.isArray(error.issues) ? error.issues : [];
-    const parts = [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim());
-    return parts.length > 0 ? parts.join(' ') : text.t(write.fallback);
+    return (body && body.error) || {};
 }
 
-// Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the tree.
-async function runWrite({ write, url, method, body, name, afterSuccess }) {
+// What the server says when the page has no message for the refusal: its issues, then its hint.
+function serverMessage(error) {
+    const issues = Array.isArray(error.issues) ? error.issues : [];
+    return [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim()).join(' ');
+}
+
+function knownRefusal(write, error, name) {
+    const references = error.references && typeof error.references === 'object' ? error.references : {};
+    return text.fill(write.refusals[error.code], {
+        name,
+        transactions: window.PATTY.formatNumber(references.transactions),
+        recurring: window.PATTY.formatNumber(references.recurring),
+        subCategories: window.PATTY.formatNumber(references.subCategories),
+    });
+}
+
+async function refusalMessage(res, write, name) {
+    const error = await errorOf(res);
+    if (typeof error.code === 'string' && Object.hasOwn(write.refusals, error.code)) {
+        return knownRefusal(write, error, name);
+    }
+    return serverMessage(error) || text.t(write.fallback);
+}
+
+async function sendWrite({ write, url, method, body, name }) {
+    const init = body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
+    try {
+        const res = await fetch(url, init);
+        return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write, name) };
+    } catch (err) {
+        console.error('Write failed', err);
+        return { done: false, message: text.t(write.fallback) };
+    }
+}
+
+async function runWrite({ write, url, method, body, name, afterSuccess = NOTHING }) {
     const isActiveFragment = window.PATTY.current();
     setBusy(true);
     try {
-        const init = body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
-        const res = await fetch(url, init);
-        if (!res.ok) {
-            window.PATTY.toast(await refusalMessage(res, write, name), TOAST_ERROR);
-            return;
-        }
+        const outcome = await sendWrite({ write, url, method, body, name });
+        if (!outcome.done) return window.PATTY.toast(outcome.message, TOAST_ERROR);
         window.PATTY.toast(text.fill(write.success, { name }), TOAST_SUCCESS);
         if (!isActiveFragment()) return;
         afterSuccess();
         await loadData();
-    } catch (err) {
-        console.error('Write failed', err);
-        window.PATTY.toast(text.t(write.fallback), TOAST_ERROR);
     } finally {
         if (isActiveFragment()) setBusy(false);
     }
@@ -936,7 +982,7 @@ async function runWrite({ write, url, method, body, name, afterSuccess }) {
 
 async function handleCreateCategory(e) {
     e.preventDefault();
-    const nameInput = document.getElementById('cat-name');
+    const nameInput = document.getElementById(FIELD.categoryName);
     const name = nameInput.value.trim();
     if (!name) return;
 
@@ -944,7 +990,7 @@ async function handleCreateCategory(e) {
         write: WRITES.createCategory,
         url: Api.categories,
         method: METHOD.post,
-        body: { name, kind: document.getElementById('cat-kind').value },
+        body: { name, kind: document.getElementById(FIELD.categoryKind).value },
         name,
         afterSuccess: () => {
             nameInput.value = '';
@@ -954,7 +1000,7 @@ async function handleCreateCategory(e) {
 }
 
 async function saveSubcategory(categoryId) {
-    const input = document.getElementById(`subcat-input-${categoryId}`);
+    const input = document.getElementById(DOM_ID.subcategoryInput(categoryId));
     const name = input.value.trim();
     if (!name) return window.PATTY.toast(text.t('toast_subcategory_name_required'), TOAST_ERROR);
 
@@ -971,25 +1017,21 @@ async function saveSubcategory(categoryId) {
     });
 }
 
-async function handleDeleteCategory(name) {
-    if (!window.confirm(text.fill('confirm_delete_category', { name }))) return;
-    await runWrite({
-        write: WRITES.deleteCategory,
-        url: Api.category(name),
-        method: METHOD.delete,
-        name,
-        afterSuccess: () => {},
-    });
+async function deleteNode({ confirmKey, write, url, name }) {
+    if (!window.confirm(text.fill(confirmKey, { name }))) return;
+    await runWrite({ write, url, method: METHOD.delete, name });
 }
 
-async function handleDeleteSubcategory(name) {
-    if (!window.confirm(text.fill('confirm_delete_subcategory', { name }))) return;
-    await runWrite({
+function handleDeleteCategory(name) {
+    return deleteNode({ confirmKey: 'confirm_delete_category', write: WRITES.deleteCategory, url: Api.category(name), name });
+}
+
+function handleDeleteSubcategory(name) {
+    return deleteNode({
+        confirmKey: 'confirm_delete_subcategory',
         write: WRITES.deleteSubCategory,
         url: Api.subCategory(name),
-        method: METHOD.delete,
         name,
-        afterSuccess: () => {},
     });
 }
 

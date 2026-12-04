@@ -1216,7 +1216,6 @@ const MIGRATED_PAGES = [
     load: (fragment: Fragment) => fragment.scope.loadData(),
     listId: 'income-tree-list',
     loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('list-loading'),
-    // Keys the page reaches through its writes table: each write's success toast, fallback and refusals.
     tableKeys: [
       'toast_category_created',
       'toast_subcategory_created',

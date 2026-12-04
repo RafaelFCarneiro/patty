@@ -38,7 +38,6 @@ const BAKERY: Row = { id: 'sub-bakery', name: 'Bakery', parentId: 'cat-food', pa
 const fill = (template: string, values: Record<string, string>) =>
   Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
 
-// Wraps a fetch so that the writes the page sends and every URL it asks for are kept, in order.
 const recording = (answer: Answer) => {
   const requested: string[] = [];
   const writes: Sent[] = [];
@@ -52,7 +51,6 @@ const recording = (answer: Answer) => {
   return { requested, writes, fetch };
 };
 
-// What the API answers to the page's reads: the lists it holds.
 const listsOf =
   (categories: unknown[], subCategories: unknown[]): Answer =>
   (url, init) =>
@@ -66,7 +64,6 @@ const inputs = (fragment: Fragment, values: Record<string, string>) =>
     fragment.document.getElementById(id).value = value;
   });
 
-// A page with the given categories and sub-categories on screen, and the browser's confirm answering `confirmed`.
 const pageWith = (
   locale: string,
   { categories = [FOOD, SALARY], subs = [GROCERIES], confirmed = true } = {},
@@ -88,6 +85,8 @@ describe('categories.html answers every action in the page language', () => {
     success: string;
     fallback: string;
     subject: string;
+    // The input the user typed into, which a success clears and a refusal keeps.
+    typed?: string;
   };
 
   const CATEGORY_FIELDS = { 'cat-name': ' Leisure ', 'cat-kind': 'income' };
@@ -102,6 +101,7 @@ describe('categories.html answers every action in the page language', () => {
       success: 'toast_category_created',
       fallback: 'error_create_category_fallback',
       subject: 'Leisure',
+      typed: 'cat-name',
     },
     {
       name: 'create a sub-category',
@@ -113,6 +113,7 @@ describe('categories.html answers every action in the page language', () => {
       success: 'toast_subcategory_created',
       fallback: 'error_create_subcategory_fallback',
       subject: 'Snacks',
+      typed: 'subcat-input-cat-food',
     },
     {
       name: 'delete a category',
@@ -147,6 +148,35 @@ describe('categories.html answers every action in the page language', () => {
         expect(messagesOf(fragment)).toEqual([fill(table(fragment)[action.success] ?? '', { name: action.subject })]);
         expect(fragment.toasts[0]?.kind).toBe('success');
         expect(requested.slice(-2).sort()).toEqual(['/api/categories', '/api/sub-categories']);
+        if (action.typed) expect(fragment.document.getElementById(action.typed).value).toBe('');
+      });
+
+      it('keeps what was typed and reloads nothing when the server refuses', async () => {
+        const fragment = pageWith(tag);
+        const { requested, fetch } = recording(refusedWith(409, { code: 'validation', issues: ['no'] }));
+        fragment.sandbox.fetch = fetch;
+        await action.run(fragment);
+
+        expect(requested).toEqual([action.request.url]);
+        if (action.typed) expect(fragment.document.getElementById(action.typed).value).not.toBe('');
+      });
+
+      it.each([
+        ['succeeds', listsOf([], [])],
+        ['is refused', refusedWith(409, { code: 'validation', issues: ['no'] })],
+        ['is lost to the network', offline],
+      ])('shows the loading overlay for the whole write and hides it once it %s', async (_outcome, answer) => {
+        const fragment = pageWith(tag);
+        const overlay: string[] = [];
+        const { classList } = fragment.document.getElementById('list-loading');
+        classList.add = () => overlay.push('add');
+        classList.remove = () => overlay.push('remove');
+        fragment.sandbox.fetch = answer;
+
+        await action.run(fragment);
+
+        expect(overlay[0]).toBe('add');
+        expect(overlay.at(-1)).toBe('remove');
       });
 
       it('reports the server’s own words when it refuses with issues and a hint', async () => {
@@ -163,14 +193,24 @@ describe('categories.html answers every action in the page language', () => {
         expect(fragment.toasts[0]?.kind).toBe('error');
       });
 
-      it('falls back to the write’s own message when the refusal says nothing', async () => {
+      it.each([
+        ['an empty 500', refusedWith(500)],
+        ['a validation error without issues', refusedWith(500, { code: 'validation' })],
+        ['a lost network', offline],
+      ])('falls back to the write’s own message for %s', async (_name, answer) => {
         const fragment = pageWith(tag);
-        const expected = table(fragment)[action.fallback];
-        for (const answer of [refusedWith(500), refusedWith(500, { code: 'validation' }), offline]) {
-          fragment.sandbox.fetch = answer;
-          await action.run(fragment);
-        }
-        expect(messagesOf(fragment)).toEqual([expected, expected, expected]);
+        fragment.sandbox.fetch = answer;
+
+        await action.run(fragment);
+
+        expect(messagesOf(fragment)).toEqual([table(fragment)[action.fallback]]);
+      });
+
+      it('shows the server’s words for a refusal the page has no message for, such as an ambiguous name', async () => {
+        const fragment = pageWith(tag);
+        fragment.sandbox.fetch = refusedWith(409, { code: 'ambiguous_sub_category', issues: ['pick one of: a, b'] });
+        await action.run(fragment);
+        expect(messagesOf(fragment)).toEqual(['pick one of: a, b']);
       });
 
       it('does not treat a code that looks like an object member as one it knows', async () => {
@@ -294,7 +334,6 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
         subCategories: '3',
       }),
     );
-    expect(message).toContain('1');
   });
 
   it('a sub-category in use', async () => {
@@ -500,12 +539,13 @@ describe('categories.html inline forms and keys', () => {
     expect(fragment.scope.isCollapsed('cat-food')).toBe(false);
   });
 
-  it('starts a category open when it has sub-categories and keeps what the user flipped across a reload', () => {
+  it('starts a category open when it has sub-categories and keeps what the user flipped across a reload', async () => {
     const fragment = pageWith('en-US', { categories: [FOOD, SALARY], subs: [GROCERIES] });
     expect(fragment.scope.isCollapsed('cat-food')).toBe(false);
     expect(fragment.scope.isCollapsed('cat-salary')).toBe(true);
     fragment.sandbox.categoriesPage.toggleCategoryNode('cat-food');
-    fragment.scope.renderTreeView();
+    fragment.sandbox.fetch = listsOf([FOOD, SALARY], [GROCERIES]);
+    await fragment.scope.loadData();
     expect(fragment.scope.isCollapsed('cat-food')).toBe(true);
     expect(html(fragment, 'expense-tree-list')).toContain('subcategories-nest hidden');
   });
@@ -551,7 +591,7 @@ describe('categories.html loads and live updates', () => {
     fragment.sandbox.onAppDataChanged(['transaction', 'account']);
     expect(requested).toEqual([]);
     fragment.sandbox.onAppDataChanged(['account', 'category']);
-    expect(requested.sort()).toEqual(['/api/categories', '/api/sub-categories']);
+    expect([...requested].sort()).toEqual(['/api/categories', '/api/sub-categories']);
   });
 
   it('names the handler of a page reloaded in the same window as its own, not the former page’s', () => {
