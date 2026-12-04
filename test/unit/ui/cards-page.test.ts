@@ -382,18 +382,21 @@ describe('cards.html sends only what its routes take', () => {
   it('the fields are editable again once the user asks for a new purchase', async () => {
     const { fragment } = pageWith('en-US');
     await addPurchase(fragment);
+    const disabled = () => PURCHASE_FIELDS.map((id) => fragment.document.getElementById(id).disabled);
     fragment.sandbox.cardsPage.openAddTxModal();
+    expect(disabled().every(Boolean)).toBe(true);
     fragment.sandbox.cardsPage.startNewPurchase();
-    const locked = PURCHASE_FIELDS.map((id) => fragment.document.getElementById(id).disabled);
-    expect(locked.some(Boolean)).toBe(false);
+    expect(disabled().some(Boolean)).toBe(false);
   });
 
   it('a kept purchase keeps its bill cycle when the month on screen has changed', async () => {
     const { fragment, api } = pageWith('en-US');
     await addPurchase(fragment, { 'add-bill-cycle': '7_2026' });
     set(fragment, { 'month-select': '10' });
+    const select = fragment.document.getElementById('add-bill-cycle');
+    select.children.length = 0; // a browser empties the options when the form rewrites them; the stub does not
     fragment.sandbox.cardsPage.openAddTxModal();
-    const cycles = fragment.document.getElementById('add-bill-cycle').children.map((option) => option.value);
+    const cycles = select.children.map((option) => option.value);
     expect(cycles).toContain('7_2026');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
     await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
