@@ -1884,6 +1884,8 @@ function projectedAsOf() {
 function showNoAccounts() {
     accountBalances = new Map();
     consolidatedNetWorth = null;
+    latestTransactions++;
+    txLoading.classList.remove('active');
     transactions = [];
     renderAccountsGrid();
     renderNetWorth();
@@ -2061,8 +2063,12 @@ function categoryLabelOf(tx) {
     return tx.categoryName || text.t('uncategorized');
 }
 
+function isOutgoing(tx) {
+    return tx.accountName === activeAccount.name;
+}
+
 function counterpartOf(tx) {
-    return tx.fromAccount === activeAccount.name ? tx.toAccount : tx.fromAccount;
+    return isOutgoing(tx) ? tx.toAccountName : tx.accountName;
 }
 
 function matchesFilters(tx, filters) {
@@ -2074,7 +2080,7 @@ function matchesFilters(tx, filters) {
 
 function categorySortKey(tx) {
     if (tx.type !== TX_TYPE.transfer) return categoryLabelOf(tx).toLowerCase();
-    const direction = tx.fromAccount === activeAccount.name ? '1' : '0';
+    const direction = isOutgoing(tx) ? '1' : '0';
     return `${TRANSFER_SORT_BLOCK}${direction}${counterpartOf(tx).toLowerCase()}`;
 }
 
@@ -2113,14 +2119,14 @@ function tagBadgesHtml(tags) {
 
 function categoryCellHtml(tx) {
     if (tx.type !== TX_TYPE.transfer) return `<span class="badge-cat">${escapeHtml(categoryLabelOf(tx))}</span>`;
-    const arrow = tx.fromAccount === activeAccount.name ? 'fa-arrow-right-long' : 'fa-arrow-left-long';
+    const arrow = isOutgoing(tx) ? 'fa-arrow-right-long' : 'fa-arrow-left-long';
     return `<span style="font-weight: 500; color:var(--text-muted);"><i class="fa-solid ${arrow}" style="margin-right:4px;"></i> ${escapeHtml(counterpartOf(tx))}</span>`;
 }
 
 // A transfer is a debit on the account it leaves and a credit on the one it enters.
 function viewOf(tx) {
     const view = Object.hasOwn(TX_VIEWS, tx.type) ? TX_VIEWS[tx.type] : TX_VIEWS.expense;
-    if (tx.type !== TX_TYPE.transfer || tx.fromAccount === activeAccount.name) return view;
+    if (tx.type !== TX_TYPE.transfer || isOutgoing(tx)) return view;
     return Object.assign({}, view, { amount: 'income', sign: '+' });
 }
 
@@ -2205,7 +2211,10 @@ function openAddTxModal() {
 
 async function refusalMessage(res, fallbackKey) {
     const body = await res.json().catch(() => ({}));
-    return (body && body.error && body.error.message) || text.t(fallbackKey);
+    const error = (body && body.error) || {};
+    const issues = Array.isArray(error.issues) ? error.issues.filter(Boolean) : [];
+    if (issues.length === 0) return text.t(fallbackKey);
+    return [...issues, error.hint].filter(Boolean).join(' ');
 }
 
 // Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the balances.

@@ -18,7 +18,10 @@ const refusedWith = (message?: string) => () =>
   Promise.resolve({
     ok: false,
     status: 409,
-    json: () => (message ? Promise.resolve({ error: { message } }) : Promise.reject(new Error('not json'))),
+    json: () =>
+      message
+        ? Promise.resolve({ error: { code: 'validation', issues: [message] } })
+        : Promise.reject(new Error('not json')),
   });
 const offline = () => Promise.reject(new Error('offline'));
 const submit = { preventDefault() {} };
@@ -648,8 +651,8 @@ describe('accounts.html texts built from data', () => {
       id: 't1',
       type: 'transfer',
       description: 'Out',
-      fromAccount: 'Main',
-      toAccount: 'Reserve',
+      accountName: 'Main',
+      toAccountName: 'Reserve',
       amount: 5,
       currency: 'USD',
       date: '2026-07-02',
@@ -658,8 +661,8 @@ describe('accounts.html texts built from data', () => {
       id: 't2',
       type: 'transfer',
       description: 'In',
-      fromAccount: 'Reserve',
-      toAccount: 'Main',
+      accountName: 'Reserve',
+      toAccountName: 'Main',
       amount: 6,
       currency: 'USD',
       date: '2026-07-01',
@@ -668,8 +671,8 @@ describe('accounts.html texts built from data', () => {
       id: 't3',
       type: 'transfer',
       description: 'Bill payment: Visa',
-      fromAccount: 'Main',
-      toAccount: 'Visa',
+      accountName: 'Main',
+      toAccountName: 'Visa',
       amount: 7,
       currency: 'USD',
       date: '2026-06-30',
@@ -769,12 +772,12 @@ describe('accounts.html rows and cards', () => {
   it('keeps the transfers together as one block when sorting by category, incoming before outgoing', () => {
     const fragment = pageWith('en-US');
     fragment.scope.transactions = [
-      tx('outReserve', { type: 'transfer', fromAccount: 'Main', toAccount: 'Reserve' }),
+      tx('outReserve', { type: 'transfer', accountName: 'Main', toAccountName: 'Reserve' }),
       tx('food', { categoryName: 'Food' }),
-      tx('inZeta', { type: 'transfer', fromAccount: 'Zeta', toAccount: 'Main' }),
+      tx('inZeta', { type: 'transfer', accountName: 'Zeta', toAccountName: 'Main' }),
       tx('none', {}),
-      tx('outAlpha', { type: 'transfer', fromAccount: 'Main', toAccount: 'Alpha' }),
-      tx('inBeta', { type: 'transfer', fromAccount: 'Beta', toAccount: 'Main' }),
+      tx('outAlpha', { type: 'transfer', accountName: 'Main', toAccountName: 'Alpha' }),
+      tx('inBeta', { type: 'transfer', accountName: 'Beta', toAccountName: 'Main' }),
     ];
     fragment.sandbox.accountsPage.toggleSort('category');
     const ascending = ['food', 'none', 'inBeta', 'inZeta', 'outAlpha', 'outReserve'];
@@ -818,6 +821,88 @@ describe('accounts.html rows and cards', () => {
     fragment.sandbox.accountsPage.renderTransactionsTable();
     expect(html(fragment, 'accounts-container')).toContain('fa-wallet');
     expect(html(fragment, 'table-body')).toContain('type-expense');
+  });
+});
+
+describe('accounts.html reads the REST shapes', () => {
+  const sentAfter = async (answer: () => Promise<unknown>) => {
+    const fragment = pageWith('en-US');
+    fragment.sandbox.fetch = answer;
+    fragment.scope.transactions = [{ id: TX_ID, type: 'expense', description: RENT }];
+    fragment.sandbox.confirm = () => true;
+    await fragment.sandbox.accountsPage.deleteTx(TX_ID);
+    return messagesOf(fragment);
+  };
+  const refusal = (error: unknown) => () =>
+    Promise.resolve({ ok: false, status: 422, json: () => Promise.resolve({ error }) });
+
+  it('shows the issues of a validation refusal and the operation its hint names', async () => {
+    const messages = await sentAfter(
+      refusal({ code: 'validation', issues: ['Cannot delete a bill payment'], hint: 'use POST /api/bills/pay' }),
+    );
+    expect(messages[0]).toContain('Cannot delete a bill payment use POST /api/bills/pay');
+  });
+
+  it('falls back to the page wording for a refusal that carries no issues', async () => {
+    const messages = await sentAfter(refusal({ code: 'conflict' }));
+    const table = tableOf(pageWith('en-US'), 'en');
+    expect(messages).toEqual([
+      fill(table.toast_delete_error as string, { message: table.error_delete_fallback as string }),
+    ]);
+  });
+
+  it('shows an outgoing transfer as a debit to the other account, and an incoming one as a credit from it', () => {
+    const fragment = pageWith('en-US');
+    fragment.scope.transactions = [
+      {
+        id: 'out',
+        type: 'transfer',
+        description: 'o',
+        accountName: 'Main',
+        toAccountName: 'Reserve',
+        amount: 5,
+        currency: 'USD',
+        date: '2026-07-02',
+      },
+      {
+        id: 'inc',
+        type: 'transfer',
+        description: 'i',
+        accountName: 'Reserve',
+        toAccountName: 'Main',
+        amount: 6,
+        currency: 'USD',
+        date: '2026-07-01',
+      },
+    ];
+    fragment.sandbox.accountsPage.renderTransactionsTable();
+    const body = html(fragment, 'table-body');
+    const money = fragment.sandbox.PATTY.formatMoney;
+    expect(body).toContain(`amount-cell expense">- ${money(5, 'USD')}`);
+    expect(body).toContain(`amount-cell income">+ ${money(6, 'USD')}`);
+    expect(body).toContain('fa-arrow-right-long" style="margin-right:4px;"></i> Reserve');
+    expect(body).toContain('fa-arrow-left-long" style="margin-right:4px;"></i> Reserve');
+  });
+
+  it('keeps a transactions answer that arrives after the last account went away out of the statement', async () => {
+    const fragment = pageWith('en-US');
+    let release: (value: unknown) => void = () => undefined;
+    const late = new Promise((done) => {
+      release = done;
+    });
+    fragment.sandbox.fetch = () => late;
+    const pending = fragment.scope.loadTransactions();
+    fragment.scope.accounts = [];
+    fragment.scope.accountBalances = new Map();
+    await fragment.scope.loadBalances();
+    release({
+      ok: true,
+      json: () =>
+        Promise.resolve({ items: [{ id: 'x', type: 'expense', description: 'x', amount: 1, date: '2026-07-01' }] }),
+    });
+    await pending;
+    expect(fragment.scope.transactions).toEqual([]);
+    expect(html(fragment, 'table-body')).toBe('');
   });
 });
 
