@@ -406,8 +406,8 @@ writing (a publish can race a disconnect not yet seen by the close handler). `bu
 **The shell forwards, the fragment decides.** `ui/app.js` opens exactly one `EventSource('/ui/events')` for the page's
 whole lifetime (fragment swaps never reopen it) and, on each message, calls `window.onAppDataChanged(entities)` if the
 loaded fragment defined it — the shell knows nothing of a fragment's internal sections, only this one well-known global
-slot. `renderFragment` resets the slot to `null` before tearing down the outgoing fragment (never after injecting the
-new one), so a stale closure can't fire. The two globals a dashboard may touch, `window.onAppDataChanged` and
+slot. The slot is cleared when a dashboard load starts, so the outgoing fragment hears nothing while the next one is
+fetched, and again before the new fragment's script runs (`renderFragment`), so a stale closure can't fire. The two globals a dashboard may touch, `window.onAppDataChanged` and
 `window.__appCurrencies`, are deliberately brand-neutral: dashboards are stored in the database and call them, so a
 future rename of the product can never break a saved dashboard. A dashboard saved before the rename (ADR-035) used
 differently named globals and is re-saved once. The baseline `overview.html` implements the contract: it installs
