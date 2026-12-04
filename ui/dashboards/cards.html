@@ -2536,6 +2536,13 @@ window.cardsPage = {
             return payload;
         }
 
+        // The server keys a purchase by card id, so a resend names the card by its name now (a live refresh may have
+        // renamed it since the form opened), never by the name an earlier send used.
+        function currentCardName(target) {
+            const current = creditCards.find((card) => card.id === target.id);
+            return current ? current.name : target.name;
+        }
+
         // Add Transaction submit
         async function handleAddTxSubmit(e) {
             e.preventDefault();
@@ -2548,11 +2555,11 @@ window.cardsPage = {
             const kept = readPurchaseAttempts()[cardId];
             const resend = kept && kept.token === token;
             const values = resend ? kept.values : pinBillCycle(readPurchaseValues(), target.closingDay);
-            const cardName = (resend && kept.card) || target.name;
+            const cardName = currentCardName(target);
             const payload = purchasePayload(values, token, cardName);
             const desc = values.description;
 
-            saveUnfinishedPurchase(cardId, { token, values, card: cardName });
+            saveUnfinishedPurchase(cardId, { token, values });
             purchaseSession.inFlight[cardId] = true;
             closeModal('modal-add-tx');
             txLoading.classList.add('active');

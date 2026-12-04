@@ -486,6 +486,20 @@ describe('cards.html sends only what its routes take', () => {
     expect([amount.step, amount.min]).toEqual(['0.00000001', '0.00000001']);
   });
 
+  it("a kept purchase is resent under its card's current name, not the name of the first send", async () => {
+    const renamed = { ...SECOND_CARD, name: 'Renamed' };
+    const { fragment, api } = refreshedPage();
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fillAndSubmit(fragment);
+    api.serve('GET', PATH.cards, [CREDIT_CARD, renamed, { ...SECOND_CARD, id: 'card-3' }]);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await liveRefresh(fragment);
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes[0]?.body).toMatchObject({ card: 'Second' });
+    expect(api.writes[1]?.body).toEqual({ ...(api.writes[0]?.body as object), card: 'Renamed' });
+  });
+
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
     const { fragment, api } = pageWith('en-US');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
