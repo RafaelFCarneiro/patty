@@ -516,6 +516,76 @@ describe('cards.html sends only what its routes take', () => {
     expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('none');
   });
 
+  const unreplied = (fragment: Fragment, status: number) => {
+    const real = fragment.sandbox.fetch as (url: string, init?: unknown) => Promise<unknown>;
+    fragment.sandbox.fetch = (url: string, init?: { method?: string }) =>
+      init?.method === 'POST'
+        ? Promise.resolve({ ok: false, status, json: () => Promise.reject(new Error('no body')) })
+        : real(url, init);
+    return real;
+  };
+  const keptAfter = async (fragment: Fragment) => {
+    fragment.sandbox.cardsPage.openAddTxModal();
+    return {
+      shown: fragment.document.getElementById('add-tx-retained').style.display === '',
+      locked: fragment.document.getElementById('add-desc').disabled === true,
+    };
+  };
+
+  it('a purchase answered with a conflict is still unknown: kept, and its resend can be the replay', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    api.refuse('POST', PATH.purchases, STATUS.conflict, conflict);
+    await reopen(fragment);
+    expect(await keptAfter(fragment)).toEqual({ shown: true, locked: true });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    const tokens = api.writes.map((request) => (request.body as { discriminator?: string }).discriminator);
+    expect(new Set(tokens).size).toBe(1);
+    expect(api.writes).toHaveLength(3);
+    expect(messagesOf(fragment).at(-1)).toBe(
+      fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
+    );
+  });
+
+  it('a purchase answered with a server error is still unknown: kept, and its resend can be the replay', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    const real = unreplied(fragment, 503);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    fragment.sandbox.fetch = real;
+    expect(await keptAfter(fragment)).toEqual({ shown: true, locked: true });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes).toHaveLength(2);
+    expect(tokenOf(api.writes[1] as never)).toBe(tokenOf(api.writes[0] as never));
+    expect(messagesOf(fragment).at(-1)).toBe(
+      fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
+    );
+  });
+
+  it('a purchase the server refused as invalid ends its attempt: the form is new and editable', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    api.refuse('POST', PATH.purchases, STATUS.unprocessable, validation([]));
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(await keptAfter(fragment)).toEqual({ shown: false, locked: false });
+    await reopen(fragment);
+    expect(tokenOf(api.writes[2] as never)).not.toBe(tokenOf(api.writes[0] as never));
+  });
+
+  it('the kept note names the bill the purchase stays on', async () => {
+    const { fragment } = pageWith('en-US');
+    await addPurchase(fragment, { 'add-bill-cycle': '8_2026' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    expect(fragment.document.getElementById('add-tx-retained').textContent).toBe(
+      'The last attempt may already be recorded; submitting again will not duplicate it, ' +
+        'and it stays on the August 2026 bill.',
+    );
+  });
+
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
     const { fragment, api } = pageWith('en-US');
     api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
@@ -700,6 +770,16 @@ describe.each(LANGUAGES)('cards.html in %s words every refusal the API sends', (
       ]);
       expect(api.violations()).toEqual([]);
     });
+  });
+
+  it('names the bill of a kept purchase in the page language', async () => {
+    const { fragment } = pageWith(tag);
+    await addPurchase(fragment, { 'add-bill-cycle': '8_2026' });
+    fragment.sandbox.cardsPage.openAddTxModal();
+    const bill = `${fragment.scope.monthLabel(8) as string} 2026`;
+    expect(fragment.document.getElementById('add-tx-retained').textContent).toBe(
+      fill(tableOf(fragment, key).purchase_attempt_kept as string, { bill }),
+    );
   });
 
   it('says a purchase the server already had was already recorded, not that it was added', async () => {

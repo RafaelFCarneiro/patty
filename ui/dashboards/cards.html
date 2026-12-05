@@ -1290,7 +1290,7 @@
                 <span data-i18n="new_charge">Novo Lançamento</span>
             </div>
             <form id="form-add-tx" onsubmit="cardsPage.handleAddTxSubmit(event)">
-                <div id="add-tx-retained" class="form-hint" style="display:none; padding: 0 1rem 0.75rem;" data-i18n="purchase_attempt_kept">The last attempt may already be recorded; submitting again will not duplicate it.</div>
+                <div id="add-tx-retained" class="form-hint" style="display:none; padding: 0 1rem 0.75rem;" data-i18n="purchase_attempt_kept">The last attempt may already be recorded; submitting again will not duplicate it, and it stays on the {bill} bill.</div>
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
@@ -2396,13 +2396,21 @@ window.cardsPage = {
         }
 
         // While an attempt is kept the form is read-only: a changed value would be another purchase, not a resend.
-        function showRetainedPurchase(visible) {
+        function showRetainedPurchase(visible, billCycle) {
             Object.values(PURCHASE_FIELDS).forEach((id) => {
                 document.getElementById(id).disabled = visible;
             });
             const display = visible ? '' : 'none';
-            document.getElementById('add-tx-retained').style.display = display;
+            const note = document.getElementById('add-tx-retained');
+            if (visible) note.textContent = text.fill('purchase_attempt_kept', { bill: billLabelOf(billCycle) });
+            note.style.display = display;
             document.getElementById('btn-new-purchase').style.display = display;
+        }
+
+        // "August 2026" for a pinned cycle "8_2026".
+        function billLabelOf(billCycle) {
+            const [month, year] = String(billCycle).split('_').map(Number);
+            return `${monthLabel(month)} ${year}`;
         }
 
         function restorePurchaseValues(values) {
@@ -2457,7 +2465,7 @@ window.cardsPage = {
             if (kept) {
                 purchaseToken = kept.token;
                 restorePurchaseValues(kept.values);
-                showRetainedPurchase(true);
+                showRetainedPurchase(true, kept.values.billCycle);
             }
             applyCurrencyPrecision(['add-amount'], purchaseTarget.currency ?? window.DEFAULT_CURRENCY);
             openModal('modal-add-tx');
@@ -2491,6 +2499,15 @@ window.cardsPage = {
             [CODE.unknownTransaction]: wordsOf('error_unknown_transaction', noValues),
             [CODE.conflict]: wordsOf('error_conflict', noValues)
         };
+
+        // Only a reply that says nothing was recorded settles a purchase attempt: a success, or a refusal whose code is
+        // deterministic (the same request would be refused again). No reply, a server error, a conflict or any other
+        // code leaves it unknown, so the attempt is kept and resent as it was.
+        const SETTLING_PURCHASE_CODES = new Set([CODE.validation, CODE.duplicateName, CODE.categoryKindMismatch]);
+        const SETTLING_CODE_PREFIXES = ['unknown_', 'ambiguous_'];
+        const settlesPurchase = (code) =>
+            SETTLING_PURCHASE_CODES.has(code) ||
+            (typeof code === 'string' && SETTLING_CODE_PREFIXES.some((prefix) => code.startsWith(prefix)));
 
         const refusalText = (res, fallbackKey) =>
             window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t(fallbackKey) });
@@ -2549,6 +2566,14 @@ window.cardsPage = {
             window.PATTY.toast(text.t('toast_purchase_card_gone'), 'error');
         }
 
+        // Reads the refusal once: its code decides whether the attempt is over, and its words become the message.
+        async function refuseAttempt(res, cardId, token) {
+            const body = await Promise.resolve(res.json()).catch(() => ({}));
+            const code = body && body.error && body.error.code;
+            if (settlesPurchase(code)) clearUnfinishedPurchase(cardId, token);
+            return refusalText({ json: () => Promise.resolve(body) }, 'purchase_create_fallback');
+        }
+
         // Add Transaction submit
         async function handleAddTxSubmit(e) {
             e.preventDefault();
@@ -2580,9 +2605,8 @@ window.cardsPage = {
                     body: JSON.stringify(payload)
                 });
 
-                // A reply that came back settles the attempt; a server error does not say what was recorded.
-                if (res.status < 500) clearUnfinishedPurchase(cardId, token);
-                if (!res.ok) throw new Error(await refusalText(res, 'purchase_create_fallback'));
+                if (res.ok) clearUnfinishedPurchase(cardId, token);
+                else throw new Error(await refuseAttempt(res, cardId, token));
 
                 const answer = await res.json().catch(() => ({}));
                 const toastKey = answer && answer.created === false ? 'toast_purchase_replayed' : 'toast_purchase_added';
@@ -3656,7 +3680,7 @@ const TRANSLATIONS = {
         error_conflict: "The data changed at the same time. Try again.",
         error_category_kind_mismatch: "The category \"{category}\" does not fit this charge. Pick another category.",
         toast_purchase_replayed: "Purchase \"{description}\" was already recorded; nothing was added.",
-        purchase_attempt_kept: "The last attempt may already be recorded. Submitting again will not duplicate it.",
+        purchase_attempt_kept: "The last attempt may already be recorded; submitting again will not duplicate it, and it stays on the {bill} bill.",
         btn_new_purchase: "New purchase",
         toast_limit_cannot_clear: "A card limit cannot be removed once it is set. Enter a new limit.",
         pay_error_fallback: "Payment error",
@@ -3958,7 +3982,7 @@ const TRANSLATIONS = {
         error_conflict: "Os dados foram alterados ao mesmo tempo. Tente novamente.",
         error_category_kind_mismatch: "A categoria \"{category}\" não serve para este lançamento. Escolha outra categoria.",
         toast_purchase_replayed: "A compra \"{description}\" já estava registrada; nada foi adicionado.",
-        purchase_attempt_kept: "A última tentativa pode já ter sido registrada. Enviar de novo não a duplicará.",
+        purchase_attempt_kept: "A última tentativa pode já ter sido registrada; enviar de novo não a duplicará, e ela continua na fatura de {bill}.",
         btn_new_purchase: "Nova compra",
         toast_limit_cannot_clear: "O limite de um cartão não pode ser removido depois de definido. Informe um novo limite.",
         pay_error_fallback: "Erro no pagamento",
@@ -4260,7 +4284,7 @@ const TRANSLATIONS = {
         error_conflict: "Los datos cambiaron al mismo tiempo. Inténtalo de nuevo.",
         error_category_kind_mismatch: "La categoría \"{category}\" no sirve para este movimiento. Elige otra categoría.",
         toast_purchase_replayed: "La compra \"{description}\" ya estaba registrada; no se agregó nada.",
-        purchase_attempt_kept: "El último intento puede estar ya registrado. Enviar de nuevo no lo duplicará.",
+        purchase_attempt_kept: "El último intento puede estar ya registrado; enviar de nuevo no lo duplicará, y sigue en la factura de {bill}.",
         btn_new_purchase: "Nueva compra",
         toast_limit_cannot_clear: "El límite de una tarjeta no se puede quitar una vez definido. Indica un nuevo límite.",
         pay_error_fallback: "Error en el pago",
