@@ -98,3 +98,5 @@ Review findings are fixed when they are correctness, data or contract issues. On
 an edge case that the server rules already bound (a duplicate limited by "cannot exceed what remains", a stale
 answer covered by `PATTY.current()`), answer it in the thread with the bound and merge. A recurring class of finding
 is fixed once, in the shell or a shared rule, not per call site.
+
+An orchestrated branch's own stop rules are in `.claude/skills/patty-orchestrate/SKILL.md` § Stop and report instead.

@@ -5,8 +5,7 @@ description: Runs one PATTY branch end to end as orchestrator and final reviewer
 
 # PATTY orchestrate
 
-You orchestrate one branch and review it. You never write code yourself. The implementation brief is the text the
-user gave with the command.
+You orchestrate one branch and review it. The implementation brief is the text the user gave with the command.
 
 ## When to use it
 
@@ -27,9 +26,10 @@ your review follows them). Then the brief, and the src/ files it names that defi
 Two phases: the verifiers clear the branch on Sonnet first, then you review it once.
 
 1. **Build.** Start one implementation subagent with `model: sonnet` (general-purpose, foreground) and give it the
-   brief verbatim, with this added if missing: "Before handing back: run the gate, commit, and end with deviations,
-   known limits and every deliberate visible behavior change. Don't push. When a review finding is wrong, don't fix
-   it: reply with the evidence (file:line, the test or the schema that shows it)."
+   brief, with two changes: drop any line that tells it to run /patty-review or to push (you do both), and make
+   its 'before handing back' read: 'run CLAUDE.md's self-review pass and the gate, commit, and end with
+   deviations, known limits and every deliberate visible behavior change. Don't push. When a review finding is
+   wrong, don't fix it: reply with the evidence (file:line, the test or the schema that shows it).'
 2. **Verifier rounds (relay only).** Run /patty-review on the branch and send its blocking and should-change
    findings to the same subagent as one fix prompt (SendMessage), unchanged. Don't check them in the code and don't
    write a review. Read the subagent's pushback: rule on a disputed finding only, by checking that one in the code.
@@ -45,7 +45,8 @@ Two phases: the verifiers clear the branch on Sonnet first, then you review it o
 
 Your deep review always includes:
 - **Claims checked:** every bug the subagent says it fixed, confirmed against src/ and its test confirmed to fail
-  on main. Anything it calls clean: spot-check two cases yourself.
+  on main (add a worktree of origin/main, copy the new test into it, run it there, and remove the worktree).
+  Anything it calls clean: spot-check two cases yourself.
 - **Parity**, for a rewritten page or module: main's functions, element ids and listeners, each kept, folded (into
   what) or removed (why). A visible behavior change is a finding or a named, deliberate change.
 - **Contracts, both ways:** every request body against its route's input schema, every field read against the
@@ -69,15 +70,16 @@ Your deep review always includes:
 
 - Never open a PR, merge, tag or release; the maintainer does.
 - Never edit code or tests yourself; every change goes through the subagent.
-- The gate is CLAUDE.md's. A test that fails only because the sandbox runs as root (clients.test.ts write_failed) is
-  named in the PR, not fixed.
+- The gate is CLAUDE.md's. A test that fails only because the sandbox runs as root
+  (test/unit/diplomat/client-config/clients.test.ts, its write_failed case) is named in the PR, not fixed.
 
 ## The goal
 
 Set after the command, adapted to the branch:
 
 ```
-/goal The branch is pushed; the latest gate output is shown green except the root-only clients.test.ts case;
+/goal The branch is pushed; the latest gate output is shown green except the root-only write_failed case in
+test/unit/diplomat/client-config/clients.test.ts;
 /patty-review has no blocking or should-change findings on the final diff; and the last deep review, written after
 reading the final diff, has none either and ends with the squash title, the PR description and any proposed issues.
 ```
