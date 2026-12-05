@@ -30,9 +30,10 @@ Two phases: the verifiers clear the branch on Sonnet first, then you review it o
    its 'before handing back' read: 'run CLAUDE.md's self-review pass and the gate, commit, and end with
    deviations, known limits and every deliberate visible behavior change. Don't push. When a review finding is
    wrong, don't fix it: reply with the evidence (file:line, the test or the schema that shows it).'
-2. **Verifier rounds (relay only).** Run /patty-review on the branch and send its blocking and should-change
-   findings to the same subagent as one fix prompt (SendMessage), unchanged. Don't check them in the code and don't
-   write a review. Read the subagent's pushback: rule on a disputed finding only, by checking that one in the code.
+2. **Verifier rounds (relay only).** Run /patty-review's branch-hygiene and verifier steps only (not its own review
+   or fix prompt) on the branch and send its blocking and should-change findings to the same subagent as one fix
+   prompt (SendMessage), unchanged. Don't check them in the code and don't write a review. Read the subagent's
+   pushback: rule on a disputed finding only, by checking that one in the code.
    Repeat until /patty-review has no blocking or should-change findings, or three rounds pass (then stop and report).
 3. **Deep review (once).** Read the final diff yourself (`git diff origin/main...HEAD`), not the reports, and write
    the deep review in planner.md's format, with the checks below.
