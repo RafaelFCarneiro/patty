@@ -504,6 +504,26 @@ describe('comparative.html load failure', () => {
     expectNothingButTheError(fragment);
   });
 
+  it('leaves both donut canvases cleared when a load fails after an empty month drew its message', async () => {
+    const operations: Record<string, string[]> = { incomePieChart: [], expensePieChart: [] };
+    const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
+    Object.entries(operations).forEach(([id, log]) => {
+      fragment.document.getElementById(id).getContext = () => ({
+        clearRect: () => void log.push('clear'),
+        fillText: (message: string) => void log.push(message),
+      });
+    });
+    fragment.scope.selectedMonth = MONTH;
+    fragment.scope.selectedYear = YEAR;
+    await fragment.scope.loadDashboardData();
+    const empty = tableOf(fragment, 'en').chart_empty;
+    Object.values(operations).forEach((log) => expect(log.at(-1)).toBe(empty));
+
+    fragment.sandbox.fetch = refused;
+    await fragment.scope.loadDashboardData();
+    Object.values(operations).forEach((log) => expect(log.at(-1)).toBe('clear'));
+  });
+
   it('stays silent when the failing load belongs to a replaced dashboard', async () => {
     const fragment = failing(() => later(20).then(() => Promise.reject(new Error('offline'))));
     const pending = fragment.scope.loadDashboardData();

@@ -701,6 +701,7 @@ const LISTS = {
     [TYPE_INCOME]: document.getElementById('income-categories-list'),
     [TYPE_EXPENSE]: document.getElementById('expense-categories-list'),
 };
+const DONUT_CANVAS_IDS = ['incomePieChart', 'expensePieChart'];
 const EMPTY_AMOUNT = window.PATTY.formatNumber(null);
 const KPI_IDS = [
     'kpi-income-val',
@@ -969,9 +970,13 @@ function handleCategoryKey(event, header) {
     toggleCategory(header);
 }
 
+function clearCanvas(canvas) {
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+}
+
 function drawEmptyChart(canvas, message) {
+    clearCanvas(canvas);
     const context = canvas.getContext('2d');
-    context.clearRect(0, 0, canvas.width, canvas.height);
     const { color, font } = window.Chart.defaults;
     context.font = `${font.size}px ${font.family}`;
     context.fillStyle = color;
@@ -1033,9 +1038,11 @@ function chartCurrencyOf({ totals }) {
     return { currency: primaryCurrencyOf(all), several: Object.keys(all).length > 1 };
 }
 
+// The donut canvases also hold the empty-month message, which no chart instance owns.
 function destroyCharts() {
     charts.forEach((chart) => chart.destroy());
     charts = [];
+    DONUT_CANVAS_IDS.forEach((id) => clearCanvas(document.getElementById(id)));
 }
 
 function renderCharts(summary) {
