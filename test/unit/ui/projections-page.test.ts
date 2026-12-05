@@ -374,6 +374,80 @@ describe('projections.html modal', () => {
   });
 });
 
+describe('projections.html modal keeps keyboard focus inside', () => {
+  const dialog = async () => {
+    const { fragment } = await loaded('en-US', plan());
+    const classes = new Set<string>(['open']);
+    const first = { name: 'first', focus: () => void focus.push('first') };
+    const last = { name: 'last', focus: () => void focus.push('last') };
+    const focus: string[] = [];
+    const modal = fragment.document.getElementById('modal-cell-details');
+    modal.classList = {
+      add: (name: string) => void classes.add(name),
+      remove: (name: string) => void classes.delete(name),
+      toggle() {},
+      contains: (name: string) => classes.has(name),
+    };
+    modal.querySelectorAll = () => [first, last];
+    const press = (key: string, active: unknown, shiftKey = false) => {
+      let prevented = false;
+      (fragment.document as Record<string, unknown>).activeElement = active;
+      fragment.scope.handleDocumentKeydown({ key, shiftKey, preventDefault: () => void (prevented = true) });
+      return prevented;
+    };
+    return { first, last, focus, press, classes };
+  };
+
+  it('sends Shift+Tab on the first button to the last', async () => {
+    const { first, focus, press } = await dialog();
+    expect(press('Tab', first, true)).toBe(true);
+    expect(focus).toEqual(['last']);
+  });
+
+  it('sends Tab on the last button to the first', async () => {
+    const { last, focus, press } = await dialog();
+    expect(press('Tab', last)).toBe(true);
+    expect(focus).toEqual(['first']);
+  });
+
+  it('pulls focus that is outside the dialog back to the first button', async () => {
+    const { focus, press } = await dialog();
+    expect(press('Tab', { name: 'cell' })).toBe(true);
+    expect(focus).toEqual(['first']);
+  });
+
+  it('leaves Tab between the two buttons to the browser, and Tab of a closed dialog alone', async () => {
+    const { first, last, focus, press, classes } = await dialog();
+    expect(press('Tab', first)).toBe(false);
+    expect(press('Tab', last, true)).toBe(false);
+    classes.clear();
+    expect(press('Tab', { name: 'cell' })).toBe(false);
+    expect(focus).toEqual([]);
+  });
+});
+
+describe('projections.html without Chart.js', () => {
+  it('keeps the tables and raises no load error when the chart library is missing or throws', async () => {
+    for (const chart of [
+      undefined,
+      class {
+        constructor() {
+          throw new Error('boom');
+        }
+      },
+    ]) {
+      const { fragment } = loadPage('projections', 'en-US', byMonthOf(plan()));
+      fragment.sandbox.Chart = chart;
+      fragment.scope.selectedMonth = MONTH;
+      fragment.scope.selectedYear = YEAR;
+      fragment.scope.selectedHorizon = HORIZON;
+      await fragment.scope.loadDashboardData();
+      expect(htmlOf(fragment, 'heatmap-expense-body')).toContain(money('en-US', 400, 'USD'));
+      expect(fragment.toasts).toEqual([]);
+    }
+  });
+});
+
 describe('projections.html filters', () => {
   it.each(LANGUAGES)('reloads the chosen month, year and horizon and renders them in %s', async (tag) => {
     const api = apiOfMonths({ '2025-03': [entry({ amount: 70, date: '2025-03-10' })] });

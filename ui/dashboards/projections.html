@@ -551,6 +551,9 @@ const ENTITY_TAGS = ['transaction', 'recurring', 'account', 'category', 'userSet
 const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'heatmap-months-select': '110px' };
 const REFERENCE_YEAR = 2000;
 const MONTHS_PER_YEAR = 12;
+const KEY_ESCAPE = 'Escape';
+const KEY_TAB = 'Tab';
+const FOCUSABLE_SELECTOR = 'button:not([disabled])';
 const MONTH_KEY_LENGTH = 7;
 const DEFAULT_HORIZON = 6;
 const HEAT_EXPONENT = 0.4;
@@ -819,7 +822,17 @@ function renderLineChart() {
 
 function render() {
     KINDS.forEach(renderHeatTable);
-    renderLineChart();
+    drawCharts(renderLineChart);
+}
+
+// Chart.js comes from a CDN: when it is missing or throws, the tables stay and only the chart is lost.
+function drawCharts(draw) {
+    if (typeof Chart === 'undefined') return console.warn('Chart.js was not loaded.');
+    try {
+        draw();
+    } catch (err) {
+        console.error('Error drawing the chart:', err);
+    }
 }
 
 function showListsError() {
@@ -884,8 +897,24 @@ function closeModal() {
     modalOpener = null;
 }
 
+// While the dialog is open Tab cycles between its own buttons, and focus that is outside it is pulled back in.
+function trapTab(event) {
+    const focusable = Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    const leavesFirst = event.shiftKey && active === first;
+    const leavesLast = !event.shiftKey && active === last;
+    if (!focusable.includes(active) || leavesFirst || leavesLast) {
+        event.preventDefault();
+        (leavesFirst ? last : first).focus();
+    }
+}
+
 function handleDocumentKeydown(event) {
-    if (event.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    if (!modal.classList.contains('open')) return;
+    if (event.key === KEY_ESCAPE) closeModal();
+    if (event.key === KEY_TAB) trapTab(event);
 }
 
 function handleFilterChange() {

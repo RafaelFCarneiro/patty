@@ -1029,9 +1029,19 @@ function renderCharts(summary) {
 function render() {
     const summary = summarize(transactions);
     renderKpis(summary);
-    renderCharts(summary);
     renderCategoryList(TYPE_INCOME, summary.groups, summary.totals);
     renderCategoryList(TYPE_EXPENSE, summary.groups, summary.totals);
+    drawCharts(() => renderCharts(summary));
+}
+
+// Chart.js comes from a CDN: when it is missing or throws, the figures and lists above stay and only the charts are lost.
+function drawCharts(draw) {
+    if (typeof Chart === 'undefined') return console.warn('Chart.js was not loaded.');
+    try {
+        draw();
+    } catch (err) {
+        console.error('Error drawing the charts:', err);
+    }
 }
 
 // Reloads can overlap (a filter change, a live update): only the latest load that is still on screen writes into the page.

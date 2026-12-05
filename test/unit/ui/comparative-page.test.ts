@@ -420,6 +420,28 @@ describe('comparative.html category rows', () => {
   });
 });
 
+describe('comparative.html without Chart.js', () => {
+  it('keeps the figures and lists, and raises no load error, when the chart library is missing or throws', async () => {
+    for (const chart of [
+      undefined,
+      class {
+        constructor() {
+          throw new Error('boom');
+        }
+      },
+    ]) {
+      const { fragment } = loadPage('comparative', 'en-US', apiOfEntries(salaryAndRent()));
+      fragment.sandbox.Chart = chart;
+      fragment.scope.selectedMonth = MONTH;
+      fragment.scope.selectedYear = YEAR;
+      await fragment.scope.loadDashboardData();
+      expect(textOf(fragment, 'kpi-income-val')).toBe(money('en-US', 1000, 'USD'));
+      expect(htmlOf(fragment, 'expense-categories-list')).toContain('Rent');
+      expect(fragment.toasts).toEqual([]);
+    }
+  });
+});
+
 describe('comparative.html load failure', () => {
   const failing = (answer: (url: string) => Promise<unknown>) => {
     const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
