@@ -2537,10 +2537,16 @@ window.cardsPage = {
         }
 
         // The server keys a purchase by card id, so a resend names the card by its name now (a live refresh may have
-        // renamed it since the form opened), never by the name an earlier send used.
+        // renamed it since the form opened). A card that is gone has no name to send: another card may have taken it.
         function currentCardName(target) {
             const current = creditCards.find((card) => card.id === target.id);
-            return current ? current.name : target.name;
+            return current ? current.name : null;
+        }
+
+        function dropVanishedCardPurchase(target) {
+            clearUnfinishedPurchase(target.id, purchaseToken);
+            closeModal('modal-add-tx');
+            window.PATTY.toast(text.t('toast_purchase_card_gone'), 'error');
         }
 
         // Add Transaction submit
@@ -2551,11 +2557,12 @@ window.cardsPage = {
 
             const cardId = target.id;
             const token = purchaseToken;
+            const cardName = currentCardName(target);
+            if (cardName === null) return dropVanishedCardPurchase(target);
             if (purchaseSession.inFlight[cardId]) return;
             const kept = readPurchaseAttempts()[cardId];
             const resend = kept && kept.token === token;
             const values = resend ? kept.values : pinBillCycle(readPurchaseValues(), target.closingDay);
-            const cardName = currentCardName(target);
             const payload = purchasePayload(values, token, cardName);
             const desc = values.description;
 
@@ -3714,6 +3721,7 @@ const TRANSLATIONS = {
         bill_connection_error: "Server connection error",
         toast_purchase_added: "Purchase \"{description}\" added successfully!",
         toast_purchase_error: "Error adding: {message}",
+        toast_purchase_card_gone: "This card no longer exists; the purchase was not sent.",
         purchase_create_fallback: "Failed to create transaction",
         toast_card_created: "Card \"{name}\" created successfully!",
         toast_card_create_error: "Error creating card: {message}",
@@ -4015,6 +4023,7 @@ const TRANSLATIONS = {
         bill_connection_error: "Erro de conexão com o servidor",
         toast_purchase_added: "Compra \"{description}\" adicionada com sucesso!",
         toast_purchase_error: "Erro ao adicionar: {message}",
+        toast_purchase_card_gone: "Este cartão não existe mais; a compra não foi enviada.",
         purchase_create_fallback: "Falha ao criar transação",
         toast_card_created: "Cartão \"{name}\" criado com sucesso!",
         toast_card_create_error: "Erro ao criar cartão: {message}",
@@ -4316,6 +4325,7 @@ const TRANSLATIONS = {
         bill_connection_error: "Error de conexión con el servidor",
         toast_purchase_added: "¡Compra \"{description}\" agregada con éxito!",
         toast_purchase_error: "Error al agregar: {message}",
+        toast_purchase_card_gone: "Esta tarjeta ya no existe; la compra no se envió.",
         purchase_create_fallback: "Error al crear la transacción",
         toast_card_created: "¡Tarjeta \"{name}\" creada con éxito!",
         toast_card_create_error: "Error al crear la tarjeta: {message}",

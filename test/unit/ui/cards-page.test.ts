@@ -55,6 +55,7 @@ const pageWith = (locale: string, api = apiOfACard(), card: Record<string, unkno
   fragment.document.getElementById('form-add-tx').reset = () =>
     set(fragment, Object.fromEntries(PURCHASE_FIELDS.map((id) => [id, ''])));
   fragment.scope.activeCard = card;
+  fragment.scope.creditCards = [card];
   fragment.scope.accounts = [ACCOUNT];
   fragment.scope.currentBill = BILL_VIEW;
   fragment.scope.loadBillDetails = async () => undefined;
@@ -498,6 +499,21 @@ describe('cards.html sends only what its routes take', () => {
     await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
     expect(api.writes[0]?.body).toMatchObject({ card: 'Second' });
     expect(api.writes[1]?.body).toEqual({ ...(api.writes[0]?.body as object), card: 'Renamed' });
+  });
+
+  it('a purchase for a card that is gone is not sent, even if another card took its name', async () => {
+    const { fragment, api } = refreshedPage();
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fillAndSubmit(fragment);
+    api.serve('GET', PATH.cards, [CREDIT_CARD, { ...SECOND_CARD, id: 'card-3' }]);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await liveRefresh(fragment);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(api.writes).toHaveLength(1);
+    expect(messagesOf(fragment).at(-1)).toBe(tableOf(fragment, 'en').toast_purchase_card_gone);
+    fragment.scope.activeCard = { ...SECOND_CARD, id: 'card-3' };
+    fragment.sandbox.cardsPage.openAddTxModal();
+    expect(fragment.document.getElementById('add-tx-retained').style.display).toBe('none');
   });
 
   it('a purchase that was recorded ends its attempt: the next form has a new token and no note', async () => {
