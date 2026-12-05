@@ -701,6 +701,16 @@ const LISTS = {
     [TYPE_INCOME]: document.getElementById('income-categories-list'),
     [TYPE_EXPENSE]: document.getElementById('expense-categories-list'),
 };
+const EMPTY_AMOUNT = window.PATTY.formatNumber(null);
+const KPI_IDS = [
+    'kpi-income-val',
+    'kpi-income-eff',
+    'kpi-income-pend',
+    'kpi-expense-val',
+    'kpi-expense-eff',
+    'kpi-expense-pend',
+    'kpi-balance-val',
+];
 const TOTAL_BADGES = {
     [TYPE_INCOME]: document.getElementById('income-categories-total'),
     [TYPE_EXPENSE]: document.getElementById('expense-categories-total'),
@@ -924,7 +934,15 @@ function renderCategoryList(kind, groups, totals) {
     TOTAL_BADGES[kind].textContent = formatMultiCurrency(monthTotal);
 }
 
-function showListsError() {
+// A failed load leaves nothing of an earlier one: every figure is missing, the charts are gone, the lists say why.
+function showLoadError() {
+    transactions = [];
+    KPI_IDS.forEach((id) => setValue(id, EMPTY_AMOUNT));
+    document.getElementById('kpi-balance-val').style.color = '';
+    Object.values(TOTAL_BADGES).forEach((badge) => (badge.textContent = EMPTY_AMOUNT));
+    destroyCharts();
+    chartCurrencyNote.hidden = true;
+    chartCurrencyNote.textContent = '';
     Object.values(LISTS).forEach((list) => {
         list.innerHTML = `<p class="state state-error" role="alert">${text.t('toast_load_error')}</p>`;
     });
@@ -1015,9 +1033,13 @@ function chartCurrencyOf({ totals }) {
     return { currency: primaryCurrencyOf(all), several: Object.keys(all).length > 1 };
 }
 
-function renderCharts(summary) {
+function destroyCharts() {
     charts.forEach((chart) => chart.destroy());
     charts = [];
+}
+
+function renderCharts(summary) {
+    destroyCharts();
     const { currency, several } = chartCurrencyOf(summary);
     chartCurrencyNote.hidden = !several;
     chartCurrencyNote.textContent = several ? text.fill('chart_currency_note', { currency }) : '';
@@ -1058,7 +1080,7 @@ async function loadDashboardData() {
     } catch (err) {
         console.error('Error loading the comparative dashboard:', err);
         if (isCurrent()) {
-            showListsError();
+            showLoadError();
             window.PATTY.toast(text.t('toast_load_error'), 'error');
         }
     } finally {

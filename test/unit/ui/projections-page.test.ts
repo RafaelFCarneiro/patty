@@ -78,6 +78,11 @@ const monthName = (tag: string, month: number) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
+const KINDS_IDS = [
+  { head: 'heatmap-income-header-row', body: 'heatmap-income-body', foot: 'heatmap-income-foot' },
+  { head: 'heatmap-expense-header-row', body: 'heatmap-expense-body', foot: 'heatmap-expense-foot' },
+];
+
 type ChartConfig = {
   data: { labels: string[]; datasets: { label: string; data: number[] }[] };
   options: {
@@ -540,6 +545,55 @@ describe('projections.html filters', () => {
     expect(htmlOf(fragment, 'heatmap-income-body')).toContain(message);
     expect(htmlOf(fragment, 'heatmap-expense-body')).toContain(message);
     expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
+  });
+
+  const refused = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+  const answerFor = (url: string) => {
+    const month = new URLSearchParams(url.split('?')[1]).get('month');
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ items: [entry({ date: `2026-0${month}-05`, amount: 400 })] }),
+    });
+  };
+  const expectNothingButTheError = (fragment: Fragment) => {
+    const message = tableOf(fragment, 'en').toast_load_error;
+    KINDS_IDS.forEach(({ head, body, foot }) => {
+      expect(htmlOf(fragment, head)).toBe('');
+      expect(htmlOf(fragment, foot)).toBe('');
+      expect(htmlOf(fragment, body)).toContain(message);
+      expect(htmlOf(fragment, body)).not.toContain('$');
+    });
+    expect(fragment.liveCharts()).toEqual([]);
+    expect(fragment.document.getElementById('chart-currency-note').hidden).toBe(true);
+    expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
+  };
+
+  it('shows no month, no partial sum and no chart, with one toast, when one month second page fails', async () => {
+    const { fragment } = loadPage('projections', 'en-US', apiOfEntries([]));
+    fragment.sandbox.fetch = (url: string) => {
+      const month = new URLSearchParams(url.split('?')[1]).get('month');
+      if (month === '8' && url.includes('cursor=')) return refused();
+      return month === '8'
+        ? Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ items: [entry({ date: '2026-08-05' })], nextCursor: 'p2' }),
+          })
+        : answerFor(url);
+    };
+    fragment.scope.selectedMonth = MONTH;
+    fragment.scope.selectedYear = YEAR;
+    fragment.scope.selectedHorizon = HORIZON;
+    await fragment.scope.loadDashboardData();
+    expectNothingButTheError(fragment);
+  });
+
+  it('leaves none of the figures of an earlier load when a later one fails', async () => {
+    const { fragment } = await loaded('en-US', plan());
+    expect(fragment.liveCharts().length).toBe(1);
+    expect(htmlOf(fragment, 'heatmap-expense-foot')).toContain(money('en-US', 850, 'USD'));
+    fragment.sandbox.fetch = refused;
+    await fragment.scope.loadDashboardData();
+    expectNothingButTheError(fragment);
   });
 
   it('stays silent when the failing load belongs to a replaced dashboard', async () => {

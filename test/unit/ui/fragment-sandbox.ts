@@ -260,6 +260,8 @@ export type FragmentSandbox = {
   // The messages the page showed through the shell, oldest first.
   toasts: Toast[];
   flatpickrCalls: unknown[][];
+  // The charts drawn so far, and those of them not destroyed since (what is on screen).
+  liveCharts: () => FragmentSandbox['charts'];
   charts: { type: string; data: { labels: string[]; datasets: { data: number[]; label?: string }[] } }[];
 };
 
@@ -282,6 +284,7 @@ export const loadFragment = (
   const markupNodes = markup ? markupNodesOf(readFileSync(dashboardPath(name), 'utf-8')) : [];
   const document = makeStubDocument(markupNodes);
   const charts: FragmentSandbox['charts'] = [];
+  const destroyed = new Set<FragmentSandbox['charts'][number]>();
   const flatpickrCalls: unknown[][] = [];
   const sandbox: Record<string, unknown> = {
     document,
@@ -313,9 +316,13 @@ export const loadFragment = (
     Chart: class {
       static defaults = { color: '#9ca3af', font: { size: 12, family: 'sans-serif' } };
       constructor(_ctx: unknown, config: FragmentSandbox['charts'][number]) {
+        this.config = config;
         charts.push(config);
       }
-      destroy() {}
+      config: FragmentSandbox['charts'][number];
+      destroy() {
+        destroyed.add(this.config);
+      }
     },
   };
   if (sessionStorage) sandbox.sessionStorage = sessionStorage;
@@ -391,6 +398,7 @@ export const loadFragment = (
     scope,
     document,
     charts,
+    liveCharts: () => charts.filter((chart) => !destroyed.has(chart)),
     flatpickrCalls,
     markupNodes,
     toasts,

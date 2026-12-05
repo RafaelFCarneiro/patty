@@ -460,16 +460,48 @@ describe('comparative.html load failure', () => {
     expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
   });
 
-  it('shows no figures of a month whose second page failed', async () => {
+  const KPIS = [
+    'kpi-income-val',
+    'kpi-income-eff',
+    'kpi-income-pend',
+    'kpi-expense-val',
+    'kpi-expense-eff',
+    'kpi-expense-pend',
+    'kpi-balance-val',
+    'income-categories-total',
+    'expense-categories-total',
+  ];
+  const expectNothingButTheError = (fragment: Fragment) => {
+    const dash = fragment.sandbox.PATTY.formatNumber(null);
+    expect(dash).toBe('—');
+    expect(KPIS.map((id) => textOf(fragment, id))).toEqual(KPIS.map(() => dash));
+    expect(fragment.liveCharts()).toEqual([]);
+    expect(fragment.document.getElementById('chart-currency-note').hidden).toBe(true);
+    const message = tableOf(fragment, 'en').toast_load_error;
+    ['income-categories-list', 'expense-categories-list'].forEach((id) => {
+      expect(htmlOf(fragment, id)).toContain(message);
+      expect(htmlOf(fragment, id)).not.toContain('Rent');
+    });
+    expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
+  };
+
+  it('shows a dash for every figure, no chart and the error, with one toast, when the second page fails', async () => {
     const fragment = failing((url) =>
       url.includes('cursor=')
         ? refused()
         : Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [income()], nextCursor: 'page-2' }) }),
     );
-    fragment.document.getElementById('kpi-income-val').textContent = 'before';
     await fragment.scope.loadDashboardData();
-    expect(textOf(fragment, 'kpi-income-val')).toBe('before');
-    expect(fragment.toasts).toHaveLength(1);
+    expectNothingButTheError(fragment);
+  });
+
+  it('leaves none of the figures of an earlier load when a later one fails', async () => {
+    const { fragment } = await loaded('en-US', salaryAndRent());
+    expect(fragment.liveCharts().length).toBeGreaterThan(0);
+    expect(textOf(fragment, 'kpi-income-val')).toBe(money('en-US', 1000, 'USD'));
+    fragment.sandbox.fetch = refused;
+    await fragment.scope.loadDashboardData();
+    expectNothingButTheError(fragment);
   });
 
   it('stays silent when the failing load belongs to a replaced dashboard', async () => {

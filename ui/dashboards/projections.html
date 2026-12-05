@@ -804,6 +804,11 @@ function lineChartConfig(months, income, expense, currency) {
 
 // Chart.js draws one numeric series, so the chart shows ONE real currency (never a converted total); the tables
 // list every currency.
+function destroyLineChart() {
+    if (lineChart) lineChart.destroy();
+    lineChart = null;
+}
+
 function renderLineChart() {
     const { months } = projection;
     const totals = Object.fromEntries(KINDS.map((kind) => [kind, footerOf(rowsOf(kind), months)]));
@@ -813,7 +818,7 @@ function renderLineChart() {
     chartCurrencyNote.hidden = !several;
     chartCurrencyNote.textContent = several ? text.fill('chart_currency_note', { currency }) : '';
     const series = (kind) => totals[kind].byMonth.map((map) => valueIn(map, currency));
-    if (lineChart) lineChart.destroy();
+    destroyLineChart();
     lineChart = new Chart(
         document.getElementById('projectionLineChart').getContext('2d'),
         lineChartConfig(months, series(TYPE_INCOME), series(TYPE_EXPENSE), currency),
@@ -835,9 +840,17 @@ function drawCharts(draw) {
     }
 }
 
-function showListsError() {
+// A failed load leaves nothing of an earlier one: no month, row or total, no chart; the tables say why.
+function showLoadError() {
+    projection = { months: [], rows: [] };
+    destroyLineChart();
+    chartCurrencyNote.hidden = true;
+    chartCurrencyNote.textContent = '';
     KINDS.forEach((kind) => {
-        document.getElementById(TABLE_IDS[kind].body).innerHTML =
+        const ids = TABLE_IDS[kind];
+        document.getElementById(ids.head).innerHTML = '';
+        document.getElementById(ids.foot).innerHTML = '';
+        document.getElementById(ids.body).innerHTML =
             `<tr><td colspan="${selectedHorizon + 2}" class="state state-error" role="alert">${text.t('toast_load_error')}</td></tr>`;
     });
 }
@@ -857,7 +870,7 @@ async function loadDashboardData() {
     } catch (err) {
         console.error('Error loading the projections dashboard:', err);
         if (isCurrent()) {
-            showListsError();
+            showLoadError();
             window.PATTY.toast(text.t('toast_load_error'), 'error');
         }
     } finally {
