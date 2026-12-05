@@ -44,9 +44,10 @@ On PR review comments: run patty-review-triage first; fix only the valid ones an
 
 When a prompt changes what the design says, the design is updated in the same branch.
 
-**Orchestrated branch prompt** (`workflow.md` § The loop, orchestrated branches) — `/patty-orchestrate` followed by
-the same implementation brief as a plain one, except that its "before handing back" ends at the gate and the commit
-(the orchestrator runs `/patty-review` and pushes), then the `/goal` line from the skill, adapted to the branch.
+**Orchestrated branch prompt** (`workflow.md` § The loop, "Orchestrated branches") — `/patty-orchestrate` followed
+by the same implementation brief as a plain one, except that its "before handing back" ends at the gate, the commit
+and the list of deviations and known limits (the orchestrator runs `/patty-review` and pushes), then the `/goal` line
+from `.claude/skills/patty-orchestrate/SKILL.md` § The goal, adapted to the branch.
 
 **Fix prompt** — `On <branch>, before merge:` followed by numbered items, each with the file, the change and the test,
 ending with the gate. Optional items are marked "Optional".
