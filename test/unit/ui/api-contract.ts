@@ -243,7 +243,8 @@ export const contract = (): Contract => {
   const answers = new Map<string, Answer>();
   const sent: Sent[] = [];
   const unanswered: string[] = [];
-  const reads = new Map<string, Set<string>>();
+  // Judged when the page reads, against the answer of the reply the field came from: a later answer changes neither.
+  const unreadable = new Set<string>();
   const self: Contract = {
     sent,
     get writes() {
@@ -254,7 +255,6 @@ export const contract = (): Contract => {
       const schema = responseSchemaOf(definition, status);
       const produce = typeof example === 'function' ? (example as (url: string) => unknown) : () => example;
       if (typeof example !== 'function') schema.parse(example);
-      reads.delete(routeKey(definition));
       answers.set(routeKey(definition), { kind: 'ok', status, produce, schema });
       return self;
     },
@@ -262,7 +262,6 @@ export const contract = (): Contract => {
       const definition = route(method, path);
       const schema = bucketOf(status);
       const body = schema.parse({ error });
-      reads.delete(routeKey(definition));
       answers.set(routeKey(definition), { kind: 'refused', status, body, shapes: shapesOf(schema, body) });
       return self;
     },
@@ -275,22 +274,18 @@ export const contract = (): Contract => {
         if (definition) unanswered.push(`${method} ${url}: no answer was given for this route`);
         return Promise.reject(new Error(`nothing answers ${method} ${url}`));
       }
-      const reading = reads.get(routeKey(definition)) ?? new Set<string>();
-      reads.set(routeKey(definition), reading);
       const parsed = answer.kind === 'ok' ? answer.schema.parse(answer.produce(url)) : answer.body;
-      return jsonReply(
-        answer.status,
-        tracked(parsed, [], (steps) => reading.add(steps.join('/'))),
-      );
+      const judge = (steps: string[]) => {
+        if (!mayRead(answer, steps)) {
+          unreadable.add(
+            `${routeKey(definition)} ${answer.status}: the page reads ${steps.join('.')}, which the API never sends`,
+          );
+        }
+      };
+      return jsonReply(answer.status, tracked(parsed, [], judge));
     },
     violations() {
-      const fields = [...answers.entries()].flatMap(([key, answer]) =>
-        [...(reads.get(key) ?? [])]
-          .map((path) => path.split('/'))
-          .filter((steps) => !mayRead(answer, steps))
-          .map((steps) => `${key} ${answer.status}: the page reads ${steps.join('.')}, which the API never sends`),
-      );
-      return [...sent.flatMap(requestIssues), ...unanswered, ...fields];
+      return [...sent.flatMap(requestIssues), ...unanswered, ...unreadable];
     },
   };
   return self;

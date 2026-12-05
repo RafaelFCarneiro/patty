@@ -91,6 +91,25 @@ describe('api-contract: what a response is held to', () => {
     expect(onArray).toEqual([]);
   });
 
+  it('keeps a bad read when the route is answered again afterwards', async () => {
+    const api = contract().serve('GET', '/api/tags', [TAG]);
+    const res = (await api.fetch('/api/tags')) as { json: () => Promise<any> };
+    (await res.json())[0].color;
+    api.serve('GET', '/api/tags', [TAG]);
+    expect(api.violations()).toEqual(['GET /api/tags 200: the page reads [].color, which the API never sends']);
+  });
+
+  it('judges a read against the reply it came from, not the answer the route has by then', async () => {
+    const api = contract().serve('GET', '/api/tags', [TAG]);
+    const res = (await api.fetch('/api/tags')) as { json: () => Promise<any> };
+    const tags = await res.json();
+    api.refuse('GET', '/api/tags', STATUS.conflict, conflict);
+    tags[0].name;
+    expect(api.violations()).toEqual([]);
+    tags.error;
+    expect(api.violations()).toEqual(['GET /api/tags 200: the page reads error, which the API never sends']);
+  });
+
   it('names a field the page reads that the schema lacks', async () => {
     const violations = await read(
       (api) => api.serve('GET', '/api/tags', [TAG]),
