@@ -577,6 +577,26 @@ describe('cards.html sends only what its routes take', () => {
     );
   });
 
+  it.each([503, 429])('a %i with a validation body is still unknown: the status decides first', async (status) => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    const real = fragment.sandbox.fetch as (url: string, init?: unknown) => Promise<unknown>;
+    fragment.sandbox.fetch = (url: string, init?: { method?: string }) =>
+      init?.method === 'POST'
+        ? Promise.resolve({ ok: false, status, json: () => Promise.resolve({ error: validation(['boom']) }) })
+        : real(url, init);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    fragment.sandbox.fetch = real;
+    expect(await keptAfter(fragment)).toEqual({ shown: true, locked: true });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    expect(tokenOf(api.writes[1] as never)).toBe(tokenOf(api.writes[0] as never));
+    expect(messagesOf(fragment).at(-1)).toBe(
+      fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
+    );
+  });
+
   it('a purchase answered with a server error is still unknown: kept, and its resend can be the replay', async () => {
     const { fragment, api } = pageWith('en-US');
     await addPurchase(fragment);

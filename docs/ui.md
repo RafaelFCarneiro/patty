@@ -473,8 +473,8 @@ currency `<select>`s from `window.__appCurrencies` (sorted, code plus symbol): t
 A write whose outcome can be unknown carries a token (`discriminator`) so a resend is the same write. An unfinished
 bill payment is kept per bill (`window.pattyCardsPay`, `sessionStorage` key `patty.cards.payAttempts`). An added
 purchase is kept per card in its own namespace (`window.pattyCardsPurchase`, key `patty.cards.purchaseAttempts`): the
-attempt is the token plus the submitted values, saved before the request is sent. Only a reply that says what happened settles it: a 2xx, or a refusal whose
-error is deterministic (`validation` without a remedy hint, `duplicate_name`, `category_kind_mismatch`, any `unknown_*`
+attempt is the token plus the submitted values, saved before the request is sent. Only a reply that says what happened settles it: a 2xx, or a 4xx refusal other than 409 and 429 (the status decides
+first, whatever the body says) whose error is deterministic (`validation` without a remedy hint, `duplicate_name`, `category_kind_mismatch`, any `unknown_*`
 or `ambiguous_*`); the next opening of the form then mints a new token. Everything else keeps it: no reply, a 5xx, a 409
 (`conflict` or any other code), a 429 and a `validation` that carries a hint (another operation fixes it, e.g. a paid
 bill, so it depends on state). The next opening of the form for that card restores the values, reuses the

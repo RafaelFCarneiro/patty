@@ -2507,11 +2507,19 @@ window.cardsPage = {
         const SETTLING_PURCHASE_CODES = new Set([CODE.duplicateName, CODE.categoryKindMismatch]);
         const SETTLING_CODE_PREFIXES = ['unknown_', 'ambiguous_'];
         const isStateDependentValidation = (error) => error.code === CODE.validation && Object.hasOwn(error, 'hint');
-        const settlesPurchase = (error) =>
+        const FIRST_SERVER_ERROR = 500;
+        const UNSETTLING_CLIENT_STATUSES = new Set([409, 429]);
+        const settlesByCode = (error) =>
             error.code === CODE.validation
                 ? !isStateDependentValidation(error)
                 : SETTLING_PURCHASE_CODES.has(error.code) ||
                   (typeof error.code === 'string' && SETTLING_CODE_PREFIXES.some((prefix) => error.code.startsWith(prefix)));
+        // The status decides first, whatever the body says: a server error, a conflict and a throttle leave it unknown.
+        const settlesPurchase = (status, error) =>
+            Number.isInteger(status) &&
+            status < FIRST_SERVER_ERROR &&
+            !UNSETTLING_CLIENT_STATUSES.has(status) &&
+            settlesByCode(error);
 
         const refusalText = (res, fallbackKey) =>
             window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t(fallbackKey) });
@@ -2574,7 +2582,7 @@ window.cardsPage = {
         async function refuseAttempt(res, cardId, token) {
             const body = await Promise.resolve(res.json()).catch(() => ({}));
             const error = (body && body.error) || {};
-            if (settlesPurchase(error)) clearUnfinishedPurchase(cardId, token);
+            if (settlesPurchase(res.status, error)) clearUnfinishedPurchase(cardId, token);
             return refusalText({ json: () => Promise.resolve(body) }, 'purchase_create_fallback');
         }
 
