@@ -828,6 +828,7 @@ function renderLineChart() {
 function render() {
     KINDS.forEach(renderHeatTable);
     drawCharts(renderLineChart);
+    refreshOpenDialog();
 }
 
 // Chart.js comes from a CDN: when it is missing or throws, the tables stay and only the chart is lost.
@@ -853,6 +854,7 @@ function showLoadError() {
         document.getElementById(ids.body).innerHTML =
             `<tr><td colspan="${selectedHorizon + 2}" class="state state-error" role="alert">${text.t('toast_load_error')}</td></tr>`;
     });
+    refreshOpenDialog();
 }
 
 // Reloads can overlap (a filter change, a live update): only the latest load that is still on screen writes into the page.
@@ -889,19 +891,30 @@ function modalRowHtml(tx) {
         </tr>`;
 }
 
-function showCellDetails(cell) {
-    const row = projection.rows.find((candidate) => candidate.key === cell.dataset.rowKey);
-    if (!row) return;
-    const monthKey = cell.dataset.monthKey;
-    const entries = [...(row.byMonth[monthKey] || [])].sort((a, b) => a.date.localeCompare(b.date));
+// Fills the dialog from the current projection for a row and month; false when that cell is no longer in it.
+function fillDetails({ rowKey, monthKey }) {
+    const row = projection.rows.find((candidate) => candidate.key === rowKey);
+    const entries = [...(row?.byMonth[monthKey] ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+    if (entries.length === 0) return false;
     document.getElementById('modal-details-subtitle').textContent = text.fill('modal_subtitle', {
         category: row.name || text.t('category_none'),
         month: longMonthLabel(monthKey),
     });
     document.getElementById('modal-details-table-body').innerHTML = entries.map(modalRowHtml).join('');
-    modalOpener = { rowKey: cell.dataset.rowKey, monthKey };
+    return true;
+}
+
+function showCellDetails(cell) {
+    const opener = { rowKey: cell.dataset.rowKey, monthKey: cell.dataset.monthKey };
+    if (!fillDetails(opener)) return;
+    modalOpener = opener;
     modal.classList.add('open');
     document.getElementById('modal-close-button').focus();
+}
+
+// An open dialog follows every load: refilled from the new projection, or closed when its cell is gone.
+function refreshOpenDialog() {
+    if (modalOpener && !fillDetails(modalOpener)) closeModal();
 }
 
 // A live update re-renders the heat map while the dialog is open: focus goes back to the cell now on screen for

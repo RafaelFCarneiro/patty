@@ -388,6 +388,52 @@ describe('projections.html modal', () => {
     expect(focused).toEqual(['close', 'rerendered', 'close', 'first', 'close']);
   });
 
+  const reload = async (fragment: Fragment, items: View[]) => {
+    fragment.sandbox.fetch = byMonthOf(items).fetch;
+    await fragment.scope.loadDashboardData();
+  };
+
+  it('refills the open dialog from the new projection when a live reload changes the cell', async () => {
+    const { fragment, classes, opener } = await open();
+    fragment.sandbox.projectionsPage.showCellDetails(opener);
+    expect(htmlOf(fragment, 'modal-details-table-body')).toContain(money('en-US', 400, 'USD'));
+
+    await reload(fragment, [
+      entry({ id: 'tx-rent', amount: 450 }),
+      entry({ id: 'tx-new', amount: 25, description: 'Fee' }),
+    ]);
+    const body = htmlOf(fragment, 'modal-details-table-body');
+    expect([...classes]).toEqual(['open']);
+    expect(body).toContain(money('en-US', 450, 'USD'));
+    expect(body).toContain(money('en-US', 25, 'USD'));
+    expect(body).not.toContain(money('en-US', 400, 'USD'));
+  });
+
+  it('closes the open dialog and focuses the first cell when a live reload no longer has its row', async () => {
+    const { fragment, classes, focused, opener } = await open();
+    const first = {
+      dataset: { rowKey: 'expense:cat-gym', monthKey: '2026-09' },
+      focus: () => void focused.push('first'),
+    };
+    fragment.sandbox.projectionsPage.showCellDetails(opener);
+    onScreen(fragment, [first]);
+
+    await reload(fragment, [
+      entry({ id: 'tx-gym', amount: 50, categoryId: 'cat-gym', categoryName: 'Gym', date: '2026-09-01' }),
+    ]);
+    expect([...classes]).toEqual([]);
+    expect(focused).toEqual(['close', 'first']);
+  });
+
+  it('closes the open dialog when a live reload fails', async () => {
+    const { fragment, classes, opener } = await open();
+    fragment.sandbox.projectionsPage.showCellDetails(opener);
+    fragment.sandbox.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+    await fragment.scope.loadDashboardData();
+    expect([...classes]).toEqual([]);
+    expect(fragment.toasts).toHaveLength(1);
+  });
+
   it('ignores a cell whose row is no longer in the projection', async () => {
     const { fragment, classes } = await open();
     fragment.sandbox.projectionsPage.showCellDetails({
