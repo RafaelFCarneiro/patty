@@ -22,13 +22,6 @@
             gap: 0.5rem;
         }
 
-        .chart-container-inner {
-            position: relative;
-            flex: 1;
-            width: 100%;
-            height: 100%;
-            min-height: 240px;
-        }
 
         /* Projections Heat Map Grid styling */
         .heatmap-card {
@@ -110,9 +103,12 @@
 
         .heatmap-cell-value {
             cursor: pointer;
+            border: 0;
             border-radius: 6px;
             padding: 0.35rem 0.5rem;
             display: block;
+            width: 100%;
+            font: inherit;
             font-weight: 500;
             transition: var(--transition-smooth);
         }
@@ -126,6 +122,10 @@
             font-weight: 700;
             background: rgba(255, 255, 255, 0.03);
             border-top: 2px solid var(--panel-border);
+        }
+
+        .heatmap-table tfoot td:first-child {
+            text-transform: uppercase;
         }
 
         .heatmap-table tfoot td {
@@ -316,1598 +316,678 @@
 </style>
 
 <div class="dashboard-container">
-        <!-- Header -->
-        <header>
-            <div class="header-title-area">
-                <h1><i class="fa-solid fa-chart-line"></i> <span data-i18n="projections_title">Recurring & Installment Projections</span></h1>
-                <p data-i18n="projections_subtitle">Advanced visual mapping and projection of active recurrences and installments for the next months</p>
-            </div>
-            <div class="controls-area">
-                <label for="month-select" data-i18n="reference_label">Reference:</label>
-                <select id="month-select" class="select-custom">
-                    <option value="1">Janeiro</option>
-                    <option value="2">Fevereiro</option>
-                    <option value="3">Março</option>
-                    <option value="4">Abril</option>
-                    <option value="5">Maio</option>
-                    <option value="6">Junho</option>
-                    <option value="7" selected>Julho</option>
-                    <option value="8">Agosto</option>
-                    <option value="9">Setembro</option>
-                    <option value="10">Outubro</option>
-                    <option value="11">Novembro</option>
-                    <option value="12">Dezembro</option>
-                </select>
-                <select id="year-select" class="select-custom">
-                    <option value="2025">2025</option>
-                    <option value="2026" selected>2026</option>
-                    <option value="2027">2027</option>
-                </select>
-            </div>
-        </header>
-
-                <!-- Projections cash flow line chart -->
-        <div class="chart-card" style="position: relative;">
-            <div class="chart-card-title">
-                <i class="fa-solid fa-arrow-trend-up" style="color: var(--accent-primary);"></i>
-                <span>Tendência de Fluxo de Caixa Projetado</span>
-            </div>
-            <div class="chart-container-inner" style="height: 280px; position: relative;">
-                <canvas id="projectionLineChart"></canvas>
-            </div>
+    <header>
+        <div class="header-title-area">
+            <h1><i class="fa-solid fa-chart-line"></i> <span data-i18n="page_title">Recurring &amp; Installment Projections</span></h1>
+            <p data-i18n="page_subtitle">Visual map of the active recurrences and installments projected for the coming months</p>
         </div>
+        <div class="controls-area">
+            <label for="month-select" data-i18n="reference_label">Reference:</label>
+            <select id="month-select" class="select-custom">
+                <option value="1"></option>
+                <option value="2"></option>
+                <option value="3"></option>
+                <option value="4"></option>
+                <option value="5"></option>
+                <option value="6"></option>
+                <option value="7"></option>
+                <option value="8"></option>
+                <option value="9"></option>
+                <option value="10"></option>
+                <option value="11"></option>
+                <option value="12"></option>
+            </select>
+            <select id="year-select" class="select-custom" data-i18n-aria-label="year_label">
+                <option value="2025">2025</option>
+                <option value="2026">2026</option>
+                <option value="2027">2027</option>
+            </select>
+        </div>
+    </header>
 
-        <!-- Heat Map: Recurrings & Installments projection -->
-        <div class="heatmap-card" style="position: relative;">
-            <div class="loading-overlay" id="heatmap-loading">
-                <div class="spinner"></div>
-            </div>
-            <div class="heatmap-title-area" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; border-bottom: 1px solid var(--panel-border); padding-bottom: 1rem; margin-bottom: 0.5rem; position: relative; z-index: 15;">
-                <div>
-                    <div class="heatmap-title">
-                        <i class="fa-solid fa-calendar-days"></i>
-                        <span>Mapa de Calor: Projeção de Recorrências e Parcelas</span>
-                    </div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">
-                        Clique nas células para ver os lançamentos detalhados.
-                    </div>
-                </div>
-                <div style="display:flex; align-items:center; gap:0.5rem;">
-                    <label for="heatmap-months-select" style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;" data-i18n="projection_label">Projection:</label>
-                    <select id="heatmap-months-select" class="select-custom" style="padding: 0.25rem 1.75rem 0.25rem 0.5rem; font-size:0.8rem; height:32px; border-radius:8px;">
-                        <option value="3">3 Meses</option>
-                        <option value="6" selected>6 Meses</option>
-                        <option value="9">9 Meses</option>
-                        <option value="12">12 Meses</option>
-                    </select>
-                </div>
-            </div>
+    <p class="muted" id="chart-currency-note" hidden></p>
 
-            <!-- Incomes Heat Map table -->
-            <div>
-                <h4 style="font-size: 0.9rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--income-color); margin-bottom:0.75rem;">
-                    <i class="fa-solid fa-angles-up"></i> Receitas Recorrentes / Parceladas
-                </h4>
-                <div class="heatmap-table-container">
-                    <table class="heatmap-table" id="heatmap-income-table">
-                        <thead>
-                            <tr id="heatmap-income-header-row">
-                                <th>Categoria</th>
-                                <th>Total Projetado</th>
-                            </tr>
-                        </thead>
-                        <tbody id="heatmap-income-body">
-                            <!-- Populated dynamically -->
-                        </tbody>
-                        <tfoot id="heatmap-income-foot"></tfoot>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Expenses Heat Map table -->
-            <div>
-                <h4 style="font-size: 0.9rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--expense-color); margin-bottom:0.75rem; margin-top:0.5rem;">
-                    <i class="fa-solid fa-angles-down"></i> Despesas Recorrentes / Parceladas
-                </h4>
-                <div class="heatmap-table-container">
-                    <table class="heatmap-table" id="heatmap-expense-table">
-                        <thead>
-                            <tr id="heatmap-expense-header-row">
-                                <th>Categoria</th>
-                                <th>Total Projetado</th>
-                            </tr>
-                        </thead>
-                        <tbody id="heatmap-expense-body">
-                            <!-- Populated dynamically -->
-                        </tbody>
-                        <tfoot id="heatmap-expense-foot"></tfoot>
-                    </table>
-                </div>
-            </div>
+    <div class="chart-card" style="position: relative;">
+        <div class="chart-card-title">
+            <i class="fa-solid fa-arrow-trend-up" style="color: var(--accent-primary);"></i>
+            <span data-i18n="trend_title">Projected Cash Flow Trend</span>
+        </div>
+        <div class="chart-box">
+            <canvas id="projectionLineChart" role="img" data-i18n-aria-label="chart_trend_aria"></canvas>
         </div>
     </div>
 
-    <!-- MODAL: CELL TRANSACTIONS DETAIL -->
-    <div class="modal-overlay" id="modal-cell-details">
-        <div class="modal-box">
-            <button class="modal-close-btn" onclick="closeModal('modal-cell-details')"><i class="fa-solid fa-xmark"></i></button>
-            <div class="modal-title">
-                <i class="fa-solid fa-list-ul"></i>
-                <span id="modal-details-title">Transações Projetadas</span>
+    <div class="heatmap-card" style="position: relative;">
+        <div class="loading-overlay" id="heatmap-loading" aria-hidden="true">
+            <div class="spinner"></div>
+        </div>
+        <div class="heatmap-title-area" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; border-bottom: 1px solid var(--panel-border); padding-bottom: 1rem; margin-bottom: 0.5rem; position: relative; z-index: 15;">
+            <div>
+                <div class="heatmap-title">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span data-i18n="map_title">Heat Map: Recurring &amp; Installment Projection</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;" data-i18n="map_hint">
+                    Click a cell to see the detailed entries.
+                </div>
             </div>
-            <div class="modal-desc-text" id="modal-details-subtitle">Categoria: - | Mês: -</div>
-            
-            <div class="table-container" style="max-height: 300px; overflow-y: auto;">
-                <table style="font-size: 0.85rem;">
-                    <thead>
-                        <tr>
-                            <th style="padding: 0.5rem 0.75rem;">Data</th>
-                            <th style="padding: 0.5rem 0.75rem;">Descrição</th>
-                            <th style="padding: 0.5rem 0.75rem;">Conta</th>
-                            <th style="padding: 0.5rem 0.75rem; text-align:right;">Valor</th>
-                        </tr>
-                    </thead>
-                    <tbody id="modal-details-table-body">
-                        <!-- Dynamic list -->
-                    </tbody>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+                <label for="heatmap-months-select" style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;" data-i18n="projection_label">Projection:</label>
+                <select id="heatmap-months-select" class="select-custom" style="padding: 0.25rem 1.75rem 0.25rem 0.5rem; font-size:0.8rem; height:32px; border-radius:8px;">
+                    <option value="3"></option>
+                    <option value="6"></option>
+                    <option value="9"></option>
+                    <option value="12"></option>
+                </select>
+            </div>
+        </div>
+
+        <div>
+            <h4 style="font-size: 0.9rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--income-color); margin-bottom:0.75rem;" data-i18n="income_table_title">
+                <i class="fa-solid fa-angles-up"></i> Recurring / Installment Income
+            </h4>
+            <div class="heatmap-table-container">
+                <table class="heatmap-table" id="heatmap-income-table">
+                    <thead><tr id="heatmap-income-header-row"></tr></thead>
+                    <tbody id="heatmap-income-body" aria-live="polite"></tbody>
+                    <tfoot id="heatmap-income-foot"></tfoot>
                 </table>
             </div>
-            <div class="modal-footer" style="margin-top:1.25rem;">
-                <button type="button" class="btn-action-primary" onclick="closeModal('modal-cell-details')" style="width:auto;">Fechar</button>
+        </div>
+
+        <div>
+            <h4 style="font-size: 0.9rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--expense-color); margin-bottom:0.75rem; margin-top:0.5rem;" data-i18n="expense_table_title">
+                <i class="fa-solid fa-angles-down"></i> Recurring / Installment Expenses
+            </h4>
+            <div class="heatmap-table-container">
+                <table class="heatmap-table" id="heatmap-expense-table">
+                    <thead><tr id="heatmap-expense-header-row"></tr></thead>
+                    <tbody id="heatmap-expense-body" aria-live="polite"></tbody>
+                    <tfoot id="heatmap-expense-foot"></tfoot>
+                </table>
             </div>
         </div>
     </div>
+</div>
 
-    
+<div class="modal-overlay" id="modal-cell-details" role="dialog" aria-modal="true" aria-labelledby="modal-details-title">
+    <div class="modal-box">
+        <button type="button" class="modal-close-btn" id="modal-close-button" onclick="projectionsPage.closeModal()" data-i18n-aria-label="btn_close"><i class="fa-solid fa-xmark"></i></button>
+        <div class="modal-title">
+            <i class="fa-solid fa-list-ul"></i>
+            <span id="modal-details-title" data-i18n="modal_title">Projected Entries</span>
+        </div>
+        <div class="modal-desc-text" id="modal-details-subtitle"></div>
+
+        <div class="table-container" style="max-height: 300px; overflow-y: auto;">
+            <table style="font-size: 0.85rem;">
+                <thead>
+                    <tr>
+                        <th style="padding: 0.5rem 0.75rem;" data-i18n="col_date">Date</th>
+                        <th style="padding: 0.5rem 0.75rem;" data-i18n="col_description">Description</th>
+                        <th style="padding: 0.5rem 0.75rem;" data-i18n="col_account">Account</th>
+                        <th style="padding: 0.5rem 0.75rem; text-align:right;" data-i18n="col_value">Amount</th>
+                    </tr>
+                </thead>
+                <tbody id="modal-details-table-body"></tbody>
+            </table>
+        </div>
+        <div class="modal-footer" style="margin-top:1.25rem;">
+            <button type="button" class="btn-action-primary" onclick="projectionsPage.closeModal()" style="width:auto;" data-i18n="btn_close">Close</button>
+        </div>
+    </div>
+</div>
 
 <script>
-// State
-        var categories = [];
-        var allTransactions = []; // Holds all transactions fetched for the selected year
-        var now = new Date();
-        var params = new URLSearchParams(window.location.search);
-        var queryMonth = parseInt(params.get('month'));
-        var queryYear = parseInt(params.get('year'));
-        var selectedMonth = !isNaN(queryMonth) ? queryMonth : (now.getMonth() + 1);
-        var selectedYear = !isNaN(queryYear) ? queryYear : now.getFullYear();
-        var projectionMonths = []; // Holds list of calculated projection months dynamically
-
-        // Charts references
-        var projectionChartInstance = null;
-
-        // Elements
-        var monthSelect = document.getElementById('month-select');
-        var yearSelect = document.getElementById('year-select');
-        if (monthSelect) monthSelect.value = String(selectedMonth);
-        if (yearSelect) yearSelect.value = String(selectedYear);
-        var heatmapLoading = document.getElementById('heatmap-loading');
-
-        // Money formatting — per currency, never blended (issue #174 fix). Every accumulator below
-        // is keyed by currency; formatMultiCurrency renders each currency's own amount side by side
-        // instead of collapsing them into a single mislabeled total. addMultiCurrency/valueIn/
-        // primaryCurrencyOf/magnitudeOf/mergeCurrencyMaps/formatMultiCurrencyWith/DEFAULT_CURRENCY
-        // are shared globals from ui/money.js (loaded before this fragment's script — see
-        // docs/ui.md) rather than defined here. formatCurrency stays local — and formatMultiCurrency
-        // is just a 1-line delegate to formatMultiCurrencyWith passing it — because they need this
-        // fragment's own resolved currentLocale, which the shell-loaded, load-once money.js has no
-        // access to.
-        function formatCurrency(val, currency) {
-            const loc = currentLocale === 'pt' ? 'pt-BR' : (currentLocale === 'es' ? 'es-ES' : 'en-US');
-            return window.formatMoney(val || 0, currency || DEFAULT_CURRENCY, { locale: loc });
-        }
-
-        function formatMultiCurrency(map, delimiter) {
-            return window.formatMultiCurrencyWith(map, formatCurrency, delimiter);
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-        }
-
-        function openModal(id) {
-            document.getElementById(id).classList.add('open');
-        }
-
-        function closeModal(id) {
-            document.getElementById(id).classList.remove('open');
-        }
-
-        // Close modal on ESC key
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const activeModal = document.querySelector('.modal-overlay.open');
-                if (activeModal) {
-                    closeModal(activeModal.id);
-                }
-            }
-        });
-
-        // Bootstrap data fetch
-        async function initDashboard() {
-            if (heatmapLoading) heatmapLoading.classList.add('active');
-            try {
-                // Fetch categories
-                const catsRes = await fetch('/api/categories');
-                if (catsRes.ok) {
-                    categories = await catsRes.json();
-                }
-                categories = Array.isArray(categories) ? categories : [];
-
-                await loadTransactionsData();
-            } catch (err) {
-                console.error("Error initializing comparative dashboard:", err);
-            } finally {
-                if (heatmapLoading) heatmapLoading.classList.remove('active');
-            }
-        }
-
-
-
-        // Fetch transactions for calculated projection range in parallel using timezone-safe cursor pagination
-        async function loadTransactionsData() {
-            if (heatmapLoading) heatmapLoading.classList.add('active');
-            
-            const mSel = document.getElementById('month-select');
-            const ySel = document.getElementById('year-select');
-            const hmSel = document.getElementById('heatmap-months-select');
-            
-            const startMonth = mSel ? parseInt(mSel.value) : 7;
-            const startYear = ySel ? parseInt(ySel.value) : 2026;
-            const numMonths = hmSel ? parseInt(hmSel.value) : 6;
-
-            selectedMonth = startMonth;
-            selectedYear = startYear;
-
-            // Generate projection months list starting from selectedMonth of selectedYear
-            projectionMonths = [];
-            let currM = startMonth;
-            let currY = startYear;
-            for (let i = 0; i < numMonths; i++) {
-                projectionMonths.push({ month: currM, year: currY });
-                currM++;
-                if (currM > 12) {
-                    currM = 1;
-                    currY++;
-                }
-            }
-
-            try {
-                async function fetchMonthTransactions(year, month) {
-                    let allItems = [];
-                    let cursor = null;
-                    
-                    while (true) {
-                        const queryParams = new URLSearchParams({
-                            month: String(month),
-                            year: String(year),
-                            sort: 'date',
-                            dir: 'desc'
-                        });
-                        if (cursor) {
-                            queryParams.set('cursor', cursor);
-                        }
-                        
-                        const url = `/api/transactions?${queryParams.toString()}`;
-                        const res = await fetch(url);
-                        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-                        
-                        const data = await res.json();
-                        
-                        let items = [];
-                        let nextCursor = null;
-                        if (data && typeof data === 'object') {
-                            if (Array.isArray(data.items)) {
-                                items = data.items;
-                                nextCursor = data.nextCursor;
-                            } else if (Array.isArray(data)) {
-                                items = data;
-                            }
-                        }
-                        
-                        allItems.push(...items);
-                        
-                        if (!nextCursor) {
-                            break;
-                        }
-                        cursor = nextCursor;
-                    }
-                    
-                    return allItems;
-                }
-
-                // Fetch all required months in parallel using safe pagination
-                const fetchPromises = projectionMonths.map(({ month, year }) => fetchMonthTransactions(year, month));
-                const monthlyLists = await Promise.all(fetchPromises);
-                
-                allTransactions = [];
-                monthlyLists.forEach(list => {
-                    if (Array.isArray(list)) {
-                        allTransactions = allTransactions.concat(list);
-                    }
-                });
-                
-                calculateAndRenderAll();
-            } catch (err) {
-                console.error("Error loading transactions:", err);
-            } finally {
-                if (heatmapLoading) heatmapLoading.classList.remove('active');
-            }
-        }
-
-        // Core processing function
-        function calculateAndRenderAll() {
-            renderHeatMap();
-        }
-
-        // Sums a list of transactions into a currency -> amount map — never a blended scalar, so a
-        // cell/row/column mixing BRL/USD/BTC recurrences keeps each currency's own total.
-        function sumByCurrency(txs) {
-            const map = {};
-            txs.forEach(tx => addMultiCurrency(map, tx.currency || DEFAULT_CURRENCY, tx.amount));
-            return map;
-        }
-
-        // Render Recurring & Installment Heat Map
-        function renderHeatMap() {
-            // We use global projectionMonths array
-            const monthsNamesShort = {
-                1: 'Jan', 2: 'Fev', 3: 'Mar', 4: 'Abr', 5: 'Mai', 6: 'Jun',
-                7: 'Jul', 8: 'Ago', 9: 'Set', 10: 'Out', 11: 'Nov', 12: 'Dez'
-            };
-
-            const incBody = document.getElementById('heatmap-income-body');
-            const expBody = document.getElementById('heatmap-expense-body');
-
-            incBody.innerHTML = '';
-            expBody.innerHTML = '';
-
-            // Render table headers dynamically
-            const incHeadRow = document.getElementById('heatmap-income-header-row');
-            const expHeadRow = document.getElementById('heatmap-expense-header-row');
-            
-            const headerHtml = `
-                <th>Categoria</th>
-                ${projectionMonths.map(p => `<th>${monthsNamesShort[p.month]} ${String(p.year).substring(2)}</th>`).join('')}
-                <th>Total Projetado</th>
-            `;
-            if (incHeadRow) incHeadRow.innerHTML = headerHtml;
-            if (expHeadRow) expHeadRow.innerHTML = headerHtml;
-
-            // Group all transactions in the projectionMonths
-            // Row key: categoryId -> { categoryName, kind, monthValues: { "YYYY-MM": [] } }
-            const heatMatrix = {};
-
-            // Initialize all categories in the matrix
-            categories.forEach(c => {
-                heatMatrix[c.id] = {
-                    categoryId: c.id,
-                    categoryName: c.name,
-                    kind: c.kind,
-                    months: {}
-                };
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    heatMatrix[c.id].months[key] = [];
-                });
-            });
-
-            // Filter year transactions that fall in the projection range
-            allTransactions.forEach(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return;
-
-                if (!t.date || typeof t.date !== 'string') return;
-
-                const tDateObj = new Date(t.date + 'T12:00:00');
-                const tYear = tDateObj.getFullYear();
-                const tMonth = tDateObj.getMonth() + 1; // 1-indexed
-
-                // Check if this month/year matches any of the projection months
-                const isInProjection = projectionMonths.some(p => p.month === tMonth && p.year === tYear);
-                if (!isInProjection) return;
-
-                const catId = t.categoryId || 'cat-none';
-                if (!heatMatrix[catId]) {
-                    // Fallback create category
-                    heatMatrix[catId] = {
-                        categoryId: catId,
-                        categoryName: t.categoryName || 'Sem Categoria',
-                        kind: t.type === 'income' ? 'income' : 'expense',
-                        months: {}
-                    };
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        heatMatrix[catId].months[key] = [];
-                    });
-                }
-
-                const key = `${tYear}-${tMonth}`;
-                heatMatrix[catId].months[key].push(t);
-            });
-
-            // Determine, PER CURRENCY, the max cell value to calculate color opacity relative
-            // range (heat map effect) — a 0.05 BTC cell and a 10,000 BRL cell aren't comparable in
-            // raw units, so blending them into one cross-currency max would skew the intensity
-            // scale toward whichever currency happens to use larger raw numbers. Each currency
-            // gets its own max, and each cell's opacity is computed against its own currency's max.
-            // No artificial minimum floor here (the old single-scale code used 100, calibrated for
-            // BRL/USD magnitudes) — each currency seen here is only ever compared against its own
-            // real cell values below, so a fixed floor would just crush a naturally small-scale
-            // currency like BTC toward the opacity floor regardless of its own relative intensity.
-            const maxIncomeCellByCurrency = {};
-            const maxExpenseCellByCurrency = {};
-            Object.values(heatMatrix).forEach(row => {
-                const store = row.kind === 'income' ? maxIncomeCellByCurrency : maxExpenseCellByCurrency;
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    const cellSums = sumByCurrency(row.months[key]);
-                    Object.keys(cellSums).forEach(c => {
-                        store[c] = Math.max(cellSums[c], store[c] || 0);
-                    });
-                });
-            });
-
-            // Accumulators for column totals — currency -> amount maps, never blended scalars.
-            const colSums = {};
-            projectionMonths.forEach(p => {
-                const key = `${p.year}-${p.month}`;
-                colSums[key] = { income: {}, expense: {} };
-            });
-            const totalIncomeSum = {};
-            const totalExpenseSum = {};
-            let hasIncomeData = false;
-            let hasExpenseData = false;
-
-            // Render Rows
-            Object.values(heatMatrix).forEach(row => {
-                // Calculate row total sum, per currency
-                const rowTotal = {};
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    const cellSums = sumByCurrency(row.months[key]);
-                    Object.keys(cellSums).forEach(c => addMultiCurrency(rowTotal, c, cellSums[c]));
-                });
-
-                // Skip category row if it has no recurrings/installments in these months
-                if (magnitudeOf(rowTotal) === 0) return;
-
-                // Update column sums
-                if (row.kind === 'income') {
-                    hasIncomeData = true;
-                    Object.keys(rowTotal).forEach(c => addMultiCurrency(totalIncomeSum, c, rowTotal[c]));
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        const cellSums = sumByCurrency(row.months[key]);
-                        Object.keys(cellSums).forEach(c => addMultiCurrency(colSums[key].income, c, cellSums[c]));
-                    });
-                } else {
-                    hasExpenseData = true;
-                    Object.keys(rowTotal).forEach(c => addMultiCurrency(totalExpenseSum, c, rowTotal[c]));
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        const cellSums = sumByCurrency(row.months[key]);
-                        Object.keys(cellSums).forEach(c => addMultiCurrency(colSums[key].expense, c, cellSums[c]));
-                    });
-                }
-
-                const tr = document.createElement('tr');
-
-                // Column 1: Category Name
-                let cellsHtml = `<td>${escapeHtml(row.categoryName)}</td>`;
-
-                // Columns: Months
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    const cellSums = sumByCurrency(row.months[key]);
-
-                    if (magnitudeOf(cellSums) === 0) {
-                        cellsHtml += `<td class="heatmap-empty">-</td>`;
-                    } else {
-                        // Calculate opacity relative to the max value THIS cell's own currency
-                        // reaches anywhere in the matrix (using power scale to increase
-                        // sensitivity) — never against another currency's max, see above.
-                        const cellCurrency = primaryCurrencyOf(cellSums);
-                        const cellVal = valueIn(cellSums, cellCurrency);
-                        const maxByCurrency = row.kind === 'income' ? maxIncomeCellByCurrency : maxExpenseCellByCurrency;
-                        // Falls back to this cell's own value (never a fixed constant) in the
-                        // unreachable case where the tracking pass above somehow missed this
-                        // currency — guarantees a 1.0 ratio rather than a division by zero.
-                        const maxVal = valueIn(maxByCurrency, cellCurrency) || cellVal;
-                        const ratio = Math.pow(cellVal / maxVal, 0.4);
-                        const opacity = Math.min(1, Math.max(0.12, ratio));
-                        const bgColor = row.kind === 'income'
-                            ? `rgba(16, 185, 129, ${opacity})`
-                            : `rgba(244, 63, 94, ${opacity})`;
-
-                        const textColor = opacity > 0.65 ? '#fff' : 'var(--text-main)';
-
-                        const cellId = `hc-${row.categoryId}-${key}`;
-
-                        cellsHtml += `
-                            <td style="padding:0.4rem;">
-                                <span class="heatmap-cell-value" id="${cellId}"
-                                      style="background:${bgColor}; color:${textColor};"
-                                      onclick="showHeatmapCellDetails('${row.categoryId}', ${p.month}, ${p.year}, '${escapeJsAttr(row.categoryName)}')">
-                                    ${formatMultiCurrency(cellSums)}
-                                </span>
-                            </td>
-                        `;
-                    }
-                });
-
-                // Row Total
-                cellsHtml += `<td>${formatMultiCurrency(rowTotal)}</td>`;
-                tr.innerHTML = cellsHtml;
-
-                if (row.kind === 'income') {
-                    incBody.appendChild(tr);
-                } else {
-                    expBody.appendChild(tr);
-                }
-            });
-
-            // Fallback for empty tables
-            const colspan = projectionMonths.length + 2;
-            if (incBody.innerHTML === '') {
-                incBody.innerHTML = `<tr><td colspan="${colspan}" class="heatmap-empty" style="text-align:center;">${t("no_recurrent_incomes")}</td></tr>`;
-            }
-            if (expBody.innerHTML === '') {
-                expBody.innerHTML = `<tr><td colspan="${colspan}" class="heatmap-empty" style="text-align:center;">${t("no_recurrent_expenses")}</td></tr>`;
-            }
-
-            // Render Footers with Column Totals
-            const incFoot = document.getElementById('heatmap-income-foot');
-            if (incFoot) {
-                if (!hasIncomeData) {
-                    incFoot.innerHTML = '';
-                } else {
-                    let cellsHtml = `<td style="text-align:left; font-weight:700;">TOTAL</td>`;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        cellsHtml += `<td style="font-weight:700; color:var(--income-color);">${formatMultiCurrency(colSums[key].income)}</td>`;
-                    });
-                    cellsHtml += `<td style="font-weight:700; color:var(--income-color);">${formatMultiCurrency(totalIncomeSum)}</td>`;
-                    incFoot.innerHTML = `<tr>${cellsHtml}</tr>`;
-                }
-            }
-
-            const expFoot = document.getElementById('heatmap-expense-foot');
-            if (expFoot) {
-                if (!hasExpenseData) {
-                    expFoot.innerHTML = '';
-                } else {
-                    let cellsHtml = `<td style="text-align:left; font-weight:700;">TOTAL</td>`;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        cellsHtml += `<td style="font-weight:700; color:var(--expense-color);">${formatMultiCurrency(colSums[key].expense)}</td>`;
-                    });
-                    cellsHtml += `<td style="font-weight:700; color:var(--expense-color);">${formatMultiCurrency(totalExpenseSum)}</td>`;
-                    expFoot.innerHTML = `<tr>${cellsHtml}</tr>`;
-                }
-            }
-            
-            // Render cash flow line chart
-            try {
-                if (typeof Chart !== 'undefined') {
-                    renderProjectionLineChart(projectionMonths, colSums);
-                }
-            } catch (e) {
-                console.error("Error rendering projection line chart:", e);
-            }
-        }
-
-        // Show projected details inside modal on cell click
-        function showHeatmapCellDetails(categoryId, month, year, categoryName) {
-            const monthsNames = {
-                1: 'Janeiro', 2: 'Fevereiro', 3: 'Março', 4: 'Abril', 5: 'Maio', 6: 'Junho',
-                7: 'Julho', 8: 'Agosto', 9: 'Setembro', 10: 'Outubro', 11: 'Novembro', 12: 'Dezembro'
-            };
-
-            const title = document.getElementById('modal-details-title');
-            const subtitle = document.getElementById('modal-details-subtitle');
-            const body = document.getElementById('modal-details-table-body');
-
-            title.textContent = t("modal_details_title");
-            const monthsKeys = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-            subtitle.textContent = `${t("label_category")}: ${categoryName} | ${t("month")}: ${t(monthsKeys[month - 1])} | ${year}`;
-            body.innerHTML = '';
-
-            // Filter year transactions in state
-            const currentMonthStr = `${year}-${String(month).padStart(2, '0')}`;
-            const matches = allTransactions.filter(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return false;
-                
-                const catMatch = t.categoryId === categoryId || (!t.categoryId && categoryId === 'cat-none');
-                return catMatch && t.date && t.date.startsWith(currentMonthStr);
-            });
-
-            matches.sort((a,b) => a.date.localeCompare(b.date));
-
-            matches.forEach(t => {
-                const tr = document.createElement('tr');
-                const dtObj = new Date(t.date + 'T12:00:00');
-                const dtFmt = dtObj.toLocaleDateString('pt-BR');
-
-                tr.innerHTML = `
-                    <td style="padding:0.5rem 0.75rem;">${dtFmt}</td>
-                    <td style="padding:0.5rem 0.75rem; font-weight:500;">${escapeHtml(t.description)}</td>
-                    <td style="padding:0.5rem 0.75rem;">${escapeHtml(t.accountName)}</td>
-                    <td style="padding:0.5rem 0.75rem; text-align:right; font-weight:700; white-space:nowrap; color:${t.type === 'income' ? 'var(--income-color)' : 'var(--expense-color)'}">
-                        ${t.type === 'income' ? '+' : '-'} ${formatCurrency(Math.abs(t.amount), t.currency || DEFAULT_CURRENCY)}
-                    </td>
-                `;
-                body.appendChild(tr);
-            });
-
-            openModal('modal-cell-details');
-        }
-
-        // JS escaping helper
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). JS-escaping backslash+quote
-        // alone is not enough: the outer onclick="..." attribute is double-quoted, and the HTML
-        // parser (which finds the attribute's closing quote before any JS is parsed) doesn't
-        // understand a JS \" escape — a raw '"' still ends the attribute early. HTML-escaping the
-        // JS-escaped result closes that gap too.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
-
-
-        // Render projected cash flow trend line chart using Chart.js. Chart.js needs a single
-        // numeric series, so the chart shows ONE real currency (never a blended/converted total)
-        // — the heat map tables above already show every currency correctly.
-        function renderProjectionLineChart(months, colSums) {
-            if (projectionChartInstance) {
-                projectionChartInstance.destroy();
-            }
-
-            const labels = months.map(p => {
-                const monthsNamesShort = {
-                    1: 'Jan', 2: 'Fev', 3: 'Mar', 4: 'Abr', 5: 'Mai', 6: 'Jun',
-                    7: 'Jul', 8: 'Ago', 9: 'Set', 10: 'Out', 11: 'Nov', 12: 'Dez'
-                };
-                return `${monthsNamesShort[p.month]} ${String(p.year).substring(2)}`;
-            });
-
-            const chartCurrency = primaryCurrencyOf(
-                mergeCurrencyMaps(...months.map(p => colSums[`${p.year}-${p.month}`]?.income), ...months.map(p => colSums[`${p.year}-${p.month}`]?.expense))
-            );
-
-            const incomeData = [];
-            const expenseData = [];
-            const netData = [];
-
-            months.forEach(p => {
-                const key = `${p.year}-${p.month}`;
-                const inc = valueIn(colSums[key]?.income, chartCurrency);
-                const exp = valueIn(colSums[key]?.expense, chartCurrency);
-                incomeData.push(inc);
-                expenseData.push(exp);
-                netData.push(inc - exp);
-            });
-
-            const ctx = document.getElementById('projectionLineChart').getContext('2d');
-            projectionChartInstance = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: 'Receitas Projetadas',
-                            data: incomeData,
-                            borderColor: '#10b981',
-                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                            borderWidth: 2.5,
-                            tension: 0.45,
-                            fill: false
-                        },
-                        {
-                            label: 'Despesas Projetadas',
-                            data: expenseData,
-                            borderColor: '#f43f5e',
-                            backgroundColor: 'rgba(244, 63, 94, 0.1)',
-                            borderWidth: 2.5,
-                            tension: 0.45,
-                            fill: false
-                        },
-                        {
-                            label: 'Saldo Líquido Projetado',
-                            data: netData,
-                            borderColor: '#8b5cf6',
-                            backgroundColor: 'rgba(139, 92, 246, 0.05)',
-                            borderWidth: 2,
-                            borderDash: [5, 5],
-                            tension: 0.45,
-                            fill: false
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            labels: {
-                                color: '#9ca3af',
-                                font: { family: 'Plus Jakarta Sans', size: 11 }
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function(ctx) {
-                                    return `${ctx.dataset.label}: ${formatCurrency(ctx.raw, chartCurrency)}`;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { color: 'rgba(255,255,255,0.03)' },
-                            ticks: { color: '#9ca3af', font: { family: 'Plus Jakarta Sans' } }
-                        },
-                        y: {
-                            grid: { color: 'rgba(255,255,255,0.03)' },
-                            ticks: {
-                                color: '#9ca3af',
-                                font: { family: 'Plus Jakarta Sans' },
-                                callback: function(value) {
-                                    return formatCurrency(value, chartCurrency);
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        // Load bootstrap - try direct execution first, and bind to onload as fallback.
-        // Locale must resolve before the first render: formatCurrency reads currentLocale, and
-        // checkLocale() only re-translates static data-i18n text afterward — it never re-renders
-        // the heat-map/chart money values initDashboard() already painted, so those would be stuck
-        // showing en-US formatting for a pt/es user if initDashboard() won the race. The month/year/
-        // heatmap-months change listeners must wait for the same reason: registering them early would
-        // let a user interaction call loadTransactionsData() (and therefore renderHeatMap()'s
-        // formatCurrency calls) before checkLocale() resolves.
-        //
-        // If the user navigates away while checkLocale()'s /api/status request is still in flight,
-        // app.js's renderFragment() tears this fragment's DOM down for the next one — the stale
-        // continuation must not resume into initDashboard() (or attach listeners) afterward, since
-        // document.getElementById(...) calls could reach into whatever dashboard loaded next.
-        // heatmapLoading itself can't be the marker:
-        // it's a top-level `var`, so it lives on the shared global `window` every fragment script
-        // executes in, and comparative.html declares the very same name — a later-loaded fragment's
-        // script would silently overwrite it out from under this still-pending continuation. Capture
-        // it into a function-local const instead, which no other script can ever reach or reassign.
-        var hasInitialized = false;
-        async function runInit() {
-            if (hasInitialized) return;
-            hasInitialized = true;
-            const ownFragmentMarker = heatmapLoading;
-            projectionsMarker = ownFragmentMarker;
-            await checkLocale();
-            if (!ownFragmentMarker || !ownFragmentMarker.isConnected) return;
-
-            const mSel = document.getElementById('month-select');
-            const ySel = document.getElementById('year-select');
-            const hmSel = document.getElementById('heatmap-months-select');
-            if (mSel) mSel.addEventListener('change', loadTransactionsData);
-            if (ySel) ySel.addEventListener('change', loadTransactionsData);
-            if (hmSel) hmSel.addEventListener('change', loadTransactionsData);
-
-            await initDashboard();
-            projectionsBootDone = true;
-        }
-
-        // Live update: runInit() is one-shot, so an event after boot refetches through initDashboard() directly.
-        // An event while boot is still in flight is dropped (boot fetches current data), as is one for a torn-down fragment.
-        var projectionsBootDone = false;
-        var projectionsMarker = null;
-        function refreshProjections() {
-            if (!projectionsBootDone || !projectionsMarker || !projectionsMarker.isConnected) return Promise.resolve();
-            return initDashboard();
-        }
-
-        // Run immediately since DOM is already parsed (script is at bottom of body)
-        runInit();
-
-        // Fallback for full page loads or wrapper injections
-        runInit();
-        
-// Translation engine and dictionaries
-var TRANSLATIONS = {
+(function () {
+window.projectionsPage = { showCellDetails, closeModal };
+window.onAppDataChanged = handleAppDataChanged;
+
+const TRANSLATIONS = {
     en: {
-        // Sidebar Menu
-        tooltip_overview: "Overview",
-        tooltip_pending: "Pending",
-        tooltip_comparative: "Comparative",
-        tooltip_projections: "Projections",
-        tooltip_accounts: "Bank Accounts",
-        tooltip_cards: "Credit Cards",
-        menu_categories: "Categories",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "January", february: "February", march: "March", april: "April", may: "May", june: "June",
-        july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
-        
-        // General UI terms
+        page_title: "Recurring & Installment Projections",
+        page_subtitle: "Visual map of the active recurrences and installments projected for the coming months",
         reference_label: "Reference:",
-        day_sun: "Sun", day_mon: "Mon", day_tue: "Tue", day_wed: "Wed", day_thu: "Thu", day_fri: "Fri", day_sat: "Sat",
-        paid: "Paid", unpaid: "Unpaid", active: "Active", inactive: "Inactive",
-        
-        // Overview Dashboard
-        overview_title: "Overview",
-        overview_subtitle: "Monthly financial summary, calendar, and quick shortcuts",
-        accounts_balance: "Accounts Balance",
-        expenses_month: "Expenses this Month",
-        card_bills: "Credit Card Bills",
-        incomes_month: "Incomes this Month",
-        final_projection: "Final Projection:",
-        recent_transactions: "Recent Transactions",
-        due_calendar: "Daily Flow & Dues",
-        expenses_distribution: "Expenses Distribution",
-        quick_shortcuts: "Quick Shortcuts",
-        new_transaction: "New Transaction",
-        new_transfer: "New Transfer",
-        new_category: "New Category",
-        new_card: "New Card",
-        new_account: "New Account",
-        no_expenses_month: "No expenses recorded this month.",
-        no_recent_transactions: "No recent transactions found.",
-        no_dues_period: "No transactions due in this period.",
-        income: "Income",
-        expense: "Expense",
-        paid_reconciled: "Paid / Reconciled",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Recurring & Installment Projections",
-        projections_subtitle: "Advanced visual mapping and projection of active recurrences and installments for the next months",
+        year_label: "Year",
+        trend_title: "Projected Cash Flow Trend",
+        chart_trend_aria: "Line chart of the projected income, expenses and net balance by month",
+        chart_currency_note: "The chart shows {currency} only; the tables list every currency.",
+        line_income: "Projected Income",
+        line_expense: "Projected Expenses",
+        line_net: "Projected Net Balance",
+        map_title: "Heat Map: Recurring & Installment Projection",
+        map_hint: "Click a cell to see the detailed entries.",
         projection_label: "Projection:",
-        months_3: "3 Months",
-        months_6: "6 Months",
-        months_9: "9 Months",
-        months_12: "12 Months",
-        heatmap_income_title: "Recurrent / Installment Incomes",
-        heatmap_expense_title: "Recurrent / Installment Expenses",
-        total: "Total",
-        no_recurrent_incomes: "No active recurrent or installment incomes in the selected semester.",
-        no_recurrent_expenses: "No active recurrent or installment expenses in the selected semester.",
-        modal_details_title: "Projection Breakdown",
-        modal_details_subtitle: "Details of projected transactions for the category and month",
-        col_date: "Date",
-        col_desc: "Description",
-        col_value: "Value",
-        col_status: "Status",
-        btn_close: "Close",
-        
-        // Comparative Dashboard
-        comparative_title: "Comparative Dashboard",
-        comparative_subtitle: "Analysis and comparison of monthly incomes vs expenses, and category limits",
-        month_summary_title: "Month Summary",
-        cat_spending_title: "Spending by Category",
-        card_limits_title: "Category Budgets & Limits",
+        horizon_option: "{count} Months",
+        income_table_title: "Recurring / Installment Income",
+        expense_table_title: "Recurring / Installment Expenses",
         col_category: "Category",
-        col_limit: "Budget Limit",
-        col_spent: "Spent",
-        col_status_limit: "Status",
-        col_percentage: "Percentage",
-        within_limit: "Within Limit",
-        exceeded: "Exceeded",
-        reception: "Incomes",
-        deduction: "Expenses",
-        net_balance: "Net Balance",
-        performance: "Financial Health",
-        no_spending_month: "No category spend recorded this month.",
-        
-        // Accounts Dashboard
-        accounts_title: "Bank Accounts",
-        accounts_subtitle: "Manage accounts, checking balances, and reviewing statements",
-        active_account_statement: "Account Statement",
-        btn_new_transaction: "New Transaction",
-        btn_new_transfer: "New Transfer",
-        search_description_placeholder: "Type to search...",
-        filter_type_label: "Type",
-        filter_type_all: "All",
-        filter_type_income: "Incomes",
-        filter_type_expense: "Expenses",
-        col_actions: "Actions",
-        action_confirm: "Confirm",
-        action_edit: "Edit",
-        action_delete: "Delete",
-        no_transactions_account: "No transactions recorded for this account in the selected month.",
-        confirm_delete_title: "Are you sure you want to permanently delete this transaction?",
-        modal_new_tx_title: "New Transaction",
-        modal_new_transfer_title: "New Transfer",
-        label_account: "Account",
-        label_description: "Description",
-        label_value: "Value",
-        label_date: "Date",
-        label_category: "Category / Subcategory",
-        label_type: "Type",
-        label_status: "Status",
-        status_pending: "Pending",
-        status_confirmed: "Paid / Confirmed",
-        btn_cancel: "Cancel",
-        btn_save: "Save",
-        label_origin: "Origin Account",
-        label_destination: "Destination Account",
-        
-        // Pending Dashboard
-        pending_title: "Pending Transactions",
-        pending_subtitle: "Monitoring and quick confirmation of pending or future transactions",
-        pending_kpi_total: "Total Pending",
-        pending_kpi_incomes: "Pending Incomes",
-        pending_kpi_expenses: "Pending Expenses",
-        pending_chart_incomes: "Pending Incomes Trend",
-        pending_chart_expenses: "Pending Expenses Trend",
-        btn_confirm: "Confirm",
-        btn_edit: "Edit",
-        btn_delete: "Delete",
-        no_pending_transactions: "No pending transactions found for this period.",
-        toast_success_confirm: "Transaction confirmed successfully!",
-        
-        // Categories Dashboard
-        categories_title: "Category Management",
-        categories_subtitle: "Visualize, search, and manage categories and subcategories in a clean tree list",
-        btn_new_category: "New Category",
-        search_category_placeholder: "Search categories...",
-        col_type: "Type",
-        col_actions_cat: "Actions",
-        subcategories_label: "Subcategories",
-        no_subcategories: "No subcategories registered.",
-        modal_new_cat_title: "New Category",
-        modal_new_subcat_title: "New Subcategory",
-        label_name: "Name",
-        label_color: "Color",
-        label_parent_category: "Parent Category (Read-Only)",
-        toast_success_cat: "Category created successfully!",
-        toast_success_subcat: "Subcategory created successfully!",
-        
-        // Cards Dashboard
-        cards_title: "Credit Cards",
-        cards_subtitle: "Manage credit cards, credit limits, and statement history",
-        card_bill_details: "Card Bill Details",
-        btn_pay_bill: "Pay Bill",
-        btn_revert_payment: "Revert Payment",
-        bill_status: "Bill Status:",
-        status_open: "Open",
-        status_closed: "Closed",
-        status_paid: "Paid",
-        no_card_transactions: "No transactions recorded for this card bill in the selected cycle.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Dashboards Monitor",
-        dashboards_subtitle: "List, view source, and upload patty dashboards",
-        col_dashboard: "Dashboard",
-        col_last_update: "Last Updated",
-        btn_view_source: "View Source",
-        btn_download: "Download",
-        upload_new_dashboard: "Upload New Dashboard",
-        placeholder_dashboard_name: "Dashboard Name (e.g. pending)",
-        upload_instructions: "Select or drop HTML file here to upload",
-        btn_upload: "Upload",
-        modal_source_title: "HTML Source Code",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Tag Management",
-        tags_subtitle: "Manage tags to label and organize your transactions",
-        panel_title_tags: "Active Tags",
-        btn_new_tag: "New Tag",
-        label_tag_name: "Tag Name",
-        placeholder_tag_name: "E.g. work, travel, refund",
-        empty_tags_message: "No tags registered.",
-        btn_save: "Save",
-        btn_cancel: "Cancel",
-        toast_success_tag_created: 'Tag "{name}" created successfully!',
-        toast_success_tag_deleted: 'Tag "{name}" deleted successfully!',
-        confirm_delete_tag: 'Are you sure you want to delete tag "{name}"?\n(This action will remove the tag from all linked transactions)'
+        col_projected_total: "Projected Total",
+        total: "Total",
+        empty_income: "No active recurring or installment income in the selected period.",
+        empty_expense: "No active recurring or installment expenses in the selected period.",
+        modal_title: "Projected Entries",
+        modal_subtitle: "Category: {category} | Month: {month}",
+        col_date: "Date",
+        col_description: "Description",
+        col_account: "Account",
+        col_value: "Amount",
+        btn_close: "Close",
+        category_none: "Uncategorized",
+        toast_load_error: "Error loading the financial data."
     },
     pt: {
-        // Sidebar Menu
-        tooltip_overview: "Visão Geral",
-        tooltip_pending: "Pendentes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Projeções",
-        tooltip_accounts: "Contas Bancárias",
-        tooltip_cards: "Cartões de Crédito",
-        menu_categories: "Categorias",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril", may: "Maio", june: "Junho",
-        july: "Julho", august: "Agosto", september: "Setembro", october: "Outubro", november: "Novembro", december: "Dezembro",
-        
-        // General UI terms
+        page_title: "Projeções de Recorrências e Parcelas",
+        page_subtitle: "Mapa visual das recorrências e parcelas ativas projetadas para os próximos meses",
         reference_label: "Referência:",
-        day_sun: "Dom", day_mon: "Seg", day_tue: "Ter", day_wed: "Qua", day_thu: "Qui", day_fri: "Sex", day_sat: "Sáb",
-        paid: "Pago", unpaid: "Não Pago", active: "Ativo", inactive: "Inativo",
-        
-        // Overview Dashboard
-        overview_title: "Visão Geral",
-        overview_subtitle: "Consolidado financeiro mensal, calendário e atalhos rápidos",
-        accounts_balance: "Saldo em Contas",
-        expenses_month: "Despesas do Mês",
-        card_bills: "Faturas de Cartão",
-        incomes_month: "Receitas do Mês",
-        final_projection: "Projeção Final:",
-        recent_transactions: "Lançamentos Recentes",
-        due_calendar: "Fluxo Diário",
-        expenses_distribution: "Distribuição de Despesas",
-        quick_shortcuts: "Atalhos Rápidos",
-        new_transaction: "Novo Lançamento",
-        new_transfer: "Nova Transferência",
-        new_category: "Nova Categoria",
-        new_card: "Novo Cartão",
-        new_account: "Nova Conta",
-        no_expenses_month: "Sem despesas registradas neste mês.",
-        no_recent_transactions: "Nenhuma transação recente encontrada.",
-        no_dues_period: "Sem vencimentos neste período.",
-        income: "Receita",
-        expense: "Despesa",
-        paid_reconciled: "Pago / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Projeção de Recorrências e Parcelas",
-        projections_subtitle: "Mapeamento visual avançado e projeção de recorrências e parcelas ativas para os próximos meses",
+        year_label: "Ano",
+        trend_title: "Tendência de Fluxo de Caixa Projetado",
+        chart_trend_aria: "Gráfico de linhas das receitas, despesas e saldo líquido projetados por mês",
+        chart_currency_note: "O gráfico mostra apenas {currency}; as tabelas listam todas as moedas.",
+        line_income: "Receitas Projetadas",
+        line_expense: "Despesas Projetadas",
+        line_net: "Saldo Líquido Projetado",
+        map_title: "Mapa de Calor: Projeção de Recorrências e Parcelas",
+        map_hint: "Clique nas células para ver os lançamentos detalhados.",
         projection_label: "Projeção:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Receitas Recorrentes / Parceladas",
-        heatmap_expense_title: "Despesas Recorrentes / Parceladas",
-        total: "Total",
-        no_recurrent_incomes: "Nenhuma receita recorrente/parcelada ativa no semestre.",
-        no_recurrent_expenses: "Nenhuma despesa recorrente/parcelada ativa no semestre.",
-        modal_details_title: "Detalhamento de Projeções",
-        modal_details_subtitle: "Detalhes das transações projetadas para a categoria e mês",
-        col_date: "Data",
-        col_desc: "Descrição",
-        col_value: "Valor",
-        col_status: "Status",
-        btn_close: "Fechar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análise e comparação mensal de receitas vs despesas e limites por categoria",
-        month_summary_title: "Resumo do Mês",
-        cat_spending_title: "Gastos por Categoria",
-        card_limits_title: "Orçamentos e Limites de Categorias",
+        horizon_option: "{count} Meses",
+        income_table_title: "Receitas Recorrentes / Parceladas",
+        expense_table_title: "Despesas Recorrentes / Parceladas",
         col_category: "Categoria",
-        col_limit: "Limite de Orçamento",
-        col_spent: "Gasto",
-        col_status_limit: "Status",
-        col_percentage: "Porcentagem",
-        within_limit: "Dentro do Limite",
-        exceeded: "Excedido",
-        reception: "Receitas",
-        deduction: "Despesas",
-        net_balance: "Saldo Líquido",
-        performance: "Saúde Financeira",
-        no_spending_month: "Sem despesas registradas por categoria neste mês.",
-        
-        // Accounts Dashboard
-        accounts_title: "Minhas Contas",
-        accounts_subtitle: "Gerencie contas, consulte saldos e revise extratos",
-        active_account_statement: "Extrato de Conta",
-        btn_new_transaction: "Novo Lançamento",
-        btn_new_transfer: "Nova Transferência",
-        search_description_placeholder: "Digite para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Receitas",
-        filter_type_expense: "Despesas",
-        col_actions: "Ações",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Excluir",
-        no_transactions_account: "Nenhum lançamento nesta conta para o mês selecionado.",
-        confirm_delete_title: "Deseja excluir definitivamente a transação?",
-        modal_new_tx_title: "Novo Lançamento",
-        modal_new_transfer_title: "Nova Transferência",
-        label_account: "Conta",
-        label_description: "Descrição",
-        label_value: "Valor",
-        label_date: "Data",
-        label_category: "Categoria / Subcategoria",
-        label_type: "Tipo",
-        label_status: "Status",
-        status_pending: "Pendente",
-        status_confirmed: "Pago / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Salvar",
-        label_origin: "Conta Origem",
-        label_destination: "Conta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transações Pendentes",
-        pending_subtitle: "Monitoramento e confirmação rápida de lançamentos pendentes ou futuros",
-        pending_kpi_total: "Total Pendente",
-        pending_kpi_incomes: "Receitas Pendentes",
-        pending_kpi_expenses: "Despesas Pendentes",
-        pending_chart_incomes: "Tendência de Receitas Pendentes",
-        pending_chart_expenses: "Tendência de Despesas Pendentes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Excluir",
-        no_pending_transactions: "Nenhuma transação pendente encontrada para este período.",
-        toast_success_confirm: "Transação confirmada com sucesso!",
-        
-        // Categories Dashboard
-        categories_title: "Gerenciamento de Categorias",
-        categories_subtitle: "Visualize, pesquise e gerencie categorias e subcategorias em árvore",
-        btn_new_category: "Nova Categoria",
-        search_category_placeholder: "Pesquisar categorias...",
-        col_type: "Tipo",
-        col_actions_cat: "Ações",
-        subcategories_label: "Subcategorias",
-        no_subcategories: "Nenhuma subcategoria cadastrada.",
-        modal_new_cat_title: "Nova Categoria",
-        modal_new_subcat_title: "Nova Subcategoria",
-        label_name: "Nome",
-        label_color: "Cor",
-        label_parent_category: "Categoria Pai (Somente Leitura)",
-        toast_success_cat: "Categoria criada com sucesso!",
-        toast_success_subcat: "Subcategoria criada com sucesso!",
-        
-        // Cards Dashboard
-        cards_title: "Cartões de Crédito",
-        cards_subtitle: "Gerencie cartões de crédito, limites e histórico de faturas",
-        card_bill_details: "Detalhamento de Fatura",
-        btn_pay_bill: "Pagar Fatura",
-        btn_revert_payment: "Estornar Pagamento",
-        bill_status: "Status da Fatura:",
-        status_open: "Aberta",
-        status_closed: "Fechada",
-        status_paid: "Paga",
-        no_card_transactions: "Nenhuma transação registrada nesta fatura para o ciclo selecionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Monitor de Dashboards",
-        dashboards_subtitle: "Liste, visualize o código fonte e envie dashboards para o servidor do patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Atualização",
-        btn_view_source: "Ver Código",
-        btn_download: "Baixar HTML",
-        upload_new_dashboard: "Enviar Novo Dashboard",
-        placeholder_dashboard_name: "Nome do Dashboard (ex: pending)",
-        upload_instructions: "Selecione ou solte o arquivo HTML aqui para upload",
-        btn_upload: "Fazer Upload",
-        modal_source_title: "Código Fonte HTML",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Gerenciar Tags",
-        tags_subtitle: "Gerencie as tags utilizadas para rotular e categorizar suas transações",
-        panel_title_tags: "Tags Ativas",
-        btn_new_tag: "Nova Tag",
-        label_tag_name: "Nome da Tag",
-        placeholder_tag_name: "Ex: trabalho, viagem, reembolso",
-        empty_tags_message: "Nenhuma tag cadastrada.",
-        btn_save: "Salvar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: 'Tag "{name}" criada com sucesso!',
-        toast_success_tag_deleted: 'Tag "{name}" excluída com sucesso!',
-        confirm_delete_tag: 'Deseja realmente excluir a tag "{name}"?\n(Esta ação removerá a tag de todas as transações vinculadas)'
+        col_projected_total: "Total Projetado",
+        total: "Total",
+        empty_income: "Nenhuma receita recorrente ou parcelada ativa no período selecionado.",
+        empty_expense: "Nenhuma despesa recorrente ou parcelada ativa no período selecionado.",
+        modal_title: "Lançamentos Projetados",
+        modal_subtitle: "Categoria: {category} | Mês: {month}",
+        col_date: "Data",
+        col_description: "Descrição",
+        col_account: "Conta",
+        col_value: "Valor",
+        btn_close: "Fechar",
+        category_none: "Sem Categoria",
+        toast_load_error: "Erro ao carregar os dados financeiros."
     },
     es: {
-        // Sidebar Menu
-        tooltip_overview: "Vista General",
-        tooltip_pending: "Pendientes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Proyecciones",
-        tooltip_accounts: "Cuentas Bancárias",
-        tooltip_cards: "Tarjetas de Crédito",
-        menu_categories: "Categorías",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Enero", february: "Febrero", march: "Marzo", april: "Abril", may: "Mayo", june: "Junio",
-        july: "Julio", august: "Agosto", september: "Septiembre", october: "Octubre", november: "Noviembre", december: "Diciembre",
-        
-        // General UI terms
+        page_title: "Proyecciones de Recurrencias y Cuotas",
+        page_subtitle: "Mapa visual de las recurrencias y cuotas activas proyectadas para los próximos meses",
         reference_label: "Referencia:",
-        day_sun: "Dom", day_mon: "Lun", day_tue: "Mar", day_wed: "Mié", day_thu: "Jue", day_fri: "Vie", day_sat: "Sáb",
-        paid: "Pagado", unpaid: "No Pagado", active: "Activo", inactive: "Inactivo",
-        
-        // Overview Dashboard
-        overview_title: "Vista General",
-        overview_subtitle: "Resumen financiero mensual, calendario y accesos rápidos",
-        accounts_balance: "Saldo en Cuentas",
-        expenses_month: "Gastos del Mes",
-        card_bills: "Facturas de Tarjeta",
-        incomes_month: "Ingresos del Mes",
-        final_projection: "Proyección Final:",
-        recent_transactions: "Transacciones Recientes",
-        due_calendar: "Calendario de Pagos",
-        expenses_distribution: "Distribución de Gastos",
-        quick_shortcuts: "Accesos Rápidos",
-        new_transaction: "Nueva Transacción",
-        new_transfer: "Nueva Transferencia",
-        new_category: "Nueva Categoría",
-        new_card: "Nueva Tarjeta",
-        new_account: "Nueva Cuenta",
-        no_expenses_month: "No hay gastos registrados este mes.",
-        no_recent_transactions: "No se encontraron transacciones recientes.",
-        no_dues_period: "Sin vencimientos en este período.",
-        income: "Ingreso",
-        expense: "Gasto",
-        paid_reconciled: "Pagado / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Proyección de Recurrencias y Cuotas",
-        projections_subtitle: "Mapeo visual avanzado y proyección de recurrencias y cuotas activas para los próximos meses",
+        year_label: "Año",
+        trend_title: "Tendencia de Flujo de Caja Proyectado",
+        chart_trend_aria: "Gráfico de líneas de los ingresos, gastos y saldo neto proyectados por mes",
+        chart_currency_note: "El gráfico muestra solo {currency}; las tablas listan todas las monedas.",
+        line_income: "Ingresos Proyectados",
+        line_expense: "Gastos Proyectados",
+        line_net: "Saldo Neto Proyectado",
+        map_title: "Mapa de Calor: Proyección de Recurrencias y Cuotas",
+        map_hint: "Haga clic en una celda para ver los movimientos detallados.",
         projection_label: "Proyección:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Ingresos Recurrentes / Cuotas",
-        heatmap_expense_title: "Gastos Recurrentes / Cuotas",
-        total: "Total",
-        no_recurrent_incomes: "Ningún ingreso recurrente o en cuotas activo en el semestre seleccionado.",
-        no_recurrent_expenses: "Ningún gasto recurrente o en cuotas activo en el semestre seleccionado.",
-        modal_details_title: "Detalle de Proyecciones",
-        modal_details_subtitle: "Detalles de transacciones proyectadas para la categoría y mes",
-        col_date: "Fecha",
-        col_desc: "Descripción",
-        col_value: "Valor",
-        col_status: "Estado",
-        btn_close: "Cerrar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análisis y comparación mensual de ingresos vs gastos y límites por categoría",
-        month_summary_title: "Resumen del Mes",
-        cat_spending_title: "Gastos por Categoría",
-        card_limits_title: "Presupuestos y Límites de Categorías",
+        horizon_option: "{count} Meses",
+        income_table_title: "Ingresos Recurrentes / en Cuotas",
+        expense_table_title: "Gastos Recurrentes / en Cuotas",
         col_category: "Categoría",
-        col_limit: "Límite de Presupuesto",
-        col_spent: "Gastado",
-        col_status_limit: "Estado",
-        col_percentage: "Porcentaje",
-        within_limit: "Dentro del Límite",
-        exceeded: "Excedido",
-        reception: "Ingresos",
-        deduction: "Gastos",
-        net_balance: "Saldo Neto",
-        performance: "Salud Financiera",
-        no_spending_month: "No hay gastos registrados por categoría este mes.",
-        
-        // Accounts Dashboard
-        accounts_title: "Cuentas Bancarias",
-        accounts_subtitle: "Administre cuentas, consulte saldos y revise extractos",
-        active_account_statement: "Extracto de Cuenta",
-        btn_new_transaction: "Nueva Transacción",
-        btn_new_transfer: "Nueva Transferencia",
-        search_description_placeholder: "Escriba para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Ingresos",
-        filter_type_expense: "Gastos",
-        col_actions: "Acciones",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Eliminar",
-        no_transactions_account: "No hay transacciones registradas en esta cuenta en el mes seleccionado.",
-        confirm_delete_title: "¿Está seguro de eliminar definitivamente esta transacción?",
-        modal_new_tx_title: "Nueva Transacción",
-        modal_new_transfer_title: "Nueva Transferencia",
-        label_account: "Cuenta",
-        label_description: "Descripción",
-        label_value: "Valor",
-        label_date: "Fecha",
-        label_category: "Categoría / Subcategoría",
-        label_type: "Tipo",
-        label_status: "Estado",
-        status_pending: "Pendiente",
-        status_confirmed: "Pagado / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Guardar",
-        label_origin: "Cuenta Origen",
-        label_destination: "Cuenta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transacciones Pendientes",
-        pending_subtitle: "Monitoreo y confirmación rápida de transacciones pendientes o futuras",
-        pending_kpi_total: "Total Pendiente",
-        pending_kpi_incomes: "Ingresos Pendientes",
-        pending_kpi_expenses: "Gastos Pendientes",
-        pending_chart_incomes: "Tendencia de Ingresos Pendientes",
-        pending_chart_expenses: "Tendencia de Gastos Pendientes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Eliminar",
-        no_pending_transactions: "No se encontraron transacciones pendientes en este período.",
-        toast_success_confirm: "¡Transacción confirmada con éxito!",
-        
-        // Categories Dashboard
-        categories_title: "Gestión de Categorías",
-        categories_subtitle: "Visualice, busque y gestione categorías y subcategorías en árbol",
-        btn_new_category: "Nueva Categoría",
-        search_category_placeholder: "Buscar categorías...",
-        col_type: "Tipo",
-        col_actions_cat: "Acciones",
-        subcategories_label: "Subcategorías",
-        no_subcategories: "Ninguna subcategoría registrada.",
-        modal_new_cat_title: "Nueva Categoría",
-        modal_new_subcat_title: "Nueva Subcategoría",
-        label_name: "Nombre",
-        label_color: "Color",
-        label_parent_category: "Categoría Padre (Solo Lectura)",
-        toast_success_cat: "¡Categoría creada con éxito!",
-        toast_success_subcat: "¡Subcategoría creada con éxito!",
-        
-        // Cards Dashboard
-        cards_title: "Tarjetas de Crédito",
-        cards_subtitle: "Gestione tarjetas de crédito, límites y facturas",
-        card_bill_details: "Detalle de Factura",
-        btn_pay_bill: "Pagar Factura",
-        btn_revert_payment: "Revertir Pago",
-        bill_status: "Estado de la Factura:",
-        status_open: "Abierta",
-        status_closed: "Cerrada",
-        status_paid: "Pagada",
-        no_card_transactions: "Ninguna transacción registrada en esta factura para el ciclo seleccionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Gestor de Dashboards",
-        dashboards_subtitle: "Liste, vea el código fuente y suba dashboards al servidor de patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Actualización",
-        btn_view_source: "Ver Código",
-        btn_download: "Descargar HTML",
-        upload_new_dashboard: "Subir Nuevo Dashboard",
-        placeholder_dashboard_name: "Nombre del Dashboard (ej: pending)",
-        upload_instructions: "Seleccione o arrastre el archivo HTML aquí para subir",
-        btn_upload: "Subir Dashboard",
-        modal_source_title: "Código Fuente HTML",
-        
-        // Tags Management
-        menu_tags: "Etiquetas",
-        tags_title: "Administrar Etiquetas",
-        tags_subtitle: "Administre las etiquetas utilizadas para etiquetar y organizar sus transacciones",
-        panel_title_tags: "Etiquetas Activas",
-        btn_new_tag: "Nueva Etiqueta",
-        label_tag_name: "Nombre de la Etiqueta",
-        placeholder_tag_name: "Ej: trabajo, viaje, reembolso",
-        empty_tags_message: "No hay etiquetas registradas.",
-        btn_save: "Guardar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: '¡Etiqueta "{name}" creada con éxito!',
-        toast_success_tag_deleted: '¡Etiqueta "{name}" eliminada con éxito!',
-        confirm_delete_tag: '¿Realmente deseja eliminar la etiqueta "{name}"?\n(Esta acción eliminará la etiqueta de todas las transacciones vinculadas)'
+        col_projected_total: "Total Proyectado",
+        total: "Total",
+        empty_income: "Ningún ingreso recurrente o en cuotas activo en el período seleccionado.",
+        empty_expense: "Ningún gasto recurrente o en cuotas activo en el período seleccionado.",
+        modal_title: "Movimientos Proyectados",
+        modal_subtitle: "Categoría: {category} | Mes: {month}",
+        col_date: "Fecha",
+        col_description: "Descripción",
+        col_account: "Cuenta",
+        col_value: "Valor",
+        btn_close: "Cerrar",
+        category_none: "Sin Categoría",
+        toast_load_error: "Error al cargar los datos financieros."
     }
 };
 
-var currentLocale = 'en'; // English as default
+const text = window.PATTY.i18n(TRANSLATIONS);
+const { escapeHtml } = window.PATTY;
 
-// Helper to translate in JS
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
+const TYPE_INCOME = 'income';
+const TYPE_EXPENSE = 'expense';
+const ENTITY_TAGS = ['transaction', 'recurring', 'account', 'category', 'userSettings'];
+const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'heatmap-months-select': '110px' };
+const REFERENCE_YEAR = 2000;
+const MONTHS_PER_YEAR = 12;
+const DEFAULT_HORIZON = 6;
+const HEAT_EXPONENT = 0.4;
+const MIN_HEAT_OPACITY = 0.12;
+const LIGHT_TEXT_OPACITY = 0.65;
+const HEAT_RGB = { [TYPE_INCOME]: '16, 185, 129', [TYPE_EXPENSE]: '244, 63, 94' };
+const KIND_COLOR = { [TYPE_INCOME]: 'var(--income-color)', [TYPE_EXPENSE]: 'var(--expense-color)' };
+const LINE_COLORS = { income: '#10b981', expense: '#f43f5e', net: '#8b5cf6' };
+const LINE_DASH = [5, 5];
+const EMPTY_KEYS = { [TYPE_INCOME]: 'empty_income', [TYPE_EXPENSE]: 'empty_expense' };
+const TABLE_IDS = {
+    [TYPE_INCOME]: { head: 'heatmap-income-header-row', body: 'heatmap-income-body', foot: 'heatmap-income-foot' },
+    [TYPE_EXPENSE]: { head: 'heatmap-expense-header-row', body: 'heatmap-expense-body', foot: 'heatmap-expense-foot' },
+};
+const KINDS = [TYPE_INCOME, TYPE_EXPENSE];
+
+let projection = { months: [], rows: [] };
+let lineChart = null;
+let modalOpener = null;
+let latestLoad = 0;
+
+const monthSelect = document.getElementById('month-select');
+const yearSelect = document.getElementById('year-select');
+const horizonSelect = document.getElementById('heatmap-months-select');
+const heatmapLoading = document.getElementById('heatmap-loading');
+const chartCurrencyNote = document.getElementById('chart-currency-note');
+const modal = document.getElementById('modal-cell-details');
+const EMPTY_CELL = window.PATTY.formatNumber(null);
+
+const initialFilters = () => {
+    const params = new URLSearchParams(window.location.search);
+    const now = new Date();
+    const month = parseInt(params.get('month'), 10);
+    const year = parseInt(params.get('year'), 10);
+    const hasYear = Array.from(yearSelect.options).some((option) => Number(option.value) === year);
+    return {
+        month: month >= 1 && month <= MONTHS_PER_YEAR ? month : now.getMonth() + 1,
+        year: hasYear ? year : now.getFullYear(),
+    };
+};
+let { month: selectedMonth, year: selectedYear } = initialFilters();
+let selectedHorizon = DEFAULT_HORIZON;
+
+// Money is per currency, never blended: every accumulator is a currency -> amount map and formatMultiCurrency
+// renders each currency's own amount side by side.
+function formatCurrency(value, currency) {
+    return window.PATTY.formatMoney(value, currency);
 }
 
-async function checkLocale() {
+function formatMultiCurrency(map) {
+    return window.formatMultiCurrencyWith(map, formatCurrency);
+}
+
+function pad2(number) {
+    return String(number).padStart(2, '0');
+}
+
+function capitalize(word) {
+    return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function monthKeyOf(year, month) {
+    return `${year}-${pad2(month)}`;
+}
+
+function monthName(month) {
+    return capitalize(window.PATTY.formatDate(`${REFERENCE_YEAR}-${pad2(month)}-01`, { month: 'long' }));
+}
+
+// "Jul 26": the language's short month name and the two-digit year.
+function shortMonthLabel(month) {
+    const name = window.PATTY.formatDate(`${month.key}-01`, { month: 'short' }).replace(/\.$/, '');
+    return `${capitalize(name)} ${String(month.year).slice(-2)}`;
+}
+
+function longMonthLabel(key) {
+    return capitalize(window.PATTY.formatDate(`${key}-01`, { month: 'long', year: 'numeric' }));
+}
+
+function setBusy(busy) {
+    heatmapLoading.classList[busy ? 'add' : 'remove']('active');
+}
+
+// A document listener lives as long as the load that registered it: the first event after the page was replaced
+// removes it, so navigating back and forth never stacks handlers.
+function listenWhileOnScreen(type, handler) {
     const isActiveFragment = window.PATTY.current();
+    const listener = (event) => {
+        if (!isActiveFragment()) return document.removeEventListener(type, listener);
+        handler(event);
+    };
+    document.addEventListener(type, listener);
+}
+
+async function fetchMonthTransactions(year, month) {
+    const items = [];
+    let cursor;
+    do {
+        const query = new URLSearchParams({ month: String(month), year: String(year), sort: 'date', dir: 'desc' });
+        if (cursor) query.set('cursor', cursor);
+        const res = await fetch(`/api/transactions?${query}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const page = await res.json();
+        items.push(...page.items);
+        cursor = page.nextCursor;
+    } while (cursor);
+    return items;
+}
+
+// The `count` months from `month` of `year`, rolling over the year end.
+function projectionMonthsFrom(year, month, count) {
+    return Array.from({ length: count }, (_, index) => {
+        const offset = month - 1 + index;
+        const projected = { year: year + Math.floor(offset / MONTHS_PER_YEAR), month: (offset % MONTHS_PER_YEAR) + 1 };
+        return { ...projected, key: monthKeyOf(projected.year, projected.month) };
+    });
+}
+
+function isMovement(tx) {
+    return tx.type === TYPE_INCOME || tx.type === TYPE_EXPENSE;
+}
+
+function sumByCurrency(txs) {
+    const sums = {};
+    txs.forEach((tx) => addMultiCurrency(sums, tx.currency, tx.amount));
+    return sums;
+}
+
+// One row per category and kind (a category of kind "both" has an income row and an expense row), each with the
+// entries of every projected month and their per-currency sums.
+function buildRows(entries, months) {
+    const wanted = new Set(months.map((month) => month.key));
+    const rows = new Map();
+    entries.filter((tx) => isMovement(tx) && wanted.has(tx.date.slice(0, 7))).forEach((tx) => {
+        const key = `${tx.type}:${tx.categoryId ?? ''}`;
+        if (!rows.has(key)) rows.set(key, { key, kind: tx.type, name: tx.categoryName, byMonth: {} });
+        const row = rows.get(key);
+        const monthKey = tx.date.slice(0, 7);
+        (row.byMonth[monthKey] ??= []).push(tx);
+    });
+    return [...rows.values()].map((row) => {
+        const sums = Object.fromEntries(Object.entries(row.byMonth).map(([key, txs]) => [key, sumByCurrency(txs)]));
+        return { ...row, sums, total: mergeCurrencyMaps(...Object.values(sums)) };
+    });
+}
+
+function rowsOf(kind) {
+    return projection.rows
+        .filter((row) => row.kind === kind)
+        .sort((a, b) => magnitudeOf(b.total) - magnitudeOf(a.total));
+}
+
+// Per currency, the largest cell of the kind: a cell is shaded against its own currency's maximum, as a BTC cell
+// and a BRL cell are not comparable in raw units.
+function maxCellByCurrency(rows) {
+    const maxima = {};
+    rows.forEach((row) => {
+        Object.values(row.sums).forEach((sums) => {
+            Object.keys(sums).forEach((currency) => {
+                maxima[currency] = Math.max(sums[currency], maxima[currency] || 0);
+            });
+        });
+    });
+    return maxima;
+}
+
+function heatStyleOf(kind, sums, maxima) {
+    const currency = primaryCurrencyOf(sums);
+    const value = valueIn(sums, currency);
+    const ratio = Math.pow(value / (valueIn(maxima, currency) || value), HEAT_EXPONENT);
+    const opacity = Math.min(1, Math.max(MIN_HEAT_OPACITY, ratio));
+    const color = opacity > LIGHT_TEXT_OPACITY ? '#fff' : 'var(--text-main)';
+    return `background: rgba(${HEAT_RGB[kind]}, ${opacity}); color: ${color};`;
+}
+
+function cellHtml(row, month, maxima) {
+    const sums = row.sums[month.key];
+    if (!sums || magnitudeOf(sums) === 0) return `<td class="heatmap-empty">${EMPTY_CELL}</td>`;
+    return `
+        <td style="padding:0.4rem;">
+            <button type="button" class="heatmap-cell-value" style="${heatStyleOf(row.kind, sums, maxima)}"
+                    data-row-key="${escapeHtml(row.key)}" data-month-key="${month.key}"
+                    onclick="projectionsPage.showCellDetails(this)">${formatMultiCurrency(sums)}</button>
+        </td>`;
+}
+
+function rowHtml(row, months, maxima) {
+    return `<tr><td>${escapeHtml(row.name || text.t('category_none'))}</td>${months.map((month) => cellHtml(row, month, maxima)).join('')}<td>${formatMultiCurrency(row.total)}</td></tr>`;
+}
+
+function headerHtml(months) {
+    const monthCells = months.map((month) => `<th>${shortMonthLabel(month)}</th>`).join('');
+    return `<th>${text.t('col_category')}</th>${monthCells}<th>${text.t('col_projected_total')}</th>`;
+}
+
+// The column totals of a kind: per month and overall, per currency.
+function footerOf(rows, months) {
+    const byMonth = months.map((month) => mergeCurrencyMaps(...rows.map((row) => row.sums[month.key])));
+    return { byMonth, overall: mergeCurrencyMaps(...rows.map((row) => row.total)) };
+}
+
+function footerHtml(kind, rows, months) {
+    if (rows.length === 0) return '';
+    const { byMonth, overall } = footerOf(rows, months);
+    const cell = (map) => `<td style="font-weight:700; color:${KIND_COLOR[kind]};">${formatMultiCurrency(map)}</td>`;
+    return `<tr><td style="text-align:left; font-weight:700;">${text.t('total')}</td>${byMonth.map(cell).join('')}${cell(overall)}</tr>`;
+}
+
+function renderHeatTable(kind) {
+    const ids = TABLE_IDS[kind];
+    const { months } = projection;
+    const rows = rowsOf(kind);
+    const maxima = maxCellByCurrency(rows);
+    document.getElementById(ids.head).innerHTML = headerHtml(months);
+    document.getElementById(ids.body).innerHTML =
+        rows.length === 0
+            ? `<tr><td colspan="${months.length + 2}" class="heatmap-empty" style="text-align:center;">${text.t(EMPTY_KEYS[kind])}</td></tr>`
+            : rows.map((row) => rowHtml(row, months, maxima)).join('');
+    document.getElementById(ids.foot).innerHTML = footerHtml(kind, rows, months);
+}
+
+function lineDataset(label, data, color, extra) {
+    return { label, data, borderColor: color, borderWidth: 2.5, tension: 0.45, fill: false, ...extra };
+}
+
+function lineChartConfig(months, income, expense, currency) {
+    const net = income.map((value, index) => value - expense[index]);
+    return {
+        type: 'line',
+        data: {
+            labels: months.map(shortMonthLabel),
+            datasets: [
+                lineDataset(text.t('line_income'), income, LINE_COLORS.income),
+                lineDataset(text.t('line_expense'), expense, LINE_COLORS.expense),
+                lineDataset(text.t('line_net'), net, LINE_COLORS.net, { borderWidth: 2, borderDash: LINE_DASH }),
+            ],
+        },
+        options: {
+            maintainAspectRatio: false,
+            plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatCurrency(ctx.raw, currency)}` } } },
+            scales: { y: { ticks: { callback: (value) => formatCurrency(value, currency) } } },
+        },
+    };
+}
+
+// Chart.js draws one numeric series, so the chart shows ONE real currency (never a converted total); the tables
+// list every currency.
+function renderLineChart() {
+    const { months } = projection;
+    const totals = Object.fromEntries(KINDS.map((kind) => [kind, footerOf(rowsOf(kind), months)]));
+    const all = mergeCurrencyMaps(...KINDS.flatMap((kind) => [...totals[kind].byMonth, totals[kind].overall]));
+    const currency = primaryCurrencyOf(all);
+    const several = Object.keys(all).length > 1;
+    chartCurrencyNote.hidden = !several;
+    chartCurrencyNote.textContent = several ? text.fill('chart_currency_note', { currency }) : '';
+    const series = (kind) => totals[kind].byMonth.map((map) => valueIn(map, currency));
+    if (lineChart) lineChart.destroy();
+    lineChart = new Chart(
+        document.getElementById('projectionLineChart').getContext('2d'),
+        lineChartConfig(months, series(TYPE_INCOME), series(TYPE_EXPENSE), currency),
+    );
+}
+
+function render() {
+    KINDS.forEach(renderHeatTable);
+    renderLineChart();
+}
+
+function showListsError() {
+    KINDS.forEach((kind) => {
+        document.getElementById(TABLE_IDS[kind].body).innerHTML =
+            `<tr><td colspan="${selectedHorizon + 2}" class="state state-error" role="alert">${text.t('toast_load_error')}</td></tr>`;
+    });
+}
+
+// Reloads can overlap (a filter change, a live update): only the latest load that is still on screen writes into the page.
+async function loadDashboardData() {
+    const isActiveFragment = window.PATTY.current();
+    const loadId = ++latestLoad;
+    const isCurrent = () => isActiveFragment() && loadId === latestLoad;
+    setBusy(true);
     try {
-        const res = await fetch('/api/status');
-        if (res.ok) {
-            const data = await res.json();
-            if (data.locale && TRANSLATIONS[data.locale]) {
-                currentLocale = data.locale;
-            }
-        }
+        const months = projectionMonthsFrom(selectedYear, selectedMonth, selectedHorizon);
+        const lists = await Promise.all(months.map((month) => fetchMonthTransactions(month.year, month.month)));
+        if (!isCurrent()) return;
+        projection = { months, rows: buildRows(lists.flat(), months) };
+        render();
     } catch (err) {
-        console.error("Failed to read locale preferences:", err);
+        console.error('Error loading the projections dashboard:', err);
+        if (isCurrent()) {
+            showListsError();
+            window.PATTY.toast(text.t('toast_load_error'), 'error');
+        }
+    } finally {
+        if (isCurrent()) setBusy(false);
     }
-    if (!isActiveFragment()) return;
-    translatePage();
 }
 
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    
-    // 1. Static texts
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) {
-            const icon = el.querySelector('i');
-            if (icon) {
-                const iconOuter = icon.outerHTML;
-                el.innerHTML = iconOuter + ' ' + tDict[key];
-            } else {
-                el.textContent = tDict[key];
-            }
-        }
-    });
+function modalRowHtml(tx) {
+    const income = tx.type === TYPE_INCOME;
+    return `
+        <tr>
+            <td style="padding:0.5rem 0.75rem;">${window.PATTY.formatDate(tx.date)}</td>
+            <td style="padding:0.5rem 0.75rem; font-weight:500;">${escapeHtml(tx.description)}</td>
+            <td style="padding:0.5rem 0.75rem;">${escapeHtml(tx.accountName)}</td>
+            <td style="padding:0.5rem 0.75rem; text-align:right; font-weight:700; white-space:nowrap; color:${KIND_COLOR[tx.type]}">${income ? '+' : '-'} ${formatCurrency(tx.amount, tx.currency)}</td>
+        </tr>`;
+}
 
-    // 2. Placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) {
-            el.placeholder = tDict[key];
-        }
+// The entries behind one heat-map cell, from the row and month the clicked cell names in its data attributes.
+function showCellDetails(cell) {
+    const row = projection.rows.find((candidate) => candidate.key === cell.dataset.rowKey);
+    const monthKey = cell.dataset.monthKey;
+    if (!row) return;
+    const entries = [...(row.byMonth[monthKey] || [])].sort((a, b) => a.date.localeCompare(b.date));
+    document.getElementById('modal-details-subtitle').textContent = text.fill('modal_subtitle', {
+        category: row.name || text.t('category_none'),
+        month: longMonthLabel(monthKey),
     });
+    document.getElementById('modal-details-table-body').innerHTML = entries.map(modalRowHtml).join('');
+    modalOpener = cell;
+    modal.classList.add('open');
+    document.getElementById('modal-close-button').focus();
+}
 
-    // 3. Tooltips
-    document.querySelectorAll('[data-i18n-tooltip]').forEach(el => {
-        const key = el.getAttribute('data-i18n-tooltip');
-        if (tDict[key]) {
-            el.setAttribute('data-tooltip', tDict[key]);
-        }
+function closeModal() {
+    modal.classList.remove('open');
+    if (modalOpener) modalOpener.focus();
+    modalOpener = null;
+}
+
+function handleDocumentKeydown(event) {
+    if (event.key === 'Escape' && modal.classList.contains('open')) closeModal();
+}
+
+function handleFilterChange() {
+    selectedMonth = Number(monthSelect.value);
+    selectedYear = Number(yearSelect.value);
+    selectedHorizon = Number(horizonSelect.value);
+    loadDashboardData();
+}
+
+function handleAppDataChanged(entities) {
+    if (entities.some((tag) => ENTITY_TAGS.includes(tag))) loadDashboardData();
+}
+
+function fillSelectOptions() {
+    Array.from(monthSelect.options).forEach((option) => {
+        option.textContent = monthName(Number(option.value));
     });
-    
-    // 4. Document title translation
-    if (tDict['overview_title'] && document.title.includes("Overview") || document.title.includes("Visão")) {
-        // dynamic title update fallback if needed
-    }
-
-    // 5. Translate select months
-    const monthSelects = [
-        document.getElementById('month-select'),
-        document.getElementById('start-month-select')
-    ];
-    monthSelects.forEach(monthSelect => {
-        if (monthSelect) {
-            const monthKeys = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-            Array.from(monthSelect.options).forEach((opt, idx) => {
-                const key = monthKeys[idx];
-                if (tDict[key]) {
-                    opt.textContent = tDict[key];
-                }
-            });
-        }
+    Array.from(horizonSelect.options).forEach((option) => {
+        option.textContent = text.fill('horizon_option', { count: option.value });
     });
+}
 
-    // 6. Translate projection months select options (3, 6, 9, 12 months)
-    const hmSelect = document.getElementById('heatmap-months-select');
-    if (hmSelect) {
-        Array.from(hmSelect.options).forEach(opt => {
-            const val = opt.value;
-            const key = `months_${val}`;
-            if (tDict[key]) {
-                opt.textContent = tDict[key];
-            }
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
+}
+
+function syncCustomSelect(select, triggerLabel, optionsContainer) {
+    const selectedOption = select.options[select.selectedIndex] || select.options[0];
+    if (!selectedOption) return;
+    triggerLabel.textContent = selectedOption.textContent;
+    Array.from(optionsContainer.children).forEach((child) => {
+        child.classList.toggle('selected', child.getAttribute('data-value') === select.value);
+    });
+}
+
+function populateCustomSelect(select, container, optionsContainer, sync) {
+    optionsContainer.innerHTML = '';
+    Array.from(select.options).forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'select-option-custom';
+        item.textContent = option.textContent;
+        item.setAttribute('data-value', option.value);
+        item.addEventListener('click', (event) => {
+            event.stopPropagation();
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+            sync();
+            container.classList.remove('open');
         });
-    }
-
-    // Automatically initialize/refresh custom selects on all pages
-    if (typeof initCustomSelects === 'function') {
-        initCustomSelects();
-    }
+        optionsContainer.appendChild(item);
+    });
 }
 
-// Custom Select Component implementation
+function buildCustomSelect(select) {
+    select.style.display = 'none';
+    const container = document.createElement('div');
+    container.className = 'select-container-custom';
+    if (SELECT_MIN_WIDTHS[select.id]) container.style.minWidth = SELECT_MIN_WIDTHS[select.id];
+    const trigger = document.createElement('div');
+    trigger.className = 'select-trigger-custom';
+    const triggerLabel = document.createElement('span');
+    trigger.appendChild(triggerLabel);
+    const optionsContainer = document.createElement('div');
+    optionsContainer.className = 'select-options-custom';
+    container.append(trigger, optionsContainer);
+    return { container, trigger, triggerLabel, optionsContainer };
+}
+
+function initCustomSelect(select) {
+    const { container, trigger, triggerLabel, optionsContainer } = buildCustomSelect(select);
+    const sync = () => syncCustomSelect(select, triggerLabel, optionsContainer);
+    const populate = () => populateCustomSelect(select, container, optionsContainer, sync);
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const isOpen = container.classList.contains('open');
+        closeCustomSelects();
+        if (isOpen) return;
+        populate();
+        sync();
+        container.classList.add('open');
+        setTimeout(() => {
+            const selected = optionsContainer.querySelector('.select-option-custom.selected');
+            if (selected) optionsContainer.scrollTop = Math.max(0, selected.offsetTop - (selected.offsetHeight || 36));
+        }, 10);
+    });
+    populate();
+    sync();
+    select.parentNode.insertBefore(container, select.nextSibling);
+    select.addEventListener('change', sync);
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true });
+}
+
 function initCustomSelects() {
-    document.querySelectorAll('select.select-custom').forEach(select => {
-        if (select.nextElementSibling && select.nextElementSibling.classList.contains('select-container-custom')) {
-            // Already initialized, just sync selected value
-            const container = select.nextElementSibling;
-            const triggerSpan = container.querySelector('.select-trigger-custom span');
-            const selectedOpt = select.options[select.selectedIndex];
-            if (selectedOpt && triggerSpan) {
-                triggerSpan.textContent = selectedOpt.textContent;
-            }
-            return;
-        }
-        select.style.display = 'none';
-        const container = document.createElement('div');
-        container.className = 'select-container-custom';
-        
-        // Match specific element custom min-widths
-        if (select.id === 'heatmap-months-select') {
-            container.style.minWidth = '110px';
-        } else if (select.id === 'year-select') {
-            container.style.minWidth = '90px';
-        } else if (select.id === 'filter-type') {
-            container.style.minWidth = '130px';
-        }
-        
-        const trigger = document.createElement('div');
-        trigger.className = 'select-trigger-custom';
-        const triggerSpan = document.createElement('span');
-        trigger.appendChild(triggerSpan);
-        container.appendChild(trigger);
-        const optionsContainer = document.createElement('div');
-        optionsContainer.className = 'select-options-custom';
-        container.appendChild(optionsContainer);
-        
-        function syncSelected() {
-            const selectedOpt = select.options[select.selectedIndex] || select.options[0];
-            if (selectedOpt) {
-                triggerSpan.textContent = selectedOpt.textContent;
-                Array.from(optionsContainer.children).forEach(child => {
-                    if (child.getAttribute('data-value') === select.value) {
-                        child.classList.add('selected');
-                    } else {
-                        child.classList.remove('selected');
-                    }
-                });
-            }
-        }
-        
-        function populateOptions() {
-            optionsContainer.innerHTML = '';
-            Array.from(select.options).forEach(opt => {
-                const optDiv = document.createElement('div');
-                optDiv.className = 'select-option-custom';
-                optDiv.textContent = opt.textContent;
-                optDiv.setAttribute('data-value', opt.value);
-                optDiv.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    select.value = opt.value;
-                    select.dispatchEvent(new Event('change'));
-                    syncSelected();
-                    container.classList.remove('open');
-                });
-                optionsContainer.appendChild(optDiv);
-            });
-        }
-        
-        populateOptions();
-        syncSelected();
-        
-        trigger.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isOpen = container.classList.contains('open');
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-            if (!isOpen) {
-                populateOptions();
-                syncSelected();
-                container.classList.add('open');
-                setTimeout(() => {
-                    const selectedEl = optionsContainer.querySelector('.select-option-custom.selected');
-                    if (selectedEl) {
-                        const itemHeight = selectedEl.offsetHeight || 36;
-                        optionsContainer.scrollTop = Math.max(0, selectedEl.offsetTop - itemHeight);
-                    }
-                }, 10);
-            }
-        });
-        
-        select.parentNode.insertBefore(container, select.nextSibling);
-        select.addEventListener('change', syncSelected);
-        
-        // Watch for dynamic options updates
-        const observer = new MutationObserver(() => {
-            syncSelected();
-        });
-        observer.observe(select, { childList: true, subtree: true });
-        
-        setTimeout(syncSelected, 200);
-        setTimeout(syncSelected, 1000);
-    });
-    
-    // Global click listener to close options dropdowns when clicking outside
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
-    }
+    document.querySelectorAll('select.select-custom').forEach(initCustomSelect);
 }
 
-        runInit();
-
-// ADR-027 Live-update listener
-window.onAppDataChanged = function(entities) {
-    var affected = entities.some(function(tag) {
-        return ['transaction', 'recurring', 'account', 'category', 'userSettings'].indexOf(tag) !== -1;
-    });
-    if (affected) {
-        console.log("projections refetching due to entity change:", entities);
-        refreshProjections();
-    }
-};
-
+text.translate();
+fillSelectOptions();
+monthSelect.value = String(selectedMonth);
+yearSelect.value = String(selectedYear);
+horizonSelect.value = String(selectedHorizon);
+initCustomSelects();
+[monthSelect, yearSelect, horizonSelect].forEach((select) => select.addEventListener('change', handleFilterChange));
+listenWhileOnScreen('click', closeCustomSelects);
+listenWhileOnScreen('keydown', handleDocumentKeydown);
+loadDashboardData();
+})();
 </script>

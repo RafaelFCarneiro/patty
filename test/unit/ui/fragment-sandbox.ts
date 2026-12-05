@@ -20,9 +20,14 @@ export type StubElement = {
   className: string;
   dataset: Record<string, string>;
   style: { display?: string; color?: string; setProperty: () => void };
-  classList: { add: () => void; remove: () => void; toggle: () => void; contains: () => boolean };
+  classList: {
+    add: (name: string) => void;
+    remove: (name: string) => void;
+    toggle: (name: string, on?: boolean) => void;
+    contains: (name: string) => boolean;
+  };
   children: StubElement[];
-  options: never[];
+  options: { value: string; textContent: string }[];
   appendChild: (child: StubElement) => void;
   remove: () => void;
   addEventListener: (type: string, handler: Listener) => void;
@@ -64,7 +69,7 @@ export const makeStubElement = (): StubElement => {
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
     closest: () => makeStubElement(),
-    getContext: () => ({}),
+    getContext: () => ({ clearRect() {}, fillText() {} }),
     setAttribute() {},
     getAttribute: () => null,
     reset() {},
@@ -224,9 +229,6 @@ const shellHelpers = new Map(
   ),
 );
 
-// The part of window.PATTY a legacy dashboard needs in a test that never navigates: its load stays the one on screen.
-export const stillOnScreenShell = () => ({ current: () => () => true, toast: () => undefined });
-
 // The shell's window.PATTY.locale tag and the table key a fragment maps it to.
 export const LANGUAGES = [
   ['en-US', 'en'],
@@ -239,9 +241,6 @@ export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => 
 const SCOPE_ACCESSOR = '__pageScope';
 const SCOPE_VALUE = '__pageScopeValue';
 const IIFE_OPENING = '(function () {';
-// Pages whose script still runs in the global scope and whose text is not yet translated; a page leaves the list
-// when it wraps its script (a stale entry fails the load) and a new page never joins it.
-export const LEGACY_PAGES = ['comparative', 'projections'];
 
 export type FragmentSandbox = {
   // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.
@@ -312,6 +311,7 @@ export const loadFragment = (
       observe() {}
     },
     Chart: class {
+      static defaults = { color: '#9ca3af', font: { size: 12, family: 'sans-serif' } };
       constructor(_ctx: unknown, config: FragmentSandbox['charts'][number]) {
         charts.push(config);
       }
@@ -369,10 +369,6 @@ export const loadFragment = (
     const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
     const close = script.lastIndexOf('})();');
     const wrapped = script.trimStart().startsWith(IIFE_OPENING) && close !== -1;
-    if (LEGACY_PAGES.includes(page)) {
-      if (wrapped) throw new Error(`${page}.html wraps its script: remove it from LEGACY_PAGES`);
-      return script;
-    }
     if (!wrapped) throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };

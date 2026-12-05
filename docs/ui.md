@@ -139,25 +139,10 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   tracks its running max **per currency** rather than one shared max across the whole matrix — comparing a
   0.05 BTC cell's raw units directly against a 10,000 BRL cell's would always crush BTC toward the opacity
   floor regardless of its own relative size, so each currency's cells are only ever compared against that
-  same currency's own max. Because `formatCurrency` now reads `currentLocale`, `comparative.html`'s and
-  `projections.html`'s bootstrap sequencing was fixed to `await checkLocale()` before `initDashboard()`
-  runs (their `runInit()`); `checkLocale()` only re-translates static `data-i18n` text afterward, it never
-  re-renders the dynamic money values
-  `initDashboard()` already painted, so a locale fetch that lost the race would otherwise leave every KPI/
-  category/heat-map number stuck in the default `en` formatting for a pt/es user. That `await` needed its
-  own stale-fragment guard: `runInit()` in both
-  files captures a function-local `const ownFragmentMarker` (their existing `panelsLoading`/`heatmapLoading`
-  loading-overlay element) *before* the await and checks `ownFragmentMarker.isConnected` after it, bailing
-  out rather than calling `initDashboard()` if the user navigated away while `checkLocale()`'s
-  `/api/status` request was in flight. The capture has to be into a function-local variable, not read
-  directly off `panelsLoading`/`heatmapLoading` themselves — those are top-level `var`s, so they live on
-  the one `window` every fragment script executes in, and `comparative.html`/`projections.html` even
-  declare the identical two names; a later-loaded fragment's script would otherwise silently overwrite them
-  out from under a still-pending older continuation. The month/year/heatmap-months change listeners are
-  registered inside `runInit()` too, after the same `await`+guard — registering them earlier (as both
-  fragments originally did) would let a user interaction call `loadTransactionsData()` before
-  `checkLocale()` resolves, rendering with the default locale the same way a lost `initDashboard()` race
-  would. None of the three
+  same currency's own max. `comparative.html` and `projections.html` take the language from `window.PATTY.i18n` and every amount, percentage and
+  date from the `window.PATTY` formatters, so a month name, a figure and a label always follow the shell language and
+  nothing in them fetches the locale. Each load takes `window.PATTY.current()` and a load counter, and writes into the
+  page only if it is still the latest load on screen. None of the four
   fragments convert across currencies client-side (that would duplicate the backend's
   `consolidateInCurrency` rate/staleness logic in JS); a converted grand total for
   `comparative.html`/`projections.html`, matching `budget.html`'s `displayCurrency` pattern, would require
@@ -256,9 +241,6 @@ every guide class against `ui/app.css`):
     needs no refresh logic. A base-currency-only change is forwarded to `window.onAppDataChanged` as before. History
     navigation before the shell is ready is ignored: boot loads whatever the URL names by then, and only the latest
     dashboard load renders.
-  - The legacy dashboards (`comparative`, `projections`) take
-    `current()` before `checkLocale()`'s `/api/status` call and return before `translatePage()` if the dashboard was
-    replaced meanwhile.
   - `window.PATTY.current()` returns a function that stays true only while the dashboard load that took it is still
     the one on screen (the shell bumps a load counter in `loadDashboard`). After an `await` a fragment checks that
     function before touching the page, which a reload of the same dashboard has replaced (`cards.html` does in its
@@ -284,7 +266,7 @@ every guide class against `ui/app.css`):
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
   (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
-  `categoriesPage`), and the handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
+  `categoriesPage`, `comparativePage`, `projectionsPage`), and the handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips
@@ -493,8 +475,7 @@ through `window.PATTY.toast`, so a write that completes after the person moved t
 its own page's words.
 `test/unit/ui/dashboard-i18n.test.ts` fails on hard-coded element text, labels, option text, placeholders and
 titles, on literals passed to `toast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
-Portuguese-only words or accents outside the table. Every dashboard not in `LEGACY_PAGES` (exported from
-`test/unit/ui/fragment-sandbox.ts`) passes it, and that list only shrinks.
+Portuguese-only words or accents outside the table. Every bundled dashboard passes it.
 
 A page words a refusal of its own writes through `window.PATTY.refusal` (the `window.PATTY.refusal` bullet of the shell section).
 

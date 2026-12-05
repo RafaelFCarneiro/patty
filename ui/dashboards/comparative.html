@@ -97,13 +97,6 @@
             gap: 0.5rem;
         }
 
-        .chart-container-inner {
-            position: relative;
-            flex: 1;
-            width: 100%;
-            height: 100%;
-            min-height: 240px;
-        }
 
         /* Category panels */
         .categories-grid {
@@ -289,6 +282,10 @@
             overflow-x: auto;
         }
 
+        .category-row-container.open .category-tx-details {
+            display: block;
+        }
+
         .category-tx-table {
             width: 100%;
             border-collapse: collapse;
@@ -437,1528 +434,726 @@
 </style>
 
 <div class="dashboard-container">
-        <!-- Header -->
-        <header>
-            <div class="header-title-area">
-                <h1><i class="fa-solid fa-chart-line"></i> Comparativo de Resultados</h1>
-                <p>Análise de receitas vs despesas por categorias e projeção de lançamentos futuros</p>
-            </div>
-            <div class="controls-area">
-                <label for="month-select" data-i18n="reference_label">Reference:</label>
-                <select id="month-select" class="select-custom">
-                    <option value="1">Janeiro</option>
-                    <option value="2">Fevereiro</option>
-                    <option value="3">Março</option>
-                    <option value="4">Abril</option>
-                    <option value="5">Maio</option>
-                    <option value="6">Junho</option>
-                    <option value="7" selected>Julho</option>
-                    <option value="8">Agosto</option>
-                    <option value="9">Setembro</option>
-                    <option value="10">Outubro</option>
-                    <option value="11">Novembro</option>
-                    <option value="12">Dezembro</option>
-                </select>
-                <select id="year-select" class="select-custom">
-                    <option value="2025">2025</option>
-                    <option value="2026" selected>2026</option>
-                    <option value="2027">2027</option>
-                </select>
-            </div>
-        </header>
+    <header>
+        <div class="header-title-area">
+            <h1><i class="fa-solid fa-chart-line"></i> <span data-i18n="page_title">Comparative Dashboard</span></h1>
+            <p data-i18n="page_subtitle">Income vs expenses by category for the month, settled and still pending</p>
+        </div>
+        <div class="controls-area">
+            <label for="month-select" data-i18n="reference_label">Reference:</label>
+            <select id="month-select" class="select-custom">
+                <option value="1"></option>
+                <option value="2"></option>
+                <option value="3"></option>
+                <option value="4"></option>
+                <option value="5"></option>
+                <option value="6"></option>
+                <option value="7"></option>
+                <option value="8"></option>
+                <option value="9"></option>
+                <option value="10"></option>
+                <option value="11"></option>
+                <option value="12"></option>
+            </select>
+            <select id="year-select" class="select-custom" data-i18n-aria-label="year_label">
+                <option value="2025">2025</option>
+                <option value="2026">2026</option>
+                <option value="2027">2027</option>
+            </select>
+        </div>
+    </header>
 
-        <!-- KPI summary cards -->
-        <div class="kpis-row">
-            <!-- Incomes card -->
-            <div class="kpi-card kpi-income">
-                <div class="kpi-title">
-                    <i class="fa-solid fa-circle-arrow-up" style="color: var(--income-color);"></i>
-                    Receitas Totais
-                </div>
-                <div class="kpi-value" id="kpi-income-val">—</div>
-                <div class="kpi-details">
-                    <span>Efetivado: <strong id="kpi-income-eff">—</strong></span>
-                    <span>Pendente: <strong id="kpi-income-pend">—</strong></span>
-                </div>
+    <div class="kpis-row">
+        <div class="kpi-card kpi-income">
+            <div class="kpi-title" data-i18n="kpi_income_total">
+                <i class="fa-solid fa-circle-arrow-up" style="color: var(--income-color);"></i>
+                Total Income
             </div>
-            <!-- Expenses card -->
-            <div class="kpi-card kpi-expense">
-                <div class="kpi-title">
-                    <i class="fa-solid fa-circle-arrow-down" style="color: var(--expense-color);"></i>
-                    Despesas Totais
-                </div>
-                <div class="kpi-value" id="kpi-expense-val">—</div>
-                <div class="kpi-details">
-                    <span>Efetivado: <strong id="kpi-expense-eff">—</strong></span>
-                    <span>Pendente: <strong id="kpi-expense-pend">—</strong></span>
-                </div>
-            </div>
-            <!-- Balance card -->
-            <div class="kpi-card kpi-balance">
-                <div class="kpi-title">
-                    <i class="fa-solid fa-scale-balanced" style="color: var(--accent-primary);"></i>
-                    Saldo Resultante
-                </div>
-                <div class="kpi-value" id="kpi-balance-val">—</div>
-                <div class="kpi-details">
-                    <span id="kpi-balance-pct">Resultado mensal líquido</span>
-                </div>
+            <div class="kpi-value" id="kpi-income-val">—</div>
+            <div class="kpi-details">
+                <span><span data-i18n="label_effective">Settled:</span> <strong id="kpi-income-eff">—</strong></span>
+                <span><span data-i18n="label_pending">Pending:</span> <strong id="kpi-income-pend">—</strong></span>
             </div>
         </div>
-
-        <!-- Charts row -->
-        <div class="charts-grid">
-            <div class="chart-card">
-                <div class="chart-card-title">
-                    <i class="fa-solid fa-chart-bar" style="color: var(--accent-primary);"></i>
-                    Comparativo Mensal (Receitas x Despesas)
-                </div>
-                <div class="chart-container-inner">
-                    <canvas id="barChart"></canvas>
-                </div>
+        <div class="kpi-card kpi-expense">
+            <div class="kpi-title" data-i18n="kpi_expense_total">
+                <i class="fa-solid fa-circle-arrow-down" style="color: var(--expense-color);"></i>
+                Total Expenses
             </div>
-            <div class="chart-card">
-                <div class="chart-card-title">
-                    <i class="fa-solid fa-chart-pie" style="color: var(--income-color);"></i>
-                    Receitas por Categoria
-                </div>
-                <div class="chart-container-inner">
-                    <canvas id="incomePieChart"></canvas>
-                </div>
-            </div>
-            <div class="chart-card">
-                <div class="chart-card-title">
-                    <i class="fa-solid fa-chart-pie" style="color: var(--expense-color);"></i>
-                    Despesas por Categoria
-                </div>
-                <div class="chart-container-inner">
-                    <canvas id="expensePieChart"></canvas>
-                </div>
+            <div class="kpi-value" id="kpi-expense-val">—</div>
+            <div class="kpi-details">
+                <span><span data-i18n="label_effective">Settled:</span> <strong id="kpi-expense-eff">—</strong></span>
+                <span><span data-i18n="label_pending">Pending:</span> <strong id="kpi-expense-pend">—</strong></span>
             </div>
         </div>
-
-        <!-- Category split breakdown -->
-        <div class="categories-grid" style="position: relative;">
-            <div class="loading-overlay" id="panels-loading">
-                <div class="spinner"></div>
+        <div class="kpi-card kpi-balance">
+            <div class="kpi-title" data-i18n="kpi_balance">
+                <i class="fa-solid fa-scale-balanced" style="color: var(--accent-primary);"></i>
+                Resulting Balance
             </div>
-
-            <!-- Incomes breakdown -->
-            <div class="category-panel">
-                <div class="category-panel-header">
-                    <div class="category-panel-title income">
-                        <i class="fa-solid fa-circle-arrow-up"></i> Receitas por Categoria
-                    </div>
-                    <div class="category-total-badge" id="income-categories-total">—</div>
-                </div>
-                <div class="categories-list" id="income-categories-list">
-                    <!-- Dynamic categories -->
-                </div>
+            <div class="kpi-value" id="kpi-balance-val">—</div>
+            <div class="kpi-details">
+                <span data-i18n="kpi_balance_note">Net monthly result</span>
             </div>
-
-            <!-- Expenses breakdown -->
-            <div class="category-panel">
-                <div class="category-panel-header">
-                    <div class="category-panel-title expense">
-                        <i class="fa-solid fa-circle-arrow-down"></i> Despesas por Categoria
-                    </div>
-                    <div class="category-total-badge" id="expense-categories-total">—</div>
-                </div>
-                <div class="categories-list" id="expense-categories-list">
-                    <!-- Dynamic categories -->
-                </div>
-            </div>
-        </div>
-
-        </div>
         </div>
     </div>
 
-    
+    <p class="muted" id="chart-currency-note" hidden></p>
+
+    <div class="charts-grid">
+        <div class="chart-card">
+            <div class="chart-card-title" data-i18n="chart_monthly_title">
+                <i class="fa-solid fa-chart-bar" style="color: var(--accent-primary);"></i>
+                Monthly Comparison (Income vs Expenses)
+            </div>
+            <div class="chart-box">
+                <canvas id="barChart" role="img" data-i18n-aria-label="chart_monthly_aria"></canvas>
+            </div>
+        </div>
+        <div class="chart-card">
+            <div class="chart-card-title" data-i18n="income_by_category">
+                <i class="fa-solid fa-chart-pie" style="color: var(--income-color);"></i>
+                Income by Category
+            </div>
+            <div class="chart-box">
+                <canvas id="incomePieChart" role="img" data-i18n-aria-label="chart_income_aria"></canvas>
+            </div>
+        </div>
+        <div class="chart-card">
+            <div class="chart-card-title" data-i18n="expense_by_category">
+                <i class="fa-solid fa-chart-pie" style="color: var(--expense-color);"></i>
+                Expenses by Category
+            </div>
+            <div class="chart-box">
+                <canvas id="expensePieChart" role="img" data-i18n-aria-label="chart_expense_aria"></canvas>
+            </div>
+        </div>
     </div>
 
-    
+    <div class="categories-grid" id="categories-grid" style="position: relative;">
+        <div class="loading-overlay" id="panels-loading" aria-hidden="true">
+            <div class="spinner"></div>
+        </div>
+
+        <div class="category-panel">
+            <div class="category-panel-header">
+                <div class="category-panel-title income" data-i18n="income_by_category">
+                    <i class="fa-solid fa-circle-arrow-up"></i> Income by Category
+                </div>
+                <div class="category-total-badge" id="income-categories-total">—</div>
+            </div>
+            <div class="categories-list" id="income-categories-list" aria-live="polite"></div>
+        </div>
+
+        <div class="category-panel">
+            <div class="category-panel-header">
+                <div class="category-panel-title expense" data-i18n="expense_by_category">
+                    <i class="fa-solid fa-circle-arrow-down"></i> Expenses by Category
+                </div>
+                <div class="category-total-badge" id="expense-categories-total">—</div>
+            </div>
+            <div class="categories-list" id="expense-categories-list" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
 
 <script>
-// State
-        var categories = [];
-        var allTransactions = []; // Holds all transactions fetched for the selected year
-        var now = new Date();
-        var params = new URLSearchParams(window.location.search);
-        var queryMonth = parseInt(params.get('month'));
-        var queryYear = parseInt(params.get('year'));
-        var selectedMonth = !isNaN(queryMonth) ? queryMonth : (now.getMonth() + 1);
-        var selectedYear = !isNaN(queryYear) ? queryYear : now.getFullYear();
+(function () {
+window.comparativePage = { toggleCategory, handleCategoryKey };
+window.onAppDataChanged = handleAppDataChanged;
 
-        // Charts references
-        var barChartInstance = null;
-        var incomePieChartInstance = null;
-        var expensePieChartInstance = null;
-
-        // Elements
-        var monthSelect = document.getElementById('month-select');
-        var yearSelect = document.getElementById('year-select');
-        if (monthSelect) monthSelect.value = String(selectedMonth);
-        if (yearSelect) yearSelect.value = String(selectedYear);
-        var panelsLoading = document.getElementById('panels-loading');
-
-        // Money formatting — per currency, never blended (issue #174 fix). Every accumulator below
-        // is keyed by currency; formatMultiCurrency renders each currency's own amount side by side
-        // instead of collapsing them into a single mislabeled total. addMultiCurrency/valueIn/
-        // primaryCurrencyOf/magnitudeOf/mergeCurrencyMaps/formatMultiCurrencyWith/DEFAULT_CURRENCY
-        // are shared globals from ui/money.js (loaded before this fragment's script — see
-        // docs/ui.md) rather than defined here. formatCurrency stays local — and formatMultiCurrency
-        // is just a 1-line delegate to formatMultiCurrencyWith passing it — because they need this
-        // fragment's own resolved currentLocale, which the shell-loaded, load-once money.js has no
-        // access to.
-        function formatCurrency(val, currency) {
-            const loc = currentLocale === 'pt' ? 'pt-BR' : (currentLocale === 'es' ? 'es-ES' : 'en-US');
-            return window.formatMoney(val || 0, currency || DEFAULT_CURRENCY, { locale: loc });
-        }
-
-        function formatMultiCurrency(map, delimiter) {
-            return window.formatMultiCurrencyWith(map, formatCurrency, delimiter);
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-        }
-
-        // Toggle accordion drawer for category transactions
-        function toggleCategoryAccordion(elementId) {
-            const container = document.getElementById(elementId);
-            if (!container) return;
-            
-            const isOpen = container.classList.contains('open');
-            
-            // Close all others inside the SAME list only
-            const parentList = container.closest('.categories-list');
-            if (parentList) {
-                parentList.querySelectorAll('.category-row-container').forEach(el => {
-                    el.classList.remove('open');
-                    el.querySelector('.category-tx-details').style.display = 'none';
-                });
-            }
-
-            if (!isOpen) {
-                container.classList.add('open');
-                container.querySelector('.category-tx-details').style.display = 'block';
-            }
-        }
-
-        // Bootstrap data fetch
-        async function initDashboard() {
-            if (panelsLoading) panelsLoading.classList.add('active');
-            try {
-                // Fetch categories
-                const catsRes = await fetch('/api/categories');
-                if (catsRes.ok) {
-                    categories = await catsRes.json();
-                }
-                categories = Array.isArray(categories) ? categories : [];
-
-                await loadTransactionsData();
-            } catch (err) {
-                console.error("Error initializing comparative dashboard:", err);
-            } finally {
-                if (panelsLoading) panelsLoading.classList.remove('active');
-            }
-        }
-
-
-
-        // Fetch transactions for selected month using safe pagination
-        async function loadTransactionsData() {
-            if (panelsLoading) panelsLoading.classList.add('active');
-            
-            const mSel = document.getElementById('month-select');
-            const ySel = document.getElementById('year-select');
-            
-            selectedMonth = mSel ? parseInt(mSel.value) : 7;
-            selectedYear = ySel ? parseInt(ySel.value) : 2026;
-
-            try {
-                async function fetchMonthTransactions(year, month) {
-                    let allItems = [];
-                    let cursor = null;
-                    
-                    while (true) {
-                        const queryParams = new URLSearchParams({
-                            month: String(month),
-                            year: String(year),
-                            sort: 'date',
-                            dir: 'desc'
-                        });
-                        if (cursor) {
-                            queryParams.set('cursor', cursor);
-                        }
-                        
-                        const url = `/api/transactions?${queryParams.toString()}`;
-                        const res = await fetch(url);
-                        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-                        
-                        const data = await res.json();
-                        
-                        let items = [];
-                        let nextCursor = null;
-                        if (data && typeof data === 'object') {
-                            if (Array.isArray(data.items)) {
-                                items = data.items;
-                                nextCursor = data.nextCursor;
-                            } else if (Array.isArray(data)) {
-                                items = data;
-                            }
-                        }
-                        
-                        allItems.push(...items);
-                        
-                        if (!nextCursor) {
-                            break;
-                        }
-                        cursor = nextCursor;
-                    }
-                    
-                    return allItems;
-                }
-
-                allTransactions = await fetchMonthTransactions(selectedYear, selectedMonth);
-                calculateAndRenderAll();
-            } catch (err) {
-                console.error("Error loading transactions:", err);
-            } finally {
-                if (panelsLoading) panelsLoading.classList.remove('active');
-            }
-        }
-
-        // Core processing function
-        function calculateAndRenderAll() {
-            // 1. FILTER FOR CURRENT MONTH
-            const currentMonthStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
-            const monthTxs = allTransactions.filter(t => t.date && typeof t.date === 'string' && t.date.startsWith(currentMonthStr));
-
-            // Calculate KPIs — every accumulator is a currency -> amount map (never a blended
-            // scalar), so a month mixing BRL/USD/BTC activity keeps each currency's own total.
-            const totalIncome = {};
-            const effIncome = {};
-            const pendIncome = {};
-
-            const totalExpense = {};
-            const effExpense = {};
-            const pendExpense = {};
-
-            // Group transactions by category for current month
-            const categorySums = {}; // categoryId -> { effective: {currency: amount}, pending: {...}, txs: [] }
-
-            monthTxs.forEach(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return;
-
-                const amount = parseFloat(t.amount) || 0;
-                const currency = t.currency || DEFAULT_CURRENCY;
-                const isEffective = t.status === 'effective';
-
-                if (t.type === 'income') {
-                    addMultiCurrency(totalIncome, currency, amount);
-                    addMultiCurrency(isEffective ? effIncome : pendIncome, currency, amount);
-                } else if (t.type === 'expense') {
-                    addMultiCurrency(totalExpense, currency, amount);
-                    addMultiCurrency(isEffective ? effExpense : pendExpense, currency, amount);
-                }
-
-                // Group by category name or fallback
-                const catName = t.categoryName || 'Sem Categoria';
-                const catId = t.categoryId || 'cat-none';
-
-                if (!categorySums[catId]) {
-                    categorySums[catId] = { id: catId, name: catName, kind: t.type === 'income' ? 'income' : 'expense', effective: {}, pending: {}, txs: [] };
-                }
-
-                addMultiCurrency(isEffective ? categorySums[catId].effective : categorySums[catId].pending, currency, amount);
-                categorySums[catId].txs.push(t);
-            });
-
-            // Update KPI elements
-            document.getElementById('kpi-income-val').textContent = formatMultiCurrency(totalIncome);
-            document.getElementById('kpi-income-eff').textContent = formatMultiCurrency(effIncome);
-            document.getElementById('kpi-income-pend').textContent = formatMultiCurrency(pendIncome);
-
-            document.getElementById('kpi-expense-val').textContent = formatMultiCurrency(totalExpense);
-            document.getElementById('kpi-expense-eff').textContent = formatMultiCurrency(effExpense);
-            document.getElementById('kpi-expense-pend').textContent = formatMultiCurrency(pendExpense);
-
-            const netBalance = {};
-            new Set([...Object.keys(totalIncome), ...Object.keys(totalExpense)]).forEach(c => {
-                netBalance[c] = valueIn(totalIncome, c) - valueIn(totalExpense, c);
-            });
-            const balElement = document.getElementById('kpi-balance-val');
-            balElement.textContent = formatMultiCurrency(netBalance);
-            const netBalanceCurrency = primaryCurrencyOf(netBalance);
-            if (valueIn(netBalance, netBalanceCurrency) >= 0) {
-                balElement.style.color = 'var(--income-color)';
-            } else {
-                balElement.style.color = 'var(--expense-color)';
-            }
-
-            // 2. RENDER CHARTS
-            // Chart.js needs a single numeric series, so charts show ONE real currency (never a
-            // blended/converted total) — the KPI cards above already show every currency correctly.
-            try {
-                if (typeof Chart !== 'undefined') {
-                    const chartCurrency = primaryCurrencyOf(mergeCurrencyMaps(effIncome, pendIncome, effExpense, pendExpense));
-                    renderComparativeCharts(
-                        valueIn(effIncome, chartCurrency),
-                        valueIn(pendIncome, chartCurrency),
-                        valueIn(effExpense, chartCurrency),
-                        valueIn(pendExpense, chartCurrency),
-                        categorySums,
-                        chartCurrency
-                    );
-                } else {
-                    console.warn("Chart.js was not loaded.");
-                }
-            } catch (chartErr) {
-                console.error("Error rendering charts:", chartErr);
-            }
-
-            // 3. RENDER CATEGORIES COLUMNS
-            renderCategoryColumns(categorySums, totalIncome, totalExpense);
-
-
-        }
-
-        // Render charts via Chart.js — all values passed in already belong to a single `currency`
-        // (see call site), so this function never mixes amounts across currencies.
-        function renderComparativeCharts(effInc, pendInc, effExp, pendExp, categorySums, currency) {
-            // Destroy existing charts to prevent hover glitching
-            if (barChartInstance) barChartInstance.destroy();
-            if (incomePieChartInstance) incomePieChartInstance.destroy();
-            if (expensePieChartInstance) expensePieChartInstance.destroy();
-
-            // Bar Chart: Comparative Incomes vs Expenses
-            const ctxBar = document.getElementById('barChart').getContext('2d');
-            barChartInstance = new Chart(ctxBar, {
-                type: 'bar',
-                data: {
-                    labels: ['Receitas', 'Despesas'],
-                    datasets: [
-                        {
-                            label: 'Efetivado',
-                            data: [effInc, effExp],
-                            backgroundColor: ['#10b981', '#f43f5e'],
-                            borderRadius: 6
-                        },
-                        {
-                            label: 'Pendente',
-                            data: [pendInc, pendExp],
-                            backgroundColor: ['rgba(16, 185, 129, 0.45)', 'rgba(244, 63, 94, 0.45)'],
-                            borderRadius: 6
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { labels: { color: '#9ca3af', font: { family: 'Plus Jakarta Sans' } } },
-                        tooltip: {
-                            callbacks: {
-                                label: function(ctx) {
-                                    return `${ctx.dataset.label}: ${formatCurrency(ctx.raw, currency)}`;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: { stacked: true, grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#9ca3af' } },
-                        y: {
-                            stacked: true,
-                            grid: { color: 'rgba(255,255,255,0.03)' },
-                            ticks: { color: '#9ca3af', callback: function(val) { return formatCurrency(val, currency); } }
-                        }
-                    }
-                }
-            });
-
-            // Parse categories for pies
-            const incomeCategories = [];
-            const expenseCategories = [];
-
-            Object.values(categorySums).forEach(cat => {
-                const total = valueIn(cat.effective, currency) + valueIn(cat.pending, currency);
-                if (total <= 0) return;
-
-                if (cat.kind === 'income') {
-                    incomeCategories.push({ name: cat.name, total });
-                } else {
-                    expenseCategories.push({ name: cat.name, total });
-                }
-            });
-
-            // Donut 1: Incomes by Category
-            const ctxIncPie = document.getElementById('incomePieChart').getContext('2d');
-            incomePieChartInstance = new Chart(ctxIncPie, {
-                type: 'doughnut',
-                data: {
-                    labels: incomeCategories.map(c => c.name),
-                    datasets: [{
-                        data: incomeCategories.map(c => c.total),
-                        backgroundColor: ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#047857', '#065f46'],
-                        borderWidth: 1,
-                        borderColor: '#111322'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }, // Hide legend to look premium
-                        tooltip: {
-                            callbacks: {
-                                label: function(ctx) {
-                                    return `${ctx.label}: ${formatCurrency(ctx.raw, currency)}`;
-                                }
-                            }
-                        }
-                    },
-                    cutout: '65%'
-                }
-            });
-
-            // Donut 2: Expenses by Category
-            const ctxExpPie = document.getElementById('expensePieChart').getContext('2d');
-            expensePieChartInstance = new Chart(ctxExpPie, {
-                type: 'doughnut',
-                data: {
-                    labels: expenseCategories.map(c => c.name),
-                    datasets: [{
-                        data: expenseCategories.map(c => c.total),
-                        backgroundColor: ['#f43f5e', '#fb7185', '#fca5a5', '#ffe4e6', '#be123c', '#9f1239'],
-                        borderWidth: 1,
-                        borderColor: '#111322'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                label: function(ctx) {
-                                    return `${ctx.label}: ${formatCurrency(ctx.raw, currency)}`;
-                                }
-                            }
-                        }
-                    },
-                    cutout: '65%'
-                }
-            });
-        }
-
-        // Render side-by-side categories layout
-        function renderCategoryColumns(categorySums, totalIncome, totalExpense) {
-            const incListEl = document.getElementById('income-categories-list');
-            const expListEl = document.getElementById('expense-categories-list');
-
-            incListEl.innerHTML = '';
-            expListEl.innerHTML = '';
-
-            // Group by category type
-            const listCats = Object.values(categorySums);
-            
-            // Add any other categories that exist in DB but have no transactions in current month
-            categories.forEach(c => {
-                const found = listCats.some(lc => lc.id === c.id);
-                if (!found) {
-                    listCats.push({
-                        id: c.id,
-                        name: c.name,
-                        kind: c.kind,
-                        effective: {},
-                        pending: {},
-                        txs: []
-                    });
-                }
-            });
-
-            // Sort lists by total value descending (raw cross-currency magnitude — display order
-            // only, see magnitudeOf)
-            listCats.sort((a, b) => magnitudeOf(mergeCurrencyMaps(b.effective, b.pending)) - magnitudeOf(mergeCurrencyMaps(a.effective, a.pending)));
-
-            const incTotalSum = {};
-            const expTotalSum = {};
-
-            listCats.forEach(cat => {
-                const totalByCurrency = mergeCurrencyMaps(cat.effective, cat.pending);
-
-                if (cat.kind === 'income') {
-                    Object.keys(totalByCurrency).forEach(c => addMultiCurrency(incTotalSum, c, totalByCurrency[c]));
-                } else {
-                    Object.keys(totalByCurrency).forEach(c => addMultiCurrency(expTotalSum, c, totalByCurrency[c]));
-                }
-
-                if (magnitudeOf(totalByCurrency) === 0) {
-                    return;
-                }
-
-                // Render progress bar widths relative to total income/expense of the month — a
-                // percentage can only compare amounts in the same currency, so the row's own
-                // primary currency drives both the numerator and denominator.
-                const rowCurrency = primaryCurrencyOf(totalByCurrency);
-                const rowEffective = valueIn(cat.effective, rowCurrency);
-                const rowPending = valueIn(cat.pending, rowCurrency);
-                let pctEff = 0;
-                let pctPend = 0;
-                if (cat.kind === 'income') {
-                    const rowTotalIncome = valueIn(totalIncome, rowCurrency);
-                    if (rowTotalIncome > 0) {
-                        pctEff = (rowEffective / rowTotalIncome) * 100;
-                        pctPend = (rowPending / rowTotalIncome) * 100;
-                    }
-                } else {
-                    const rowTotalExpense = valueIn(totalExpense, rowCurrency);
-                    if (rowTotalExpense > 0) {
-                        pctEff = (rowEffective / rowTotalExpense) * 100;
-                        pctPend = (rowPending / rowTotalExpense) * 100;
-                    }
-                }
-
-                // Create container element
-                const rowId = `cat-row-${cat.id}`;
-                const div = document.createElement('div');
-                div.className = 'category-row-container';
-                div.id = rowId;
-
-                // Sort transactions inside drawer
-                cat.txs.sort((a,b) => b.date.localeCompare(a.date));
-
-                div.innerHTML = `
-                    <div class="category-row-header" onclick="toggleCategoryAccordion('${rowId}')">
-                        <div class="cat-meta-info">
-                            <div class="cat-name-label">
-                                <i class="fa-solid fa-chevron-down"></i>
-                                ${escapeHtml(cat.name)}
-                            </div>
-                            <div class="cat-val-label">
-                                ${formatMultiCurrency(totalByCurrency)}
-                                <span class="cat-pct-label">${(pctEff + pctPend).toFixed(1)}%</span>
-                            </div>
-                        </div>
-
-                        <div class="proportion-bar-container">
-                            <div class="bar-segment ${cat.kind === 'income' ? 'effective-inc' : 'effective-exp'}" style="width: ${pctEff}%;"></div>
-                            <div class="bar-segment ${cat.kind === 'income' ? 'pending-inc' : 'pending-exp'}" style="width: ${pctPend}%;"></div>
-                        </div>
-
-                        <div class="cat-breakdown-text">
-                            <span>Efetivado: <strong>${formatMultiCurrency(cat.effective)}</strong></span>
-                            <span>Pendente: <strong>${formatMultiCurrency(cat.pending)}</strong></span>
-                        </div>
-                    </div>
-
-                    <div class="category-tx-details">
-                        ${cat.txs.length === 0 ? '<div style="font-size:0.75rem; color:var(--text-dark); font-style:italic; padding:0.25rem;">Nenhum lançamento no mês.</div>' : `
-                            <table class="category-tx-table">
-                                <colgroup>
-                                    <col style="width: 14%;">
-                                    <col style="width: 44%;">
-                                    <col style="width: 22%;">
-                                    <col style="width: 8%;">
-                                    <col style="width: 12%;">
-                                </colgroup>
-                                <thead>
-                                    <tr>
-                                        <th>Data</th>
-                                        <th>Descrição</th>
-                                        <th>Conta</th>
-                                        <th>St.</th>
-                                        <th style="text-align:right;">Valor</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${cat.txs.map(t => {
-                                        const dtObj = new Date(t.date + 'T12:00:00');
-                                        const dtFmt = dtObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-                                        return `
-                                            <tr>
-                                                <td>${dtFmt}</td>
-                                                <td>${escapeHtml(t.description)}</td>
-                                                <td>${escapeHtml(t.accountName)}</td>
-                                                <td style="text-align: center;">
-                                                    ${t.status === 'effective'
-                                                        ? `<span title="Efetivado"><i class="fa-solid fa-circle-check" style="color: var(--income-color); font-size: 0.95rem;"></i></span>`
-                                                        : `<span title="Pendente"><i class="fa-solid fa-clock" style="color: var(--accent-primary); font-size: 0.95rem;"></i></span>`
-                                                    }
-                                                </td>
-                                                <td style="text-align:right; font-weight:700; color:${t.type === 'income' ? 'var(--income-color)' : 'var(--expense-color)'}; white-space: nowrap;">
-                                                    ${t.type === 'income' ? '+' : '-'} ${formatCurrency(t.amount, t.currency || DEFAULT_CURRENCY)}
-                                                </td>
-                                            </tr>
-                                        `;
-                                    }).join('')}
-                                </tbody>
-                            </table>
-                        `}
-                    </div>
-                `;
-
-                if (cat.kind === 'income') {
-                    incListEl.appendChild(div);
-                } else {
-                    expListEl.appendChild(div);
-                }
-            });
-
-            document.getElementById('income-categories-total').textContent = formatMultiCurrency(incTotalSum);
-            document.getElementById('expense-categories-total').textContent = formatMultiCurrency(expTotalSum);
-        }
-
-
-        // Load bootstrap - try direct execution first, and bind to onload as fallback.
-        // Locale must resolve before the first render: formatCurrency reads currentLocale, and
-        // checkLocale() only re-translates static data-i18n text afterward — it never re-renders
-        // the KPI/category/chart money values initDashboard() already painted, so those would be
-        // stuck showing en-US formatting for a pt/es user if initDashboard() won the race. The
-        // month/year/heatmap-months change listeners must wait for the same reason: registering them
-        // early would let a user interaction call loadTransactionsData() (and therefore
-        // calculateAndRenderAll()'s formatCurrency calls) before checkLocale() resolves.
-        //
-        // If the user navigates away while checkLocale()'s /api/status request is still in flight,
-        // app.js's renderFragment() tears this fragment's DOM down for the next one — the stale
-        // continuation must not resume into initDashboard() (or attach listeners) afterward, since
-        // document.getElementById(...) calls could reach into whatever dashboard loaded next.
-        // panelsLoading itself can't be the marker:
-        // it's a top-level `var`, so it lives on the shared global `window` every fragment script
-        // executes in, and projections.html declares the very same name — a later-loaded fragment's
-        // script would silently overwrite it out from under this still-pending continuation. Capture
-        // it into a function-local const instead, which no other script can ever reach or reassign.
-        var hasInitialized = false;
-        async function runInit() {
-            if (hasInitialized) return;
-            hasInitialized = true;
-            const ownFragmentMarker = panelsLoading;
-            comparativeMarker = ownFragmentMarker;
-            await checkLocale();
-            if (!ownFragmentMarker || !ownFragmentMarker.isConnected) return;
-
-            const mSel = document.getElementById('month-select');
-            const ySel = document.getElementById('year-select');
-            const hmSel = document.getElementById('heatmap-months-select');
-            if (mSel) mSel.addEventListener('change', loadTransactionsData);
-            if (ySel) ySel.addEventListener('change', loadTransactionsData);
-            if (hmSel) hmSel.addEventListener('change', loadTransactionsData);
-
-            await initDashboard();
-            comparativeBootDone = true;
-        }
-
-        // Live update: runInit() is one-shot, so an event after boot refetches through initDashboard() directly.
-        // An event while boot is still in flight is dropped (boot fetches current data), as is one for a torn-down fragment.
-        var comparativeBootDone = false;
-        var comparativeMarker = null;
-        function refreshComparative() {
-            if (!comparativeBootDone || !comparativeMarker || !comparativeMarker.isConnected) return Promise.resolve();
-            return initDashboard();
-        }
-
-        // Run immediately since DOM is already parsed (script is at bottom of body)
-        runInit();
-
-        // Fallback for full page loads or wrapper injections
-        runInit();
-        
-// Translation engine and dictionaries
-var TRANSLATIONS = {
+const TRANSLATIONS = {
     en: {
-        // Sidebar Menu
-        tooltip_overview: "Overview",
-        tooltip_pending: "Pending",
-        tooltip_comparative: "Comparative",
-        tooltip_projections: "Projections",
-        tooltip_accounts: "Bank Accounts",
-        tooltip_cards: "Credit Cards",
-        menu_categories: "Categories",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "January", february: "February", march: "March", april: "April", may: "May", june: "June",
-        july: "July", august: "August", september: "September", october: "October", november: "November", december: "December",
-        
-        // General UI terms
+        page_title: "Comparative Dashboard",
+        page_subtitle: "Income vs expenses by category for the month, settled and still pending",
         reference_label: "Reference:",
-        day_sun: "Sun", day_mon: "Mon", day_tue: "Tue", day_wed: "Wed", day_thu: "Thu", day_fri: "Fri", day_sat: "Sat",
-        paid: "Paid", unpaid: "Unpaid", active: "Active", inactive: "Inactive",
-        
-        // Overview Dashboard
-        overview_title: "Overview",
-        overview_subtitle: "Monthly financial summary, calendar, and quick shortcuts",
-        accounts_balance: "Accounts Balance",
-        expenses_month: "Expenses this Month",
-        card_bills: "Credit Card Bills",
-        incomes_month: "Incomes this Month",
-        final_projection: "Final Projection:",
-        recent_transactions: "Recent Transactions",
-        due_calendar: "Daily Flow & Dues",
-        expenses_distribution: "Expenses Distribution",
-        quick_shortcuts: "Quick Shortcuts",
-        new_transaction: "New Transaction",
-        new_transfer: "New Transfer",
-        new_category: "New Category",
-        new_card: "New Card",
-        new_account: "New Account",
-        no_expenses_month: "No expenses recorded this month.",
-        no_recent_transactions: "No recent transactions found.",
-        no_dues_period: "No transactions due in this period.",
-        income: "Income",
-        expense: "Expense",
-        paid_reconciled: "Paid / Reconciled",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Recurring & Installment Projections",
-        projections_subtitle: "Advanced visual mapping and projection of active recurrences and installments for the next months",
-        projection_label: "Projection:",
-        months_3: "3 Months",
-        months_6: "6 Months",
-        months_9: "9 Months",
-        months_12: "12 Months",
-        heatmap_income_title: "Recurrent / Installment Incomes",
-        heatmap_expense_title: "Recurrent / Installment Expenses",
-        total: "Total",
-        no_recurrent_incomes: "No active recurrent or installment incomes in the selected semester.",
-        no_recurrent_expenses: "No active recurrent or installment expenses in the selected semester.",
-        modal_details_title: "Projection Breakdown",
-        modal_details_subtitle: "Details of projected transactions for the category and month",
-        col_date: "Date",
-        col_desc: "Description",
-        col_value: "Value",
-        col_status: "Status",
-        btn_close: "Close",
-        
-        // Comparative Dashboard
-        comparative_title: "Comparative Dashboard",
-        comparative_subtitle: "Analysis and comparison of monthly incomes vs expenses, and category limits",
-        month_summary_title: "Month Summary",
-        cat_spending_title: "Spending by Category",
-        card_limits_title: "Category Budgets & Limits",
-        col_category: "Category",
-        col_limit: "Budget Limit",
-        col_spent: "Spent",
-        col_status_limit: "Status",
-        col_percentage: "Percentage",
-        within_limit: "Within Limit",
-        exceeded: "Exceeded",
-        reception: "Incomes",
-        deduction: "Expenses",
-        net_balance: "Net Balance",
-        performance: "Financial Health",
-        no_spending_month: "No category spend recorded this month.",
-        
-        // Accounts Dashboard
-        accounts_title: "Bank Accounts",
-        accounts_subtitle: "Manage accounts, checking balances, and reviewing statements",
-        active_account_statement: "Account Statement",
-        btn_new_transaction: "New Transaction",
-        btn_new_transfer: "New Transfer",
-        search_description_placeholder: "Type to search...",
-        filter_type_label: "Type",
-        filter_type_all: "All",
-        filter_type_income: "Incomes",
-        filter_type_expense: "Expenses",
-        col_actions: "Actions",
-        action_confirm: "Confirm",
-        action_edit: "Edit",
-        action_delete: "Delete",
-        no_transactions_account: "No transactions recorded for this account in the selected month.",
-        confirm_delete_title: "Are you sure you want to permanently delete this transaction?",
-        modal_new_tx_title: "New Transaction",
-        modal_new_transfer_title: "New Transfer",
-        label_account: "Account",
-        label_description: "Description",
-        label_value: "Value",
-        label_date: "Date",
-        label_category: "Category / Subcategory",
-        label_type: "Type",
-        label_status: "Status",
+        year_label: "Year",
+        kpi_income_total: "Total Income",
+        kpi_expense_total: "Total Expenses",
+        kpi_balance: "Resulting Balance",
+        kpi_balance_note: "Net monthly result",
+        label_effective: "Settled:",
+        label_pending: "Pending:",
+        chart_monthly_title: "Monthly Comparison (Income vs Expenses)",
+        chart_monthly_aria: "Bar chart of settled and pending income and expenses",
+        income_by_category: "Income by Category",
+        expense_by_category: "Expenses by Category",
+        chart_income_aria: "Doughnut chart of income by category",
+        chart_expense_aria: "Doughnut chart of expenses by category",
+        chart_empty: "No entries this month.",
+        chart_currency_note: "The charts show {currency} only; the totals list every currency.",
+        legend_income: "Income",
+        legend_expense: "Expenses",
+        status_effective: "Settled",
         status_pending: "Pending",
-        status_confirmed: "Paid / Confirmed",
-        btn_cancel: "Cancel",
-        btn_save: "Save",
-        label_origin: "Origin Account",
-        label_destination: "Destination Account",
-        
-        // Pending Dashboard
-        pending_title: "Pending Transactions",
-        pending_subtitle: "Monitoring and quick confirmation of pending or future transactions",
-        pending_kpi_total: "Total Pending",
-        pending_kpi_incomes: "Pending Incomes",
-        pending_kpi_expenses: "Pending Expenses",
-        pending_chart_incomes: "Pending Incomes Trend",
-        pending_chart_expenses: "Pending Expenses Trend",
-        btn_confirm: "Confirm",
-        btn_edit: "Edit",
-        btn_delete: "Delete",
-        no_pending_transactions: "No pending transactions found for this period.",
-        toast_success_confirm: "Transaction confirmed successfully!",
-        
-        // Categories Dashboard
-        categories_title: "Category Management",
-        categories_subtitle: "Visualize, search, and manage categories and subcategories in a clean tree list",
-        btn_new_category: "New Category",
-        search_category_placeholder: "Search categories...",
-        col_type: "Type",
-        col_actions_cat: "Actions",
-        subcategories_label: "Subcategories",
-        no_subcategories: "No subcategories registered.",
-        modal_new_cat_title: "New Category",
-        modal_new_subcat_title: "New Subcategory",
-        label_name: "Name",
-        label_color: "Color",
-        label_parent_category: "Parent Category (Read-Only)",
-        toast_success_cat: "Category created successfully!",
-        toast_success_subcat: "Subcategory created successfully!",
-        
-        // Cards Dashboard
-        cards_title: "Credit Cards",
-        cards_subtitle: "Manage credit cards, credit limits, and statement history",
-        card_bill_details: "Card Bill Details",
-        btn_pay_bill: "Pay Bill",
-        btn_revert_payment: "Revert Payment",
-        bill_status: "Bill Status:",
-        status_open: "Open",
-        status_closed: "Closed",
-        status_paid: "Paid",
-        no_card_transactions: "No transactions recorded for this card bill in the selected cycle.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Dashboards Monitor",
-        dashboards_subtitle: "List, view source, and upload patty dashboards",
-        col_dashboard: "Dashboard",
-        col_last_update: "Last Updated",
-        btn_view_source: "View Source",
-        btn_download: "Download",
-        upload_new_dashboard: "Upload New Dashboard",
-        placeholder_dashboard_name: "Dashboard Name (e.g. pending)",
-        upload_instructions: "Select or drop HTML file here to upload",
-        btn_upload: "Upload",
-        modal_source_title: "HTML Source Code",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Tag Management",
-        tags_subtitle: "Manage tags to label and organize your transactions",
-        panel_title_tags: "Active Tags",
-        btn_new_tag: "New Tag",
-        label_tag_name: "Tag Name",
-        placeholder_tag_name: "E.g. work, travel, refund",
-        empty_tags_message: "No tags registered.",
-        btn_save: "Save",
-        btn_cancel: "Cancel",
-        toast_success_tag_created: 'Tag "{name}" created successfully!',
-        toast_success_tag_deleted: 'Tag "{name}" deleted successfully!',
-        confirm_delete_tag: 'Are you sure you want to delete tag "{name}"?\n(This action will remove the tag from all linked transactions)'
+        empty_income: "No income recorded this month.",
+        empty_expense: "No expenses recorded this month.",
+        col_date: "Date",
+        col_description: "Description",
+        col_account: "Account",
+        col_status: "St.",
+        col_value: "Amount",
+        category_none: "Uncategorized",
+        toast_load_error: "Error loading the financial data."
     },
     pt: {
-        // Sidebar Menu
-        tooltip_overview: "Visão Geral",
-        tooltip_pending: "Pendentes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Projeções",
-        tooltip_accounts: "Contas Bancárias",
-        tooltip_cards: "Cartões de Crédito",
-        menu_categories: "Categorias",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril", may: "Maio", june: "Junho",
-        july: "Julho", august: "Agosto", september: "Setembro", october: "Outubro", november: "Novembro", december: "Dezembro",
-        
-        // General UI terms
+        page_title: "Comparativo de Resultados",
+        page_subtitle: "Receitas vs despesas por categoria no mês, efetivadas e ainda pendentes",
         reference_label: "Referência:",
-        day_sun: "Dom", day_mon: "Seg", day_tue: "Ter", day_wed: "Qua", day_thu: "Qui", day_fri: "Sex", day_sat: "Sáb",
-        paid: "Pago", unpaid: "Não Pago", active: "Ativo", inactive: "Inativo",
-        
-        // Overview Dashboard
-        overview_title: "Visão Geral",
-        overview_subtitle: "Consolidado financeiro mensal, calendário e atalhos rápidos",
-        accounts_balance: "Saldo em Contas",
-        expenses_month: "Despesas do Mês",
-        card_bills: "Faturas de Cartão",
-        incomes_month: "Receitas do Mês",
-        final_projection: "Projeção Final:",
-        recent_transactions: "Lançamentos Recentes",
-        due_calendar: "Fluxo Diário",
-        expenses_distribution: "Distribuição de Despesas",
-        quick_shortcuts: "Atalhos Rápidos",
-        new_transaction: "Novo Lançamento",
-        new_transfer: "Nova Transferência",
-        new_category: "Nova Categoria",
-        new_card: "Novo Cartão",
-        new_account: "Nova Conta",
-        no_expenses_month: "Sem despesas registradas neste mês.",
-        no_recent_transactions: "Nenhuma transação recente encontrada.",
-        no_dues_period: "Sem vencimentos neste período.",
-        income: "Receita",
-        expense: "Despesa",
-        paid_reconciled: "Pago / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Projeção de Recorrências e Parcelas",
-        projections_subtitle: "Mapeamento visual avançado e projeção de recorrências e parcelas ativas para os próximos meses",
-        projection_label: "Projeção:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Receitas Recorrentes / Parceladas",
-        heatmap_expense_title: "Despesas Recorrentes / Parceladas",
-        total: "Total",
-        no_recurrent_incomes: "Nenhuma receita recorrente/parcelada ativa no semestre.",
-        no_recurrent_expenses: "Nenhuma despesa recorrente/parcelada ativa no semestre.",
-        modal_details_title: "Detalhamento de Projeções",
-        modal_details_subtitle: "Detalhes das transações projetadas para a categoria e mês",
-        col_date: "Data",
-        col_desc: "Descrição",
-        col_value: "Valor",
-        col_status: "Status",
-        btn_close: "Fechar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análise e comparação mensal de receitas vs despesas e limites por categoria",
-        month_summary_title: "Resumo do Mês",
-        cat_spending_title: "Gastos por Categoria",
-        card_limits_title: "Orçamentos e Limites de Categorias",
-        col_category: "Categoria",
-        col_limit: "Limite de Orçamento",
-        col_spent: "Gasto",
-        col_status_limit: "Status",
-        col_percentage: "Porcentagem",
-        within_limit: "Dentro do Limite",
-        exceeded: "Excedido",
-        reception: "Receitas",
-        deduction: "Despesas",
-        net_balance: "Saldo Líquido",
-        performance: "Saúde Financeira",
-        no_spending_month: "Sem despesas registradas por categoria neste mês.",
-        
-        // Accounts Dashboard
-        accounts_title: "Minhas Contas",
-        accounts_subtitle: "Gerencie contas, consulte saldos e revise extratos",
-        active_account_statement: "Extrato de Conta",
-        btn_new_transaction: "Novo Lançamento",
-        btn_new_transfer: "Nova Transferência",
-        search_description_placeholder: "Digite para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Receitas",
-        filter_type_expense: "Despesas",
-        col_actions: "Ações",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Excluir",
-        no_transactions_account: "Nenhum lançamento nesta conta para o mês selecionado.",
-        confirm_delete_title: "Deseja excluir definitivamente a transação?",
-        modal_new_tx_title: "Novo Lançamento",
-        modal_new_transfer_title: "Nova Transferência",
-        label_account: "Conta",
-        label_description: "Descrição",
-        label_value: "Valor",
-        label_date: "Data",
-        label_category: "Categoria / Subcategoria",
-        label_type: "Tipo",
-        label_status: "Status",
+        year_label: "Ano",
+        kpi_income_total: "Receitas Totais",
+        kpi_expense_total: "Despesas Totais",
+        kpi_balance: "Saldo Resultante",
+        kpi_balance_note: "Resultado mensal líquido",
+        label_effective: "Efetivado:",
+        label_pending: "Pendente:",
+        chart_monthly_title: "Comparativo Mensal (Receitas x Despesas)",
+        chart_monthly_aria: "Gráfico de barras das receitas e despesas efetivadas e pendentes",
+        income_by_category: "Receitas por Categoria",
+        expense_by_category: "Despesas por Categoria",
+        chart_income_aria: "Gráfico de rosca das receitas por categoria",
+        chart_expense_aria: "Gráfico de rosca das despesas por categoria",
+        chart_empty: "Nenhum lançamento neste mês.",
+        chart_currency_note: "Os gráficos mostram apenas {currency}; os totais listam todas as moedas.",
+        legend_income: "Receitas",
+        legend_expense: "Despesas",
+        status_effective: "Efetivado",
         status_pending: "Pendente",
-        status_confirmed: "Pago / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Salvar",
-        label_origin: "Conta Origem",
-        label_destination: "Conta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transações Pendentes",
-        pending_subtitle: "Monitoramento e confirmação rápida de lançamentos pendentes ou futuros",
-        pending_kpi_total: "Total Pendente",
-        pending_kpi_incomes: "Receitas Pendentes",
-        pending_kpi_expenses: "Despesas Pendentes",
-        pending_chart_incomes: "Tendência de Receitas Pendentes",
-        pending_chart_expenses: "Tendência de Despesas Pendentes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Excluir",
-        no_pending_transactions: "Nenhuma transação pendente encontrada para este período.",
-        toast_success_confirm: "Transação confirmada com sucesso!",
-        
-        // Categories Dashboard
-        categories_title: "Gerenciamento de Categorias",
-        categories_subtitle: "Visualize, pesquise e gerencie categorias e subcategorias em árvore",
-        btn_new_category: "Nova Categoria",
-        search_category_placeholder: "Pesquisar categorias...",
-        col_type: "Tipo",
-        col_actions_cat: "Ações",
-        subcategories_label: "Subcategorias",
-        no_subcategories: "Nenhuma subcategoria cadastrada.",
-        modal_new_cat_title: "Nova Categoria",
-        modal_new_subcat_title: "Nova Subcategoria",
-        label_name: "Nome",
-        label_color: "Cor",
-        label_parent_category: "Categoria Pai (Somente Leitura)",
-        toast_success_cat: "Categoria criada com sucesso!",
-        toast_success_subcat: "Subcategoria criada com sucesso!",
-        
-        // Cards Dashboard
-        cards_title: "Cartões de Crédito",
-        cards_subtitle: "Gerencie cartões de crédito, limites e histórico de faturas",
-        card_bill_details: "Detalhamento de Fatura",
-        btn_pay_bill: "Pagar Fatura",
-        btn_revert_payment: "Estornar Pagamento",
-        bill_status: "Status da Fatura:",
-        status_open: "Aberta",
-        status_closed: "Fechada",
-        status_paid: "Paga",
-        no_card_transactions: "Nenhuma transação registrada nesta fatura para o ciclo selecionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Monitor de Dashboards",
-        dashboards_subtitle: "Liste, visualize o código fonte e envie dashboards para o servidor do patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Atualização",
-        btn_view_source: "Ver Código",
-        btn_download: "Baixar HTML",
-        upload_new_dashboard: "Enviar Novo Dashboard",
-        placeholder_dashboard_name: "Nome do Dashboard (ex: pending)",
-        upload_instructions: "Selecione ou solte o arquivo HTML aqui para upload",
-        btn_upload: "Fazer Upload",
-        modal_source_title: "Código Fonte HTML",
-        
-        // Tags Management
-        menu_tags: "Tags",
-        tags_title: "Gerenciar Tags",
-        tags_subtitle: "Gerencie as tags utilizadas para rotular e categorizar suas transações",
-        panel_title_tags: "Tags Ativas",
-        btn_new_tag: "Nova Tag",
-        label_tag_name: "Nome da Tag",
-        placeholder_tag_name: "Ex: trabalho, viagem, reembolso",
-        empty_tags_message: "Nenhuma tag cadastrada.",
-        btn_save: "Salvar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: 'Tag "{name}" criada com sucesso!',
-        toast_success_tag_deleted: 'Tag "{name}" excluída com sucesso!',
-        confirm_delete_tag: 'Deseja realmente excluir a tag "{name}"?\n(Esta ação removerá a tag de todas as transações vinculadas)'
+        empty_income: "Nenhuma receita registrada neste mês.",
+        empty_expense: "Nenhuma despesa registrada neste mês.",
+        col_date: "Data",
+        col_description: "Descrição",
+        col_account: "Conta",
+        col_status: "Sit.",
+        col_value: "Valor",
+        category_none: "Sem Categoria",
+        toast_load_error: "Erro ao carregar os dados financeiros."
     },
     es: {
-        // Sidebar Menu
-        tooltip_overview: "Vista General",
-        tooltip_pending: "Pendientes",
-        tooltip_comparative: "Comparativo",
-        tooltip_projections: "Proyecciones",
-        tooltip_accounts: "Cuentas Bancárias",
-        tooltip_cards: "Tarjetas de Crédito",
-        menu_categories: "Categorías",
-        menu_dashboards: "Dashboards",
-        
-        // Month names
-        january: "Enero", february: "Febrero", march: "Marzo", april: "Abril", may: "Mayo", june: "Junio",
-        july: "Julio", august: "Agosto", september: "Septiembre", october: "Octubre", november: "Noviembre", december: "Diciembre",
-        
-        // General UI terms
+        page_title: "Comparación de Resultados",
+        page_subtitle: "Ingresos vs gastos por categoría en el mes, efectuados y aún pendientes",
         reference_label: "Referencia:",
-        day_sun: "Dom", day_mon: "Lun", day_tue: "Mar", day_wed: "Mié", day_thu: "Jue", day_fri: "Vie", day_sat: "Sáb",
-        paid: "Pagado", unpaid: "No Pagado", active: "Activo", inactive: "Inactivo",
-        
-        // Overview Dashboard
-        overview_title: "Vista General",
-        overview_subtitle: "Resumen financiero mensual, calendario y accesos rápidos",
-        accounts_balance: "Saldo en Cuentas",
-        expenses_month: "Gastos del Mes",
-        card_bills: "Facturas de Tarjeta",
-        incomes_month: "Ingresos del Mes",
-        final_projection: "Proyección Final:",
-        recent_transactions: "Transacciones Recientes",
-        due_calendar: "Calendario de Pagos",
-        expenses_distribution: "Distribución de Gastos",
-        quick_shortcuts: "Accesos Rápidos",
-        new_transaction: "Nueva Transacción",
-        new_transfer: "Nueva Transferencia",
-        new_category: "Nueva Categoría",
-        new_card: "Nueva Tarjeta",
-        new_account: "Nueva Cuenta",
-        no_expenses_month: "No hay gastos registrados este mes.",
-        no_recent_transactions: "No se encontraron transacciones recientes.",
-        no_dues_period: "Sin vencimientos en este período.",
-        income: "Ingreso",
-        expense: "Gasto",
-        paid_reconciled: "Pagado / Conciliado",
-        
-        // Projections / Heatmap Dashboard
-        projections_title: "Proyección de Recurrencias y Cuotas",
-        projections_subtitle: "Mapeo visual avanzado y proyección de recurrencias y cuotas activas para los próximos meses",
-        projection_label: "Proyección:",
-        months_3: "3 Meses",
-        months_6: "6 Meses",
-        months_9: "9 Meses",
-        months_12: "12 Meses",
-        heatmap_income_title: "Ingresos Recurrentes / Cuotas",
-        heatmap_expense_title: "Gastos Recurrentes / Cuotas",
-        total: "Total",
-        no_recurrent_incomes: "Ningún ingreso recurrente o en cuotas activo en el semestre seleccionado.",
-        no_recurrent_expenses: "Ningún gasto recurrente o en cuotas activo en el semestre seleccionado.",
-        modal_details_title: "Detalle de Proyecciones",
-        modal_details_subtitle: "Detalles de transacciones proyectadas para la categoría y mes",
-        col_date: "Fecha",
-        col_desc: "Descripción",
-        col_value: "Valor",
-        col_status: "Estado",
-        btn_close: "Cerrar",
-        
-        // Comparative Dashboard
-        comparative_title: "Dashboard Comparativo",
-        comparative_subtitle: "Análisis y comparación mensual de ingresos vs gastos y límites por categoría",
-        month_summary_title: "Resumen del Mes",
-        cat_spending_title: "Gastos por Categoría",
-        card_limits_title: "Presupuestos y Límites de Categorías",
-        col_category: "Categoría",
-        col_limit: "Límite de Presupuesto",
-        col_spent: "Gastado",
-        col_status_limit: "Estado",
-        col_percentage: "Porcentaje",
-        within_limit: "Dentro del Límite",
-        exceeded: "Excedido",
-        reception: "Ingresos",
-        deduction: "Gastos",
-        net_balance: "Saldo Neto",
-        performance: "Salud Financiera",
-        no_spending_month: "No hay gastos registrados por categoría este mes.",
-        
-        // Accounts Dashboard
-        accounts_title: "Cuentas Bancarias",
-        accounts_subtitle: "Administre cuentas, consulte saldos y revise extractos",
-        active_account_statement: "Extracto de Cuenta",
-        btn_new_transaction: "Nueva Transacción",
-        btn_new_transfer: "Nueva Transferencia",
-        search_description_placeholder: "Escriba para filtrar...",
-        filter_type_label: "Tipo",
-        filter_type_all: "Todos",
-        filter_type_income: "Ingresos",
-        filter_type_expense: "Gastos",
-        col_actions: "Acciones",
-        action_confirm: "Confirmar",
-        action_edit: "Editar",
-        action_delete: "Eliminar",
-        no_transactions_account: "No hay transacciones registradas en esta cuenta en el mes seleccionado.",
-        confirm_delete_title: "¿Está seguro de eliminar definitivamente esta transacción?",
-        modal_new_tx_title: "Nueva Transacción",
-        modal_new_transfer_title: "Nueva Transferencia",
-        label_account: "Cuenta",
-        label_description: "Descripción",
-        label_value: "Valor",
-        label_date: "Fecha",
-        label_category: "Categoría / Subcategoría",
-        label_type: "Tipo",
-        label_status: "Estado",
+        year_label: "Año",
+        kpi_income_total: "Ingresos Totales",
+        kpi_expense_total: "Gastos Totales",
+        kpi_balance: "Saldo Resultante",
+        kpi_balance_note: "Resultado mensual neto",
+        label_effective: "Efectuado:",
+        label_pending: "Pendiente:",
+        chart_monthly_title: "Comparativo Mensual (Ingresos x Gastos)",
+        chart_monthly_aria: "Gráfico de barras de los ingresos y gastos efectuados y pendientes",
+        income_by_category: "Ingresos por Categoría",
+        expense_by_category: "Gastos por Categoría",
+        chart_income_aria: "Gráfico de anillo de los ingresos por categoría",
+        chart_expense_aria: "Gráfico de anillo de los gastos por categoría",
+        chart_empty: "Ningún movimiento este mes.",
+        chart_currency_note: "Los gráficos muestran solo {currency}; los totales listan todas las monedas.",
+        legend_income: "Ingresos",
+        legend_expense: "Gastos",
+        status_effective: "Efectuado",
         status_pending: "Pendiente",
-        status_confirmed: "Pagado / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Guardar",
-        label_origin: "Cuenta Origen",
-        label_destination: "Cuenta Destino",
-        
-        // Pending Dashboard
-        pending_title: "Transacciones Pendientes",
-        pending_subtitle: "Monitoreo y confirmación rápida de transacciones pendientes o futuras",
-        pending_kpi_total: "Total Pendiente",
-        pending_kpi_incomes: "Ingresos Pendientes",
-        pending_kpi_expenses: "Gastos Pendientes",
-        pending_chart_incomes: "Tendencia de Ingresos Pendientes",
-        pending_chart_expenses: "Tendencia de Gastos Pendientes",
-        btn_confirm: "Confirmar",
-        btn_edit: "Editar",
-        btn_delete: "Eliminar",
-        no_pending_transactions: "No se encontraron transacciones pendientes en este período.",
-        toast_success_confirm: "¡Transacción confirmada con éxito!",
-        
-        // Categories Dashboard
-        categories_title: "Gestión de Categorías",
-        categories_subtitle: "Visualice, busque y gestione categorías y subcategorías en árbol",
-        btn_new_category: "Nueva Categoría",
-        search_category_placeholder: "Buscar categorías...",
-        col_type: "Tipo",
-        col_actions_cat: "Acciones",
-        subcategories_label: "Subcategorías",
-        no_subcategories: "Ninguna subcategoría registrada.",
-        modal_new_cat_title: "Nueva Categoría",
-        modal_new_subcat_title: "Nueva Subcategoría",
-        label_name: "Nombre",
-        label_color: "Color",
-        label_parent_category: "Categoría Padre (Solo Lectura)",
-        toast_success_cat: "¡Categoría creada con éxito!",
-        toast_success_subcat: "¡Subcategoría creada con éxito!",
-        
-        // Cards Dashboard
-        cards_title: "Tarjetas de Crédito",
-        cards_subtitle: "Gestione tarjetas de crédito, límites y facturas",
-        card_bill_details: "Detalle de Factura",
-        btn_pay_bill: "Pagar Factura",
-        btn_revert_payment: "Revertir Pago",
-        bill_status: "Estado de la Factura:",
-        status_open: "Abierta",
-        status_closed: "Cerrada",
-        status_paid: "Pagada",
-        no_card_transactions: "Ninguna transacción registrada en esta factura para el ciclo seleccionado.",
-        
-        // Dashboards Manager Dashboard
-        dashboards_title: "Gestor de Dashboards",
-        dashboards_subtitle: "Liste, vea el código fuente y suba dashboards al servidor de patty",
-        col_dashboard: "Dashboard",
-        col_last_update: "Última Actualización",
-        btn_view_source: "Ver Código",
-        btn_download: "Descargar HTML",
-        upload_new_dashboard: "Subir Nuevo Dashboard",
-        placeholder_dashboard_name: "Nombre del Dashboard (ej: pending)",
-        upload_instructions: "Seleccione o arrastre el archivo HTML aquí para subir",
-        btn_upload: "Subir Dashboard",
-        modal_source_title: "Código Fuente HTML",
-        
-        // Tags Management
-        menu_tags: "Etiquetas",
-        tags_title: "Administrar Etiquetas",
-        tags_subtitle: "Administre las etiquetas utilizadas para etiquetar y organizar sus transacciones",
-        panel_title_tags: "Etiquetas Activas",
-        btn_new_tag: "Nueva Etiqueta",
-        label_tag_name: "Nombre de la Etiqueta",
-        placeholder_tag_name: "Ej: trabajo, viaje, reembolso",
-        empty_tags_message: "No hay etiquetas registradas.",
-        btn_save: "Guardar",
-        btn_cancel: "Cancelar",
-        toast_success_tag_created: '¡Etiqueta "{name}" creada con éxito!',
-        toast_success_tag_deleted: '¡Etiqueta "{name}" eliminada con éxito!',
-        confirm_delete_tag: '¿Realmente deseja eliminar la etiqueta "{name}"?\n(Esta acción eliminará la etiqueta de todas las transacciones vinculadas)'
+        empty_income: "No hay ingresos registrados este mes.",
+        empty_expense: "No hay gastos registrados este mes.",
+        col_date: "Fecha",
+        col_description: "Descripción",
+        col_account: "Cuenta",
+        col_status: "Est.",
+        col_value: "Valor",
+        category_none: "Sin Categoría",
+        toast_load_error: "Error al cargar los datos financieros."
     }
 };
 
-var currentLocale = 'en'; // English as default
+const text = window.PATTY.i18n(TRANSLATIONS);
+const { escapeHtml } = window.PATTY;
 
-// Helper to translate in JS
-function t(key) {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    return tDict[key] || key;
+const TYPE_INCOME = 'income';
+const TYPE_EXPENSE = 'expense';
+const TYPE_TRANSFER = 'transfer';
+const STATUS_EFFECTIVE = 'effective';
+const PHASE_EFFECTIVE = 'effective';
+const PHASE_PENDING = 'pending';
+const ENTITY_TAGS = ['transaction', 'category', 'account', 'userSettings'];
+const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
+const PERCENT_FORMAT = { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const SELECT_MIN_WIDTHS = { 'year-select': '90px' };
+const REFERENCE_YEAR = 2000;
+const DONUT_CUTOUT = '65%';
+const INCOME_COLORS = ['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#047857', '#065f46'];
+const EXPENSE_COLORS = ['#f43f5e', '#fb7185', '#fca5a5', '#ffe4e6', '#be123c', '#9f1239'];
+const BAR_COLORS = { effective: ['#10b981', '#f43f5e'], pending: ['rgba(16, 185, 129, 0.45)', 'rgba(244, 63, 94, 0.45)'] };
+const DONUT_BORDER = '#111322';
+const BAR_CLASSES = {
+    [TYPE_INCOME]: { effective: 'effective-inc', pending: 'pending-inc' },
+    [TYPE_EXPENSE]: { effective: 'effective-exp', pending: 'pending-exp' },
+};
+
+let transactions = [];
+let charts = [];
+let latestLoad = 0;
+
+const monthSelect = document.getElementById('month-select');
+const yearSelect = document.getElementById('year-select');
+const categoriesGrid = document.getElementById('categories-grid');
+const panelsLoading = document.getElementById('panels-loading');
+const chartCurrencyNote = document.getElementById('chart-currency-note');
+const LISTS = {
+    [TYPE_INCOME]: document.getElementById('income-categories-list'),
+    [TYPE_EXPENSE]: document.getElementById('expense-categories-list'),
+};
+const TOTAL_BADGES = {
+    [TYPE_INCOME]: document.getElementById('income-categories-total'),
+    [TYPE_EXPENSE]: document.getElementById('expense-categories-total'),
+};
+
+const initialFilters = () => {
+    const params = new URLSearchParams(window.location.search);
+    const now = new Date();
+    const month = parseInt(params.get('month'), 10);
+    const year = parseInt(params.get('year'), 10);
+    const hasYear = Array.from(yearSelect.options).some((option) => Number(option.value) === year);
+    return {
+        month: month >= 1 && month <= 12 ? month : now.getMonth() + 1,
+        year: hasYear ? year : now.getFullYear(),
+    };
+};
+let { month: selectedMonth, year: selectedYear } = initialFilters();
+
+// Money is per currency, never blended: every accumulator is a currency -> amount map and formatMultiCurrency
+// renders each currency's own amount side by side.
+function formatCurrency(value, currency) {
+    return window.PATTY.formatMoney(value, currency);
 }
 
-async function checkLocale() {
+function formatMultiCurrency(map) {
+    return window.formatMultiCurrencyWith(map, formatCurrency);
+}
+
+function pad2(number) {
+    return String(number).padStart(2, '0');
+}
+
+function capitalize(word) {
+    return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function monthName(month) {
+    return capitalize(window.PATTY.formatDate(`${REFERENCE_YEAR}-${pad2(month)}-01`, { month: 'long' }));
+}
+
+function setValue(id, value) {
+    document.getElementById(id).textContent = value;
+}
+
+function setBusy(busy) {
+    panelsLoading.classList[busy ? 'add' : 'remove']('active');
+    categoriesGrid.setAttribute('aria-busy', String(busy));
+}
+
+// A document listener lives as long as the load that registered it: the first event after the page was replaced
+// removes it, so navigating back and forth never stacks handlers.
+function listenWhileOnScreen(type, handler) {
     const isActiveFragment = window.PATTY.current();
+    const listener = (event) => {
+        if (!isActiveFragment()) return document.removeEventListener(type, listener);
+        handler(event);
+    };
+    document.addEventListener(type, listener);
+}
+
+async function fetchMonthTransactions(year, month) {
+    const items = [];
+    let cursor;
+    do {
+        const query = new URLSearchParams({ month: String(month), year: String(year), sort: 'date', dir: 'desc' });
+        if (cursor) query.set('cursor', cursor);
+        const res = await fetch(`/api/transactions?${query}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const page = await res.json();
+        items.push(...page.items);
+        cursor = page.nextCursor;
+    } while (cursor);
+    return items;
+}
+
+function isMovement(tx) {
+    return tx.type === TYPE_INCOME || tx.type === TYPE_EXPENSE;
+}
+
+function phaseOf(tx) {
+    return tx.status === STATUS_EFFECTIVE ? PHASE_EFFECTIVE : PHASE_PENDING;
+}
+
+function totalOf(group) {
+    return mergeCurrencyMaps(group.effective, group.pending);
+}
+
+// Income and expense totals of the month and one group per category and kind, every amount per currency. A category
+// of kind "both" gets one group for its income and another for its expenses.
+function summarize(entries) {
+    const totals = { [TYPE_INCOME]: { effective: {}, pending: {} }, [TYPE_EXPENSE]: { effective: {}, pending: {} } };
+    const groups = new Map();
+    entries.filter(isMovement).forEach((tx) => {
+        const phase = phaseOf(tx);
+        addMultiCurrency(totals[tx.type][phase], tx.currency, tx.amount);
+        const key = `${tx.type}:${tx.categoryId ?? ''}`;
+        if (!groups.has(key)) groups.set(key, { kind: tx.type, name: tx.categoryName, effective: {}, pending: {}, txs: [] });
+        const group = groups.get(key);
+        addMultiCurrency(group[phase], tx.currency, tx.amount);
+        group.txs.push(tx);
+    });
+    return { totals, groups: [...groups.values()] };
+}
+
+function renderKpis({ totals }) {
+    const income = totalOf(totals[TYPE_INCOME]);
+    const expense = totalOf(totals[TYPE_EXPENSE]);
+    setValue('kpi-income-val', formatMultiCurrency(income));
+    setValue('kpi-income-eff', formatMultiCurrency(totals[TYPE_INCOME].effective));
+    setValue('kpi-income-pend', formatMultiCurrency(totals[TYPE_INCOME].pending));
+    setValue('kpi-expense-val', formatMultiCurrency(expense));
+    setValue('kpi-expense-eff', formatMultiCurrency(totals[TYPE_EXPENSE].effective));
+    setValue('kpi-expense-pend', formatMultiCurrency(totals[TYPE_EXPENSE].pending));
+    const net = {};
+    new Set([...Object.keys(income), ...Object.keys(expense)]).forEach((currency) => {
+        net[currency] = valueIn(income, currency) - valueIn(expense, currency);
+    });
+    const balance = document.getElementById('kpi-balance-val');
+    balance.textContent = formatMultiCurrency(net);
+    balance.style.color = valueIn(net, primaryCurrencyOf(net)) >= 0 ? 'var(--income-color)' : 'var(--expense-color)';
+}
+
+function percentWidth(ratio) {
+    return String(Math.round(ratio * 10000) / 100);
+}
+
+function ratioOf(part, whole) {
+    return whole > 0 ? part / whole : 0;
+}
+
+function statusIconHtml(tx) {
+    const effective = tx.status === STATUS_EFFECTIVE;
+    const label = escapeHtml(text.t(effective ? 'status_effective' : 'status_pending'));
+    const icon = effective
+        ? '<i class="fa-solid fa-circle-check" style="color: var(--income-color); font-size: 0.95rem;"></i>'
+        : '<i class="fa-solid fa-clock" style="color: var(--accent-primary); font-size: 0.95rem;"></i>';
+    return `<span title="${label}" role="img" aria-label="${label}">${icon}</span>`;
+}
+
+function transactionRowHtml(tx) {
+    const income = tx.type === TYPE_INCOME;
+    const color = income ? 'var(--income-color)' : 'var(--expense-color)';
+    return `
+        <tr>
+            <td>${window.PATTY.formatDate(tx.date, SHORT_DAY_MONTH)}</td>
+            <td>${escapeHtml(tx.description)}</td>
+            <td>${escapeHtml(tx.accountName)}</td>
+            <td style="text-align: center;">${statusIconHtml(tx)}</td>
+            <td style="text-align:right; font-weight:700; color:${color}; white-space: nowrap;">${income ? '+' : '-'} ${formatCurrency(tx.amount, tx.currency)}</td>
+        </tr>`;
+}
+
+function transactionTableHtml(txs) {
+    return `
+        <table class="category-tx-table">
+            <colgroup>
+                <col style="width: 14%;"><col style="width: 44%;"><col style="width: 22%;"><col style="width: 8%;"><col style="width: 12%;">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>${text.t('col_date')}</th>
+                    <th>${text.t('col_description')}</th>
+                    <th>${text.t('col_account')}</th>
+                    <th>${text.t('col_status')}</th>
+                    <th style="text-align:right;">${text.t('col_value')}</th>
+                </tr>
+            </thead>
+            <tbody>${txs.map(transactionRowHtml).join('')}</tbody>
+        </table>`;
+}
+
+function categoryRowHtml(group, monthTotal) {
+    const total = totalOf(group);
+    const currency = primaryCurrencyOf(total);
+    const kindTotal = valueIn(monthTotal, currency);
+    const effective = ratioOf(valueIn(group.effective, currency), kindTotal);
+    const pending = ratioOf(valueIn(group.pending, currency), kindTotal);
+    const classes = BAR_CLASSES[group.kind];
+    const sorted = [...group.txs].sort((a, b) => b.date.localeCompare(a.date));
+    return `
+        <div class="category-row-header" role="button" tabindex="0" aria-expanded="false"
+             onclick="comparativePage.toggleCategory(this)" onkeydown="comparativePage.handleCategoryKey(event, this)">
+            <div class="cat-meta-info">
+                <div class="cat-name-label"><i class="fa-solid fa-chevron-down"></i> ${escapeHtml(group.name || text.t('category_none'))}</div>
+                <div class="cat-val-label">
+                    ${formatMultiCurrency(total)}
+                    <span class="cat-pct-label">${window.PATTY.formatNumber(effective + pending, PERCENT_FORMAT)}</span>
+                </div>
+            </div>
+            <div class="proportion-bar-container">
+                <div class="bar-segment ${classes.effective}" style="width: ${percentWidth(effective)}%;"></div>
+                <div class="bar-segment ${classes.pending}" style="width: ${percentWidth(pending)}%;"></div>
+            </div>
+            <div class="cat-breakdown-text">
+                <span>${text.t('label_effective')} <strong>${formatMultiCurrency(group.effective)}</strong></span>
+                <span>${text.t('label_pending')} <strong>${formatMultiCurrency(group.pending)}</strong></span>
+            </div>
+        </div>
+        <div class="category-tx-details">${transactionTableHtml(sorted)}</div>`;
+}
+
+function categoryRowOf(group, monthTotal) {
+    const row = document.createElement('div');
+    row.className = 'category-row-container';
+    row.innerHTML = categoryRowHtml(group, monthTotal);
+    return row;
+}
+
+function renderCategoryList(kind, groups, totals) {
+    const list = LISTS[kind];
+    const monthTotal = totalOf(totals[kind]);
+    const rows = groups
+        .filter((group) => group.kind === kind)
+        .sort((a, b) => magnitudeOf(totalOf(b)) - magnitudeOf(totalOf(a)));
+    list.innerHTML = '';
+    if (rows.length === 0) {
+        list.innerHTML = `<p class="state">${text.t(kind === TYPE_INCOME ? 'empty_income' : 'empty_expense')}</p>`;
+    }
+    rows.forEach((group) => list.appendChild(categoryRowOf(group, monthTotal)));
+    TOTAL_BADGES[kind].textContent = formatMultiCurrency(monthTotal);
+}
+
+function showListsError() {
+    Object.values(LISTS).forEach((list) => {
+        list.innerHTML = `<p class="state state-error" role="alert">${text.t('toast_load_error')}</p>`;
+    });
+}
+
+function setCategoryOpen(row, open) {
+    row.classList.toggle('open', open);
+    row.querySelector('.category-row-header').setAttribute('aria-expanded', String(open));
+}
+
+// Opens one category of a list at a time; a click on the open one closes it.
+function toggleCategory(header) {
+    const row = header.closest('.category-row-container');
+    if (!row) return;
+    const wasOpen = row.classList.contains('open');
+    row.closest('.categories-list')
+        .querySelectorAll('.category-row-container.open')
+        .forEach((other) => setCategoryOpen(other, false));
+    setCategoryOpen(row, !wasOpen);
+}
+
+function handleCategoryKey(event, header) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleCategory(header);
+}
+
+function drawEmptyChart(canvas, message) {
+    const context = canvas.getContext('2d');
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    const { color, font } = window.Chart.defaults;
+    context.font = `${font.size}px ${font.family}`;
+    context.fillStyle = color;
+    context.textAlign = 'center';
+    context.fillText(message, canvas.width / 2, canvas.height / 2);
+}
+
+function barChartConfig(totals, currency) {
+    const amounts = (phase) => [totals[TYPE_INCOME][phase], totals[TYPE_EXPENSE][phase]].map((map) => valueIn(map, currency));
+    const dataset = (phase) => ({
+        label: text.t(phase === PHASE_EFFECTIVE ? 'status_effective' : 'status_pending'),
+        data: amounts(phase),
+        backgroundColor: BAR_COLORS[phase],
+        borderRadius: 6,
+    });
+    return {
+        type: 'bar',
+        data: { labels: [text.t('legend_income'), text.t('legend_expense')], datasets: [dataset(PHASE_EFFECTIVE), dataset(PHASE_PENDING)] },
+        options: {
+            maintainAspectRatio: false,
+            plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatCurrency(ctx.raw, currency)}` } } },
+            scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: (value) => formatCurrency(value, currency) } } },
+        },
+    };
+}
+
+function donutConfig(slices, colors, currency) {
+    return {
+        type: 'doughnut',
+        data: {
+            labels: slices.map((slice) => slice.name),
+            datasets: [{ data: slices.map((slice) => slice.total), backgroundColor: colors, borderWidth: 1, borderColor: DONUT_BORDER }],
+        },
+        options: {
+            maintainAspectRatio: false,
+            cutout: DONUT_CUTOUT,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${formatCurrency(ctx.raw, currency)}` } } },
+        },
+    };
+}
+
+function slicesOf(groups, kind, currency) {
+    return groups
+        .filter((group) => group.kind === kind)
+        .map((group) => ({ name: group.name || text.t('category_none'), total: valueIn(totalOf(group), currency) }))
+        .filter((slice) => slice.total > 0);
+}
+
+function renderDonut(canvasId, slices, colors, currency) {
+    const canvas = document.getElementById(canvasId);
+    if (slices.length === 0) return void drawEmptyChart(canvas, text.t('chart_empty'));
+    charts.push(new Chart(canvas.getContext('2d'), donutConfig(slices, colors, currency)));
+}
+
+// Chart.js draws one numeric series, so the charts show ONE real currency (never a converted total); the totals
+// above list every currency.
+function chartCurrencyOf({ totals }) {
+    const all = mergeCurrencyMaps(...Object.values(totals).flatMap((phases) => [phases.effective, phases.pending]));
+    return { currency: primaryCurrencyOf(all), several: Object.keys(all).length > 1 };
+}
+
+function renderCharts(summary) {
+    charts.forEach((chart) => chart.destroy());
+    charts = [];
+    const { currency, several } = chartCurrencyOf(summary);
+    chartCurrencyNote.hidden = !several;
+    chartCurrencyNote.textContent = several ? text.fill('chart_currency_note', { currency }) : '';
+    charts.push(new Chart(document.getElementById('barChart').getContext('2d'), barChartConfig(summary.totals, currency)));
+    renderDonut('incomePieChart', slicesOf(summary.groups, TYPE_INCOME, currency), INCOME_COLORS, currency);
+    renderDonut('expensePieChart', slicesOf(summary.groups, TYPE_EXPENSE, currency), EXPENSE_COLORS, currency);
+}
+
+function render() {
+    const summary = summarize(transactions);
+    renderKpis(summary);
+    renderCharts(summary);
+    renderCategoryList(TYPE_INCOME, summary.groups, summary.totals);
+    renderCategoryList(TYPE_EXPENSE, summary.groups, summary.totals);
+}
+
+// Reloads can overlap (a filter change, a live update): only the latest load that is still on screen writes into the page.
+async function loadDashboardData() {
+    const isActiveFragment = window.PATTY.current();
+    const loadId = ++latestLoad;
+    const isCurrent = () => isActiveFragment() && loadId === latestLoad;
+    setBusy(true);
     try {
-        const res = await fetch('/api/status');
-        if (res.ok) {
-            const data = await res.json();
-            if (data.locale && TRANSLATIONS[data.locale]) {
-                currentLocale = data.locale;
-            }
-        }
+        const fetched = await fetchMonthTransactions(selectedYear, selectedMonth);
+        if (!isCurrent()) return;
+        transactions = fetched;
+        render();
     } catch (err) {
-        console.error("Failed to read locale preferences:", err);
+        console.error('Error loading the comparative dashboard:', err);
+        if (isCurrent()) {
+            showListsError();
+            window.PATTY.toast(text.t('toast_load_error'), 'error');
+        }
+    } finally {
+        if (isCurrent()) setBusy(false);
     }
-    if (!isActiveFragment()) return;
-    translatePage();
 }
 
-function translatePage() {
-    const tDict = TRANSLATIONS[currentLocale] || TRANSLATIONS['en'];
-    
-    // 1. Static texts
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (tDict[key]) {
-            const icon = el.querySelector('i');
-            if (icon) {
-                const iconOuter = icon.outerHTML;
-                el.innerHTML = iconOuter + ' ' + tDict[key];
-            } else {
-                el.textContent = tDict[key];
-            }
-        }
-    });
+function handleFilterChange() {
+    selectedMonth = Number(monthSelect.value);
+    selectedYear = Number(yearSelect.value);
+    loadDashboardData();
+}
 
-    // 2. Placeholders
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (tDict[key]) {
-            el.placeholder = tDict[key];
-        }
-    });
+function handleAppDataChanged(entities) {
+    if (entities.some((tag) => ENTITY_TAGS.includes(tag))) loadDashboardData();
+}
 
-    // 3. Tooltips
-    document.querySelectorAll('[data-i18n-tooltip]').forEach(el => {
-        const key = el.getAttribute('data-i18n-tooltip');
-        if (tDict[key]) {
-            el.setAttribute('data-tooltip', tDict[key]);
-        }
+function fillMonthOptions() {
+    Array.from(monthSelect.options).forEach((option) => {
+        option.textContent = monthName(Number(option.value));
     });
-    
-    // 4. Document title translation
-    if (tDict['overview_title'] && document.title.includes("Overview") || document.title.includes("Visão")) {
-        // dynamic title update fallback if needed
-    }
+}
 
-    // 5. Translate select months
-    const monthSelects = [
-        document.getElementById('month-select'),
-        document.getElementById('start-month-select')
-    ];
-    monthSelects.forEach(monthSelect => {
-        if (monthSelect) {
-            const monthKeys = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-            Array.from(monthSelect.options).forEach((opt, idx) => {
-                const key = monthKeys[idx];
-                if (tDict[key]) {
-                    opt.textContent = tDict[key];
-                }
-            });
-        }
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach((el) => el.classList.remove('open'));
+}
+
+function syncCustomSelect(select, triggerLabel, optionsContainer) {
+    const selectedOption = select.options[select.selectedIndex] || select.options[0];
+    if (!selectedOption) return;
+    triggerLabel.textContent = selectedOption.textContent;
+    Array.from(optionsContainer.children).forEach((child) => {
+        child.classList.toggle('selected', child.getAttribute('data-value') === select.value);
     });
+}
 
-    // 6. Translate projection months select options (3, 6, 9, 12 months)
-    const hmSelect = document.getElementById('heatmap-months-select');
-    if (hmSelect) {
-        Array.from(hmSelect.options).forEach(opt => {
-            const val = opt.value;
-            const key = `months_${val}`;
-            if (tDict[key]) {
-                opt.textContent = tDict[key];
-            }
+function populateCustomSelect(select, container, optionsContainer, sync) {
+    optionsContainer.innerHTML = '';
+    Array.from(select.options).forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'select-option-custom';
+        item.textContent = option.textContent;
+        item.setAttribute('data-value', option.value);
+        item.addEventListener('click', (event) => {
+            event.stopPropagation();
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+            sync();
+            container.classList.remove('open');
         });
-    }
-
-    // Automatically initialize/refresh custom selects on all pages
-    if (typeof initCustomSelects === 'function') {
-        initCustomSelects();
-    }
+        optionsContainer.appendChild(item);
+    });
 }
 
-// Custom Select Component implementation
+function buildCustomSelect(select) {
+    select.style.display = 'none';
+    const container = document.createElement('div');
+    container.className = 'select-container-custom';
+    if (SELECT_MIN_WIDTHS[select.id]) container.style.minWidth = SELECT_MIN_WIDTHS[select.id];
+    const trigger = document.createElement('div');
+    trigger.className = 'select-trigger-custom';
+    const triggerLabel = document.createElement('span');
+    trigger.appendChild(triggerLabel);
+    const optionsContainer = document.createElement('div');
+    optionsContainer.className = 'select-options-custom';
+    container.append(trigger, optionsContainer);
+    return { container, trigger, triggerLabel, optionsContainer };
+}
+
+function initCustomSelect(select) {
+    const { container, trigger, triggerLabel, optionsContainer } = buildCustomSelect(select);
+    const sync = () => syncCustomSelect(select, triggerLabel, optionsContainer);
+    const populate = () => populateCustomSelect(select, container, optionsContainer, sync);
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const isOpen = container.classList.contains('open');
+        closeCustomSelects();
+        if (isOpen) return;
+        populate();
+        sync();
+        container.classList.add('open');
+        setTimeout(() => {
+            const selected = optionsContainer.querySelector('.select-option-custom.selected');
+            if (selected) optionsContainer.scrollTop = Math.max(0, selected.offsetTop - (selected.offsetHeight || 36));
+        }, 10);
+    });
+    populate();
+    sync();
+    select.parentNode.insertBefore(container, select.nextSibling);
+    select.addEventListener('change', sync);
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true });
+}
+
 function initCustomSelects() {
-    document.querySelectorAll('select.select-custom').forEach(select => {
-        if (select.nextElementSibling && select.nextElementSibling.classList.contains('select-container-custom')) {
-            // Already initialized, just sync selected value
-            const container = select.nextElementSibling;
-            const triggerSpan = container.querySelector('.select-trigger-custom span');
-            const selectedOpt = select.options[select.selectedIndex];
-            if (selectedOpt && triggerSpan) {
-                triggerSpan.textContent = selectedOpt.textContent;
-            }
-            return;
-        }
-        select.style.display = 'none';
-        const container = document.createElement('div');
-        container.className = 'select-container-custom';
-        
-        // Match specific element custom min-widths
-        if (select.id === 'heatmap-months-select') {
-            container.style.minWidth = '110px';
-        } else if (select.id === 'year-select') {
-            container.style.minWidth = '90px';
-        } else if (select.id === 'filter-type') {
-            container.style.minWidth = '130px';
-        }
-        
-        const trigger = document.createElement('div');
-        trigger.className = 'select-trigger-custom';
-        const triggerSpan = document.createElement('span');
-        trigger.appendChild(triggerSpan);
-        container.appendChild(trigger);
-        const optionsContainer = document.createElement('div');
-        optionsContainer.className = 'select-options-custom';
-        container.appendChild(optionsContainer);
-        
-        function syncSelected() {
-            const selectedOpt = select.options[select.selectedIndex] || select.options[0];
-            if (selectedOpt) {
-                triggerSpan.textContent = selectedOpt.textContent;
-                Array.from(optionsContainer.children).forEach(child => {
-                    if (child.getAttribute('data-value') === select.value) {
-                        child.classList.add('selected');
-                    } else {
-                        child.classList.remove('selected');
-                    }
-                });
-            }
-        }
-        
-        function populateOptions() {
-            optionsContainer.innerHTML = '';
-            Array.from(select.options).forEach(opt => {
-                const optDiv = document.createElement('div');
-                optDiv.className = 'select-option-custom';
-                optDiv.textContent = opt.textContent;
-                optDiv.setAttribute('data-value', opt.value);
-                optDiv.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    select.value = opt.value;
-                    select.dispatchEvent(new Event('change'));
-                    syncSelected();
-                    container.classList.remove('open');
-                });
-                optionsContainer.appendChild(optDiv);
-            });
-        }
-        
-        populateOptions();
-        syncSelected();
-        
-        trigger.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const isOpen = container.classList.contains('open');
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-            if (!isOpen) {
-                populateOptions();
-                syncSelected();
-                container.classList.add('open');
-                setTimeout(() => {
-                    const selectedEl = optionsContainer.querySelector('.select-option-custom.selected');
-                    if (selectedEl) {
-                        const itemHeight = selectedEl.offsetHeight || 36;
-                        optionsContainer.scrollTop = Math.max(0, selectedEl.offsetTop - itemHeight);
-                    }
-                }, 10);
-            }
-        });
-        
-        select.parentNode.insertBefore(container, select.nextSibling);
-        select.addEventListener('change', syncSelected);
-        
-        // Watch for dynamic options updates
-        const observer = new MutationObserver(() => {
-            syncSelected();
-        });
-        observer.observe(select, { childList: true, subtree: true });
-        
-        setTimeout(syncSelected, 200);
-        setTimeout(syncSelected, 1000);
-    });
-    
-    // Global click listener to close options dropdowns when clicking outside
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
-    }
+    document.querySelectorAll('select.select-custom').forEach(initCustomSelect);
 }
 
-        runInit();
-
-// ADR-027 Live-update listener
-window.onAppDataChanged = function(entities) {
-    var affected = entities.some(function(tag) {
-        return ['transaction', 'category'].indexOf(tag) !== -1;
-    });
-    if (affected) {
-        console.log("comparative refetching due to entity change:", entities);
-        refreshComparative();
-    }
-};
-
+text.translate();
+fillMonthOptions();
+monthSelect.value = String(selectedMonth);
+yearSelect.value = String(selectedYear);
+initCustomSelects();
+monthSelect.addEventListener('change', handleFilterChange);
+yearSelect.addEventListener('change', handleFilterChange);
+listenWhileOnScreen('click', closeCustomSelects);
+loadDashboardData();
+})();
 </script>
