@@ -886,14 +886,23 @@ function showCellDetails(cell) {
         month: longMonthLabel(monthKey),
     });
     document.getElementById('modal-details-table-body').innerHTML = entries.map(modalRowHtml).join('');
-    modalOpener = cell;
+    modalOpener = { rowKey: cell.dataset.rowKey, monthKey };
     modal.classList.add('open');
     document.getElementById('modal-close-button').focus();
 }
 
+// A live update re-renders the heat map while the dialog is open: focus goes back to the cell now on screen for
+// the same row and month, or to the first cell when that one is gone.
+function focusOpenerCell(opener) {
+    const cells = Array.from(document.querySelectorAll('.heatmap-cell-value'));
+    const sameCell = cells.find((cell) => cell.dataset.rowKey === opener.rowKey && cell.dataset.monthKey === opener.monthKey);
+    const target = sameCell ?? cells[0];
+    if (target) target.focus();
+}
+
 function closeModal() {
     modal.classList.remove('open');
-    if (modalOpener) modalOpener.focus();
+    if (modalOpener) focusOpenerCell(modalOpener);
     modalOpener = null;
 }
 

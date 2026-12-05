@@ -324,6 +324,10 @@ describe('projections.html groups what the months hold', () => {
   });
 });
 
+const onScreen = (fragment: Fragment, cells: unknown[]) => {
+  (fragment.document as Record<string, unknown>).querySelectorAll = () => cells;
+};
+
 describe('projections.html modal', () => {
   const open = async () => {
     const { fragment } = await loaded('en-US', plan());
@@ -342,6 +346,7 @@ describe('projections.html modal', () => {
       dataset: { rowKey: 'expense:cat-rent', monthKey: '2026-07' },
       focus: () => void focused.push('opener'),
     };
+    onScreen(fragment, [opener]);
     return { fragment, classes, focused, opener };
   };
 
@@ -353,6 +358,29 @@ describe('projections.html modal', () => {
     fragment.sandbox.projectionsPage.closeModal();
     expect([...classes]).toEqual([]);
     expect(focused).toEqual(['close', 'opener']);
+  });
+
+  it('gives focus to the cell now on screen after a live update re-rendered the map', async () => {
+    const { fragment, focused, opener } = await open();
+    const rerendered = { dataset: { ...opener.dataset }, focus: () => void focused.push('rerendered') };
+    const other = {
+      dataset: { rowKey: 'expense:cat-gym', monthKey: '2026-09' },
+      focus: () => void focused.push('first'),
+    };
+    const page = fragment.sandbox.projectionsPage;
+
+    page.showCellDetails(opener);
+    onScreen(fragment, [other, rerendered]);
+    page.closeModal();
+
+    page.showCellDetails(opener);
+    onScreen(fragment, [other]);
+    page.closeModal();
+
+    page.showCellDetails(opener);
+    onScreen(fragment, []);
+    page.closeModal();
+    expect(focused).toEqual(['close', 'rerendered', 'close', 'first', 'close']);
   });
 
   it('ignores a cell whose row is no longer in the projection', async () => {
