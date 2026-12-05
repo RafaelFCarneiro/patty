@@ -1,6 +1,7 @@
 import { validation } from '../../../src/models/error.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { EMPTY_PAGE } from './transactions-fixtures.js';
 import { describe, expect, it } from 'vitest';
 import { parsedError, STATUS } from './api-contract.js';
 import {
@@ -1243,7 +1244,7 @@ const MIGRATED_PAGES = [
     listId: 'income-categories-list',
     loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('panels-loading'),
     // The page's empty answer is an empty page of transactions.
-    emptyReply: { items: [] },
+    emptyReply: EMPTY_PAGE,
     // Keys the page reaches through a table of its own (the status of an entry, the empty list of a kind).
     tableKeys: ['status_effective', 'status_pending', 'empty_income', 'empty_expense'],
     sameAsEnglish: { pt: [], es: [] },
@@ -1254,7 +1255,7 @@ const MIGRATED_PAGES = [
     load: (fragment: Fragment) => fragment.scope.loadDashboardData(),
     listId: 'heatmap-income-body',
     loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('heatmap-loading'),
-    emptyReply: { items: [] },
+    emptyReply: EMPTY_PAGE,
     tableKeys: ['empty_income', 'empty_expense'],
     sameAsEnglish: { pt: ['total'], es: ['total'] },
   },

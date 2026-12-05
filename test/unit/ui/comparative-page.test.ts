@@ -5,7 +5,7 @@ import { USER_SETTINGS_ENTITY_TAG } from '../../../src/models/locale.js';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
 import { PATH } from './api-contract.js';
 import { LANGUAGES, loadPage, later, fill, tableOf, type Fragment } from './fragment-sandbox.js';
-import { apiOfEntries, apiOfPages, EMPTY_PAGE, view, type View } from './transactions-fixtures.js';
+import { apiOfEntries, apiOfPages, view, type View } from './transactions-fixtures.js';
 
 // ui/dashboards/comparative.html against the API: what it asks for, what it reads of each answer, and how it words
 // every figure and label in each language.
@@ -198,11 +198,22 @@ describe('comparative.html keeps every currency apart', () => {
     expect(fragment.document.getElementById('chart-currency-note').hidden).toBe(true);
   });
 
-  it('colors the balance from the currency the charts show, never from a blend', async () => {
-    const { fragment } = await loaded('en-US', mixed());
+  it('draws the base currency when the month has it, and colors the balance from that currency only', async () => {
+    const items = [
+      income({ currency: 'BRL', amount: 1000 }),
+      income({ id: 'tx-usd', amount: 50 }),
+      entry({ id: 'tx-usd-out', amount: 200 }),
+    ];
+    const { fragment } = loadPage('comparative', 'en-US', apiOfEntries(items));
     fragment.sandbox.BASE_CURRENCY = 'USD';
+    fragment.scope.selectedMonth = MONTH;
+    fragment.scope.selectedYear = YEAR;
     await fragment.scope.loadDashboardData();
-    expect(fragment.document.getElementById('kpi-balance-val').style.color).toBe('var(--income-color)');
+    expect(chartsOf(fragment)[0]?.data.datasets[0]?.data).toEqual([50, 200]);
+    expect(textOf(fragment, 'chart-currency-note')).toBe(
+      fill(tableOf(fragment, 'en').chart_currency_note as string, { currency: 'USD' }),
+    );
+    expect(fragment.document.getElementById('kpi-balance-val').style.color).toBe('var(--expense-color)');
   });
 
   it('computes a row percentage against the month total of its own currency', async () => {
@@ -409,12 +420,41 @@ describe('comparative.html category rows', () => {
   });
 });
 
-describe('comparative.html empty reply', () => {
-  it('renders an empty page without an error', async () => {
-    const api = apiOfEntries([]);
-    api.serve('GET', PATH.transactions, EMPTY_PAGE);
-    const { fragment } = await loaded('en-US', [], api);
+describe('comparative.html load failure', () => {
+  const failing = (answer: (url: string) => Promise<unknown>) => {
+    const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
+    fragment.sandbox.fetch = answer;
+    return fragment;
+  };
+  const refused = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+
+  it.each(LANGUAGES)('says so in %s, in both lists and in a toast', async (tag, key) => {
+    const { fragment } = loadPage('comparative', tag, apiOfEntries([]));
+    fragment.sandbox.fetch = refused;
+    await fragment.scope.loadDashboardData();
+    const message = tableOf(fragment, key).toast_load_error;
+    expect(htmlOf(fragment, 'income-categories-list')).toContain(message);
+    expect(htmlOf(fragment, 'expense-categories-list')).toContain(message);
+    expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
+  });
+
+  it('shows no figures of a month whose second page failed', async () => {
+    const fragment = failing((url) =>
+      url.includes('cursor=')
+        ? refused()
+        : Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [income()], nextCursor: 'page-2' }) }),
+    );
+    fragment.document.getElementById('kpi-income-val').textContent = 'before';
+    await fragment.scope.loadDashboardData();
+    expect(textOf(fragment, 'kpi-income-val')).toBe('before');
+    expect(fragment.toasts).toHaveLength(1);
+  });
+
+  it('stays silent when the failing load belongs to a replaced dashboard', async () => {
+    const fragment = failing(() => later(20).then(() => Promise.reject(new Error('offline'))));
+    const pending = fragment.scope.loadDashboardData();
+    fragment.supersede();
+    await pending;
     expect(fragment.toasts).toEqual([]);
-    expect(api.violations()).toEqual([]);
   });
 });

@@ -129,7 +129,8 @@ describe('projections.html talks to the API in its real shapes', () => {
   });
 
   it('ignores entries dated outside the projected months', async () => {
-    const { fragment } = await loaded('en-US', [entry({ amount: 70, date: '2026-12-01' })]);
+    const outside = [entry({ amount: 70, date: '2026-12-01' })];
+    const { fragment } = await loaded('en-US', outside, apiOfEntries(outside));
     expect(htmlOf(fragment, 'heatmap-expense-body')).toContain(tableOf(fragment, 'en').empty_expense);
   });
 });
@@ -239,16 +240,26 @@ describe('projections.html keeps every currency apart', () => {
     expect(htmlOf(fragment, 'heatmap-income-foot')).toContain(money('en-US', 5000, 'BRL'));
   });
 
-  it('draws one currency in the chart and says so, naming it, in each language', async () => {
-    for (const [tag, key] of LANGUAGES) {
-      const { fragment } = await loaded(tag, mixed());
-      const note = fragment.document.getElementById('chart-currency-note');
-      expect(note.hidden).toBe(false);
-      expect(note.textContent).toBe(fill(tableOf(fragment, key).chart_currency_note as string, { currency: 'BRL' }));
-      expect(chartsOf(fragment)[0]?.data.datasets[1]?.data).toEqual(
-        [300, 300, 300].map((_, index) => (index === 0 ? 300 : 0)),
-      );
-    }
+  it.each(LANGUAGES)('draws one currency in the chart and says so, naming it, in %s', async (tag, key) => {
+    const { fragment } = await loaded(tag, mixed());
+    const note = fragment.document.getElementById('chart-currency-note');
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(fill(tableOf(fragment, key).chart_currency_note as string, { currency: 'BRL' }));
+    expect(chartsOf(fragment)[0]?.data.datasets[1]?.data).toEqual([300, 0, 0]);
+  });
+
+  it('draws the base currency when the months have it, not the largest amount', async () => {
+    const items = [income({ currency: 'BRL', amount: 5000 }), entry({ amount: 100 })];
+    const { fragment } = loadPage('projections', 'en-US', byMonthOf(items));
+    fragment.sandbox.BASE_CURRENCY = 'USD';
+    fragment.scope.selectedMonth = MONTH;
+    fragment.scope.selectedYear = YEAR;
+    fragment.scope.selectedHorizon = HORIZON;
+    await fragment.scope.loadDashboardData();
+    expect(chartsOf(fragment)[0]?.data.datasets[1]?.data).toEqual([100, 0, 0]);
+    expect(textOf(fragment, 'chart-currency-note')).toBe(
+      fill(tableOf(fragment, 'en').chart_currency_note as string, { currency: 'USD' }),
+    );
   });
 
   it('says nothing about the chart when only one currency is projected', async () => {
@@ -419,13 +430,30 @@ describe('projections.html filters', () => {
     expect(fragment.charts).toEqual([]);
   });
 
-  it('says the load failed, in the language, and keeps the page usable', async () => {
-    for (const [tag, key] of LANGUAGES) {
-      const { fragment } = loadPage('projections', tag, apiOfEntries([]));
-      fragment.sandbox.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
-      await fragment.scope.loadDashboardData();
-      expect(htmlOf(fragment, 'heatmap-expense-body')).toContain(tableOf(fragment, key).toast_load_error);
-    }
+  it.each(LANGUAGES)('says the load failed, in %s, in both tables and in a toast', async (tag, key) => {
+    const { fragment } = loadPage('projections', tag, apiOfEntries([]));
+    fragment.sandbox.fetch = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+    await fragment.scope.loadDashboardData();
+    const message = tableOf(fragment, key).toast_load_error;
+    expect(htmlOf(fragment, 'heatmap-income-body')).toContain(message);
+    expect(htmlOf(fragment, 'heatmap-expense-body')).toContain(message);
+    expect(fragment.toasts.map((toast) => toast.message)).toEqual([message]);
+  });
+
+  it('stays silent when the failing load belongs to a replaced dashboard', async () => {
+    const { fragment } = loadPage('projections', 'en-US', apiOfEntries([]));
+    fragment.sandbox.fetch = () => later(20).then(() => Promise.reject(new Error('offline')));
+    const pending = fragment.scope.loadDashboardData();
+    fragment.supersede();
+    await pending;
+    expect(fragment.toasts).toEqual([]);
+  });
+
+  it('shows no footer total for a month without entries, only a dash', async () => {
+    const { fragment } = await loaded('en-US', plan());
+    const foot = htmlOf(fragment, 'heatmap-income-foot');
+    expect(foot).not.toContain(money('en-US', 0, 'USD'));
+    expect(foot).toContain(`>${fragment.sandbox.PATTY.formatNumber(null)}</td>`);
   });
 });
 

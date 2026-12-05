@@ -551,13 +551,15 @@ const ENTITY_TAGS = ['transaction', 'recurring', 'account', 'category', 'userSet
 const SELECT_MIN_WIDTHS = { 'year-select': '90px', 'heatmap-months-select': '110px' };
 const REFERENCE_YEAR = 2000;
 const MONTHS_PER_YEAR = 12;
+const MONTH_KEY_LENGTH = 7;
 const DEFAULT_HORIZON = 6;
 const HEAT_EXPONENT = 0.4;
 const MIN_HEAT_OPACITY = 0.12;
 const LIGHT_TEXT_OPACITY = 0.65;
 const HEAT_RGB = { [TYPE_INCOME]: '16, 185, 129', [TYPE_EXPENSE]: '244, 63, 94' };
 const KIND_COLOR = { [TYPE_INCOME]: 'var(--income-color)', [TYPE_EXPENSE]: 'var(--expense-color)' };
-const LINE_COLORS = { income: '#10b981', expense: '#f43f5e', net: '#8b5cf6' };
+const NET_KEY = 'net';
+const LINE_COLORS = { [TYPE_INCOME]: '#10b981', [TYPE_EXPENSE]: '#f43f5e', [NET_KEY]: '#8b5cf6' };
 const LINE_DASH = [5, 5];
 const EMPTY_KEYS = { [TYPE_INCOME]: 'empty_income', [TYPE_EXPENSE]: 'empty_expense' };
 const TABLE_IDS = {
@@ -615,11 +617,14 @@ function monthKeyOf(year, month) {
     return `${year}-${pad2(month)}`;
 }
 
+function monthKeyOfDate(date) {
+    return date.slice(0, MONTH_KEY_LENGTH);
+}
+
 function monthName(month) {
     return capitalize(window.PATTY.formatDate(`${REFERENCE_YEAR}-${pad2(month)}-01`, { month: 'long' }));
 }
 
-// "Jul 26": the language's short month name and the two-digit year.
 function shortMonthLabel(month) {
     const name = window.PATTY.formatDate(`${month.key}-01`, { month: 'short' }).replace(/\.$/, '');
     return `${capitalize(name)} ${String(month.year).slice(-2)}`;
@@ -630,7 +635,7 @@ function longMonthLabel(key) {
 }
 
 function setBusy(busy) {
-    heatmapLoading.classList[busy ? 'add' : 'remove']('active');
+    heatmapLoading.classList.toggle('active', busy);
 }
 
 // A document listener lives as long as the load that registered it: the first event after the page was replaced
@@ -659,7 +664,6 @@ async function fetchMonthTransactions(year, month) {
     return items;
 }
 
-// The `count` months from `month` of `year`, rolling over the year end.
 function projectionMonthsFrom(year, month, count) {
     return Array.from({ length: count }, (_, index) => {
         const offset = month - 1 + index;
@@ -683,11 +687,11 @@ function sumByCurrency(txs) {
 function buildRows(entries, months) {
     const wanted = new Set(months.map((month) => month.key));
     const rows = new Map();
-    entries.filter((tx) => isMovement(tx) && wanted.has(tx.date.slice(0, 7))).forEach((tx) => {
+    entries.filter((tx) => isMovement(tx) && wanted.has(monthKeyOfDate(tx.date))).forEach((tx) => {
         const key = `${tx.type}:${tx.categoryId ?? ''}`;
         if (!rows.has(key)) rows.set(key, { key, kind: tx.type, name: tx.categoryName, byMonth: {} });
         const row = rows.get(key);
-        const monthKey = tx.date.slice(0, 7);
+        const monthKey = monthKeyOfDate(tx.date);
         (row.byMonth[monthKey] ??= []).push(tx);
     });
     return [...rows.values()].map((row) => {
@@ -745,7 +749,6 @@ function headerHtml(months) {
     return `<th>${text.t('col_category')}</th>${monthCells}<th>${text.t('col_projected_total')}</th>`;
 }
 
-// The column totals of a kind: per month and overall, per currency.
 function footerOf(rows, months) {
     const byMonth = months.map((month) => mergeCurrencyMaps(...rows.map((row) => row.sums[month.key])));
     return { byMonth, overall: mergeCurrencyMaps(...rows.map((row) => row.total)) };
@@ -754,7 +757,8 @@ function footerOf(rows, months) {
 function footerHtml(kind, rows, months) {
     if (rows.length === 0) return '';
     const { byMonth, overall } = footerOf(rows, months);
-    const cell = (map) => `<td style="font-weight:700; color:${KIND_COLOR[kind]};">${formatMultiCurrency(map)}</td>`;
+    const cell = (map) =>
+        `<td style="font-weight:700; color:${KIND_COLOR[kind]};">${magnitudeOf(map) === 0 ? EMPTY_CELL : formatMultiCurrency(map)}</td>`;
     return `<tr><td style="text-align:left; font-weight:700;">${text.t('total')}</td>${byMonth.map(cell).join('')}${cell(overall)}</tr>`;
 }
 
@@ -782,9 +786,9 @@ function lineChartConfig(months, income, expense, currency) {
         data: {
             labels: months.map(shortMonthLabel),
             datasets: [
-                lineDataset(text.t('line_income'), income, LINE_COLORS.income),
-                lineDataset(text.t('line_expense'), expense, LINE_COLORS.expense),
-                lineDataset(text.t('line_net'), net, LINE_COLORS.net, { borderWidth: 2, borderDash: LINE_DASH }),
+                lineDataset(text.t('line_income'), income, LINE_COLORS[TYPE_INCOME]),
+                lineDataset(text.t('line_expense'), expense, LINE_COLORS[TYPE_EXPENSE]),
+                lineDataset(text.t('line_net'), net, LINE_COLORS[NET_KEY], { borderWidth: 2, borderDash: LINE_DASH }),
             ],
         },
         options: {
@@ -859,11 +863,10 @@ function modalRowHtml(tx) {
         </tr>`;
 }
 
-// The entries behind one heat-map cell, from the row and month the clicked cell names in its data attributes.
 function showCellDetails(cell) {
     const row = projection.rows.find((candidate) => candidate.key === cell.dataset.rowKey);
-    const monthKey = cell.dataset.monthKey;
     if (!row) return;
+    const monthKey = cell.dataset.monthKey;
     const entries = [...(row.byMonth[monthKey] || [])].sort((a, b) => a.date.localeCompare(b.date));
     document.getElementById('modal-details-subtitle').textContent = text.fill('modal_subtitle', {
         category: row.name || text.t('category_none'),

@@ -16,7 +16,8 @@ Check:
    (`data-i18n`, `text.t(...)`, `text.fill(...)` from `window.PATTY.i18n`): labels, options, placeholders, titles,
    empty and error states, toasts,
    `confirm`/`alert`. The language comes from `window.PATTY.locale`, the base currency from
-   `window.PATTY.baseCurrency`; no dashboard fetches them itself. `test/unit/ui/dashboard-i18n.test.ts` passes for every dashboard.
+   `window.PATTY.baseCurrency`; no dashboard fetches them itself. `test/unit/ui/dashboard-i18n.test.ts`
+   passes for every dashboard.
 2. **MCP ↔ REST.** For each tool added or changed, the REST route exists (and the reverse), with the same input and
    output, read or write scope, and tenancy. A missing counterpart is a finding unless `docs/architecture.md`
    § Tool surface names it as a deliberate exception.

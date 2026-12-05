@@ -139,11 +139,10 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   tracks its running max **per currency** rather than one shared max across the whole matrix — comparing a
   0.05 BTC cell's raw units directly against a 10,000 BRL cell's would always crush BTC toward the opacity
   floor regardless of its own relative size, so each currency's cells are only ever compared against that
-  same currency's own max. `comparative.html` and `projections.html` take the language from `window.PATTY.i18n` and every amount, percentage and
-  date from the `window.PATTY` formatters, so a month name, a figure and a label always follow the shell language and
-  nothing in them fetches the locale. Each load takes `window.PATTY.current()` and a load counter, and writes into the
-  page only if it is still the latest load on screen. None of the four
-  fragments convert across currencies client-side (that would duplicate the backend's
+  same currency's own max. `comparative.html` and `projections.html` take the language from `window.PATTY.i18n` and every amount,
+  percentage and date from the `window.PATTY` formatters; neither fetches the locale. Each load takes
+  `window.PATTY.current()` and a load counter, and writes into the page only if it is still the latest load on screen.
+  None of the four fragments convert across currencies client-side (that would duplicate the backend's
   `consolidateInCurrency` rate/staleness logic in JS); a converted grand total for
   `comparative.html`/`projections.html`, matching `budget.html`'s `displayCurrency` pattern, would require
   moving their aggregation to a server endpoint first and is deferred as a follow-up (issue #193).
@@ -266,7 +265,8 @@ every guide class against `ui/app.css`):
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
   (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
-  `categoriesPage`, `comparativePage`, `projectionsPage`), and the handlers call through it (`onclick="tagsPage.toggleAddTagForm()"`).
+  `categoriesPage`, `comparativePage`, `projectionsPage`), and the handlers call through it
+  (`onclick="tagsPage.toggleAddTagForm()"`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips

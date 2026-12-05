@@ -669,10 +669,10 @@ const { escapeHtml } = window.PATTY;
 
 const TYPE_INCOME = 'income';
 const TYPE_EXPENSE = 'expense';
-const TYPE_TRANSFER = 'transfer';
-const STATUS_EFFECTIVE = 'effective';
 const PHASE_EFFECTIVE = 'effective';
 const PHASE_PENDING = 'pending';
+const PHASE_LABEL_KEYS = { [PHASE_EFFECTIVE]: 'status_effective', [PHASE_PENDING]: 'status_pending' };
+const EMPTY_KEYS = { [TYPE_INCOME]: 'empty_income', [TYPE_EXPENSE]: 'empty_expense' };
 const ENTITY_TAGS = ['transaction', 'category', 'account', 'userSettings'];
 const SHORT_DAY_MONTH = { day: '2-digit', month: '2-digit' };
 const PERCENT_FORMAT = { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 };
@@ -746,7 +746,7 @@ function setValue(id, value) {
 }
 
 function setBusy(busy) {
-    panelsLoading.classList[busy ? 'add' : 'remove']('active');
+    panelsLoading.classList.toggle('active', busy);
     categoriesGrid.setAttribute('aria-busy', String(busy));
 }
 
@@ -781,7 +781,7 @@ function isMovement(tx) {
 }
 
 function phaseOf(tx) {
-    return tx.status === STATUS_EFFECTIVE ? PHASE_EFFECTIVE : PHASE_PENDING;
+    return tx.status === PHASE_EFFECTIVE ? PHASE_EFFECTIVE : PHASE_PENDING;
 }
 
 function totalOf(group) {
@@ -832,8 +832,9 @@ function ratioOf(part, whole) {
 }
 
 function statusIconHtml(tx) {
-    const effective = tx.status === STATUS_EFFECTIVE;
-    const label = escapeHtml(text.t(effective ? 'status_effective' : 'status_pending'));
+    const phase = phaseOf(tx);
+    const effective = phase === PHASE_EFFECTIVE;
+    const label = escapeHtml(text.t(PHASE_LABEL_KEYS[phase]));
     const icon = effective
         ? '<i class="fa-solid fa-circle-check" style="color: var(--income-color); font-size: 0.95rem;"></i>'
         : '<i class="fa-solid fa-clock" style="color: var(--accent-primary); font-size: 0.95rem;"></i>';
@@ -917,7 +918,7 @@ function renderCategoryList(kind, groups, totals) {
         .sort((a, b) => magnitudeOf(totalOf(b)) - magnitudeOf(totalOf(a)));
     list.innerHTML = '';
     if (rows.length === 0) {
-        list.innerHTML = `<p class="state">${text.t(kind === TYPE_INCOME ? 'empty_income' : 'empty_expense')}</p>`;
+        list.innerHTML = `<p class="state">${text.t(EMPTY_KEYS[kind])}</p>`;
     }
     rows.forEach((group) => list.appendChild(categoryRowOf(group, monthTotal)));
     TOTAL_BADGES[kind].textContent = formatMultiCurrency(monthTotal);
@@ -934,7 +935,6 @@ function setCategoryOpen(row, open) {
     row.querySelector('.category-row-header').setAttribute('aria-expanded', String(open));
 }
 
-// Opens one category of a list at a time; a click on the open one closes it.
 function toggleCategory(header) {
     const row = header.closest('.category-row-container');
     if (!row) return;
@@ -964,7 +964,7 @@ function drawEmptyChart(canvas, message) {
 function barChartConfig(totals, currency) {
     const amounts = (phase) => [totals[TYPE_INCOME][phase], totals[TYPE_EXPENSE][phase]].map((map) => valueIn(map, currency));
     const dataset = (phase) => ({
-        label: text.t(phase === PHASE_EFFECTIVE ? 'status_effective' : 'status_pending'),
+        label: text.t(PHASE_LABEL_KEYS[phase]),
         data: amounts(phase),
         backgroundColor: BAR_COLORS[phase],
         borderRadius: 6,
