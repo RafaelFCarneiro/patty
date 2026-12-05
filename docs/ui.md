@@ -479,8 +479,8 @@ or `ambiguous_*`); the next opening of the form then mints a new token. Everythi
 (`conflict` or any other code), a 429 and a `validation` that carries a hint (another operation fixes it, e.g. a paid
 bill, so it depends on state). The next opening of the form for that card restores the values, reuses the
 token and notes that the last attempt may already be recorded and sending it again will not duplicate it, naming the
-bill it stays on (for example "August 2026"). A kept purchase is read-only until "New purchase". An automatic bill cycle is resolved on the client, with the server's rule and the card's closing day at that
-moment, and pinned at the first send, so a changed closing day cannot move a resend to another bill. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.
+bill it stays on (for example "August 2026"). A kept purchase is read-only until "New purchase". An automatic bill cycle is resolved on the client, with the server's rule and the card's closing day as loaded at the
+first send, and pinned at the first send, so a changed closing day cannot move a resend to another bill. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.
 A kept purchase names its card by the name the card has at the resend, since the server keys it by card id. Kept attempts hold what was typed, so the shell's logout form clears every `patty.` key of `sessionStorage` when it is submitted; a tab that leaves without signing out (an expired session) keeps them until the tab closes. Storage that is unavailable falls back to memory, which survives the page being navigated away from and back.
 
 ## Dashboard text and the PATTY language

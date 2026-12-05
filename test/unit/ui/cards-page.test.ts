@@ -407,6 +407,19 @@ describe('cards.html sends only what its routes take', () => {
     expect(api.writes[1]?.body).toEqual(api.writes[0]?.body);
   });
 
+  it('an automatic cycle follows the closing day the card has at the first send, not at opening', async () => {
+    const { fragment, api } = pageWith('en-US', apiOfACard(), { ...CREDIT_CARD, closingDay: 10 });
+    api.serve('GET', PATH.cards, [{ ...CREDIT_CARD, closingDay: 5 }]);
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_RESULT, STATUS.created);
+    fragment.sandbox.cardsPage.openAddTxModal();
+    fragment.sandbox.onAppDataChanged(['creditCard']);
+    await later(20);
+    await fillAndSubmit(fragment);
+    const { month, year } = billPeriodFor('2026-07-05', 5, 1);
+    expect(api.writes[0]?.body).toMatchObject({ billMonth: month, billYear: year });
+    expect([month, year]).toEqual([8, 2026]);
+  });
+
   it('an automatic cycle is pinned at the first send: a changed closing day does not move the resend', async () => {
     const { fragment, api } = pageWith('en-US');
     await addPurchase(fragment, { 'add-date': '2026-07-05' });

@@ -2457,7 +2457,7 @@ window.cardsPage = {
         // Open modal to Add transaction
         function openAddTxModal() {
             if (!activeCard) return;
-            purchaseTarget = { id: activeCard.id, name: activeCard.name, closingDay: activeCard.closingDay, currency: activeCard.currency };
+            purchaseTarget = { id: activeCard.id, name: activeCard.name, currency: activeCard.currency };
             const refMonth = parseInt(monthSelect.value);
             const refYear = parseInt(yearSelect.value);
             const kept = readPurchaseAttempts()[purchaseTarget.id];
@@ -2557,11 +2557,11 @@ window.cardsPage = {
             return payload;
         }
 
-        // The server keys a purchase by card id, so a resend names the card by its name now (a live refresh may have
-        // renamed it since the form opened). A card that is gone has no name to send: another card may have taken it.
-        function currentCardName(target) {
-            const current = creditCards.find((card) => card.id === target.id);
-            return current ? current.name : null;
+        // The card as loaded now: the server keys a purchase by card id, so a send uses the name and closing day the
+        // card has now (a live refresh may have changed them since the form opened). A card that is gone is null: it
+        // has no name to send, and another card may have taken it.
+        function currentCard(target) {
+            return creditCards.find((card) => card.id === target.id) || null;
         }
 
         function dropVanishedCardPurchase(target) {
@@ -2586,13 +2586,13 @@ window.cardsPage = {
 
             const cardId = target.id;
             const token = purchaseToken;
-            const cardName = currentCardName(target);
-            if (cardName === null) return dropVanishedCardPurchase(target);
+            const card = currentCard(target);
+            if (card === null) return dropVanishedCardPurchase(target);
             if (purchaseSession.inFlight[cardId]) return;
             const kept = readPurchaseAttempts()[cardId];
             const resend = kept && kept.token === token;
-            const values = resend ? kept.values : pinBillCycle(readPurchaseValues(), target.closingDay);
-            const payload = purchasePayload(values, token, cardName);
+            const values = resend ? kept.values : pinBillCycle(readPurchaseValues(), card.closingDay);
+            const payload = purchasePayload(values, token, card.name);
             const desc = values.description;
 
             saveUnfinishedPurchase(cardId, { token, values });
