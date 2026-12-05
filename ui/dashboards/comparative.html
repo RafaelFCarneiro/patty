@@ -314,133 +314,6 @@
             border-bottom: none;
         }
 
-        .badge-status {
-            padding: 0.15rem 0.4rem;
-            border-radius: 4px;
-            font-size: 0.7rem;
-            font-weight: 600;
-        }
-        .status-eff {
-            background: rgba(16, 185, 129, 0.1);
-            color: var(--income-color);
-            border: 1px solid rgba(16, 185, 129, 0.2);
-        }
-        .status-pend {
-            background: rgba(245, 158, 11, 0.1);
-            color: var(--warning-color);
-            border: 1px solid rgba(245, 158, 11, 0.2);
-        }
-
-        /* Projections Heat Map Grid styling */
-        .heatmap-card {
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            border-radius: 24px;
-            padding: 1.75rem;
-            box-shadow: var(--card-shadow);
-            backdrop-filter: blur(16px);
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-        }
-
-        .heatmap-title-area {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--panel-border);
-            padding-bottom: 0.75rem;
-        }
-
-        .heatmap-title {
-            font-size: 1.1rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .heatmap-title i {
-            color: var(--accent-primary);
-        }
-
-        .heatmap-table-container {
-            overflow-x: auto;
-            border-radius: 12px;
-            border: 1px solid var(--panel-border);
-            background: rgba(0,0,0,0.1);
-        }
-
-        .heatmap-table {
-            width: 100%;
-            border-collapse: collapse;
-            text-align: center;
-            font-size: 0.85rem;
-        }
-
-        .heatmap-table th {
-            padding: 0.75rem 1rem;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            font-size: 0.75rem;
-            letter-spacing: 0.05em;
-            border-bottom: 1px solid var(--panel-border);
-            background: rgba(255,255,255,0.01);
-        }
-
-        .heatmap-table th:first-child, 
-        .heatmap-table td:first-child {
-            text-align: left;
-            font-weight: 600;
-            width: 250px;
-        }
-
-        .heatmap-table td {
-            padding: 0.75rem 1rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-            border-right: 1px solid rgba(255, 255, 255, 0.02);
-            color: var(--text-main);
-            transition: var(--transition-smooth);
-        }
-
-        .heatmap-table td:last-child {
-            border-right: none;
-            font-weight: 700;
-            background: rgba(255, 255, 255, 0.01);
-        }
-
-        .heatmap-cell-value {
-            cursor: pointer;
-            border-radius: 6px;
-            padding: 0.35rem 0.5rem;
-            display: block;
-            font-weight: 500;
-            transition: var(--transition-smooth);
-        }
-
-        .heatmap-cell-value:hover {
-            transform: scale(1.05);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-        }
-
-        .heatmap-table tfoot {
-            font-weight: 700;
-            background: rgba(255, 255, 255, 0.03);
-            border-top: 2px solid var(--panel-border);
-        }
-
-        .heatmap-table tfoot td {
-            padding: 0.75rem 1rem;
-            color: #fff;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .heatmap-empty {
-            color: var(--text-dark);
-            font-size: 0.8rem;
-            font-style: italic;
-        }
-
         /* Overlay loader (.loading-overlay/.spinner base: ui/app.css, #164) */
         .loading-overlay {
             width: 100%; height: 100%;
@@ -450,45 +323,6 @@
             transition: opacity 0.25s ease;
         }
         .loading-overlay.active { opacity: 1; pointer-events: all; }
-
-        /* Modal heat map cell details (.modal-overlay/.modal-box/.modal-title base: ui/app.css, #164) */
-        .modal-overlay {
-            width: 100%; height: 100%;
-        }
-        .modal-overlay.open {
-            display: flex;
-        }
-
-        .modal-box {
-            max-width: 600px;
-        }
-
-        .modal-close-btn {
-            position: absolute;
-            top: 1.25rem;
-            right: 1.25rem;
-            background: none;
-            border: none;
-            color: var(--text-dark);
-            cursor: pointer;
-            font-size: 1.2rem;
-            transition: var(--transition-smooth);
-        }
-        .modal-close-btn:hover {
-            color: var(--text-main);
-        }
-
-        .modal-title {
-            font-size: 1.2rem;
-            margin-bottom: 1.25rem;
-            color: #fff;
-        }
-
-        .modal-desc-text {
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            margin-bottom: 1rem;
-        }
 
         /* Custom Select component styling */
         .select-container-custom {
@@ -755,7 +589,6 @@
         var queryYear = parseInt(params.get('year'));
         var selectedMonth = !isNaN(queryMonth) ? queryMonth : (now.getMonth() + 1);
         var selectedYear = !isNaN(queryYear) ? queryYear : now.getFullYear();
-         // Holds list of calculated projection months dynamically
 
         // Charts references
         var barChartInstance = null;
@@ -768,7 +601,6 @@
         if (monthSelect) monthSelect.value = String(selectedMonth);
         if (yearSelect) yearSelect.value = String(selectedYear);
         var panelsLoading = document.getElementById('panels-loading');
-        var heatmapLoading = document.getElementById('heatmap-loading');
 
         // Money formatting — per currency, never blended (issue #174 fix). Every accumulator below
         // is keyed by currency; formatMultiCurrency renders each currency's own amount side by side
@@ -792,24 +624,6 @@
             if (!str) return '';
             return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
-
-        function openModal(id) {
-            document.getElementById(id).classList.add('open');
-        }
-
-        function closeModal(id) {
-            document.getElementById(id).classList.remove('open');
-        }
-
-        // Close modal on ESC key
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                const activeModal = document.querySelector('.modal-overlay.open');
-                if (activeModal) {
-                    closeModal(activeModal.id);
-                }
-            }
-        });
 
         // Toggle accordion drawer for category transactions
         function toggleCategoryAccordion(elementId) {
@@ -836,7 +650,6 @@
         // Bootstrap data fetch
         async function initDashboard() {
             if (panelsLoading) panelsLoading.classList.add('active');
-            if (heatmapLoading) heatmapLoading.classList.add('active');
             try {
                 // Fetch categories
                 const catsRes = await fetch('/api/categories');
@@ -850,7 +663,6 @@
                 console.error("Error initializing comparative dashboard:", err);
             } finally {
                 if (panelsLoading) panelsLoading.classList.remove('active');
-                if (heatmapLoading) heatmapLoading.classList.remove('active');
             }
         }
 
@@ -1302,281 +1114,6 @@
             document.getElementById('expense-categories-total').textContent = formatMultiCurrency(expTotalSum);
         }
 
-        // Render Recurring & Installment Heat Map
-        function renderHeatMap() {
-            // We use global projectionMonths array
-            const monthsNamesShort = {
-                1: 'Jan', 2: 'Fev', 3: 'Mar', 4: 'Abr', 5: 'Mai', 6: 'Jun',
-                7: 'Jul', 8: 'Ago', 9: 'Set', 10: 'Out', 11: 'Nov', 12: 'Dez'
-            };
-
-            const incBody = document.getElementById('heatmap-income-body');
-            const expBody = document.getElementById('heatmap-expense-body');
-
-            incBody.innerHTML = '';
-            expBody.innerHTML = '';
-
-            // Render table headers dynamically
-            const incHeadRow = document.getElementById('heatmap-income-header-row');
-            const expHeadRow = document.getElementById('heatmap-expense-header-row');
-            
-            const headerHtml = `
-                <th>Categoria</th>
-                ${projectionMonths.map(p => `<th>${monthsNamesShort[p.month]} ${String(p.year).substring(2)}</th>`).join('')}
-                <th>Total Projetado</th>
-            `;
-            if (incHeadRow) incHeadRow.innerHTML = headerHtml;
-            if (expHeadRow) expHeadRow.innerHTML = headerHtml;
-
-            // Group all transactions in the projectionMonths
-            // Row key: categoryId -> { categoryName, kind, monthValues: { "YYYY-MM": [] } }
-            const heatMatrix = {};
-
-            // Initialize all categories in the matrix
-            categories.forEach(c => {
-                heatMatrix[c.id] = {
-                    categoryId: c.id,
-                    categoryName: c.name,
-                    kind: c.kind,
-                    months: {}
-                };
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    heatMatrix[c.id].months[key] = [];
-                });
-            });
-
-            // Filter year transactions that fall in the projection range
-            allTransactions.forEach(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return;
-
-                if (!t.date || typeof t.date !== 'string') return;
-
-                const tDateObj = new Date(t.date + 'T12:00:00');
-                const tYear = tDateObj.getFullYear();
-                const tMonth = tDateObj.getMonth() + 1; // 1-indexed
-
-                // Check if this month/year matches any of the projection months
-                const isInProjection = projectionMonths.some(p => p.month === tMonth && p.year === tYear);
-                if (!isInProjection) return;
-
-                const catId = t.categoryId || 'cat-none';
-                if (!heatMatrix[catId]) {
-                    // Fallback create category
-                    heatMatrix[catId] = {
-                        categoryId: catId,
-                        categoryName: t.categoryName || 'Sem Categoria',
-                        kind: t.type === 'income' ? 'income' : 'expense',
-                        months: {}
-                    };
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        heatMatrix[catId].months[key] = [];
-                    });
-                }
-
-                const key = `${tYear}-${tMonth}`;
-                heatMatrix[catId].months[key].push(t);
-            });
-
-            // Determine max cell value to calculate color opacity relative range (heat map effect)
-            let maxCellValue = 100; // default min divisor
-            Object.values(heatMatrix).forEach(row => {
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    const sum = row.months[key].reduce((acc, t) => acc + t.amount, 0);
-                    if (sum > maxCellValue) {
-                        maxCellValue = sum;
-                    }
-                });
-            });
-
-            // Accumulators for column totals
-            const colSums = {};
-            projectionMonths.forEach(p => {
-                const key = `${p.year}-${p.month}`;
-                colSums[key] = { income: 0, expense: 0 };
-            });
-            let totalIncomeSum = 0;
-            let totalExpenseSum = 0;
-            let hasIncomeData = false;
-            let hasExpenseData = false;
-
-            // Render Rows
-            Object.values(heatMatrix).forEach(row => {
-                // Calculate row total sum
-                let rowTotal = 0;
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    rowTotal += row.months[key].reduce((acc, t) => acc + t.amount, 0);
-                });
-
-                // Skip category row if it has no recurrings/installments in these months
-                if (rowTotal === 0) return;
-
-                // Update column sums
-                if (row.kind === 'income') {
-                    hasIncomeData = true;
-                    totalIncomeSum += rowTotal;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        colSums[key].income += row.months[key].reduce((acc, t) => acc + t.amount, 0);
-                    });
-                } else {
-                    hasExpenseData = true;
-                    totalExpenseSum += rowTotal;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        colSums[key].expense += row.months[key].reduce((acc, t) => acc + t.amount, 0);
-                    });
-                }
-
-                const tr = document.createElement('tr');
-                
-                // Column 1: Category Name
-                let cellsHtml = `<td>${escapeHtml(row.categoryName)}</td>`;
-
-                // Columns: Months
-                projectionMonths.forEach(p => {
-                    const key = `${p.year}-${p.month}`;
-                    const monthTxs = row.months[key];
-                    const sum = monthTxs.reduce((acc, t) => acc + t.amount, 0);
-
-                    if (sum === 0) {
-                        cellsHtml += `<td class="heatmap-empty">-</td>`;
-                    } else {
-                        // Calculate opacity relative to max value in grid
-                        const opacity = Math.min(1, Math.max(0.1, sum / maxCellValue));
-                        const bgColor = row.kind === 'income' 
-                            ? `rgba(16, 185, 129, ${opacity})` 
-                            : `rgba(244, 63, 94, ${opacity})`;
-                        
-                        const textColor = opacity > 0.65 ? '#fff' : 'var(--text-main)';
-                        
-                        const cellId = `hc-${row.categoryId}-${key}`;
-                        
-                        cellsHtml += `
-                            <td style="padding:0.4rem;">
-                                <span class="heatmap-cell-value" id="${cellId}" 
-                                      style="background:${bgColor}; color:${textColor};" 
-                                      onclick="showHeatmapCellDetails('${row.categoryId}', ${p.month}, ${p.year}, '${escapeJsAttr(row.categoryName)}')">
-                                    ${formatCurrency(sum, DEFAULT_CURRENCY)}
-                                </span>
-                            </td>
-                        `;
-                    }
-                });
-
-                // Row Total
-                cellsHtml += `<td>${formatCurrency(rowTotal, DEFAULT_CURRENCY)}</td>`;
-                tr.innerHTML = cellsHtml;
-
-                if (row.kind === 'income') {
-                    incBody.appendChild(tr);
-                } else {
-                    expBody.appendChild(tr);
-                }
-            });
-
-            // Fallback for empty tables
-            const colspan = projectionMonths.length + 2;
-            if (incBody.innerHTML === '') {
-                incBody.innerHTML = `<tr><td colspan="${colspan}" class="heatmap-empty" style="text-align:center;">Nenhuma receita recorrente/parcelada ativa no semestre.</td></tr>`;
-            }
-            if (expBody.innerHTML === '') {
-                expBody.innerHTML = `<tr><td colspan="${colspan}" class="heatmap-empty" style="text-align:center;">Nenhuma despesa recorrente/parcelada ativa no semestre.</td></tr>`;
-            }
-
-            // Render Footers with Column Totals
-            const incFoot = document.getElementById('heatmap-income-foot');
-            if (incFoot) {
-                if (!hasIncomeData) {
-                    incFoot.innerHTML = '';
-                } else {
-                    let cellsHtml = `<td style="text-align:left; font-weight:700;">TOTAL</td>`;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        cellsHtml += `<td style="font-weight:700; color:var(--income-color);">${formatCurrency(colSums[key].income, DEFAULT_CURRENCY)}</td>`;
-                    });
-                    cellsHtml += `<td style="font-weight:700; color:var(--income-color);">${formatCurrency(totalIncomeSum, DEFAULT_CURRENCY)}</td>`;
-                    incFoot.innerHTML = `<tr>${cellsHtml}</tr>`;
-                }
-            }
-
-            const expFoot = document.getElementById('heatmap-expense-foot');
-            if (expFoot) {
-                if (!hasExpenseData) {
-                    expFoot.innerHTML = '';
-                } else {
-                    let cellsHtml = `<td style="text-align:left; font-weight:700;">TOTAL</td>`;
-                    projectionMonths.forEach(p => {
-                        const key = `${p.year}-${p.month}`;
-                        cellsHtml += `<td style="font-weight:700; color:var(--expense-color);">${formatCurrency(colSums[key].expense, DEFAULT_CURRENCY)}</td>`;
-                    });
-                    cellsHtml += `<td style="font-weight:700; color:var(--expense-color);">${formatCurrency(totalExpenseSum, DEFAULT_CURRENCY)}</td>`;
-                    expFoot.innerHTML = `<tr>${cellsHtml}</tr>`;
-                }
-            }
-        }
-
-        // Show projected details inside modal on cell click
-        function showHeatmapCellDetails(categoryId, month, year, categoryName) {
-            const monthsNames = {
-                1: 'Janeiro', 2: 'Fevereiro', 3: 'Março', 4: 'Abril', 5: 'Maio', 6: 'Junho',
-                7: 'Julho', 8: 'Agosto', 9: 'Setembro', 10: 'Outubro', 11: 'Novembro', 12: 'Dezembro'
-            };
-
-            const title = document.getElementById('modal-details-title');
-            const subtitle = document.getElementById('modal-details-subtitle');
-            const body = document.getElementById('modal-details-table-body');
-
-            title.textContent = "Detalhamento de Projeções";
-            subtitle.textContent = `Categoria: ${categoryName} | Mês: ${monthsNames[month]} de ${year}`;
-            body.innerHTML = '';
-
-            // Filter year transactions in state
-            const currentMonthStr = `${year}-${String(month).padStart(2, '0')}`;
-            const matches = allTransactions.filter(t => {
-                // Ignore all transfers (including bill payments)
-                if (t.type === 'transfer') return false;
-                
-                const catMatch = t.categoryId === categoryId || (!t.categoryId && categoryId === 'cat-none');
-                return catMatch && t.date && t.date.startsWith(currentMonthStr);
-            });
-
-            matches.sort((a,b) => a.date.localeCompare(b.date));
-
-            matches.forEach(t => {
-                const tr = document.createElement('tr');
-                const dtObj = new Date(t.date + 'T12:00:00');
-                const dtFmt = dtObj.toLocaleDateString('pt-BR');
-
-                tr.innerHTML = `
-                    <td style="padding:0.5rem 0.75rem;">${dtFmt}</td>
-                    <td style="padding:0.5rem 0.75rem; font-weight:500;">${escapeHtml(t.description)}</td>
-                    <td style="padding:0.5rem 0.75rem;">${escapeHtml(t.accountName)}</td>
-                    <td style="padding:0.5rem 0.75rem; text-align:right; font-weight:700; color:${t.type === 'income' ? 'var(--income-color)' : 'var(--text-main)'}">
-                        ${t.type === 'income' ? '+' : '-'} ${formatCurrency(t.amount, DEFAULT_CURRENCY)}
-                    </td>
-                `;
-                body.appendChild(tr);
-            });
-
-            openModal('modal-cell-details');
-        }
-
-        // JS escaping helper
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). JS-escaping backslash+quote
-        // alone is not enough: the outer onclick="..." attribute is double-quoted, and the HTML
-        // parser (which finds the attribute's closing quote before any JS is parsed) doesn't
-        // understand a JS \" escape — a raw '"' still ends the attribute early. HTML-escaping the
-        // JS-escaped result closes that gap too.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
 
         // Load bootstrap - try direct execution first, and bind to onload as fallback.
         // Locale must resolve before the first render: formatCurrency reads currentLocale, and
