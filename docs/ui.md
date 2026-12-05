@@ -474,9 +474,10 @@ A write whose outcome can be unknown carries a token (`discriminator`) so a rese
 bill payment is kept per bill (`window.pattyCardsPay`, `sessionStorage` key `patty.cards.payAttempts`). An added
 purchase is kept per card in its own namespace (`window.pattyCardsPurchase`, key `patty.cards.purchaseAttempts`): the
 attempt is the token plus the submitted values, saved before the request is sent. Only a reply that says what happened settles it: a 2xx, or a refusal whose
-error code is deterministic (`validation`, `duplicate_name`, `category_kind_mismatch`, any `unknown_*` or
-`ambiguous_*`); the next opening of the form then mints a new token. Everything else keeps it: no reply, a 5xx, a 409
-(`conflict` or any other code) and a 429. The next opening of the form for that card restores the values, reuses the
+error is deterministic (`validation` without a remedy hint, `duplicate_name`, `category_kind_mismatch`, any `unknown_*`
+or `ambiguous_*`); the next opening of the form then mints a new token. Everything else keeps it: no reply, a 5xx, a 409
+(`conflict` or any other code), a 429 and a `validation` that carries a hint (another operation fixes it, e.g. a paid
+bill, so it depends on state). The next opening of the form for that card restores the values, reuses the
 token and notes that the last attempt may already be recorded and sending it again will not duplicate it, naming the
 bill it stays on (for example "August 2026"). A kept purchase is read-only until "New purchase". An automatic bill cycle is resolved on the client, with the server's rule and the card's closing day at that
 moment, and pinned at the first send, so a changed closing day cannot move a resend to another bill. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.

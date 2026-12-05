@@ -4,6 +4,7 @@ import { billPeriodFor } from '../../../src/logic/bill.js';
 import { billErrors } from '../../../src/models/bill.js';
 import { cardErrors, CreditCardSchema } from '../../../src/models/credit-card.js';
 import { ambiguous, conflict, notFound, validation } from '../../../src/models/error.js';
+import { withRouteHint } from '../../../src/diplomat/http/remedy.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
 import { contract, PATH, STATUS } from './api-contract.js';
 import {
@@ -543,6 +544,21 @@ describe('cards.html sends only what its routes take', () => {
     const tokens = api.writes.map((request) => (request.body as { discriminator?: string }).discriminator);
     expect(new Set(tokens).size).toBe(1);
     expect(api.writes).toHaveLength(3);
+    expect(messagesOf(fragment).at(-1)).toBe(
+      fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
+    );
+  });
+
+  it('a validation that names another operation depends on state: the attempt is kept for its resend', async () => {
+    const { fragment, api } = pageWith('en-US');
+    await addPurchase(fragment);
+    api.refuse('POST', PATH.purchases, STATUS.unprocessable, withRouteHint(cardErrors.paidBillImmutable));
+    await reopen(fragment);
+    expect(await keptAfter(fragment)).toEqual({ shown: true, locked: true });
+    api.serve('POST', PATH.purchases, CARD_PURCHASE_REPLAY, STATUS.ok);
+    await fragment.sandbox.cardsPage.handleAddTxSubmit(submit);
+    const tokens = api.writes.map((request) => (request.body as { discriminator?: string }).discriminator);
+    expect(new Set(tokens).size).toBe(1);
     expect(messagesOf(fragment).at(-1)).toBe(
       fill(tableOf(fragment, 'en').toast_purchase_replayed as string, { description: 'Groceries' }),
     );

@@ -2500,14 +2500,18 @@ window.cardsPage = {
             [CODE.conflict]: wordsOf('error_conflict', noValues)
         };
 
-        // Only a reply that says nothing was recorded settles a purchase attempt: a success, or a refusal whose code is
-        // deterministic (the same request would be refused again). No reply, a server error, a conflict or any other
-        // code leaves it unknown, so the attempt is kept and resent as it was.
-        const SETTLING_PURCHASE_CODES = new Set([CODE.validation, CODE.duplicateName, CODE.categoryKindMismatch]);
+        // Only a reply that says nothing was recorded settles a purchase attempt: a success, or a refusal that the same
+        // request would meet again. No reply, a server error, a conflict or any other code leaves it unknown, and so
+        // does a validation that carries a hint: it is fixed by another operation (a paid bill needs its payment
+        // reverted), so it depends on state and a resend may have been recorded before it.
+        const SETTLING_PURCHASE_CODES = new Set([CODE.duplicateName, CODE.categoryKindMismatch]);
         const SETTLING_CODE_PREFIXES = ['unknown_', 'ambiguous_'];
-        const settlesPurchase = (code) =>
-            SETTLING_PURCHASE_CODES.has(code) ||
-            (typeof code === 'string' && SETTLING_CODE_PREFIXES.some((prefix) => code.startsWith(prefix)));
+        const isStateDependentValidation = (error) => error.code === CODE.validation && Object.hasOwn(error, 'hint');
+        const settlesPurchase = (error) =>
+            error.code === CODE.validation
+                ? !isStateDependentValidation(error)
+                : SETTLING_PURCHASE_CODES.has(error.code) ||
+                  (typeof error.code === 'string' && SETTLING_CODE_PREFIXES.some((prefix) => error.code.startsWith(prefix)));
 
         const refusalText = (res, fallbackKey) =>
             window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t(fallbackKey) });
@@ -2569,8 +2573,8 @@ window.cardsPage = {
         // Reads the refusal once: its code decides whether the attempt is over, and its words become the message.
         async function refuseAttempt(res, cardId, token) {
             const body = await Promise.resolve(res.json()).catch(() => ({}));
-            const code = body && body.error && body.error.code;
-            if (settlesPurchase(code)) clearUnfinishedPurchase(cardId, token);
+            const error = (body && body.error) || {};
+            if (settlesPurchase(error)) clearUnfinishedPurchase(cardId, token);
             return refusalText({ json: () => Promise.resolve(body) }, 'purchase_create_fallback');
         }
 
