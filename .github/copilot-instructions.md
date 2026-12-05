@@ -124,5 +124,5 @@ Read the file itself before generating code; update it in the same change that a
 | `docs/demo.md` | The sample-data demo instance. |
 | `docs/mcp-tools.md`, `docs/mcp-clients.md` | MCP tool contract (every new tool: schema, error codes, example); connecting clients. |
 | `docs/ui.md`, `docs/releasing.md` | The `/ui` surface; release and distribution. |
-| `docs/process/workflow.md` | How a change goes from design to release: roles, the review checks, when to stop. The verifier agents are in `.claude/agents/`, run together by `/patty-review`. |
+| `docs/process/workflow.md` | How a change goes from design to release: roles, the review checks, when to stop. The verifier agents are in `.claude/agents/`, run together by `/patty-review`; `/patty-orchestrate` runs a whole branch (subagent build, verifier rounds, one deep review). |
 | `docs/adr/`, `docs/designs/` | An ADR is a cross-cutting, hard-to-reverse decision (write it with the `engineering:architecture` skill); never contradict an accepted one without a new one. A feature (a capability and how it is built) gets a design in `docs/designs/` (format in its README); its status line moves with its change. |

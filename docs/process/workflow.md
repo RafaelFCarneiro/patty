@@ -41,6 +41,13 @@ The loop every change goes through, who does each step, and when to stop. The ru
     environment and restarts the clients.
 12. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
 
+**Orchestrated branches.** A branch can instead run as one `/goal` session in its own worktree: `/patty-orchestrate`
+plus the implementation brief, on Opus in auto mode. A Sonnet subagent implements, `/patty-review` clears it in
+relayed rounds, and the session reviews the final diff once and pushes a clean branch; the planner still reviews the
+pushed branch cold. Use it for a branch that needs judgment along the way (a contract across many routes, a design
+step, a write path); run mechanical work the verifiers already cover well as the plain loop above
+(`.claude/skills/patty-orchestrate/SKILL.md`).
+
 ## Working in worktrees
 
 Each task gets its own worktree, created from the latest `main` and removed once its PR is merged, so branches never
