@@ -8,8 +8,9 @@ The loop every change goes through, who does each step, and when to stop. The ru
 | Role | Who | Does |
 |---|---|---|
 | **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; answers review summaries marked "needs a closer look"; checks the release on the local instance |
-| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA |
-| **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
+| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
+| **Orchestrator** | A Claude Code session on Opus in auto mode, running `/patty-orchestrate` under `/goal` (optional, per branch) | Starts the Sonnet implementer as a subagent; relays `/patty-review` rounds to it; writes one deep review of the final diff; pushes the branch. Never edits code, never opens the PR |
+| **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner and the orchestrator), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
 | **Maintainer** | Rafael Carneiro | Validates designs, carries prompts between sessions, creates branches and PRs, merges, approves releases, decides scope |
 
@@ -40,6 +41,14 @@ The loop every change goes through, who does each step, and when to stop. The ru
 11. **Release.** When the merge produces a version, the maintainer approves the staged npm version and the `release`
     environment and restarts the clients.
 12. **Live check.** The planner checks the released version against the local instance (tools and dashboards).
+
+**Orchestrated branches.** Steps 4 and 5 can instead run as one `/goal` session in the branch's own worktree:
+`/patty-orchestrate` plus the implementation brief, on Opus in auto mode. A Sonnet subagent implements,
+`/patty-review` clears it in relayed rounds, and the session reviews the final diff once and pushes a clean branch;
+the planner still reviews the pushed branch cold (from the diff, not the session's reports), and the maintainer opens
+the PR as usual. Use it for a branch that needs judgment along the way (a contract across many routes, a design step,
+a write path); run mechanical work the verifiers already cover well as the plain loop above. Its own stop rules and
+the review it writes are in `.claude/skills/patty-orchestrate/SKILL.md`.
 
 ## Working in worktrees
 
@@ -89,3 +98,5 @@ Review findings are fixed when they are correctness, data or contract issues. On
 an edge case that the server rules already bound (a duplicate limited by "cannot exceed what remains", a stale
 answer covered by `PATTY.current()`), answer it in the thread with the bound and merge. A recurring class of finding
 is fixed once, in the shell or a shared rule, not per call site.
+
+An orchestrated branch's own stop rules are in `.claude/skills/patty-orchestrate/SKILL.md` § Stop and report instead.
