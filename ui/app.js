@@ -9,6 +9,34 @@
 (function () {
   'use strict';
 
+  // Everything a dashboard keeps in sessionStorage lives under this prefix. Signing out wipes it, so the next person
+  // on the tab inherits no attempt, description or amount (the sign-in pages do the same on load).
+  var SESSION_KEY_PREFIX = 'patty.';
+  var LOGOUT_FORM_CLASS = 'sidebar-logout';
+
+  function clearSessionState() {
+    try {
+      Object.keys(sessionStorage)
+        .filter(function (key) {
+          return key.indexOf(SESSION_KEY_PREFIX) === 0;
+        })
+        .forEach(function (key) {
+          sessionStorage.removeItem(key);
+        });
+    } catch {
+      // Storage that cannot be read holds nothing to inherit.
+    }
+  }
+
+  document.addEventListener(
+    'submit',
+    function (event) {
+      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS))
+        clearSessionState();
+    },
+    true,
+  );
+
   window.addEventListener('error', function (e) {
     showDiagnosticError(e.error ? e.error.message + '\n' + e.error.stack : e.message);
   });
@@ -292,6 +320,54 @@
       .then(syncLanguage);
   }
 
+  // The codes an API refusal carries in `error.code`; a page keys its words by these names.
+  var ERROR_CODE = Object.freeze({
+    conflict: 'conflict',
+    duplicateName: 'duplicate_name',
+    inUse: 'in_use',
+    validation: 'validation',
+    categoryKindMismatch: 'category_kind_mismatch',
+    unknownAccount: 'unknown_account',
+    ambiguousAccount: 'ambiguous_account',
+    unknownCard: 'unknown_card',
+    ambiguousCard: 'ambiguous_card',
+    unknownCategory: 'unknown_category',
+    ambiguousCategory: 'ambiguous_category',
+    unknownSubCategory: 'unknown_sub_category',
+    ambiguousSubCategory: 'ambiguous_sub_category',
+    unknownDashboard: 'unknown_dashboard',
+    unknownTransaction: 'unknown_transaction',
+    unknownBill: 'unknown_bill',
+  });
+
+  function isNonBlankText(part) {
+    return typeof part === 'string' && part.trim() !== '';
+  }
+
+  // The words of a refused request: the page's own words for the error's code, else the reasons the server gives (its
+  // issues, then its hint), else the page's generic words. `words` maps a code to a function of the error body.
+  function describeRefusal(res, options) {
+    return Promise.resolve(res.json())
+      .catch(function () {
+        return {};
+      })
+      .then(function (body) {
+        var error = (body && body.error) || {};
+        var words = options.words || {};
+        if (
+          typeof error.code === 'string' &&
+          Object.hasOwn(words, error.code) &&
+          typeof words[error.code] === 'function'
+        ) {
+          return words[error.code](error);
+        }
+        var issues = Object.hasOwn(error, 'issues') && Array.isArray(error.issues) ? error.issues : [];
+        var hint = Object.hasOwn(error, 'hint') ? error.hint : undefined;
+        var reasons = issues.concat([hint]).filter(isNonBlankText);
+        return reasons.length > 0 ? reasons.join(' ') : options.fallback;
+      });
+  }
+
   // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
   // and a missing value is EMPTY_VALUE, never a 0 or a 1970 date. Every member reads the current
   // locale and base currency when called, so a reference a fragment holds stays correct after a setting changes.
@@ -311,6 +387,8 @@
         };
       },
       i18n: createI18n,
+      errorCode: ERROR_CODE,
+      refusal: describeRefusal,
       escapeHtml: escapeHtml,
       toast: showToast,
       get baseCurrency() {

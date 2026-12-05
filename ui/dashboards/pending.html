@@ -1044,6 +1044,8 @@
             </div>
             <form id="form-confirm-tx" onsubmit="pendingPage.handleConfirmSubmit(event)">
                 <input type="hidden" id="confirm-tx-id">
+                <input type="hidden" id="confirm-tx-listed-date">
+                <input type="hidden" id="confirm-tx-listed-amount">
                 <div class="form-group">
                     <label data-i18n="label_entry">Entry</label>
                     <div id="confirm-tx-desc" style="font-weight:600; font-size:1.1rem; color:#fff;">-</div>
@@ -1148,7 +1150,10 @@ const TRANSLATIONS = {
         toast_delete_error: "Error deleting the transaction: {message}",
         toast_network_error: "Network error. Try again.",
         error_confirm_fallback: "Could not confirm the transaction.",
-        error_delete_fallback: "Could not delete the transaction."
+        error_unknown: "This transaction no longer exists.",
+        error_conflict: "The transaction changed at the same time. Try again.",
+        error_delete_fallback: "Could not delete the transaction.",
+
     },
     pt: {
         pending_title: "Transações Pendentes",
@@ -1223,7 +1228,10 @@ const TRANSLATIONS = {
         toast_delete_error: "Erro ao excluir a transação: {message}",
         toast_network_error: "Erro de rede. Tente novamente.",
         error_confirm_fallback: "Não foi possível confirmar a transação.",
-        error_delete_fallback: "Não foi possível excluir a transação."
+        error_unknown: "Esta transação não existe mais.",
+        error_conflict: "A transação foi alterada ao mesmo tempo. Tente novamente.",
+        error_delete_fallback: "Não foi possível excluir a transação.",
+
     },
     es: {
         pending_title: "Transacciones Pendientes",
@@ -1298,7 +1306,10 @@ const TRANSLATIONS = {
         toast_delete_error: "Error al eliminar la transacción: {message}",
         toast_network_error: "Error de red. Inténtelo de nuevo.",
         error_confirm_fallback: "No se pudo confirmar la transacción.",
-        error_delete_fallback: "No se pudo eliminar la transacción."
+        error_unknown: "Esta transacción ya no existe.",
+        error_conflict: "La transacción cambió al mismo tiempo. Inténtalo de nuevo.",
+        error_delete_fallback: "No se pudo eliminar la transacción.",
+
     }
 };
 
@@ -1919,6 +1930,8 @@ function closeModal(id) {
 
 async function confirmTx(id, description, date, amount) {
     document.getElementById('confirm-tx-id').value = id;
+    document.getElementById('confirm-tx-listed-date').value = date;
+    document.getElementById('confirm-tx-listed-amount').value = amount;
     document.getElementById('confirm-tx-desc').textContent = description;
 
     const dateInput = document.getElementById('confirm-tx-date');
@@ -1937,10 +1950,21 @@ async function confirmTx(id, description, date, amount) {
     openModal('modal-confirm-tx');
 }
 
-// Message of a refused write: the server's own, else the page's wording for it.
-async function refusalMessage(res, fallbackKey) {
-    const body = await res.json().catch(() => ({}));
-    return (body && body.error && body.error.message) || text.t(fallbackKey);
+const CODE = window.PATTY.errorCode;
+const REFUSALS = {
+    [CODE.unknownTransaction]: () => text.t('error_unknown'),
+    [CODE.conflict]: () => text.t('error_conflict')
+};
+
+const refusalMessage = (res, fallbackKey) =>
+    window.PATTY.refusal(res, { words: REFUSALS, fallback: text.t(fallbackKey) });
+
+// Only what the user changed is sent: the API refuses an amount or a date on a transfer even when unchanged.
+function confirmBody(date, amount, listed) {
+    return {
+        ...(date && date !== listed.date ? { date } : {}),
+        ...(Number.isFinite(amount) && amount !== listed.amount ? { amount } : {}),
+    };
 }
 
 async function handleConfirmSubmit(e) {
@@ -1950,6 +1974,10 @@ async function handleConfirmSubmit(e) {
     const description = document.getElementById('confirm-tx-desc').textContent;
     const date = document.getElementById('confirm-tx-date').value;
     const amount = parseFloat(document.getElementById('confirm-tx-amount').value);
+    const listed = {
+        date: document.getElementById('confirm-tx-listed-date').value,
+        amount: Number(document.getElementById('confirm-tx-listed-amount').value)
+    };
 
     closeModal('modal-confirm-tx');
     tableLoading.classList.add('active');
@@ -1958,7 +1986,7 @@ async function handleConfirmSubmit(e) {
         const res = await fetch(`/api/transactions/${encodeURIComponent(id)}/confirm`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date, amount })
+            body: JSON.stringify(confirmBody(date, amount, listed))
         });
 
         if (!res.ok) {

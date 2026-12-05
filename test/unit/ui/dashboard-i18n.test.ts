@@ -1,14 +1,25 @@
+import { validation } from '../../../src/models/error.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES, LEGACY_PAGES, loadFragment, makeStubElement, type MarkupNode } from './fragment-sandbox.js';
+import { parsedError, STATUS } from './api-contract.js';
+import {
+  LANGUAGES,
+  LEGACY_PAGES,
+  loadFragment,
+  makeStubElement,
+  type MarkupNode,
+  submit,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 const TABLE_LANGUAGES = LANGUAGES.map(([, key]) => key);
 const distinctIn = async (read: (tag: string) => Promise<string> | string) =>
   new Set(await Promise.all(LANGUAGES.map(([tag]) => read(tag)))).size;
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-type Fragment = ReturnType<typeof loadFragment>;
 type Init = { method?: string; body?: string };
 type Sent = { method: string; url: string; body?: unknown };
 const accepted = () => Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
@@ -752,7 +763,6 @@ describe('tags.html and dashboards.html answer every action in the page language
   const refused = { ok: false, status: 500, json: () => Promise.resolve({ error: { code: 'internal' } }) };
   const accepted = { ok: true, json: () => Promise.resolve({ html: '<p>x</p>' }) };
   const offline = () => Promise.reject(new Error('offline'));
-  const submit = { preventDefault() {} };
 
   type Action = {
     page: string;
@@ -944,7 +954,6 @@ describe('tags.html and dashboards.html answer every action in the page language
     return fragment;
   };
   const subjectOf = (action: Action) => (action.page === 'tags' ? 'work' : 'overview');
-  const messagesOf = (fragment: ReturnType<typeof loadFragment>) => fragment.toasts.map((toast) => toast.message);
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$page: $name shows its toast in the page language', async (action) => {
@@ -1089,7 +1098,7 @@ describe('tags.html and dashboards.html answer every action in the page language
 
 describe('a request that outlives its page keeps that page’s own words', () => {
   const answerLate = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
-  const messagesOf = (toasts: { message: string }[]) => toasts.map((toast) => toast.message);
+  const messagesOfToasts = (toasts: { message: string }[]) => toasts.map((toast) => toast.message);
 
   it.each([
     ['tags', 'en-US', 'en'],
@@ -1108,10 +1117,10 @@ describe('a request that outlives its page keeps that page’s own words', () =>
       replaceWith(next);
       await pending;
 
-      expect(messagesOf(toasts)).toEqual([
+      expect(messagesOfToasts(toasts)).toEqual([
         scope.TRANSLATIONS[language].toast_charge_deleted.replace('{description}', 'Coffee'),
       ]);
-      expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
+      expect(messagesOfToasts(toasts)[0]).not.toMatch(/^toast_/);
     },
   );
 
@@ -1127,8 +1136,10 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     replaceWith('dashboards');
     await pending;
 
-    expect(messagesOf(toasts)).toEqual([scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank')]);
-    expect(messagesOf(toasts)[0]).not.toMatch(/^toast_/);
+    expect(messagesOfToasts(toasts)).toEqual([
+      scope.TRANSLATIONS.pt.toast_payment_recorded.replace('{card}', 'Nubank'),
+    ]);
+    expect(messagesOfToasts(toasts)[0]).not.toMatch(/^toast_/);
   });
 
   it('budget: a load failing after both other dashboards ran leaves the page untouched, in its own words', async () => {
@@ -1401,8 +1412,14 @@ describe('overview.html and pending.html answer every action in the page languag
       status: 409,
       json: () => (message ? Promise.resolve({ error: { message } }) : Promise.reject(new Error('not json'))),
     });
+  // A validation refusal as the API sends it: the reasons travel as `issues`, never as a `message`.
+  const refusedWithIssue = (issue: string) => () =>
+    Promise.resolve({
+      ok: false,
+      status: STATUS.unprocessable,
+      json: () => Promise.resolve(parsedError(STATUS.unprocessable, validation([issue]))),
+    });
   const offline = () => Promise.reject(new Error('offline'));
-  const submit = { preventDefault() {} };
 
   type Action = {
     page: 'overview' | 'pending';
@@ -1419,8 +1436,6 @@ describe('overview.html and pending.html answer every action in the page languag
   // The write itself answers `answer`; everything the page asks for afterwards answers an empty list.
   const answering = (write: Action['answer']) => (url: string, init?: { method?: string }) =>
     init?.method ? write(url, init) : accepted();
-  const fill = (text: string, values: Record<string, string>) =>
-    Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), text);
 
   const CONFIRM_URL = `/api/transactions/${TX_ID}/confirm`;
   const MODAL_INPUTS = { id: TX_ID, date: PENDING_DAY, amount: '12.5' };
@@ -1465,7 +1480,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'overview',
       name: 'confirm refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: confirmOverview,
       request: overviewConfirmRequest,
       expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),
@@ -1501,7 +1516,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'confirm refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: confirmPending,
       request: pendingConfirmRequest,
       expected: (t) => fill(t.toast_confirm_error as string, { message: REFUSAL }),
@@ -1546,7 +1561,7 @@ describe('overview.html and pending.html answer every action in the page languag
     {
       page: 'pending',
       name: 'delete refused with a server message',
-      answer: refusedWith(REFUSAL),
+      answer: refusedWithIssue(REFUSAL),
       run: deletePending,
       request: deleteRequest,
       expected: (t) => fill(t.toast_delete_error as string, { message: REFUSAL }),
@@ -1579,7 +1594,6 @@ describe('overview.html and pending.html answer every action in the page languag
     fragment.sandbox.fetch = fetch;
     return { ...fragment, requested, writes };
   };
-  const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 
   describe.each(LANGUAGES)('in %s', (tag, key) => {
     it.each(ACTIONS)('$page: $name sends its request and shows its toast in the page language', async (action) => {

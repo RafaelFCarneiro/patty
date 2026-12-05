@@ -241,8 +241,8 @@ every guide class against `ui/app.css`):
   reachable.
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
-  `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, escapeHtml,
-  toast, current }`; the formatters are all `Intl` with that tag.
+  `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, errorCode,
+  refusal, escapeHtml, toast, current }`; the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
@@ -275,6 +275,12 @@ every guide class against `ui/app.css`):
     the shell's one toast container (`#shell-toast-container`, styled by `app.css`; a silent no-op if the page has no
     such container) and dismisses it after a few
     seconds, so it shows whichever dashboard is on screen when a write completes.
+  - `window.PATTY.refusal(res, { words, fallback })` returns a Promise of the text for a refused request. The reply is
+    `{ error: { code, … } }` and has no `message`; the text is the page's words for `error.code` (`words` maps
+    `window.PATTY.errorCode.<name>` to a function of the error, so the values it fills stay in the page), else the
+    server's issues followed by its hint, else `fallback` (already translated). `window.PATTY.errorCode` names the codes
+    a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
+    one), and a code the shell names must be one the API sends.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
   (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
@@ -462,6 +468,21 @@ currency `<select>`s from `window.__appCurrencies` (sorted, code plus symbol): t
 `DEFAULT_CURRENCY`, the edit form (read-only) shows the card's own currency, and every fallback is
 `DEFAULT_CURRENCY`.
 
+## Write attempts in `cards.html`
+
+A write whose outcome can be unknown carries a token (`discriminator`) so a resend is the same write. An unfinished
+bill payment is kept per bill (`window.pattyCardsPay`, `sessionStorage` key `patty.cards.payAttempts`). An added
+purchase is kept per card in its own namespace (`window.pattyCardsPurchase`, key `patty.cards.purchaseAttempts`): the
+attempt is the token plus the submitted values, saved before the request is sent. Only a reply that says what happened settles it: a 2xx, or a 4xx refusal other than 409 and 429 (the status decides
+first, whatever the body says) whose error is deterministic (`validation` without a remedy hint, `duplicate_name`, `category_kind_mismatch`, any `unknown_*`
+or `ambiguous_*`); the next opening of the form then mints a new token. Everything else keeps it: no reply, a 5xx, a 409
+(`conflict` or any other code), a 429 and a `validation` that carries a hint (another operation fixes it, e.g. a paid
+bill, so it depends on state). The next opening of the form for that card restores the values, reuses the
+token and notes that the last attempt may already be recorded and sending it again will not duplicate it, naming the
+bill it stays on (for example "August 2026"). A kept purchase is read-only until "New purchase". An automatic bill cycle is resolved on the client, with the server's rule and the card's closing day as loaded at the
+first send, and pinned at the first send, so a changed closing day cannot move a resend to another bill. The form for another card, or the "New purchase" button of a restored form, starts empty with a new token.
+A kept purchase names its card by the name the card has at the resend, since the server keys it by card id. Kept attempts hold what was typed, so the shell's logout form clears every `patty.` key of `sessionStorage` when it is submitted; a tab that leaves without signing out (an expired session) keeps them until the tab closes. Storage that is unavailable falls back to memory, which survives the page being navigated away from and back.
+
 ## Dashboard text and the PATTY language
 
 Every visible string of a bundled dashboard comes from its i18n table (`data-i18n`, `data-i18n-placeholder`, or
@@ -474,3 +495,15 @@ its own page's words.
 titles, on literals passed to `toast`/`confirm`/`alert` or assigned to `textContent`/`innerHTML`, and on
 Portuguese-only words or accents outside the table. Every dashboard not in `LEGACY_PAGES` (exported from
 `test/unit/ui/fragment-sandbox.ts`) passes it, and that list only shrinks.
+
+A page words a refusal of its own writes through `window.PATTY.refusal` (the `window.PATTY.refusal` bullet of the shell section).
+
+### The API-contract guard
+
+`test/unit/ui/api-contract.ts` runs each bundled dashboard against the route definitions the server mounts. Every
+request a page sends is checked against its route's input schema (body with no extra field and no missing required
+one, query, path parameters), every field a page reads from an answer against the route's output schema, and every
+refusal is built from the real error schemas, so a test never restates the API. A read of an error body is held to the
+shapes that parse that very body (`error.query` on a `conflict` is a violation). Each page's test asserts
+`violations()` is empty after the actions it drives; fixtures are parsed from the output schemas
+(`test/unit/ui/api-examples.ts`).

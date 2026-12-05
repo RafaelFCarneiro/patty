@@ -1,27 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { CategorySchema, SubCategorySchema } from '../../../src/models/category.js';
-import * as wireInCategories from '../../../src/wire/in/categories.js';
-import { DeletedOut } from '../../../src/wire/out/common.js';
-import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
-import { LANGUAGES, loadFragment, makeStubElement, type StubElement } from './fragment-sandbox.js';
+import {
+  type CategoryReferences,
+  CategorySchema,
+  categoryErrors,
+  SubCategorySchema,
+} from '../../../src/models/category.js';
+import { ambiguous, notFound, validation } from '../../../src/models/error.js';
+import { SHARED_DEFAULT_READ_ONLY_MESSAGE, sharedDefaultErrors } from '../../../src/models/tenancy.js';
+import { contract, PATH, requestIssues, STATUS, type Init, type Sent } from './api-contract.js';
+import {
+  LANGUAGES,
+  loadFragment,
+  makeStubElement,
+  type StubElement,
+  submit,
+  tableOf,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 // ui/dashboards/categories.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
 // unless a test gives it an answer, so the page's own first load stays dormant.
-type Fragment = ReturnType<typeof loadFragment>;
-type Init = { method?: string; body?: string };
-type Sent = { method: string; url: string; body?: unknown };
 type Answer = (url: string, init?: Init) => Promise<unknown>;
 
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-const refusedWith = (status: number, error?: Record<string, unknown>) => () =>
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: STATUS.ok, json: () => Promise.resolve(body) });
+// A refusal that is not one of the API's replies, as a proxy or a crashed server sends it.
+const refusedMalformed = (status: number, error?: Record<string, unknown>) => () =>
   Promise.resolve({
     ok: false,
     status,
     json: () => (error ? Promise.resolve({ error }) : Promise.reject(new Error('not json'))),
   });
 const offline = () => Promise.reject(new Error('offline'));
-const submit = { preventDefault() {} };
+const WRITE_ROUTES = [
+  ['POST', PATH.categories],
+  ['POST', PATH.subCategories],
+  ['DELETE', PATH.categoryByName],
+  ['DELETE', PATH.subCategoryByName],
+] as const;
+// The contract answering every write the page makes with the same refusal, built by the API's own error schema.
+const refusing = (status: number, error: unknown) =>
+  WRITE_ROUTES.reduce((api, [method, path]) => api.refuse(method, path, status, error), contract());
 
 type Row = Record<string, unknown>;
 // A default is shared by every user: the seed's id and its localized names. The rest are a user's own (names: null).
@@ -44,9 +65,6 @@ const GROCERIES: Row = {
 };
 const BAKERY: Row = { id: 'sub-bakery', name: 'Bakery', parentId: 'u-food', parentName: 'Food', kind: 'expense' };
 
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
-
 const recording = (answer: Answer) => {
   const requested: string[] = [];
   const writes: Sent[] = [];
@@ -63,11 +81,9 @@ const recording = (answer: Answer) => {
 const listsOf =
   (categories: unknown[], subCategories: unknown[]): Answer =>
   (url, init) =>
-    init?.method ? ok({}) : ok(url === '/api/categories' ? categories : subCategories);
+    init?.method ? ok({}) : ok(url === PATH.categories ? categories : subCategories);
 
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
 const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
     fragment.document.getElementById(id).value = value;
@@ -140,7 +156,7 @@ describe('categories.html answers every action in the page language', () => {
           typed: fragment.document.getElementById('cat-name'),
         };
       },
-      request: { method: 'POST', url: '/api/categories', body: { name: 'Leisure', kind: 'income' } },
+      request: { method: 'POST', url: PATH.categories, body: { name: 'Leisure', kind: 'income' } },
       success: 'toast_category_created',
       fallback: 'error_create_category_fallback',
       subject: 'Leisure',
@@ -152,7 +168,7 @@ describe('categories.html answers every action in the page language', () => {
         copy.input.value = ' Snacks ';
         return { run: () => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger), typed: copy.input };
       },
-      request: { method: 'POST', url: '/api/sub-categories', body: { parentId: 'u-food', name: 'Snacks' } },
+      request: { method: 'POST', url: PATH.subCategories, body: { parentId: 'u-food', name: 'Snacks' } },
       success: 'toast_subcategory_created',
       fallback: 'error_create_subcategory_fallback',
       subject: 'Snacks',
@@ -179,6 +195,10 @@ describe('categories.html answers every action in the page language', () => {
     describe.each(ACTIONS)('$name', (action) => {
       const table = (fragment: Fragment) => tableOf(fragment, key);
 
+      it('sends a request its route takes', () => {
+        expect(requestIssues(action.request)).toEqual([]);
+      });
+
       it('sends the write and reports it in the page language, then reloads the tree', async () => {
         const fragment = pageWith(tag);
         const { writes, requested, fetch } = recording(listsOf([], []));
@@ -190,24 +210,25 @@ describe('categories.html answers every action in the page language', () => {
         expect(writes).toEqual([action.request]);
         expect(messagesOf(fragment)).toEqual([fill(table(fragment)[action.success] ?? '', { name: action.subject })]);
         expect(fragment.toasts[0]?.kind).toBe('success');
-        expect(requested.slice(-2).sort()).toEqual(['/api/categories', '/api/sub-categories']);
+        expect(requested.slice(-2).sort()).toEqual([PATH.categories, PATH.subCategories]);
         if (typed) expect(typed.value).toBe('');
       });
 
       it('keeps what was typed and reloads nothing when the server refuses', async () => {
         const fragment = pageWith(tag);
-        const { requested, fetch } = recording(refusedWith(409, { code: 'validation', issues: ['no'] }));
-        fragment.sandbox.fetch = fetch;
+        const api = refusing(STATUS.unprocessable, validation(['no']));
+        fragment.sandbox.fetch = api.fetch;
         const { run, typed } = action.prepare(fragment);
         await run();
 
-        expect(requested).toEqual([action.request.url]);
+        expect(api.sent.map((request) => request.url)).toEqual([action.request.url]);
+        expect(api.violations()).toEqual([]);
         if (typed) expect(typed.value).not.toBe('');
       });
 
       it.each([
         ['succeeds', listsOf([], [])],
-        ['is refused', refusedWith(409, { code: 'validation', issues: ['no'] })],
+        ['is refused', refusing(STATUS.unprocessable, validation(['no'])).fetch],
         ['is lost to the network', offline],
       ])('shows the loading overlay for the whole write and hides it once it %s', async (_outcome, answer) => {
         const fragment = pageWith(tag);
@@ -222,23 +243,24 @@ describe('categories.html answers every action in the page language', () => {
         expect(overlay.at(-1)).toBe('remove');
       });
 
-      it('reports the server’s own words when it refuses with issues and a hint', async () => {
-        const fragment = pageWith(tag);
-        fragment.sandbox.fetch = refusedWith(422, {
-          code: 'something_else',
-          issues: ['too short', 'no'],
-          hint: 'try again',
+      // A validation refusal of a delete reads as the read-only sentence, so only a create shows the server's reasons.
+      if (action.request.method === 'POST') {
+        it('reports the server’s own words when it refuses with issues and a hint', async () => {
+          const fragment = pageWith(tag);
+          const api = refusing(STATUS.unprocessable, { ...validation(['too short', 'no']), hint: 'try again' });
+          fragment.sandbox.fetch = api.fetch;
+
+          await action.prepare(fragment).run();
+
+          expect(api.violations()).toEqual([]);
+          expect(messagesOf(fragment)).toEqual(['too short no try again']);
+          expect(fragment.toasts[0]?.kind).toBe('error');
         });
-
-        await action.prepare(fragment).run();
-
-        expect(messagesOf(fragment)).toEqual(['too short no try again']);
-        expect(fragment.toasts[0]?.kind).toBe('error');
-      });
+      }
 
       it.each([
-        ['an empty 500', refusedWith(500)],
-        ['an error without issues', refusedWith(500, { code: 'something_else' })],
+        ['an empty 500', refusedMalformed(500)],
+        ['an error without issues', refusedMalformed(500, { code: 'something_else' })],
         ['a lost network', offline],
       ])('falls back to the write’s own message for %s', async (_name, answer) => {
         const fragment = pageWith(tag);
@@ -251,7 +273,7 @@ describe('categories.html answers every action in the page language', () => {
 
       it('does not treat a code that looks like an object member as one it knows', async () => {
         const fragment = pageWith(tag);
-        fragment.sandbox.fetch = refusedWith(409, { code: 'constructor', issues: ['plain issue'] });
+        fragment.sandbox.fetch = refusedMalformed(409, { code: 'constructor', issues: ['plain issue'] });
         await action.prepare(fragment).run();
         expect(messagesOf(fragment)).toEqual(['plain issue']);
       });
@@ -325,20 +347,24 @@ describe('categories.html answers every action in the page language', () => {
 });
 
 describe.each(LANGUAGES)('categories.html in %s refuses with its own message by code', (tag, key) => {
-  const refusal = (write: () => Promise<unknown>, error: Record<string, unknown>) => async (fragment: Fragment) => {
-    fragment.sandbox.fetch = refusedWith(409, error);
-    await write();
-    return messagesOf(fragment).at(-1);
-  };
+  // The reply is the one the API's error schema of that status parses.
+  const refusal =
+    (write: () => Promise<unknown>, error: unknown, status: number = STATUS.conflict) =>
+    async (fragment: Fragment) => {
+      const api = refusing(status, error);
+      fragment.sandbox.fetch = api.fetch;
+      await write();
+      expect(api.violations()).toEqual([]);
+      return messagesOf(fragment).at(-1);
+    };
 
   it('a duplicate category name', async () => {
     const fragment = pageWith(tag);
     inputs(fragment, { 'cat-name': 'Food', 'cat-kind': 'expense' });
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleCreateCategory(submit), {
-      code: 'duplicate_name',
-      entity: 'category',
-      name: 'Food',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleCreateCategory(submit),
+      categoryErrors.duplicateName('category', 'Food'),
+    )(fragment);
     expect(message).toBe(fill(tableOf(fragment, key).error_duplicate_category ?? '', { name: 'Food' }));
   });
 
@@ -346,11 +372,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     const fragment = pageWith(tag);
     const copy = nodeCopy('u-food');
     copy.input.value = 'Groceries';
-    const message = await refusal(() => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger), {
-      code: 'duplicate_name',
-      entity: 'sub_category',
-      name: 'Groceries',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger),
+      categoryErrors.duplicateName('sub_category', 'Groceries'),
+    )(fragment);
     const table = tableOf(fragment, key);
     expect(message).toBe(fill(table.error_duplicate_subcategory ?? '', { name: 'Groceries' }));
     expect(message).not.toBe(fill(table.error_duplicate_category ?? '', { name: 'Groceries' }));
@@ -358,12 +383,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('a category in use, with the references the API counted', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'in_use',
-      entity: 'category',
-      name: 'Food',
-      references: { transactions: 1234, recurring: 2, subCategories: 3 },
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      categoryErrors.inUse('category', 'Food', { transactions: 1234, recurring: 2, subCategories: 3 }),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_category_in_use ?? '', {
         name: 'Food',
@@ -376,12 +399,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('a sub-category in use', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
-      code: 'in_use',
-      entity: 'sub_category',
-      name: 'Groceries',
-      references: { transactions: 4, recurring: 0, subCategories: 0 },
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      categoryErrors.inUse('sub_category', 'Groceries', { transactions: 4, recurring: 0, subCategories: 0 }),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_subcategory_in_use ?? '', {
         name: 'Groceries',
@@ -393,11 +414,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('an in-use answer without references shows the missing counts as a dash, never as 0', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'in_use',
-      entity: 'category',
-      name: 'Food',
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      categoryErrors.inUse('category', 'Food', {} as CategoryReferences),
+    )(fragment);
     expect(message).not.toContain('{');
     expect(message).toContain('—');
   });
@@ -409,10 +429,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     'deleting %s the server calls read-only: the translated sentence, not the server’s English',
     async (_name, run) => {
       const fragment = pageWith(tag);
-      const message = await refusal(() => run(fragment), {
-        code: 'validation',
-        issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE],
-      })(fragment);
+      const message = await refusal(() => run(fragment), sharedDefaultErrors.readOnly, STATUS.unprocessable)(fragment);
       expect(message).toBe(tableOf(fragment, key).error_default_read_only);
       expect(message).not.toContain(SHARED_DEFAULT_READ_ONLY_MESSAGE);
     },
@@ -421,38 +438,38 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it.each([
     [
       'a category',
-      'unknown_category',
+      notFound('category', 'Gone', []),
       'error_unknown_category',
       (f: Fragment) => f.sandbox.categoriesPage.handleDeleteCategory('Gone'),
     ],
     [
       'a sub-category',
-      'unknown_sub_category',
+      notFound('sub_category', 'Gone', []),
       'error_unknown_subcategory',
       (f: Fragment) => f.sandbox.categoriesPage.handleDeleteSubcategory('Gone'),
     ],
-  ])('deleting %s that no longer exists says so by name', async (_name, code, messageKey, run) => {
+  ])('deleting %s that no longer exists says so by name', async (_name, error, messageKey, run) => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => run(fragment), { code, query: 'Gone', candidates: [] })(fragment);
+    const message = await refusal(() => run(fragment), error, STATUS.notFound)(fragment);
     expect(message).toBe(fill(tableOf(fragment, key)[messageKey] ?? '', { name: 'Gone' }));
   });
 
   it('any validation refusal of a delete reads as the read-only sentence (known limit)', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'), {
-      code: 'validation',
-      issues: ['some other reason'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      validation(['some other reason']),
+      STATUS.unprocessable,
+    )(fragment);
     expect(message).toBe(tableOf(fragment, key).error_default_read_only);
   });
 
   it('an ambiguous sub-category name, listing the candidates the API names', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'), {
-      code: 'ambiguous_sub_category',
-      query: 'Groceries',
-      candidates: ['Groceries', 'Groceries Fresh'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      ambiguous('sub_category', 'Groceries', ['Groceries', 'Groceries Fresh']),
+    )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_ambiguous_subcategory ?? '', {
         name: 'Groceries',
@@ -463,11 +480,10 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
 
   it('shows the candidates as they are, for the toast to escape once', async () => {
     const fragment = pageWith(tag);
-    const message = await refusal(() => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Q'), {
-      code: 'ambiguous_sub_category',
-      query: 'Q',
-      candidates: ['<b>Q&A</b>', 'Q'],
-    })(fragment);
+    const message = await refusal(
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Q'),
+      ambiguous('sub_category', 'Q', ['<b>Q&A</b>', 'Q']),
+    )(fragment);
     expect(message).toContain('<b>Q&A</b>, Q');
   });
 });
@@ -478,43 +494,56 @@ describe('categories.html sends what the API accepts', () => {
     const { writes, fetch } = recording(listsOf([], []));
     fragment.sandbox.fetch = fetch;
     await run(fragment);
-    return writes[0]?.body;
+    return writes[0] as Sent;
   };
 
   it.each(['expense', 'income', 'both'])(
-    'a %s category parses with the create schema, with no extra field',
+    'a %s category is one the create route takes, with no extra field',
     async (kind) => {
-      const body = await sentBy((fragment) => {
+      const sent = await sentBy((fragment) => {
         inputs(fragment, { 'cat-name': 'Leisure', 'cat-kind': kind });
         return fragment.sandbox.categoriesPage.handleCreateCategory(submit);
       });
-      expect(wireInCategories.CreateCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
-      expect(body).toEqual({ name: 'Leisure', kind });
+      expect(requestIssues(sent)).toEqual([]);
+      expect(sent.body).toEqual({ name: 'Leisure', kind });
     },
   );
 
-  it('a sub-category parses with the create schema: the parent travels as parentId, with no extra field', async () => {
-    const body = await sentBy((fragment) => {
+  it('a sub-category is one the create route takes: the parent travels as parentId, with no extra field', async () => {
+    const sent = await sentBy((fragment) => {
       const copy = nodeCopy('u-food');
       copy.input.value = 'Snacks';
       return fragment.sandbox.categoriesPage.saveSubcategory(copy.trigger);
     });
-    expect(wireInCategories.CreateSubCategorySchema.strict().safeParse(body)).toMatchObject({ success: true });
-    expect(body).toEqual({ parentId: 'u-food', name: 'Snacks' });
+    expect(requestIssues(sent)).toEqual([]);
+    expect(sent.body).toEqual({ parentId: 'u-food', name: 'Snacks' });
   });
 
-  it('the old sub-category body (categoryId) is what the schema refuses', () => {
+  it('the old sub-category body (categoryId) is what the route refuses', () => {
     expect(
-      wireInCategories.CreateSubCategorySchema.strict().safeParse({ categoryId: 'u-food', name: 'x' }).success,
-    ).toBe(false);
+      requestIssues({ method: 'POST', url: PATH.subCategories, body: { categoryId: 'u-food', name: 'x' } }),
+    ).not.toEqual([]);
   });
 });
 
 describe('categories.html reads the REST shapes', () => {
-  it('the rows it is given are rows the output schemas describe', () => {
-    expect(() => [FOOD, SALARY, REFUNDS].forEach((row) => CategorySchema.parse(row))).not.toThrow();
-    expect(() => [GROCERIES, BAKERY].forEach((row) => SubCategorySchema.parse(row))).not.toThrow();
-    expect(DeletedOut.safeParse({ deleted: true }).success).toBe(true);
+  it('the rows it is given are rows the output schemas describe, and it reads only their fields', async () => {
+    const api = contract()
+      .serve('GET', PATH.categories, [FOOD, SALARY, REFUNDS])
+      .serve('GET', PATH.subCategories, [GROCERIES, BAKERY]);
+    const fragment = loadFragment('categories', { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope.loadData();
+    expect(html(fragment, 'expense-tree-list')).toContain('Groceries');
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('answers every delete with the shape the routes send', () => {
+    expect(() =>
+      contract()
+        .serve('DELETE', PATH.categoryByName, { deleted: true })
+        .serve('DELETE', PATH.subCategoryByName, { deleted: true }),
+    ).not.toThrow();
   });
 
   it('draws a tree from only id, name and kind of a category and id, name and parentId of a sub-category', () => {
@@ -596,7 +625,7 @@ describe.each(LANGUAGES)('categories.html in %s draws the tree', (tag, key) => {
 
   it('writes the static text of its markup in the page language', () => {
     const { scope, markupNodes } = loadFragment('categories', { locale: tag, markup: true });
-    const table = scope.TRANSLATIONS[key];
+    const table = tableOf({ scope } as Fragment, key);
     const heading = markupNodes.find((node) => node.attributes['data-i18n'] === 'page_title');
     const placeholder = markupNodes.find(
       (node) => node.attributes['data-i18n-placeholder'] === 'placeholder_category_name',
@@ -705,7 +734,7 @@ describe('categories.html inline forms and keys', () => {
       await fragment.sandbox.categoriesPage.saveSubcategory(expense.trigger);
 
       expect(writes).toEqual([
-        { method: 'POST', url: '/api/sub-categories', body: { parentId: 'u-refunds', name: 'Gifts' } },
+        { method: 'POST', url: PATH.subCategories, body: { parentId: 'u-refunds', name: 'Gifts' } },
       ]);
       expect(income.input.value).toBe('not this one');
       expect([...income.node.classes, ...income.nest.classes, ...income.form.classes]).toEqual(incomeBefore);
@@ -724,7 +753,7 @@ describe('categories.html inline forms and keys', () => {
 describe('categories.html loads and live updates', () => {
   it('shows a load error in the page language when either list is refused, and keeps the tree it had', async () => {
     const fragment = pageWith('pt-BR');
-    fragment.sandbox.fetch = (url: string) => (url === '/api/categories' ? ok([]) : refusedWith(500)());
+    fragment.sandbox.fetch = (url: string) => (url === PATH.categories ? ok([]) : refusedMalformed(500)());
     const before = html(fragment, 'expense-tree-list');
 
     await fragment.scope.loadData();
@@ -736,7 +765,7 @@ describe('categories.html loads and live updates', () => {
   it('drops the answer of an older load that arrives after a newer one', async () => {
     const fragment = loadFragment('categories', { locale: 'en-US' });
     fragment.sandbox.fetch = (url: string) =>
-      later(40).then(() => ({ ok: true, json: () => Promise.resolve(url === '/api/categories' ? [FOOD] : []) }));
+      later(40).then(() => ({ ok: true, json: () => Promise.resolve(url === PATH.categories ? [FOOD] : []) }));
     const older = fragment.scope.loadData();
     fragment.sandbox.fetch = listsOf([SALARY], []);
     const newer = fragment.scope.loadData();
@@ -753,7 +782,7 @@ describe('categories.html loads and live updates', () => {
     fragment.sandbox.onAppDataChanged(['transaction', 'account']);
     expect(requested).toEqual([]);
     fragment.sandbox.onAppDataChanged(['account', 'category']);
-    expect([...requested].sort()).toEqual(['/api/categories', '/api/sub-categories']);
+    expect([...requested].sort()).toEqual([PATH.categories, PATH.subCategories]);
   });
 
   it('names the handler of a page reloaded in the same window as its own, not the former page’s', () => {

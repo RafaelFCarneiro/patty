@@ -1,30 +1,29 @@
+import { conflict, validation } from '../../../src/models/error.js';
 import { describe, expect, it } from 'vitest';
+import { ACCOUNT, BALANCES, CATEGORY, TRANSACTION } from './api-examples.js';
+import { contract, PATH, requestIssues, STATUS, type Init, type Sent } from './api-contract.js';
 import {
-  AddAccountMovementSchema,
-  CreateTransferSchema,
-  UpdateAccountTransactionSchema,
-} from '../../../src/models/account.js';
-import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+  LANGUAGES,
+  loadFragment,
+  submit,
+  tableOf,
+  messagesOf,
+  fill,
+  later,
+  type Fragment,
+} from './fragment-sandbox.js';
 
 // ui/dashboards/accounts.html runs next to the real shell helpers (fragment-sandbox.ts); `fetch` answers nothing
 // unless a test gives it an answer, so the page's own first load stays dormant.
-type Fragment = ReturnType<typeof loadFragment>;
-type Init = { method?: string; body?: string };
-type Sent = { method: string; url: string; body?: unknown };
-
-const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-const refusedWith = (message?: string) => () =>
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: STATUS.ok, json: () => Promise.resolve(body) });
+// A refusal that is not one of the API's replies, as a proxy or a crashed server sends it.
+const refusedWithoutBody = () =>
   Promise.resolve({
     ok: false,
-    status: 409,
-    json: () =>
-      message
-        ? Promise.resolve({ error: { code: 'validation', issues: [message] } })
-        : Promise.reject(new Error('not json')),
+    status: STATUS.unprocessable,
+    json: () => Promise.reject(new Error('not json')),
   });
 const offline = () => Promise.reject(new Error('offline'));
-const submit = { preventDefault() {} };
 const REFUSAL = 'Refused by the server';
 const TX_ID = 'tx-1';
 const RENT = 'Rent';
@@ -32,9 +31,6 @@ const RENT = 'Rent';
 const MAIN = { name: 'Main', type: 'checking', typeLabel: 'Checking', currency: 'USD', initialBalance: 100 };
 const SAVINGS = { name: 'Reserve', type: 'savings', typeLabel: 'Savings', currency: 'USD', initialBalance: 50 };
 const EURO = { name: 'Euro', type: 'checking', typeLabel: 'Checking', currency: 'EUR', initialBalance: 5 };
-
-const fill = (template: string, values: Record<string, string>) =>
-  Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, () => value), template);
 
 // Wraps a fetch so that the writes the page sends and every URL it asks for are kept, in order.
 const recording = (answer: (url: string, init?: Init) => Promise<unknown>) => {
@@ -65,9 +61,7 @@ const pageWith = (locale: string, accounts: Record<string, unknown>[] = [MAIN, S
   fragment.scope.selectedTypeFilter = 'all';
   return fragment;
 };
-const tableOf = (fragment: Fragment, key: string) => fragment.scope.TRANSLATIONS[key] as Record<string, string>;
 const html = (fragment: Fragment, id: string) => fragment.document.getElementById(id).innerHTML as string;
-const messagesOf = (fragment: Fragment) => fragment.toasts.map((toast) => toast.message);
 const inputs = (fragment: Fragment, values: Record<string, string>) =>
   Object.entries(values).forEach(([id, value]) => {
     fragment.document.getElementById(id).value = value;
@@ -76,9 +70,11 @@ const cardsOf = (html: string) =>
   [...html.matchAll(/acc-name-title">([^<]*)<[\s\S]*?acc-current-bal">([^<]*)</g)].map((card) => [card[1], card[2]]);
 
 describe('accounts.html answers every action in the page language', () => {
+  type Answerer = { fetch: (url: string, init?: Init) => Promise<unknown>; violations?: () => string[] };
   type Action = {
     name: string;
-    answer: (url: string, init?: Init) => Promise<unknown>;
+    answer: (write: { method: string; path: string }) => Answerer;
+    path: string;
     run: (fragment: Fragment) => Promise<unknown>;
     request: Sent;
     expected: (table: Record<string, string>) => string;
@@ -152,6 +148,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'creates an expense',
       run: addExpense,
+      path: PATH.accountExpenses,
       request: { method: 'POST', url: '/api/accounts/expenses', body: ADD_BODY },
       done: (t: Record<string, string>) => fill(t.toast_tx_created as string, { description: RENT }),
       failure: 'toast_add_error',
@@ -160,6 +157,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'creates an income',
       run: addIncome,
+      path: PATH.accountIncome,
       request: {
         method: 'POST',
         url: '/api/accounts/income',
@@ -172,6 +170,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'transfers between accounts',
       run: transfer,
+      path: PATH.transfers,
       request: {
         method: 'POST',
         url: '/api/transfers',
@@ -184,6 +183,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'updates a transaction',
       run: edit,
+      path: PATH.accountTx,
       request: {
         method: 'PATCH',
         url: EDIT_URL,
@@ -196,6 +196,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'updates a transfer',
       run: editTransfer,
+      path: PATH.accountTx,
       request: { method: 'PATCH', url: EDIT_URL, body: EDIT_BODY },
       done: (t: Record<string, string>) => t.toast_tx_updated as string,
       failure: 'toast_edit_error',
@@ -204,6 +205,7 @@ describe('accounts.html answers every action in the page language', () => {
     {
       write: 'deletes a transaction',
       run: remove,
+      path: PATH.accountTx,
       request: { method: 'DELETE', url: `${EDIT_URL}?confirm=true` },
       done: (t: Record<string, string>) => fill(t.toast_tx_deleted as string, { description: RENT }),
       failure: 'toast_delete_error',
@@ -211,38 +213,45 @@ describe('accounts.html answers every action in the page language', () => {
     },
   ];
 
-  const ACTIONS: Action[] = WRITES.flatMap(({ write, run, request, done, failure, fallback }) => [
-    { name: `${write}`, answer: () => ok({}), run, request, expected: done },
+  const ACTIONS: Action[] = WRITES.flatMap(({ write, run, path, request, done, failure, fallback }) => [
+    { name: `${write}`, answer: () => ({ fetch: () => ok({}) }), run, path, request, expected: done },
     {
       name: `${write}, refused with a server message`,
-      answer: refusedWith(REFUSAL),
+      answer: ({ method, path: route }) => {
+        const api = contract().refuse(method, route, STATUS.unprocessable, validation([REFUSAL]));
+        return { fetch: api.fetch, violations: api.violations };
+      },
       run,
+      path,
       request,
       expected: (t) => fill(t[failure] as string, { message: REFUSAL }),
     },
     {
       name: `${write}, refused without a message`,
-      answer: refusedWith(),
+      answer: () => ({ fetch: refusedWithoutBody }),
       run,
+      path,
       request,
       expected: (t) => fill(t[failure] as string, { message: t[fallback] as string }),
     },
     {
       name: `${write}, offline`,
-      answer: offline,
+      answer: () => ({ fetch: offline }),
       run,
+      path,
       request,
       expected: (t) => fill(t[failure] as string, { message: t[fallback] as string }),
     },
   ]);
 
-  const answering = (write: Action['answer']) => (url: string, init?: Init) =>
+  const answering = (write: Answerer['fetch']) => (url: string, init?: Init) =>
     init?.method ? write(url, init) : ok([]);
   const fragmentFor = (action: Action, tag: string) => {
     const fragment = pageWith(tag);
-    const { requested, writes, fetch } = recording(answering(action.answer));
+    const answerer = action.answer({ method: action.request.method, path: action.path });
+    const { requested, writes, fetch } = recording(answering(answerer.fetch));
     fragment.sandbox.fetch = fetch;
-    return { ...fragment, requested, writes };
+    return { ...fragment, requested, writes, violations: answerer.violations ?? (() => []) };
   };
 
   describe('what it sends is accepted by the API schemas', () => {
@@ -251,8 +260,12 @@ describe('accounts.html answers every action in the page language', () => {
       const { writes, fetch } = recording(() => ok([]));
       fragment.sandbox.fetch = fetch;
       await run(fragment);
-      return writes[0]?.body;
+      return writes[0] as Sent;
     };
+
+    it.each(WRITES)('$write: the request is one its route takes, in path, query and body', ({ request }) => {
+      expect(requestIssues(request)).toEqual([]);
+    });
 
     it.each([
       ['an expense', '', addExpense],
@@ -260,28 +273,28 @@ describe('accounts.html answers every action in the page language', () => {
       ['an income', '', addIncome],
       ['an income', 'monthly', addIncome],
     ])('accepts %s with the note "%s"', async (_kind, note, run) => {
-      const body = await sentBy((fragment) => run(fragment, { 'add-note': note }));
-      expect(AddAccountMovementSchema.safeParse(body).success).toBe(true);
-      expect('note' in (body as object)).toBe(note !== '');
-      expect('idempotencyKey' in (body as object)).toBe(false);
+      const sent = await sentBy((fragment) => run(fragment, { 'add-note': note }));
+      expect(requestIssues(sent)).toEqual([]);
+      expect('note' in (sent.body as object)).toBe(note !== '');
+      expect('idempotencyKey' in (sent.body as object)).toBe(false);
     });
 
     it.each([
       ['an expense', edit],
       ['a transfer', editTransfer],
     ])('accepts the edit of %s, whose id travels in the path', async (_kind, run) => {
-      const body = await sentBy(run);
-      expect(UpdateAccountTransactionSchema.omit({ id: true }).safeParse(body).success).toBe(true);
-      expect('id' in (body as object)).toBe(false);
+      const sent = await sentBy(run);
+      expect(requestIssues(sent)).toEqual([]);
+      expect('id' in (sent.body as object)).toBe(false);
     });
 
     it.each([
       ['with a description', transfer],
       ['without one', transferWithoutNote],
     ])('accepts a transfer %s', async (_kind, run) => {
-      const body = await sentBy(run);
-      expect(CreateTransferSchema.safeParse(body).success).toBe(true);
-      expect('idempotencyKey' in (body as object)).toBe(false);
+      const sent = await sentBy(run);
+      expect(requestIssues(sent)).toEqual([]);
+      expect('idempotencyKey' in (sent.body as object)).toBe(false);
     });
   });
 
@@ -290,6 +303,7 @@ describe('accounts.html answers every action in the page language', () => {
       const fragment = fragmentFor(action, tag);
       await action.run(fragment);
       expect(fragment.writes).toEqual([action.request]);
+      expect(fragment.violations()).toEqual([]);
       expect(messagesOf(fragment)).toEqual([action.expected(tableOf(fragment, key))]);
       expect(messagesOf(fragment)[0]).not.toMatch(/^(toast|error)_/);
     });
@@ -825,32 +839,34 @@ describe('accounts.html rows and cards', () => {
 });
 
 describe('accounts.html reads the REST shapes', () => {
-  const sentAfter = async (answer: () => Promise<unknown>) => {
+  // The refusal is the one the API's own error schema of that status parses; the page reads nothing else of it.
+  const refusedDelete = async (error: unknown, status: number = STATUS.unprocessable) => {
     const fragment = pageWith('en-US');
-    fragment.sandbox.fetch = answer;
+    const api = contract().refuse('DELETE', PATH.accountTx, status, error);
+    fragment.sandbox.fetch = api.fetch;
     fragment.scope.transactions = [{ id: TX_ID, type: 'expense', description: RENT }];
     fragment.sandbox.confirm = () => true;
     await fragment.sandbox.accountsPage.deleteTx(TX_ID);
+    expect(api.violations()).toEqual([]);
     return messagesOf(fragment);
   };
-  const refusal = (error: unknown) => () =>
-    Promise.resolve({ ok: false, status: 422, json: () => Promise.resolve({ error }) });
 
   it('shows the issues of a validation refusal and the operation its hint names', async () => {
-    const messages = await sentAfter(
-      refusal({ code: 'validation', issues: ['Cannot delete a bill payment'], hint: 'use POST /api/bills/pay' }),
-    );
+    const messages = await refusedDelete({
+      ...validation(['Cannot delete a bill payment']),
+      hint: 'use POST /api/bills/pay',
+    });
     expect(messages[0]).toContain('Cannot delete a bill payment use POST /api/bills/pay');
   });
 
-  it('shows the hint of a refusal that has no issues, such as a category of the wrong kind', async () => {
+  it('shows the hint of a refusal that has no issues', async () => {
     const hint = 'This category is for income: record this as income instead';
-    const messages = await sentAfter(refusal({ code: 'category_kind_mismatch', hint }));
+    const messages = await refusedDelete({ ...validation([]), hint });
     expect(messages[0]).toContain(hint);
   });
 
   it('falls back to the page wording for a refusal that carries no issues', async () => {
-    const messages = await sentAfter(refusal({ code: 'conflict' }));
+    const messages = await refusedDelete(conflict, STATUS.conflict);
     const table = tableOf(pageWith('en-US'), 'en');
     expect(messages).toEqual([
       fill(table.toast_delete_error as string, { message: table.error_delete_fallback as string }),
@@ -957,6 +973,24 @@ describe.each(LANGUAGES)('accounts.html in %s answers a replayed write and an em
       tableOf(fragment, key).active_account_statement,
     );
     expect(fragment.scope.activeAccount).toBeNull();
+  });
+});
+
+describe('accounts.html reads what the API sends', () => {
+  it('loads the accounts, balances, categories and transactions through fields their schemas have', async () => {
+    const api = contract()
+      .serve('GET', '/api/accounts', [ACCOUNT])
+      .serve('GET', '/api/categories', [CATEGORY])
+      .serve('GET', '/api/accounts/balances', BALANCES)
+      .serve('GET', '/api/transactions', { items: [TRANSACTION] });
+    const fragment = pageWith('en-US', []);
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope.fetchInitialData();
+    await fragment.scope.loadTransactions();
+    expect(cardsOf(html(fragment, 'accounts-container'))).toEqual([
+      ['Main', fragment.sandbox.PATTY.formatMoney(90, 'USD')],
+    ]);
+    expect(api.violations()).toEqual([]);
   });
 });
 

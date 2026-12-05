@@ -140,6 +140,10 @@ dashboard data-less; the save endpoint won't catch a violation for you.
 7. **Every fetch-driven section has its own loading, empty, and error state.** A slow or failing endpoint
    degrades that one section — it never blanks or crashes the whole page. Use `aria-live` regions for
    dynamic containers and `role="alert"` on error messages, as the baseline fragment does.
+   A refused write answers `{ error: { code, … } }`: read it with `window.PATTY.refusal(res, { words, fallback })`,
+   which returns the words your page gives that `error.code` (`words` maps `window.PATTY.errorCode.<name>` to a
+   function of the error, built from your own `text.t` / `text.fill`), else the server's `issues` and `hint`, else
+   your `fallback`. Never read `error.message` — the API has none — and never send a field the route does not take.
 8. **Real-time, not cached.** The fragment is re-fetched (no-cache) every time the shell loads it; freshness
    comes from fetching on every load. Never inline a "data as of <time>" snapshot as if it were live — the
    only "as of" text allowed is a client-side "last updated" label set from `new Date()` at fetch time.
@@ -186,7 +190,7 @@ dashboard data-less; the save endpoint won't catch a violation for you.
 11. **Format and translate with `window.PATTY`; keep the script private.** The shell sets the page language from the
     user's PATTY locale and exposes
     `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n,
-    escapeHtml, toast, current }`
+    errorCode, refusal, escapeHtml, toast, current }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
     language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
@@ -201,6 +205,10 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     with `window.PATTY.toast(message, 'success' | 'error' | 'info')` and escape any data put into HTML with
     `window.PATTY.escapeHtml(text)` (`text.fill` does not escape, so wrap its result in `escapeHtml` before putting
     it into HTML); do not write your own toast container or escaping helper.
+
+    A write that is refused shows why, in the page's language: `const message = await window.PATTY.refusal(res,
+    { words: { [window.PATTY.errorCode.conflict]: () => text.t('conflict') }, fallback: text.t('save_failed') });`
+    then `window.PATTY.toast(message, 'error')`. A code without an entry in `words` shows the server's reasons.
 
     Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,

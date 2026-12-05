@@ -2226,13 +2226,7 @@ function openAddTxModal() {
     openModal(MODAL.addTx);
 }
 
-async function refusalMessage(res, fallbackKey) {
-    const body = await res.json().catch(() => ({}));
-    const error = (body && body.error) || {};
-    const issues = Array.isArray(error.issues) ? error.issues : [];
-    const parts = [...issues, error.hint].filter((part) => typeof part === 'string' && part.trim());
-    return parts.length > 0 ? parts.join(' ') : text.t(fallbackKey);
-}
+const refusalMessage = (res, fallbackKey) => window.PATTY.refusal(res, { fallback: text.t(fallbackKey) });
 
 // Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the balances.
 async function runWrite({ url, method, body, success, replayed, failureKey, fallbackKey }) {

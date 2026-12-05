@@ -560,6 +560,9 @@ const TRANSLATIONS = {
         toast_file_required: "Please select a valid HTML file.",
         toast_upload_success: 'Dashboard "{name}" updated successfully!',
         toast_upload_error: "Error registering the dashboard on the server.",
+        toast_conflict: "The dashboards changed at the same time. Try again.",
+        error_default_read_only: "Default dashboards can't be deleted; save your own under another name.",
+        error_unknown_dashboard: 'The dashboard "{name}" no longer exists.',
         toast_upload_network_error: "Connection error uploading the dashboard.",
         toast_code_error: "Could not load the dashboard source code.",
         toast_code_network_error: "Connection error reading the code.",
@@ -597,6 +600,9 @@ const TRANSLATIONS = {
         toast_file_required: "Por favor, selecione um arquivo HTML válido.",
         toast_upload_success: 'Dashboard "{name}" atualizado com sucesso!',
         toast_upload_error: "Erro ao registrar o dashboard no servidor.",
+        toast_conflict: "Os dashboards foram alterados ao mesmo tempo. Tente novamente.",
+        error_default_read_only: "Os dashboards padrão não podem ser excluídos; salve o seu com outro nome.",
+        error_unknown_dashboard: 'O dashboard "{name}" não existe mais.',
         toast_upload_network_error: "Erro de conexão ao enviar o dashboard.",
         toast_code_error: "Não foi possível carregar o código fonte do dashboard.",
         toast_code_network_error: "Erro de conexão ao ler código.",
@@ -634,6 +640,9 @@ const TRANSLATIONS = {
         toast_file_required: "Seleccione un archivo HTML válido.",
         toast_upload_success: '¡Dashboard "{name}" actualizado con éxito!',
         toast_upload_error: "Error al registrar el dashboard en el servidor.",
+        toast_conflict: "Los dashboards cambiaron al mismo tiempo. Inténtalo de nuevo.",
+        error_default_read_only: "Los dashboards predeterminados no se pueden eliminar; guarda el tuyo con otro nombre.",
+        error_unknown_dashboard: 'El dashboard "{name}" ya no existe.',
         toast_upload_network_error: "Error de conexión al subir el dashboard.",
         toast_code_error: "No se pudo cargar el código fuente del dashboard.",
         toast_code_network_error: "Error de conexión al leer el código.",
@@ -649,7 +658,25 @@ const TRANSLATIONS = {
 const text = window.PATTY.i18n(TRANSLATIONS);
 
 
-// State
+        var CODE = window.PATTY.errorCode;
+        var unknownDashboardWords = {
+            [CODE.unknownDashboard]: (error) => text.fill('error_unknown_dashboard', { name: error.query })
+        };
+        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
+        var REFUSALS = {
+            upload: { words: { [CODE.conflict]: () => text.t('toast_conflict') }, fallback: 'toast_upload_error' },
+            remove: {
+                words: {
+                    [CODE.conflict]: () => text.t('toast_conflict'),
+                    [CODE.validation]: () => text.t('error_default_read_only')
+                },
+                fallback: 'toast_delete_error'
+            },
+            code: { words: unknownDashboardWords, fallback: 'toast_code_error' },
+            download: { words: unknownDashboardWords, fallback: 'toast_download_error' }
+        };
+
+        // State
         var dashboards = [];
         var uploadedHtmlContent = "";
 
@@ -765,6 +792,8 @@ const text = window.PATTY.i18n(TRANSLATIONS);
             reader.readAsText(file);
         }
 
+        const refusalMessage = (res, call) => window.PATTY.refusal(res, { words: call.words, fallback: text.t(call.fallback) });
+
         // Handle Dashboard Upload
         async function handleUploadDashboard(e) {
             e.preventDefault();
@@ -797,7 +826,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     uploadedHtmlContent = '';
                     await loadDashboards();
                 } else {
-                    window.PATTY.toast(text.t('toast_upload_error'), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.upload), "error");
                 }
             } catch (err) {
                 console.error("Error uploading dashboard:", err);
@@ -824,7 +853,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     document.getElementById('modal-code-viewer').textContent = html;
                     openModal('modal-view-code');
                 } else {
-                    window.PATTY.toast(text.t('toast_code_error'), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.code), "error");
                 }
             } catch (err) {
                 console.error("Error reading dashboard code:", err);
@@ -850,7 +879,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     window.PATTY.toast(text.fill('toast_delete_success', { name }));
                     if (isActiveFragment()) await loadDashboards();
                 } else {
-                    window.PATTY.toast(text.t('toast_delete_error'), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.remove), "error");
                 }
             } catch (err) {
                 console.error("Error deleting dashboard:", err);
@@ -878,7 +907,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     URL.revokeObjectURL(link.href);
                     window.PATTY.toast(text.fill('toast_download_started', { name }));
                 } else {
-                    window.PATTY.toast(text.t('toast_download_error'), "error");
+                    window.PATTY.toast(await refusalMessage(res, REFUSALS.download), "error");
                 }
             } catch (err) {
                 console.error("Error downloading file:", err);
