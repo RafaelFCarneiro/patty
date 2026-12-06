@@ -12,8 +12,9 @@ import {
   mergeAccountPatch,
   withTypeLabel,
 } from '../../logic/account.js';
-import { computeBalance, computeProjectedBalance, legsNet } from '../../logic/balance.js';
-import { toIsoDate } from '../../logic/period.js';
+import { computeBalance, computeProjectedBalance } from '../../logic/balance.js';
+import * as legs from '../../logic/investment/legs.js';
+import { latestDate, toIsoDate } from '../../logic/period.js';
 import { consolidateNetWorth, valueAccount } from '../../logic/currency-rate.js';
 import * as persistence from '../../logic/persistence.js';
 import { resolveByName } from '../../logic/resolve.js';
@@ -27,7 +28,6 @@ import {
   type AccountSnapshots,
   type BalancesAndHoldings,
   type CreateAccount,
-  type MovementParts,
   type UpdateAccount,
 } from '../../models/account.js';
 import { notFound } from '../../models/error.js';
@@ -59,31 +59,31 @@ export const createAccount = (deps: Deps, input: CreateAccount): ResultAsync<Flo
     return ok({ persist, response: account });
   });
 
-const laterThan = (date: string, other: string): string => (date > other ? date : other);
-
 const projectedOf = async (
   deps: Deps,
-  account: Account,
-  today: string,
+  accountId: string,
   projectedAsOf: string,
-  atToday: MovementParts,
-  balance: number,
-): Promise<number> => {
-  const [pending, atHorizon] = await Promise.all([
-    deps.transactions.pendingBalanceParts(account.id, projectedAsOf),
-    deps.accounts.balanceParts(account.id, laterThan(projectedAsOf, today)),
-  ]);
-  return computeProjectedBalance(balance, pending, legsNet(atHorizon) - legsNet(atToday));
-};
+  effective: { balance: number; legsAhead: number },
+): Promise<number> =>
+  computeProjectedBalance(
+    effective.balance,
+    await deps.transactions.pendingBalanceParts(accountId, projectedAsOf),
+    effective.legsAhead,
+  );
 
 const balanceOf = async (deps: Deps, account: Account, projectedAsOf?: string): Promise<AccountBalance> => {
   const today = toIsoDate(deps.clock());
-  const parts = await deps.accounts.balanceParts(account.id, today);
-  const balance = computeBalance({ initialBalance: account.initialBalance, ...parts });
+  const horizon = latestDate(today, projectedAsOf ?? today);
+  const [parts, trades] = await Promise.all([
+    deps.accounts.balanceParts(account.id),
+    deps.investments.tradesSettlingOn(account.id, horizon),
+  ]);
+  const movements = { ...parts, ...legs.through(trades, today) };
+  const balance = computeBalance({ initialBalance: account.initialBalance, ...movements });
   const projectedBalance = projectedAsOf
-    ? await projectedOf(deps, account, today, projectedAsOf, parts, balance)
+    ? await projectedOf(deps, account.id, projectedAsOf, { balance, legsAhead: legs.ahead(trades, today, horizon) })
     : undefined;
-  return { ...account, ...parts, balance, projectedBalance };
+  return { ...account, ...movements, balance, projectedBalance };
 };
 
 const MAX_SNAPSHOT_ATTEMPTS = 3;

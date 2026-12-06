@@ -13,6 +13,7 @@ import {
   investmentErrors,
   type DeleteInvestmentEventInput,
   type DeleteInvestmentEventResult,
+  type EditFacts,
   type InvestmentEvent,
   type InvestmentEventEntity,
   type InvestmentEventView,
@@ -29,7 +30,8 @@ import * as investmentEvents from '../../logic/investment/events.js';
 import * as conversion from '../../logic/investment/conversion.js';
 import * as opening from '../../logic/investment/opening.js';
 import * as trades from '../../logic/investment/trades.js';
-import { touchAccount, viewsOf } from './shared.js';
+import { movementsOf } from './legs.js';
+import { readCashSnapshot, touchAccount, touchAccounts, viewsOf } from './shared.js';
 
 const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: AccountEntity, asset: Asset) => {
   const today = toIsoDate(deps.clock());
@@ -38,7 +40,7 @@ const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: Acco
     deps.assetPrices.latest(),
     resolveDecimals(deps, asset.currency),
     resolveDecimals(deps, account.currency),
-    deps.accounts.balanceParts(account.id, today),
+    movementsOf(deps, account.id, today),
     deps.accounts.countEffectiveTransactions(account.id),
   ]);
   return {
@@ -118,6 +120,54 @@ const cashOf = (
         event.cashAccountId ? deps.accounts.findById(event.cashAccountId) : Promise.resolve(null),
       ).map((account) => account ?? undefined);
 
+const viewOf = (deps: Deps, event: InvestmentEvent): ResultAsync<InvestmentEventView, AppError> =>
+  ResultAsync.fromSafePromise(viewsOf(deps, [event])).andThen(([view]) =>
+    okOr(view, investmentErrors.unknownEvent(event.id)),
+  );
+
+const cashSnapshotsOf = (
+  deps: Deps,
+  accountId: string,
+  cashAccountIds: ReadonlyArray<string | null>,
+): ResultAsync<AccountEntity[], AppError> =>
+  ResultAsync.combine(R.map(R.unique(cashAccountIds), (id) => readCashSnapshot(deps, accountId, id))).map(
+    R.filter(R.isNonNullish),
+  );
+
+const gatherEdit = (
+  deps: Deps,
+  existing: InvestmentEventEntity,
+  input: UpdateInvestmentEventInput,
+): ResultAsync<EditFacts, AppError> =>
+  safeTry(async function* () {
+    const cash = yield* cashOf(deps, input, existing);
+    const entity = investmentEvents.mergePatch(existing, input, input.cashAccount ? cash : undefined);
+    const snapshot = yield* okOr(
+      await deps.accounts.findRawById(entity.accountId),
+      notFound('account', entity.accountId, []),
+    );
+    const cashSnapshots = yield* cashSnapshotsOf(deps, entity.accountId, [
+      existing.cashAccountId,
+      entity.cashAccountId,
+    ]);
+    const asset = yield* holdingAsset(deps, entity.assetId);
+    const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
+    return ok({ entity, snapshot, asset, events, cash, cashSnapshots });
+  });
+
+const guardEdit = (deps: Deps, facts: EditFacts, key: string | undefined): ResultAsync<void, AppError> =>
+  safeTry(async function* () {
+    const { entity, snapshot, asset, events, cash } = facts;
+    yield* trades.check({ candidate: entity, account: snapshot, asset, cash });
+    yield* trades.guardTimeline(withEvent(events, entity), asset);
+    const clash = key === undefined ? null : await deps.investments.findByIdempotencyKey(key);
+    yield* guard(
+      clash === null || clash.id === entity.id,
+      investmentErrors.duplicateEvent(entity.type, assetRules.label(asset), entity.date),
+    );
+    return ok(undefined);
+  });
+
 export const updateInvestmentEvent = (
   deps: Deps,
   input: UpdateInvestmentEventInput,
@@ -126,34 +176,21 @@ export const updateInvestmentEvent = (
     const existing = yield* okOr(await deps.investments.findById(input.id), investmentErrors.unknownEvent(input.id));
     const unstored = investmentEvents.unstoredFields(existing.type, input);
     yield* guard(unstored.length === 0, investmentErrors.fieldNotStored(existing.type, unstored));
-    const cash = yield* cashOf(deps, input, existing);
-    const entity = investmentEvents.mergePatch(existing, input, input.cashAccount ? cash : undefined);
+    const facts = yield* gatherEdit(deps, existing, input);
+    const { entity, snapshot, cashSnapshots } = facts;
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response: yield* viewOf(deps, entity) });
 
-    const snapshot = yield* okOr(
-      await deps.accounts.findRawById(entity.accountId),
-      notFound('account', entity.accountId, []),
-    );
-    const asset = yield* holdingAsset(deps, entity.assetId);
-    const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
-    yield* trades.check({
-      candidate: entity,
-      idempotencyKey: '',
-      recorded: undefined,
-      events,
-      account: snapshot,
-      asset,
-      cash,
+    const key = trades.editedKey(entity);
+    yield* guardEdit(deps, facts, key);
+    const update = persistence.update({
+      entity: INVESTMENT_EVENT_ENTITY_TAG,
+      model: { ...entity, ...(key === undefined ? {} : { idempotencyKey: key }) },
     });
-    yield* trades.guardTimeline(withEvent(events, entity), asset);
-    const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
-    return ok({ persist: [touchAccount(snapshot), update], response: yield* viewOf(deps, entity) });
+    return ok({
+      persist: [...touchAccounts([snapshot, ...cashSnapshots]), update],
+      response: yield* viewOf(deps, entity),
+    });
   });
-
-const viewOf = (deps: Deps, event: InvestmentEvent): ResultAsync<InvestmentEventView, AppError> =>
-  ResultAsync.fromSafePromise(viewsOf(deps, [event])).andThen(([view]) =>
-    okOr(view, investmentErrors.unknownEvent(event.id)),
-  );
 
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
   persistence.remove({ entity: INVESTMENT_EVENT_ENTITY_TAG, id: event.id, version: event.version });
@@ -167,6 +204,7 @@ const removeEvent = (
       await deps.accounts.findRawById(event.accountId),
       notFound('account', event.accountId, []),
     );
+    const cashSnapshots = yield* cashSnapshotsOf(deps, event.accountId, [event.cashAccountId]);
     const asset = yield* holdingAsset(deps, event.assetId);
     const onAccount = await deps.investments.list({ accountId: event.accountId });
     yield* trades.guardTimeline(
@@ -180,7 +218,10 @@ const removeEvent = (
       cashBeforeHoldings: after.cashBeforeHoldings,
     });
     const restoredCash = after.restored ? { account: account.name, initialBalance: after.initialBalance } : undefined;
-    return ok({ persist: [update, deletionOf(event)], response: { deleted: true, restoredCash } });
+    return ok({
+      persist: [update, ...touchAccounts(cashSnapshots), deletionOf(event)],
+      response: { deleted: true, restoredCash },
+    });
   });
 
 export const deleteInvestmentEvent = (

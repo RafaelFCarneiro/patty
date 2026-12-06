@@ -7,6 +7,7 @@ import {
   type Timeline,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
+import { buyLeg, sellLeg } from './legs.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
@@ -34,13 +35,11 @@ export const ordered = (events: readonly InvestmentEvent[]): InvestmentEvent[] =
 
 const withoutResidue = (quantity: number): number => (Math.abs(quantity) < QUANTITY_EPSILON ? 0 : quantity);
 
-const feesOf = (event: InvestmentEvent): number => event.fees ?? 0;
-
 const splitFactor = (event: InvestmentEvent): number => (event.ratioTo ?? 1) / (event.ratioFrom ?? 1);
 
 const bought = (state: PositionState, event: InvestmentEvent): PositionState => {
   const quantity = state.quantity + event.quantity;
-  const paid = state.quantity * state.avgCost + event.quantity * event.unitCost + feesOf(event);
+  const paid = state.quantity * state.avgCost + buyLeg(event);
   return { quantity, avgCost: paid / quantity };
 };
 
@@ -61,9 +60,7 @@ const applyEvent = (state: PositionState, event: InvestmentEvent): PositionState
   EVENT_STEPS[event.type](state, event);
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
-  event.type === InvestmentEventType.enum.sell
-    ? { [event.id]: event.quantity * event.unitCost - feesOf(event) - event.quantity * state.avgCost }
-    : {};
+  event.type === InvestmentEventType.enum.sell ? { [event.id]: sellLeg(event) - event.quantity * state.avgCost } : {};
 
 const firstShortfall = (timeline: Timeline, state: PositionState, event: InvestmentEvent): Timeline['shortfall'] =>
   timeline.shortfall ??
@@ -78,7 +75,6 @@ const advance = (timeline: Timeline, event: InvestmentEvent): Timeline => {
   };
 };
 
-/** One position's events folded in order: its end state, each sell's realized P&L, and where it first went short. */
 export const timeline = (events: readonly InvestmentEvent[]): Timeline =>
   R.reduce(ordered(events), advance, EMPTY_TIMELINE);
 

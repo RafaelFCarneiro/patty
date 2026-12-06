@@ -3,9 +3,11 @@ import type { Account } from '../../models/account.js';
 import type { Asset } from '../../models/investment/asset.js';
 import {
   InvestmentEventType,
+  UpdateInvestmentEventSchema,
   type InvestmentEvent,
   type InvestmentEventEntity,
   type InvestmentEventView,
+  type PatchField,
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
 import * as assetRules from './asset.js';
@@ -35,8 +37,6 @@ export const view = (
 export const isOpening = (event: Pick<InvestmentEvent, 'type'>): boolean =>
   event.type === InvestmentEventType.enum.opening;
 
-type PatchField = Exclude<keyof UpdateInvestmentEventInput, 'id'>;
-
 const TRADE_FIELDS = ['quantity', 'price', 'fees', 'cashAccount', 'date', 'note'] as const;
 
 /** The fields an event of each type stores, so the ones it can edit: a type is never changed. */
@@ -47,17 +47,7 @@ const STORED_FIELDS = {
   [InvestmentEventType.enum.split]: ['ratioFrom', 'ratioTo', 'date', 'note'],
 } as const satisfies Record<InvestmentEventType, readonly PatchField[]>;
 
-const PATCH_FIELDS: readonly PatchField[] = [
-  'quantity',
-  'avgCost',
-  'price',
-  'fees',
-  'cashAccount',
-  'ratioFrom',
-  'ratioTo',
-  'date',
-  'note',
-];
+const PATCH_FIELDS: readonly PatchField[] = UpdateInvestmentEventSchema.omit({ id: true }).keyof().options;
 
 const isGiven = (patch: UpdateInvestmentEventInput) => (field: PatchField) => patch[field] !== undefined;
 

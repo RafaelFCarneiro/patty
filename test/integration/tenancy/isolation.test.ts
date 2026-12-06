@@ -612,6 +612,16 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     status: 404,
     expected: notFound('unknown_account'),
   },
+  'PATCH /api/investment-events/:id': {
+    call: (a) => ({ url: `/api/investment-events/${a.event.id}`, body: { quantity: 2 } }),
+    status: 404,
+    expected: notFound('unknown_investment_event'),
+  },
+  'DELETE /api/investment-events/:id': {
+    call: (a) => ({ url: `/api/investment-events/${a.event.id}` }),
+    status: 200,
+    expected: noop,
+  },
   'GET /api/budgets': { call: () => ({ url: '/api/budgets' }), status: 200, expected: scoped([FOOD_FOR_B]) },
   'GET /api/budgets/status': {
     call: (a) => ({ url: `/api/budgets/status?month=${a.bill.month}&year=${a.bill.year}` }),

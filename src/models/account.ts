@@ -326,7 +326,6 @@ export type PendingParts = {
   transfersOut: number;
 };
 
-/** What moved an account's cash besides its starting balance: its transactions and the cash legs of trades. */
 export type MovementParts = PendingParts & { buyLegs: number; sellLegs: number };
 
 export type BalanceParts = MovementParts & { initialBalance: number };

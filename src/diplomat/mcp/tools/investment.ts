@@ -1,6 +1,5 @@
 import { WEEKDAY_HOURS_NOTE } from '../../../models/timestamp.js';
 import { ToolName } from '../tool-name.js';
-import * as accountAdapters from '../../../adapters/accounts.js';
 import * as assetAdapters from '../../../adapters/assets.js';
 import * as assetPriceAdapters from '../../../adapters/asset-prices.js';
 import * as investmentAdapters from '../../../adapters/investment-events.js';
@@ -25,6 +24,8 @@ import {
   GetPortfolioSchema,
   ListInvestmentEventsSchema,
   OpenPositionSchema,
+  DIVIDEND_CATEGORY,
+  DIVIDEND_DESCRIPTION_DEFAULT,
   RecordDividendSchema,
   RecordSplitSchema,
   TradeSchema,
@@ -129,7 +130,7 @@ const openPositionTool = defineTool({
     inputSchema: OpenPositionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => openPosition(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => openPosition(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -162,7 +163,7 @@ const updateInvestmentEventTool = defineTool({
     inputSchema: UpdateInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => updateInvestmentEvent(deps, args).map(investmentAdapters.outcomeToDb);
+    const flow = () => updateInvestmentEvent(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -183,7 +184,7 @@ const deleteInvestmentEventTool = defineTool({
     inputSchema: DeleteInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteInvestmentEvent(deps, args).map(investmentAdapters.outcomeToDb);
+    const flow = () => deleteInvestmentEvent(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -209,7 +210,7 @@ const buyAssetTool = defineTool({
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => buyAsset(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => buyAsset(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -228,7 +229,7 @@ const sellAssetTool = defineTool({
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => sellAsset(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => sellAsset(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -246,7 +247,7 @@ const recordSplitTool = defineTool({
     inputSchema: RecordSplitSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => recordSplit(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => recordSplit(deps, args).map(investmentAdapters.eventOutcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -258,8 +259,8 @@ const recordDividendTool = defineTool({
     title: 'Record dividend',
     description:
       'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
-      '`cashAccount`, linked to the asset (`assetId`), in category "Investments" and described "Dividend ' +
-      'EXCHANGE:SYMBOL" unless `description` is given. It counts in cash flow and spending summaries. The ' +
+      `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
+      `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. It counts in cash flow and spending summaries. The ` +
       'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
       '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
       'same day stay apart, a replay returns the stored transaction with created: false.',

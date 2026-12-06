@@ -19443,7 +19443,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same event was already recorded (idempotent replay)",
+            "description": "The same record already existed (idempotent replay)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20045,7 +20045,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same event was already recorded (idempotent replay)",
+            "description": "The same record already existed (idempotent replay)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20643,7 +20643,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same event was already recorded (idempotent replay)",
+            "description": "The same record already existed (idempotent replay)",
             "content": {
               "application/json": {
                 "schema": {
@@ -21229,7 +21229,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same dividend was already recorded (idempotent replay)",
+            "description": "The same record already existed (idempotent replay)",
             "content": {
               "application/json": {
                 "schema": {
@@ -21649,6 +21649,755 @@
                     "transaction",
                     "created",
                     "classification"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/investment-events/{id}": {
+      "patch": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Update an investment event of any type; only the fields its type stores",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Units held; fractional shares allowed (opening, buy, sell)"
+                  },
+                  "avgCost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Average cost of one unit in the asset currency (opening only)"
+                  },
+                  "price": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Price of one unit in the asset currency (buy, sell)"
+                  },
+                  "fees": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Fees and taxes of the trade, in the asset currency; default 0 (buy, sell)"
+                  },
+                  "cashAccount": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)"
+                  },
+                  "ratioFrom": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Split ratio from:to — units before the split, a positive integer (a 1:2 split doubles the units) (split)"
+                  },
+                  "ratioTo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Split ratio from:to — units after the split, a positive integer (split)"
+                  },
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "YYYY-MM-DD"
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true,
+                    "minLength": 1,
+                    "description": "Free-text note; null clears it"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "account": {
+                      "type": "string",
+                      "description": "Account name"
+                    },
+                    "asset": {
+                      "type": "string",
+                      "description": "EXCHANGE:SYMBOL"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "opening",
+                        "buy",
+                        "sell",
+                        "split"
+                      ]
+                    },
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "quantity": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Units; null on a split"
+                    },
+                    "avgCost": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Unit cost in the asset currency: the average cost of an opening, the price of a buy or sell; null on a split"
+                    },
+                    "fees": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Fees of a buy or sell; null otherwise"
+                    },
+                    "cashAccount": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Name of the account a buy or sell settles on; null otherwise"
+                    },
+                    "ratioFrom": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units before a split; null otherwise"
+                    },
+                    "ratioTo": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units after a split; null otherwise"
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "account",
+                    "asset",
+                    "type",
+                    "date",
+                    "quantity",
+                    "avgCost",
+                    "fees",
+                    "cashAccount",
+                    "ratioFrom",
+                    "ratioTo",
+                    "note"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Delete an investment event of any type; the last one of an account gives its earlier cash back",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event deleted, or already gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    },
+                    "restoredCash": {
+                      "type": "object",
+                      "properties": {
+                        "account": {
+                          "type": "string",
+                          "description": "Account name"
+                        },
+                        "initialBalance": {
+                          "type": "number",
+                          "description": "The initialBalance the account was given back"
+                        }
+                      },
+                      "required": [
+                        "account",
+                        "initialBalance"
+                      ],
+                      "description": "Present when deleting the account’s last investment event gave back the cash it held before its holdings"
+                    }
+                  },
+                  "required": [
+                    "deleted"
                   ]
                 }
               }

@@ -2,10 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as accountAdapters from '../../../src/adapters/accounts.js';
 import * as investmentAdapters from '../../../src/adapters/investment-events.js';
-import type { Scoped } from '../../../src/controllers/deps.js';
+import { deleteAccount, getAccountBalances } from '../../../src/controllers/account/account.js';
+import type { Deps, Scoped } from '../../../src/controllers/deps.js';
+import {
+  deleteInvestmentEvent,
+  openPosition,
+  updateInvestmentEvent,
+} from '../../../src/controllers/investment/events.js';
 import { buyAsset, sellAsset } from '../../../src/controllers/investment/trades.js';
+import * as accountAdapters from '../../../src/adapters/accounts.js';
 import { accounts, assets } from '../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import type { TradeInput } from '../../../src/models/investment/core.js';
@@ -28,47 +34,211 @@ beforeAll(async () => {
     currency: 'USD',
     pricing: 'market',
   });
-  await ctx.db.insert(accounts).values({
-    id: 'acc-trade-race',
-    name: 'Trade Race',
-    type: 'investment',
-    currency: 'USD',
-    initialBalance: 1000,
-    userId: OWNER_USER_ID,
-  });
 });
 
 afterAll(() => rmSync(tmpDir, { recursive: true, force: true }));
 
-const trade = (date: string, quantity: number): TradeInput => ({
-  account: 'Trade Race',
+const createAccount = (id: string, name: string, type: 'investment' | 'checking', initialBalance: number) =>
+  ctx.db.insert(accounts).values({ id, name, type, currency: 'USD', initialBalance, userId: OWNER_USER_ID });
+
+const trade = (account: string, date: string, quantity: number, cashAccount?: string): TradeInput => ({
+  account,
   asset: 'RCE',
   quantity,
   price: 10,
   date,
+  cashAccount,
 });
 
-const sell = (input: TradeInput) =>
-  scoped.runEffects(() =>
-    sellAsset(scoped.deps, input).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb),
-  );
+const buy = (deps: Deps, input: TradeInput) =>
+  scoped.runEffects(() => buyAsset(deps, input).map(investmentAdapters.eventOutcomeToDb));
 
-describe('two concurrent sells on one account (Feature Design 023 §7)', () => {
-  it('lets one land and refuses the other: the position never goes negative', async () => {
-    (
-      await scoped.runEffects(() =>
-        buyAsset(scoped.deps, trade('2026-09-01', 10))
-          .map(accountAdapters.outcomeToDb)
-          .map(investmentAdapters.outcomeToDb),
-      )
-    )._unsafeUnwrap();
+const sell = (deps: Deps, input: TradeInput) =>
+  scoped.runEffects(() => sellAsset(deps, input).map(investmentAdapters.eventOutcomeToDb));
 
-    const [first, second] = await Promise.all([sell(trade('2026-09-02', 7)), sell(trade('2026-09-03', 7))]);
+/** `deps` that count how many times the flow read the position's events: a retried flow reads them again. */
+const counting = (): { deps: Deps; reads: () => number } => {
+  let reads = 0;
+  return {
+    reads: () => reads,
+    deps: {
+      ...scoped.deps,
+      investments: {
+        ...scoped.deps.investments,
+        list: async (filter) => {
+          reads += 1;
+          return scoped.deps.investments.list(filter);
+        },
+      },
+    },
+  };
+};
+
+/** Both flows have read the position before either writes — the race of two writers on one account. */
+const bothReadBeforeEitherWrites = (): (() => ReturnType<typeof counting>) => {
+  let arrived = 0;
+  let release: () => void = () => undefined;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    const probe = counting();
+    let first = true;
+    return {
+      reads: probe.reads,
+      deps: {
+        ...probe.deps,
+        investments: {
+          ...probe.deps.investments,
+          list: async (filter) => {
+            const events = await probe.deps.investments.list(filter);
+            if (first) {
+              first = false;
+              arrived += 1;
+              if (arrived === 2) release();
+              await barrier;
+            }
+            return events;
+          },
+        },
+      },
+    };
+  };
+};
+
+const sellsOf = async (accountId: string) =>
+  (await scoped.deps.investments.list({ accountId })).filter((event) => event.type === 'sell');
+
+describe('two concurrent writers on one position (Feature Design 023 §7)', () => {
+  it('two sells that together exceed the holding: one lands, the other retries and is refused', async () => {
+    await createAccount('acc-race-sells', 'Race Sells', 'investment', 1000);
+    (await buy(scoped.deps, trade('Race Sells', '2026-09-01', 10)))._unsafeUnwrap();
+    const next = bothReadBeforeEitherWrites();
+    const [a, b] = [next(), next()];
+
+    const [first, second] = await Promise.all([
+      sell(a.deps, trade('Race Sells', '2026-09-02', 7)),
+      sell(b.deps, trade('Race Sells', '2026-09-03', 7)),
+    ]);
 
     expect([first.isOk(), second.isOk()].sort()).toEqual([false, true]);
     const refused = [first, second].find((outcome) => outcome.isErr())!._unsafeUnwrapErr();
     expect(refused).toMatchObject({ code: 'validation', issues: [expect.stringContaining('short by')] });
-    const stored = await scoped.deps.investments.list({ accountId: 'acc-trade-race' });
-    expect(stored.filter((event) => event.type === 'sell')).toHaveLength(1);
+    expect([a.reads(), b.reads()].sort()).toEqual([1, 2]);
+    expect(await sellsOf('acc-race-sells')).toHaveLength(1);
+  });
+
+  it('a deletion of the covering buy racing a sell: one lands, the other retries and is refused', async () => {
+    await createAccount('acc-race-del', 'Race Del', 'investment', 1000);
+    const bought = (await buy(scoped.deps, trade('Race Del', '2026-09-01', 10)))._unsafeUnwrap();
+    const next = bothReadBeforeEitherWrites();
+    const [selling, deleting] = [next(), next()];
+
+    const [sold, deleted] = await Promise.all([
+      sell(selling.deps, trade('Race Del', '2026-09-02', 7)),
+      scoped.runEffects(() =>
+        deleteInvestmentEvent(deleting.deps, { id: bought.event.id }).map(investmentAdapters.eventOutcomeToDb),
+      ),
+    ]);
+
+    expect([sold.isOk(), deleted.isOk()].sort()).toEqual([false, true]);
+    expect([selling.reads(), deleting.reads()].sort()).toEqual([1, 2]);
+    const remaining = await scoped.deps.investments.list({ accountId: 'acc-race-del' });
+    expect(remaining).toHaveLength(deleted.isOk() ? 0 : 2);
+  });
+
+  it('lowering a buy racing a sell: one lands, the other retries and is refused', async () => {
+    await createAccount('acc-race-upd', 'Race Upd', 'investment', 1000);
+    const bought = (await buy(scoped.deps, trade('Race Upd', '2026-09-01', 10)))._unsafeUnwrap();
+    const next = bothReadBeforeEitherWrites();
+    const [selling, editing] = [next(), next()];
+
+    const [sold, edited] = await Promise.all([
+      sell(selling.deps, trade('Race Upd', '2026-09-02', 7)),
+      scoped.runEffects(() =>
+        updateInvestmentEvent(editing.deps, { id: bought.event.id, quantity: 5 }).map(
+          investmentAdapters.eventOutcomeToDb,
+        ),
+      ),
+    ]);
+
+    expect([sold.isOk(), edited.isOk()].sort()).toEqual([false, true]);
+    expect([selling.reads(), editing.reads()].sort()).toEqual([1, 2]);
+  });
+});
+
+/** The flow reads `accountId`'s stored row, then `between` runs to completion, then the flow goes on with it. */
+const staleReadOf = (accountId: string, between: () => Promise<unknown>): { deps: Deps; reads: () => number } => {
+  let reads = 0;
+  let done = false;
+  return {
+    reads: () => reads,
+    deps: {
+      ...scoped.deps,
+      accounts: {
+        ...scoped.deps.accounts,
+        findRawById: async (id) => {
+          const snapshot = await scoped.deps.accounts.findRawById(id);
+          if (id !== accountId) return snapshot;
+          reads += 1;
+          if (!done) {
+            done = true;
+            await between();
+          }
+          return snapshot;
+        },
+      },
+    },
+  };
+};
+
+const balanceOf = async (name: string) =>
+  (await getAccountBalances(scoped.deps, { account: name }))._unsafeUnwrap().balances[0]!.balance;
+
+describe('a trade settling on another account guards that account too (Feature Design 023 §7)', () => {
+  it('a buy whose cash account is rewritten meanwhile retries, and the balance counts the leg once', async () => {
+    await createAccount('acc-race-y', 'Race Y', 'investment', 0);
+    await createAccount('acc-race-x', 'Race X', 'investment', 500);
+    const rival = staleReadOf('acc-race-x', async () => {
+      (
+        await scoped.runEffects(() =>
+          openPosition(scoped.deps, { account: 'Race X', asset: 'RCE', quantity: 1, avgCost: 1, remainingCash: 85 })
+            .map(accountAdapters.outcomeToDb)
+            .map(investmentAdapters.outcomeToDb),
+        )
+      )._unsafeUnwrap();
+    });
+
+    (await buy(rival.deps, trade('Race Y', '2026-09-01', 2, 'Race X')))._unsafeUnwrap();
+
+    expect(rival.reads()).toBe(2);
+    expect(await balanceOf('Race X')).toBe(65);
+  });
+
+  it('a buy racing the deletion of its cash account retries and is refused as unknown, never a 500', async () => {
+    await createAccount('acc-race-gone', 'Race Gone', 'checking', 100);
+    await createAccount('acc-race-z', 'Race Z', 'investment', 0);
+    const rival = staleReadOf('acc-race-gone', async () => {
+      (
+        await scoped.runEffects(() => deleteAccount(scoped.deps, 'Race Gone').map(accountAdapters.outcomeToDb))
+      )._unsafeUnwrap();
+    });
+
+    const result = await buy(rival.deps, trade('Race Z', '2026-09-01', 1, 'Race Gone'));
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'unknown_account' });
+    expect(await scoped.deps.investments.list({ accountId: 'acc-race-z' })).toEqual([]);
+  });
+
+  it('a deletion of the cash account that lands after the buy is refused as in use', async () => {
+    await createAccount('acc-race-keep', 'Race Keep', 'checking', 100);
+    await createAccount('acc-race-w', 'Race W', 'investment', 0);
+    (await buy(scoped.deps, trade('Race W', '2026-09-01', 1, 'Race Keep')))._unsafeUnwrap();
+
+    const result = await scoped.runEffects(() =>
+      deleteAccount(scoped.deps, 'Race Keep').map(accountAdapters.outcomeToDb),
+    );
+
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'in_use' });
   });
 });

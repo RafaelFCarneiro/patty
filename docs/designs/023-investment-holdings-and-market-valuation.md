@@ -1,9 +1,9 @@
 # Feature Design 023: Investment holdings and market valuation
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — steps 1 (#281) and 2 (#318) done;
-step 3 next · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced external data,
-read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same currency), ADR-028 (read-side
-correlation in controllers) and ADR-029 (domain-derived idempotency).
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — steps 1 (#281)
+and 2 (#318) done; step 3 next · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced
+external data, read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same
+currency), ADR-028 (read-side correlation in controllers) and ADR-029 (domain-derived idempotency).
 
 ## Context
 
@@ -117,33 +117,50 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 
 ### 8. Trades and dividends — decisions of step 2
 
-- **Fold.** Buy, sell and split fold at average cost: a buy raises units and averages the cost in (the buy's fees are part of its cost: new average = (held cost
-  + `qty·price + fees`) ÷ new units), a sell keeps the average cost
-  and realizes `qty·price − fees − qty·avgCost`, a split multiplies units by `ratioTo/ratioFrom` and divides the
-  average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell never
-  precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals; any write
-  whose timeline is negative at any date is refused with that date and the shortfall (create, update and delete).
+- **Fold.** Buy, sell and split fold at average cost. A buy raises the units and blends its cost in: its fees are
+  part of that cost, so the new average is (held cost + `qty·price + fees`) ÷ new units. A sell keeps the average
+  cost and realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and divides
+  the average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell
+  never precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals. Any
+  write whose timeline is negative at any date (create, update or delete) is refused with that date and the
+  shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
-  investment account). The cash account must be an owned non-credit account in the asset's currency; another user's
-  account is "unknown", like any reference.
-- **Split storage.** `ratio_from` / `ratio_to` integers; the event's quantity and unit cost hold neutral
+  investment account). The cash account must be an owned account that is not a credit account, in the asset's
+  currency; another user's account is "unknown", like any reference.
+- **Split storage.** `ratio_from` and `ratio_to` are integers. The event's quantity and unit cost hold neutral
   placeholders (1 and 0) so the columns stay NOT NULL, and views show `null` for them. A split with equal ratios is
   refused.
-- **Legs are dated.** A leg is derived, never a row: the balance query sums buy and sell events by `cash_account_id`
-  with `date <= as-of`. Today's balance counts legs through today, `projectedAsOf` also those up to that date, and
-  an as-of balance in the past ignores later legs — the same way a pending transaction is dated.
-- **Every event write writes the account** (create, update, delete), a version bump with no field change, so two
-  concurrent writes on one account conflict; the loser re-reads and the fold refuses what no longer fits.
-- **Idempotency.** The key hashes account, asset, type, date, quantity and price (rounded to 8 decimals), fees, cash
-  account and, for splits only, the ratio, plus the optional discriminator. A replay answers the stored event with
-  `created: false`.
-- **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`; description defaults to
-  `Dividend EXCHANGE:SYMBOL`, category to "Investments" (`cat-investments`). The asset enters the transaction's key,
-  so two assets paying the same amount on one day stay two transactions.
-- **Surface.** `buy_asset`, `sell_asset`, `record_split`, `record_dividend` each have a REST route
-  (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`); `update_investment_event` accepts every
-  type (price, fees, cash account, ratio), `delete_investment_event` every type. The accounts dashboard already
-  listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
+- **Legs are dated.** A leg is derived, never a row: the investments repo returns the buys and sells settling on
+  an account up to a date, and a pure rule (`logic/investment/legs.ts`) turns them into `buyLegs` and `sellLegs`.
+  Today's balance counts the legs through today, `projectedAsOf` also those up to that date, and a balance as of a
+  past date ignores later legs, the way a pending transaction is dated. The same rule gives the cash of a buy or
+  sell to the fold, so the formula lives once.
+- **Every event write writes its accounts** (create, update, delete): the investment account, and every cash
+  account whose balance the write changes (both the old and the new one when an edit moves a trade), each as a
+  version bump with no field change. Two concurrent writes on one account, or a trade and a rewrite or deletion of
+  its cash account, therefore conflict; the loser re-reads, and the fold or the references check refuses what no
+  longer fits.
+- **Idempotency.** The key of a buy, sell or split hashes account, asset, type, date, quantity and price (rounded to
+  8 decimals), the ratio for splits only, and the optional discriminator. Fees and the cash account are not part of
+  the identity. A replay answers the stored event with `created: false`. Editing a buy, sell or split gives it the
+  key of the identity it now has (without a discriminator), so the identity it had is free to be recorded again, and
+  an edit into an identity already recorded is refused. An opening is looked up by its fields, not by a stored key.
+- **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
+  `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
+  transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
+  asset keeps the key it had. The cash account follows the same rule as a trade's (owned, not credit, asset
+  currency). A dividend is edited or deleted with the account-transaction tools.
+- **Surface.** `buy_asset`, `sell_asset`, `record_split` and `record_dividend` each have a REST route
+  (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
+  `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).
+  `open_position` stays MCP-only: it is the guided conversion of an account's cash into holdings, an agent-driven
+  workflow whose inputs (`remainingCash`) a dashboard has no way to know. The accounts dashboard already listens to
+  the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
+- **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
+  on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`
+  changes shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and
+  `fees`, `cashAccount`, `ratioFrom` and `ratioTo` are added. `update_investment_event` refuses a field the event's
+  type does not store. Account balances carry `buyLegs` and `sellLegs`.
 
 ## MCP surface
 

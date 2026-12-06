@@ -352,7 +352,16 @@ describe('who hears about a change (the change bus and /ui/events)', () => {
     expect(paid.failed, paid.text).toBe(false);
     await settle();
     expect(heardB.received()).toContain('"entities":["account","investment_event"]');
+    expect(heardB.received()).toMatch(/"entities":\[[^\]]*"transaction"/);
     expect(heardA.received().slice(heardBefore)).not.toMatch(/investment_event|transaction|account/);
+
+    // An edit cannot move B's trade onto A's account either.
+    const moved = await callTool(ctx.app, b, 'update_investment_event', {
+      id: (bought.payload as { event: { id: string } }).event.id,
+      cashAccount: WORLD_A.acc1.name,
+    });
+    expect(moved.failed).toBe(true);
+    expect((moved.payload as { error: { code: string } }).error.code).toBe('unknown_account');
 
     controllerA.abort();
     controllerB.abort();

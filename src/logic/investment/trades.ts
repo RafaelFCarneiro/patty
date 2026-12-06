@@ -4,10 +4,13 @@ import { ACCOUNT_OWNED_TYPES, AccountType, type Account } from '../../models/acc
 import {
   InvestmentEventType,
   investmentErrors,
+  type CashAccountFacts,
   type EventDraftFacts,
   type EventFacts,
   type EventPlan,
   type EventRule,
+  type ResultParts,
+  type RuleFacts,
   type InvestmentError,
   type InvestmentEvent,
   type PositionState,
@@ -36,7 +39,7 @@ const SPLIT_UNIT_COST = 0;
 const NO_TRADE_FIELDS = { fees: null, cashAccountId: null } as const;
 const NO_SPLIT_FIELDS = { ratioFrom: null, ratioTo: null } as const;
 
-export const tradeEvent = (
+export const buildTrade = (
   type: TradeType,
   facts: EventDraftFacts & { cash: Pick<Account, 'id'> },
   input: TradeInput,
@@ -54,7 +57,7 @@ export const tradeEvent = (
   note: input.note ?? null,
 });
 
-export const splitEvent = (facts: EventDraftFacts, input: RecordSplitInput): InvestmentEvent => ({
+export const buildSplit = (facts: EventDraftFacts, input: RecordSplitInput): InvestmentEvent => ({
   id: facts.id,
   accountId: facts.account.id,
   assetId: facts.asset.id,
@@ -68,52 +71,50 @@ export const splitEvent = (facts: EventDraftFacts, input: RecordSplitInput): Inv
   note: input.note ?? null,
 });
 
-export const keyOf = (event: InvestmentEvent, discriminator?: string): string =>
+export const buildKey = (event: InvestmentEvent, discriminator?: string): string =>
   idempotency.deriveKey(event, KEY_DECIMALS, discriminator);
 
-const isNotInvestmentAccount = ({ account }: EventFacts): boolean => account.type !== AccountType.enum.investment;
+const isNotInvestmentAccount = ({ account }: RuleFacts): boolean => account.type !== AccountType.enum.investment;
 
-const refuseNotInvestmentAccount = ({ account }: EventFacts): InvestmentError =>
+const refuseNotInvestmentAccount = ({ account }: RuleFacts): InvestmentError =>
   investmentErrors.notInvestmentAccount(account.name, account.type);
 
-const cashIsNotOwned = ({ cash }: EventFacts): boolean => cash !== undefined && !ACCOUNT_OWNED_TYPES.has(cash.type);
-
-const refuseCashNotOwned = ({ cash }: EventFacts): InvestmentError =>
-  investmentErrors.cashAccountNotOwned(cash?.name ?? '', cash?.type ?? '');
-
-const cashCurrencyDiffers = ({ cash, asset }: EventFacts): boolean =>
-  cash !== undefined && cash.currency !== asset.currency;
-
-const refuseCashCurrency = ({ cash, asset }: EventFacts): InvestmentError =>
-  investmentErrors.cashCurrencyMismatch(
-    { name: cash?.name ?? '', currency: cash?.currency ?? '' },
-    { label: assetRules.label(asset), currency: asset.currency },
-  );
-
-const isNoopSplit = ({ candidate }: EventFacts): boolean =>
+const isNoopSplit = ({ candidate }: RuleFacts): boolean =>
   candidate.type === InvestmentEventType.enum.split && candidate.ratioFrom === candidate.ratioTo;
 
-const refuseNoopSplit = ({ asset }: EventFacts): InvestmentError => investmentErrors.noopSplit(assetRules.label(asset));
+const refuseNoopSplit = ({ asset }: RuleFacts): InvestmentError => investmentErrors.noopSplit(assetRules.label(asset));
 
 const RULES: readonly EventRule[] = [
   [isNotInvestmentAccount, refuseNotInvestmentAccount],
-  [cashIsNotOwned, refuseCashNotOwned],
-  [cashCurrencyDiffers, refuseCashCurrency],
   [isNoopSplit, refuseNoopSplit],
 ];
 
-/** The rules every buy, sell and split obeys, new or edited: its account, its cash account and its ratio. */
-export const check = (facts: EventFacts): Result<void, InvestmentError> => {
-  const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
-  return violated ? err(violated[1](facts)) : ok(undefined);
+/** Where a cash leg or a dividend lands: an account of the caller's that holds cash, in the asset's currency. */
+export const guardCash = (
+  cash: CashAccountFacts,
+  asset: Pick<Asset, 'symbol' | 'exchange' | 'currency'>,
+): Result<void, InvestmentError> => {
+  if (!ACCOUNT_OWNED_TYPES.has(cash.type)) return err(investmentErrors.cashAccountNotOwned(cash.name, cash.type));
+  return cash.currency === asset.currency
+    ? ok(undefined)
+    : err(
+        investmentErrors.cashCurrencyMismatch(
+          { name: cash.name, currency: cash.currency },
+          { label: assetRules.label(asset), currency: asset.currency },
+        ),
+      );
 };
 
-const planned = (facts: EventFacts): Result<EventPlan, InvestmentError> => {
-  const timeline = positions.timeline([...facts.events, facts.candidate]);
-  return timeline.shortfall
+export const check = (facts: RuleFacts): Result<void, InvestmentError> => {
+  const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
+  if (violated) return err(violated[1](facts));
+  return facts.cash ? guardCash(facts.cash, facts.asset) : ok(undefined);
+};
+
+const shortfallOr = (facts: EventFacts, timeline: Timeline): Result<EventPlan, InvestmentError> =>
+  timeline.shortfall
     ? err(investmentErrors.negativePosition(assetRules.label(facts.asset), timeline.shortfall))
     : ok({ event: facts.candidate, idempotencyKey: facts.idempotencyKey, created: true, timeline });
-};
 
 const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
   event: recorded,
@@ -122,10 +123,16 @@ const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
   timeline: positions.timeline(facts.events),
 });
 
-/** Decide a new buy, sell or split: the account and the cash must fit, a replay answers as recorded, and the
- *  position must never go short at any date. */
-export const plan = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
-  check(facts).andThen(() => (facts.recorded ? ok(replayed(facts, facts.recorded)) : planned(facts)));
+export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
+  check(facts).andThen(() =>
+    facts.recorded
+      ? ok(replayed(facts, facts.recorded))
+      : shortfallOr(facts, positions.timeline([...facts.events, facts.candidate])),
+  );
+
+/** The key an edited buy, sell or split now answers to; an opening keeps the identity it is looked up by. */
+export const editedKey = (event: InvestmentEvent): string | undefined =>
+  investmentEvents.isOpening(event) ? undefined : buildKey(event);
 
 /** An event that changes (edited or removed) must leave the position whole at every date. */
 export const guardTimeline = (
@@ -151,21 +158,13 @@ export const summarize = (
   costBasis: roundToDecimals(state.quantity * state.avgCost, decimals),
 });
 
-type ResultParts = {
-  plan: EventPlan;
-  account: Pick<Account, 'name'>;
-  asset: Pick<Asset, 'symbol' | 'exchange'>;
-  cash?: Pick<Account, 'name'>;
-  decimals: number;
-};
-
-export const tradeResult = ({ plan: decided, account, asset, cash, decimals }: ResultParts): TradeResult => ({
-  event: investmentEvents.view(decided.event, account, asset, cash),
-  position: summarize(decided.timeline.state, account, asset, decimals),
-  created: decided.created,
+export const buildResult = ({ plan, decimals, settlement }: ResultParts): TradeResult => ({
+  event: investmentEvents.view(plan.event, settlement.account, settlement.asset, settlement.cash),
+  position: summarize(plan.timeline.state, settlement.account, settlement.asset, decimals),
+  created: plan.created,
 });
 
-export const sellResult = (parts: ResultParts): SellResult => ({
-  ...tradeResult(parts),
+export const buildSellResult = (parts: ResultParts): SellResult => ({
+  ...buildResult(parts),
   realizedPnl: roundToDecimals(parts.plan.timeline.realized[parts.plan.event.id] ?? 0, parts.decimals),
 });

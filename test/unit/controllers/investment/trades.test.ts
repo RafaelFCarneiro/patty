@@ -62,7 +62,7 @@ describe('buyAsset', () => {
           ratioTo: null,
           note: null,
         },
-        idempotencyKey: trades.keyOf({
+        idempotencyKey: trades.buildKey({
           ...opening(),
           id: 'x',
           type: 'buy',
@@ -81,7 +81,14 @@ describe('buyAsset', () => {
 
   it('settles on another cash account when one is given', async () => {
     const { persist } = await decided(buyAsset(investmentDeps(world), { ...TRADE, cashAccount: 'Checking USD' }));
-    expect(persist[1]).toMatchObject({ model: { cashAccountId: 'acc-cash' } });
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
+    expect(persist[1]).toMatchObject({ model: { id: 'acc-cash' } });
+    expect(persist[2]).toMatchObject({ model: { cashAccountId: 'acc-cash' } });
+  });
+
+  it('writes the investment account once when it is its own cash account', async () => {
+    const { persist } = await decided(buyAsset(investmentDeps(world), TRADE));
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
   });
 
   it('defaults the fees to 0', async () => {
