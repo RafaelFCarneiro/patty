@@ -319,7 +319,7 @@ describe('updateAccount — functional core (ADR-021 phase 3a)', () => {
 
 describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestrated per ADR-028)', () => {
   const NOW = new Date('2026-08-12T12:00:00.000Z');
-  const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
+  const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 };
   const CURRENCIES: Currency[] = [
     { code: CurrencyCode.enum.BRL, symbol: 'R$', name: 'Real', decimals: 2 },
     { code: CurrencyCode.enum.USD, symbol: '$', name: 'Dollar', decimals: 2 },
@@ -411,6 +411,56 @@ describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestr
       stale: false,
     });
     expect(consolidatedNetWorth.total).toBe(20);
+  });
+
+  describe('the cash legs of trades', () => {
+    const LEGS_BY_DATE: Record<string, { buyLegs: number; sellLegs: number }> = {
+      '2026-08-12': { buyLegs: 300, sellLegs: 100 },
+      '2026-09-01': { buyLegs: 500, sellLegs: 100 },
+    };
+    const legsDeps = (asked: string[]): Deps => {
+      const base = balanceDeps({
+        accounts: [
+          account({ id: 'acc-usd', name: 'USD Broker', currency: CurrencyCode.enum.USD, initialBalance: 1000 }),
+        ],
+        baseCurrency: CurrencyCode.enum.USD,
+      });
+      return {
+        ...base,
+        accounts: {
+          ...base.accounts,
+          balanceParts: async (_id: string, asOf: string) => {
+            asked.push(asOf);
+            return { ...ZERO_PARTS, ...LEGS_BY_DATE[asOf] };
+          },
+        },
+        transactions: {
+          pendingBalanceParts: async () => ({ income: 50, expenses: 0, transfersIn: 0, transfersOut: 0 }),
+        } as unknown as Deps['transactions'],
+      };
+    };
+
+    it('subtracts buy legs and adds sell legs, counting only the legs dated through today', async () => {
+      const asked: string[] = [];
+      const [entry] = (await getAccountBalances(legsDeps(asked)))._unsafeUnwrap().balances;
+      expect(entry).toMatchObject({ balance: 800, buyLegs: 300, sellLegs: 100 });
+      expect(asked).toEqual(['2026-08-12']);
+    });
+
+    it('a projection also counts the legs and pending transactions that fall due by its date', async () => {
+      const asked: string[] = [];
+      const [entry] = (await getAccountBalances(legsDeps(asked), { projectedAsOf: '2026-09-01' }))._unsafeUnwrap()
+        .balances;
+      expect(entry).toMatchObject({ balance: 800, projectedBalance: 800 + 50 - 200 });
+      expect(asked).toEqual(['2026-08-12', '2026-09-01']);
+    });
+
+    it('a projection to a past date asks for no later legs than today', async () => {
+      const asked: string[] = [];
+      const [entry] = (await getAccountBalances(legsDeps(asked), { projectedAsOf: '2026-08-01' }))._unsafeUnwrap()
+        .balances;
+      expect(entry).toMatchObject({ balance: 800, projectedBalance: 850 });
+    });
   });
 
   it('a rate older than the class threshold is flagged stale, but still valued and included', async () => {

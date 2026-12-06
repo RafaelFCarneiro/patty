@@ -1,7 +1,7 @@
 # Feature Design 023: Investment holdings and market valuation
 
-**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — step 1 done (#281);
-step 2 next (#318) · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced external data,
+**Type:** Feature design · **Design status:** Accepted · **Implementation status:** In progress — steps 1 (#281) and 2 (#318) done;
+step 3 next · **Date:** 2026-11-17 (accepted 2026-11-18) · Extends ADR-026 (agent-sourced external data,
 read-time valuation) from currencies to assets. Keeps ADR-002 (transfers are one row, same currency), ADR-028 (read-side
 correlation in controllers) and ADR-029 (domain-derived idempotency).
 
@@ -113,7 +113,37 @@ recorded market moves are not money and should be deleted before converting, or 
 The remembered cash (below) is the previous `initialBalance`, so deleting the last event restores the account exactly.
 Accounts that are not converted keep today's balance-only behavior.
 
-The conversion is **reversible**, and its state belongs to the **account**, not to any one opening: `accounts.cash_before_holdings` remembers the `initialBalance` the account held before it held positions (null when none was remembered). `open_position` always writes the account (an update, so its version moves even when the cash stays) and, when `cash_before_holdings` is null and the opening changes `initialBalance`, remembers the balance it is replacing; later openings keep what is remembered. Deleting an opening is allowed in any order and always writes the account too; only when the deleted event is the account's **last** investment event does `initialBalance` become `cash_before_holdings` (if not null), which is then cleared, in the same batch — the response says so with `restoredCash`. Because every opening and every deletion updates the same account version, a concurrent sibling opening and a deletion conflict and retry, so the remembered cash can never be given back while a position it stood for is still held. Deleting the last event does overwrite a later edit of `initialBalance` with the remembered value — the agent adjusts it afterwards with `update_account` if needed. Once step 2 adds the other event types, every investment event deletion writes the account too, and the account's last event of any type restores `cash_before_holdings`; step 1 has only openings, so it applies this to openings. (An earlier cut stored `replaced_cash` per opening and refused deleting an opening that had replaced cash while others remained; it could deadlock two openings that both changed the cash, and it left a race with a concurrent sibling, so the state moved to the account.) The account's `type` and `currency` are pinned while it has investment events, since the remembered cash and the holdings are tied to them. **One opening per position is enforced by the database**, not only by the flow's pre-check: a partial unique index on `(user_id, account_id, asset_id) WHERE type = 'opening'`; a concurrent second `open_position` that loses the race is retried by the engine (`VersionConflict`) and re-reads the winner's opening: an identical request is answered as the same opening (`created: false`), a different one gets the ordinary "already has an opening" validation error, never a 500.
+The conversion is **reversible**, and its state belongs to the **account**, not to any one opening: `accounts.cash_before_holdings` remembers the `initialBalance` the account held before it held positions (null when none was remembered). `open_position` always writes the account (an update, so its version moves even when the cash stays) and, when `cash_before_holdings` is null and the opening changes `initialBalance`, remembers the balance it is replacing; later openings keep what is remembered. Deleting an opening is allowed in any order and always writes the account too; only when the deleted event is the account's **last** investment event does `initialBalance` become `cash_before_holdings` (if not null), which is then cleared, in the same batch — the response says so with `restoredCash`. Because every opening and every deletion updates the same account version, a concurrent sibling opening and a deletion conflict and retry, so the remembered cash can never be given back while a position it stood for is still held. Deleting the last event does overwrite a later edit of `initialBalance` with the remembered value — the agent adjusts it afterwards with `update_account` if needed. Every investment event deletion writes the account too, and the account's last event of any type restores `cash_before_holdings` (step 2). (An earlier cut stored `replaced_cash` per opening and refused deleting an opening that had replaced cash while others remained; it could deadlock two openings that both changed the cash, and it left a race with a concurrent sibling, so the state moved to the account.) The account's `type` and `currency` are pinned while it has investment events, since the remembered cash and the holdings are tied to them. **One opening per position is enforced by the database**, not only by the flow's pre-check: a partial unique index on `(user_id, account_id, asset_id) WHERE type = 'opening'`; a concurrent second `open_position` that loses the race is retried by the engine (`VersionConflict`) and re-reads the winner's opening: an identical request is answered as the same opening (`created: false`), a different one gets the ordinary "already has an opening" validation error, never a 500.
+
+### 8. Trades and dividends — decisions of step 2
+
+- **Fold.** Buy, sell and split fold at average cost: a buy raises units and averages the cost in (the buy's fees are part of its cost: new average = (held cost
+  + `qty·price + fees`) ÷ new units), a sell keeps the average cost
+  and realizes `qty·price − fees − qty·avgCost`, a split multiplies units by `ratioTo/ratioFrom` and divides the
+  average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell never
+  precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals; any write
+  whose timeline is negative at any date is refused with that date and the shortfall (create, update and delete).
+- **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
+  investment account). The cash account must be an owned non-credit account in the asset's currency; another user's
+  account is "unknown", like any reference.
+- **Split storage.** `ratio_from` / `ratio_to` integers; the event's quantity and unit cost hold neutral
+  placeholders (1 and 0) so the columns stay NOT NULL, and views show `null` for them. A split with equal ratios is
+  refused.
+- **Legs are dated.** A leg is derived, never a row: the balance query sums buy and sell events by `cash_account_id`
+  with `date <= as-of`. Today's balance counts legs through today, `projectedAsOf` also those up to that date, and
+  an as-of balance in the past ignores later legs — the same way a pending transaction is dated.
+- **Every event write writes the account** (create, update, delete), a version bump with no field change, so two
+  concurrent writes on one account conflict; the loser re-reads and the fold refuses what no longer fits.
+- **Idempotency.** The key hashes account, asset, type, date, quantity and price (rounded to 8 decimals), fees, cash
+  account and, for splits only, the ratio, plus the optional discriminator. A replay answers the stored event with
+  `created: false`.
+- **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`; description defaults to
+  `Dividend EXCHANGE:SYMBOL`, category to "Investments" (`cat-investments`). The asset enters the transaction's key,
+  so two assets paying the same amount on one day stay two transactions.
+- **Surface.** `buy_asset`, `sell_asset`, `record_split`, `record_dividend` each have a REST route
+  (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`); `update_investment_event` accepts every
+  type (price, fees, cash account, ratio), `delete_investment_event` every type. The accounts dashboard already
+  listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
 
 ## MCP surface
 
@@ -184,7 +214,7 @@ optional `discriminator`; a dividend is a transaction and uses the existing deri
        `investment_events` with `opening` only; `register_asset`, `list_assets`, `set_asset_prices`,
        `open_position` (with the §7 conversion), `list_investment_events`, `update/delete_investment_event`,
        `get_portfolio`; `get_account_balances` includes holdings; manual assets; the `refresh_quotes` prompt.
-2. [ ] **Trades and income** (`feat/investment-events`): `buy`/`sell`/`split` with cash legs and the balance rule,
+2. [x] **Trades and income** (`feat/investment-events`): `buy`/`sell`/`split` with cash legs and the balance rule,
        `record_dividend` (`transactions.asset_id`), realized P&L. Every investment event deletion updates the account;
        the account's last event, whatever its type, restores `cash_before_holdings`.
 3. [ ] **Performance and reconciliation** (`feat/investment-performance`): `get_investment_performance`,

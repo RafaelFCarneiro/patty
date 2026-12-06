@@ -40,6 +40,23 @@ describe('api-contract: what a request is held to', () => {
     expect(requestIssues({ method: 'GET', url: '/api/portfolio' })).toEqual([]);
   });
 
+  it('knows the trade and dividend routes, and holds their bodies to the tools’ own input schemas', () => {
+    const trade = { account: 'Broker', asset: 'NU', quantity: 2, price: 10, date: '2026-03-01' };
+    expect(requestIssues({ method: 'POST', url: '/api/investment-events/buy', body: trade })).toEqual([]);
+    expect(requestIssues({ method: 'POST', url: '/api/investment-events/sell', body: trade })).toEqual([]);
+    expect(
+      requestIssues({ method: 'POST', url: '/api/investment-events/buy', body: { ...trade, price: -1 } }),
+    ).toHaveLength(1);
+    const split = { account: 'Broker', asset: 'NU', ratioFrom: 1, ratioTo: 2, date: '2026-03-01' };
+    expect(requestIssues({ method: 'POST', url: '/api/investment-events/split', body: split })).toEqual([]);
+    expect(
+      requestIssues({ method: 'POST', url: '/api/investment-events/split', body: { ...split, ratioTo: 1.5 } }),
+    ).toHaveLength(1);
+    const dividend = { cashAccount: 'Cash', asset: 'NU', amount: 3, date: '2026-03-01' };
+    expect(requestIssues({ method: 'POST', url: '/api/dividends', body: dividend })).toEqual([]);
+    expect(requestIssues({ method: 'POST', url: '/api/dividends', body: { ...dividend, amount: 0 } })).toHaveLength(1);
+  });
+
   it('refuses a body on a route that takes none', () => {
     expect(requestIssues({ method: 'DELETE', url: '/api/tags/tag-1', body: { a: 1 } })).toHaveLength(1);
   });

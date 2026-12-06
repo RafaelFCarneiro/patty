@@ -11,6 +11,7 @@ export type InvestmentEventFilter = { accountId?: string; assetId?: string };
 export type InvestmentsRepo = {
   list: (filter?: InvestmentEventFilter) => Promise<InvestmentEventEntity[]>;
   findById: (id: string) => Promise<InvestmentEventEntity | null>;
+  findByIdempotencyKey: (key: string) => Promise<InvestmentEventEntity | null>;
 };
 
 const list = async ({ db, userId }: RepoScope, filter: InvestmentEventFilter = {}) => {
@@ -35,11 +36,24 @@ const findById = async ({ db, userId }: RepoScope, id: string): Promise<Investme
   return row ? investmentAdapters.dbToEntity(row) : null;
 };
 
+const findByIdempotencyKey = async (
+  { db, userId }: RepoScope,
+  key: string,
+): ReturnType<InvestmentsRepo['findByIdempotencyKey']> => {
+  const [row] = await db
+    .select()
+    .from(investmentEvents)
+    .where(ownedWhere(investmentEvents.userId, userId, eq(investmentEvents.idempotencyKey, key)))
+    .limit(1);
+  return row ? investmentAdapters.dbToEntity(row) : null;
+};
+
 export const investmentsRepo = (db: Db, userId: string): InvestmentsRepo => {
   const scope: RepoScope = { db, userId };
   return {
     list: (filter) => list(scope, filter),
     findById: (id) => findById(scope, id),
+    findByIdempotencyKey: (key) => findByIdempotencyKey(scope, key),
   };
 };
 

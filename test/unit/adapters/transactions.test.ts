@@ -60,6 +60,7 @@ describe('modelToDb', () => {
       toAccountId: 'acc-2',
       cardId: null,
       billId: null,
+      assetId: null,
       categoryId: null,
       subCategoryId: null,
       merchantKey: null,

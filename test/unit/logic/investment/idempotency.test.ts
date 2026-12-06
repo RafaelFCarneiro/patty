@@ -75,3 +75,31 @@ describe('idempotency.deriveKey — a discriminator cannot blur a field boundary
     expect(viaDiscriminator).not.toBe(viaIds);
   });
 });
+
+describe('idempotency.deriveKey — a split', () => {
+  const split = {
+    accountId: 'acc-inv',
+    assetId: 'asset-nu',
+    type: InvestmentEventType.enum.split,
+    date: '2026-11-01',
+    quantity: 1,
+    unitCost: 0,
+    ratioFrom: 1,
+    ratioTo: 2,
+  };
+
+  it('tells splits apart by their ratio, and an opening never carries one', () => {
+    expect(idempotency.deriveKey(split, 8)).not.toBe(idempotency.deriveKey({ ...split, ratioTo: 3 }, 8));
+    expect(idempotency.deriveKey(split, 8)).toBe(idempotency.deriveKey({ ...split }, 8));
+    const opening = { ...split, type: InvestmentEventType.enum.opening };
+    expect(idempotency.deriveKey(opening, 8)).toBe(idempotency.deriveKey({ ...opening, ratioTo: 9 }, 8));
+  });
+
+  it('tells a buy from a sell and a discriminated twin from the original', () => {
+    const buy = { ...split, type: InvestmentEventType.enum.buy, quantity: 3, unitCost: 4 };
+    expect(idempotency.deriveKey(buy, 8)).not.toBe(
+      idempotency.deriveKey({ ...buy, type: InvestmentEventType.enum.sell }, 8),
+    );
+    expect(idempotency.deriveKey(buy, 8, 'second')).not.toBe(idempotency.deriveKey(buy, 8));
+  });
+});

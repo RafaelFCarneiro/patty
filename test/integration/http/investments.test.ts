@@ -157,10 +157,74 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
     expect(payload.paths['/api/investment-events'].get.responses['409']).toBeDefined();
   });
 
-  it('documents the three routes in the OpenAPI document', async () => {
+  const viaPost = async (url: string, body: unknown) => {
+    const res = await ctx.app.inject({ method: 'POST', url, payload: body as object });
+    return { status: res.statusCode, payload: res.json() };
+  };
+
+  it('POST /api/investment-events/buy and /sell answer what the tools answer, replay included', async () => {
+    const buy = { account: 'Broker', asset: 'NU', quantity: 2, price: 10, fees: 1, date: '2026-10-01' };
+    const created = await viaPost('/api/investment-events/buy', buy);
+    expect(created.status).toBe(201);
+    expect(created.payload.created).toBe(true);
+    const replayRoute = await viaPost('/api/investment-events/buy', buy);
+    const replayTool = await viaTool('buy_asset', buy);
+    expect(replayRoute.status).toBe(200);
+    expect(replayRoute.payload).toEqual(replayTool.payload);
+    expect(replayRoute.payload.created).toBe(false);
+
+    const sell = { account: 'Broker', asset: 'NU', quantity: 1, price: 20, date: '2026-10-02' };
+    const sold = await viaPost('/api/investment-events/sell', sell);
+    expect(sold.status).toBe(201);
+    expect(sold.payload.realizedPnl).toBeDefined();
+    expect((await viaTool('sell_asset', sell)).payload).toEqual({ ...sold.payload, created: false });
+  });
+
+  it('refuses an oversell with the same 422 the tool refuses with', async () => {
+    const oversell = { account: 'Broker', asset: 'NU', quantity: 1000, price: 1, date: '2026-10-03' };
+    const route = await viaPost('/api/investment-events/sell', oversell);
+    const tool = await viaTool('sell_asset', oversell);
+    expect(route.status).toBe(422);
+    expect(tool.isError).toBe(true);
+    expect(route.payload.error.code).toBe(tool.payload.error.code);
+  });
+
+  it('POST /api/investment-events/split answers what record_split answers', async () => {
+    const split = { account: 'Broker', asset: 'NU', ratioFrom: 1, ratioTo: 2, date: '2026-10-04' };
+    const created = await viaPost('/api/investment-events/split', split);
+    expect(created.status).toBe(201);
+    const replay = await viaPost('/api/investment-events/split', split);
+    expect(replay.status).toBe(200);
+    expect(replay.payload).toEqual((await viaTool('record_split', split)).payload);
+  });
+
+  it('POST /api/dividends answers what record_dividend answers, and refuses a missing asset like it', async () => {
+    const dividend = { cashAccount: 'Broker', asset: 'NU', amount: 3, date: '2026-10-05' };
+    const created = await viaPost('/api/dividends', dividend);
+    expect(created.status).toBe(201);
+    const replay = await viaPost('/api/dividends', dividend);
+    expect(replay.status).toBe(200);
+    expect(replay.payload).toEqual((await viaTool('record_dividend', dividend)).payload);
+
+    const missing = { ...dividend, asset: 'ZZZ' };
+    const route = await viaPost('/api/dividends', missing);
+    const tool = await viaTool('record_dividend', missing);
+    expect(route.status).toBe(404);
+    expect(route.payload.error.code).toBe(tool.payload.error.code);
+  });
+
+  it('documents the holdings routes in the OpenAPI document', async () => {
     const { payload } = await viaRoute('/api/openapi.json');
     expect(Object.keys(payload.paths)).toEqual(
-      expect.arrayContaining(['/api/portfolio', '/api/assets', '/api/investment-events']),
+      expect.arrayContaining([
+        '/api/portfolio',
+        '/api/assets',
+        '/api/investment-events',
+        '/api/investment-events/buy',
+        '/api/investment-events/sell',
+        '/api/investment-events/split',
+        '/api/dividends',
+      ]),
     );
   });
 });

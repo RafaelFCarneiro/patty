@@ -32,6 +32,7 @@ export const TransactionRowSchema = z.object({
   credit_card_id: z.string().nullable(),
   credit_card_name: z.string().nullable(),
   bill_id: z.string().nullable(),
+  asset_id: z.string().nullable().default(null),
   category_id: z.string().nullable(),
   category_name: z.string().nullable(),
   category_names: z.string().nullable().default(null),
@@ -66,6 +67,7 @@ export type TransactionDbRefs = {
   toAccountId: string | null;
   cardId: string | null;
   billId: string | null;
+  assetId: string | null;
   categoryId: string | null;
   subCategoryId: string | null;
   merchantKey: string | null;

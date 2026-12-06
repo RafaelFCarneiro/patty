@@ -463,7 +463,7 @@
     {
       "name": "get_account_balances",
       "title": "Get account balances",
-      "description": "Returns { balances, consolidatedNetWorth }. Each balance is derived: initialBalance + income − expenses + transfers in − transfers out, plus an optional converted block (read-time valuation against the base currency, with rate/asOf/stale — absent when no exchange rate is on file). consolidatedNetWorth sums every convertible balance in the base currency; accounts with no rate are listed in its excluded array. An investment account that holds positions (open_position) also carries a holdings block — cashBalance (the same as balance), holdingsValue (market value in the base currency, with stale/priceStale/rateStale/asOf) and total — and consolidatedNetWorth includes the holdings; a position with no price or no rate is named in holdings.excluded instead of counted as zero. Accounts without positions answer as before. Optionally filter by account name or type.",
+      "description": "Returns { balances, consolidatedNetWorth }. Each balance is derived: initialBalance + income − expenses + transfers in − transfers out − buy legs + sell legs (the cash of trades dated through today, on the trade’s cash account: buyLegs = quantity × price + fees, sellLegs = quantity × price − fees), plus an optional converted block (read-time valuation against the base currency, with rate/asOf/stale — absent when no exchange rate is on file). consolidatedNetWorth sums every convertible balance in the base currency; accounts with no rate are listed in its excluded array. An investment account that holds positions (open_position) also carries a holdings block — cashBalance (the same as balance), holdingsValue (market value in the base currency, with stale/priceStale/rateStale/asOf) and total — and consolidatedNetWorth includes the holdings; a position with no price or no rate is named in holdings.excluded instead of counted as zero. Accounts without positions answer as before. Optionally filter by account name or type.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -482,7 +482,7 @@
             ]
           },
           "projectedAsOf": {
-            "description": "YYYY-MM-DD. When provided, also returns projectedBalance = effective balance + pending transactions dated on/before this date. The effective balance is always included.",
+            "description": "YYYY-MM-DD. When provided, also returns projectedBalance = effective balance + pending transactions and trade cash legs dated on/before this date. The effective balance is always included.",
             "type": "string",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           }
@@ -1676,9 +1676,260 @@
       }
     },
     {
+      "name": "buy_asset",
+      "title": "Buy asset",
+      "description": "Record a purchase in an investment account: quantity at price, plus fees, on a date. It raises the position and its average cost ((held × avg + quantity × price + fees) / new quantity) and takes quantity × price + fees out of the cash account. Bonus shares are a buy at price 0. The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); its currency must equal the asset currency. The cash leg lives on the event, not in transactions: spending summaries, budgets and correlations never see it, while get_account_balances does. The position is the fold of its events in date order (same day: opening, split, buy, sell), at average cost. Idempotent on account, asset, type, date, quantity, price and `discriminator` (fees and the cash account are not part of it): a replay returns the stored event with created: false. Returns the event, the position after and `created`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Name of the investment account that holds the position"
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" when ambiguous"
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Units traded; fractional shares allowed"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Price of one unit in the asset currency"
+          },
+          "fees": {
+            "description": "Fees and taxes of the trade, in the asset currency; default 0",
+            "type": "number",
+            "minimum": 0
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD the trade took place"
+          },
+          "cashAccount": {
+            "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself",
+            "type": "string",
+            "minLength": 1
+          },
+          "discriminator": {
+            "description": "Distinguishes genuinely-separate transactions that would otherwise be identical (e.g. two identical purchases the same day)",
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "description": "Free-text note",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "account",
+          "asset",
+          "quantity",
+          "price",
+          "date"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "sell_asset",
+      "title": "Sell asset",
+      "description": "Record a sale in an investment account: quantity at price, minus fees, on a date. The average cost does not change; `realizedPnl` is quantity × price − fees − quantity × average cost, in the asset currency, and quantity × price − fees comes into the cash account. A sale of more than the position held at that date is refused with the date and the shortfall. The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); its currency must equal the asset currency. The cash leg lives on the event, not in transactions: spending summaries, budgets and correlations never see it, while get_account_balances does. The position is the fold of its events in date order (same day: opening, split, buy, sell), at average cost. Idempotent on account, asset, type, date, quantity, price and `discriminator` (fees and the cash account are not part of it): a replay returns the stored event with created: false. Returns the event, the position after, `realizedPnl` and `created`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Name of the investment account that holds the position"
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" when ambiguous"
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Units traded; fractional shares allowed"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Price of one unit in the asset currency"
+          },
+          "fees": {
+            "description": "Fees and taxes of the trade, in the asset currency; default 0",
+            "type": "number",
+            "minimum": 0
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD the trade took place"
+          },
+          "cashAccount": {
+            "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself",
+            "type": "string",
+            "minLength": 1
+          },
+          "discriminator": {
+            "description": "Distinguishes genuinely-separate transactions that would otherwise be identical (e.g. two identical purchases the same day)",
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "description": "Free-text note",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "account",
+          "asset",
+          "quantity",
+          "price",
+          "date"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "record_split",
+      "title": "Record split",
+      "description": "Record a stock split or reverse split as a ratio from:to (1:2 doubles the units, 10:1 is a reverse split). Units are multiplied by to/from and the average cost divided by it, so the position value is unchanged; no cash moves. On a date shared with trades, the split applies first. Idempotent on account, asset, date and ratio. Returns the event, the position after and `created`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Name of the investment account that holds the position"
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" when ambiguous"
+          },
+          "ratioFrom": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Split ratio from:to — units before the split, a positive integer (a 1:2 split doubles the units)"
+          },
+          "ratioTo": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Split ratio from:to — units after the split, a positive integer"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD the split takes effect"
+          },
+          "note": {
+            "description": "Free-text note",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "account",
+          "asset",
+          "ratioFrom",
+          "ratioTo",
+          "date"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "record_dividend",
+      "title": "Record dividend",
+      "description": "Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on `cashAccount`, linked to the asset (`assetId`), in category \"Investments\" and described \"Dividend EXCHANGE:SYMBOL\" unless `description` is given. It counts in cash flow and spending summaries. The asset must exist and its currency must equal the account currency. Idempotent like any transaction (account, asset, date, description, amount, `discriminator`): two assets paying the same amount the same day stay apart, a replay returns the stored transaction with created: false.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cashAccount": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Account the dividend was paid into (its currency must equal the asset currency)"
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" when ambiguous"
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Amount received, in full units of the asset currency"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "YYYY-MM-DD the dividend was paid"
+          },
+          "description": {
+            "description": "Defaults to \"Dividend EXCHANGE:SYMBOL\"",
+            "type": "string",
+            "minLength": 1
+          },
+          "discriminator": {
+            "description": "Distinguishes genuinely-separate transactions that would otherwise be identical (e.g. two identical purchases the same day)",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "cashAccount",
+          "asset",
+          "amount",
+          "date"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "list_investment_events",
       "title": "List investment events",
-      "description": "The events that make up the positions (today: openings), oldest first, optionally for one account and/or asset. Each carries its id, for update_investment_event / delete_investment_event.",
+      "description": "The events that make up the positions (openings, buys, sells and splits), oldest first, optionally for one account and/or asset. Each carries its id, for update_investment_event / delete_investment_event. A buy or sell shows its fees and cash account; a split its ratio.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1706,7 +1957,7 @@
     {
       "name": "update_investment_event",
       "title": "Update investment event",
-      "description": "Change the quantity, average cost, date or note of an event by id. Only provided fields change; the position is recomputed from its events on the next read.",
+      "description": "Change an event by id, of any type (its type never changes). Only provided fields change, and only the ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, with the date and the shortfall.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1716,14 +1967,41 @@
             "description": "Event id, from the investment event list"
           },
           "quantity": {
-            "description": "Units held; fractional shares allowed",
+            "description": "Units held; fractional shares allowed (opening, buy, sell)",
             "type": "number",
             "exclusiveMinimum": 0
           },
           "avgCost": {
-            "description": "Average cost of one unit in the asset currency",
+            "description": "Average cost of one unit in the asset currency (opening only)",
             "type": "number",
             "minimum": 0
+          },
+          "price": {
+            "description": "Price of one unit in the asset currency (buy, sell)",
+            "type": "number",
+            "minimum": 0
+          },
+          "fees": {
+            "description": "Fees and taxes of the trade, in the asset currency; default 0 (buy, sell)",
+            "type": "number",
+            "minimum": 0
+          },
+          "cashAccount": {
+            "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)",
+            "type": "string",
+            "minLength": 1
+          },
+          "ratioFrom": {
+            "description": "Split ratio from:to — units before the split, a positive integer (a 1:2 split doubles the units) (split)",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ratioTo": {
+            "description": "Split ratio from:to — units after the split, a positive integer (split)",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "date": {
             "description": "YYYY-MM-DD",
@@ -1759,7 +2037,7 @@
     {
       "name": "delete_investment_event",
       "title": "Delete investment event",
-      "description": "Delete an event by id; the position it opened disappears from get_portfolio. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the account's LAST investment event gives back, in the same write, the cash it held before its holdings (`restoredCash` in the response). Openings can be deleted in any order; deleting one while others remain restores nothing. Adjust the cash afterwards with update_account if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).",
+      "description": "Delete an event by id, of any type; the position is recomputed (an opening's disappears from get_portfolio), and a deletion that leaves a later sell short is refused, with the date and the shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the account's LAST investment event gives back, in the same write, the cash it held before its holdings (`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or sell takes its cash leg with it. Adjust the cash afterwards with update_account if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).",
       "inputSchema": {
         "type": "object",
         "properties": {
