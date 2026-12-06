@@ -11,6 +11,8 @@ import {
   openPosition,
   updateInvestmentEvent,
 } from '../../../controllers/investment/events.js';
+import { recordDividend } from '../../../controllers/investment/dividends.js';
+import { buyAsset, recordSplit, sellAsset } from '../../../controllers/investment/trades.js';
 import { getPortfolio } from '../../../controllers/investment/portfolio.js';
 import {
   DEFAULT_MANUAL_PRICE_STALE_DAYS,
@@ -23,8 +25,13 @@ import {
   GetPortfolioSchema,
   ListInvestmentEventsSchema,
   OpenPositionSchema,
+  RecordDividendSchema,
+  RecordSplitSchema,
+  TradeSchema,
   UpdateInvestmentEventSchema,
 } from '../../../models/investment/core.js';
+import { TransactionSource } from '../../../models/transaction.js';
+import * as transactionAdapters from '../../../adapters/transactions.js';
 import { SetAssetPricesSchema } from '../../../wire/in/assets.js';
 import { PromptName } from '../../../models/prompts.js';
 import { PRODUCT_NAME } from '../../../models/package.js';
@@ -133,8 +140,9 @@ const listInvestmentEventsTool = defineTool({
     annotations: READ_ONLY,
     title: 'List investment events',
     description:
-      'The events that make up the positions (today: openings), oldest first, optionally for one account and/or ' +
-      `asset. Each carries its id, for ${T.update_investment_event} / ${T.delete_investment_event}.`,
+      'The events that make up the positions (openings, buys, sells and splits), oldest first, optionally for one ' +
+      `account and/or asset. Each carries its id, for ${T.update_investment_event} / ${T.delete_investment_event}. ` +
+      'A buy or sell shows its fees and cash account; a split its ratio.',
     inputSchema: ListInvestmentEventsSchema.shape,
   },
   handle: async (args, { deps }) => fromResult(await listInvestmentEvents(deps, args)),
@@ -146,8 +154,11 @@ const updateInvestmentEventTool = defineTool({
     annotations: MUTATING,
     title: 'Update investment event',
     description:
-      'Change the quantity, average cost, date or note of an event by id. Only provided fields change; the ' +
-      'position is recomputed from its events on the next read.',
+      'Change an event by id, of any type (its type never changes). Only provided fields change, and only the ' +
+      'ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, ' +
+      'cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is ' +
+      'refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, ' +
+      'with the date and the shortfall.',
     inputSchema: UpdateInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -162,16 +173,101 @@ const deleteInvestmentEventTool = defineTool({
     annotations: MUTATING,
     title: 'Delete investment event',
     description:
-      `Delete an event by id; the position it opened disappears from ${T.get_portfolio}. The cash that stayed in the ` +
-      "account (its initialBalance) stays as it is, except that deleting the account's LAST investment event gives " +
-      'back, in the same write, the cash it held before its holdings (`restoredCash` in the response). Openings can ' +
-      'be deleted in any order; deleting one while others remain restores nothing. Adjust the cash afterwards with ' +
+      `Delete an event by id, of any type; the position is recomputed (an opening's disappears from ` +
+      `${T.get_portfolio}), and a deletion that leaves a later sell short is refused, with the date and the ` +
+      'shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the ' +
+      "account's LAST investment event gives back, in the same write, the cash it held before its holdings " +
+      '(`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or ' +
+      'sell takes its cash leg with it. Adjust the cash afterwards with ' +
       `${T.update_account} if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).`,
     inputSchema: DeleteInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
     const flow = () => deleteInvestmentEvent(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
+  },
+});
+
+const TRADE_NOTE =
+  'The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); its ' +
+  'currency must equal the asset currency. The cash leg lives on the event, not in transactions: spending ' +
+  'summaries, budgets and correlations never see it, while get_account_balances does. The position is the fold ' +
+  'of its events in date order (same day: opening, split, buy, sell), at average cost. Idempotent on account, ' +
+  'asset, type, date, quantity, price and `discriminator` (fees and the cash account are not part of it): a ' +
+  'replay returns the stored event with created: false.';
+
+const buyAssetTool = defineTool({
+  name: T.buy_asset,
+  config: {
+    annotations: MUTATING,
+    title: 'Buy asset',
+    description:
+      'Record a purchase in an investment account: quantity at price, plus fees, on a date. It raises the ' +
+      'position and its average cost ((held × avg + quantity × price + fees) / new quantity) and takes ' +
+      `quantity × price + fees out of the cash account. Bonus shares are a buy at price 0. ${TRADE_NOTE} ` +
+      'Returns the event, the position after and `created`.',
+    inputSchema: TradeSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => buyAsset(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
+  },
+});
+
+const sellAssetTool = defineTool({
+  name: T.sell_asset,
+  config: {
+    annotations: MUTATING,
+    title: 'Sell asset',
+    description:
+      'Record a sale in an investment account: quantity at price, minus fees, on a date. The average cost does ' +
+      'not change; `realizedPnl` is quantity × price − fees − quantity × average cost, in the asset currency, ' +
+      'and quantity × price − fees comes into the cash account. A sale of more than the position held at that ' +
+      `date is refused with the date and the shortfall. ${TRADE_NOTE} Returns the event, the position after, ` +
+      '`realizedPnl` and `created`.',
+    inputSchema: TradeSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => sellAsset(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
+  },
+});
+
+const recordSplitTool = defineTool({
+  name: T.record_split,
+  config: {
+    annotations: MUTATING,
+    title: 'Record split',
+    description:
+      'Record a stock split or reverse split as a ratio from:to (1:2 doubles the units, 10:1 is a reverse split). ' +
+      'Units are multiplied by to/from and the average cost divided by it, so the position value is unchanged; ' +
+      'no cash moves. On a date shared with trades, the split applies first. Idempotent on account, asset, date ' +
+      'and ratio. Returns the event, the position after and `created`.',
+    inputSchema: RecordSplitSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => recordSplit(deps, args).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
+  },
+});
+
+const recordDividendTool = defineTool({
+  name: T.record_dividend,
+  config: {
+    annotations: MUTATING,
+    title: 'Record dividend',
+    description:
+      'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
+      '`cashAccount`, linked to the asset (`assetId`), in category "Investments" and described "Dividend ' +
+      'EXCHANGE:SYMBOL" unless `description` is given. It counts in cash flow and spending summaries. The ' +
+      'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
+      '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
+      'same day stay apart, a replay returns the stored transaction with created: false.',
+    inputSchema: RecordDividendSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => recordDividend(deps, args, TransactionSource.enum.mcp).map(transactionAdapters.outcomeToDb);
+    return fromResult((await runEffects(flow)).map(transactionAdapters.createResultToWireOut));
   },
 });
 
@@ -197,6 +293,10 @@ export const investmentTools = [
   listAssetsTool,
   setAssetPricesTool,
   openPositionTool,
+  buyAssetTool,
+  sellAssetTool,
+  recordSplitTool,
+  recordDividendTool,
   listInvestmentEventsTool,
   updateInvestmentEventTool,
   deleteInvestmentEventTool,

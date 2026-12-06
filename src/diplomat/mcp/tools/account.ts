@@ -170,7 +170,8 @@ const createAccountTool = defineTool({
 
 const getAccountBalancesDescription =
   'Returns { balances, consolidatedNetWorth }. Each balance is derived: initialBalance + income − expenses ' +
-  '+ transfers in − transfers out, plus an optional converted block (read-time valuation against the base ' +
+  '+ transfers in − transfers out − buy legs + sell legs (the cash of trades dated through today, on the ' +
+  'trade’s cash account: buyLegs = quantity × price + fees, sellLegs = quantity × price − fees), plus an optional converted block (read-time valuation against the base ' +
   'currency, with rate/asOf/stale — absent when no exchange rate is on file). consolidatedNetWorth sums ' +
   'every convertible balance in the base currency; accounts with no rate are listed in its excluded array. ' +
   'An investment account that holds positions (open_position) also carries a holdings block — cashBalance ' +
@@ -194,7 +195,7 @@ const getAccountBalancesTool = defineTool({
         .optional()
         .describe(
           'YYYY-MM-DD. When provided, also returns projectedBalance = effective balance + pending ' +
-            'transactions dated on/before this date. The effective balance is always included.',
+            'transactions and trade cash legs dated on/before this date. The effective balance is always included.',
         ),
     },
   },

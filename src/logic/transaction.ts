@@ -128,6 +128,7 @@ export const entityFromExisting = (existing: RawTransactionView): TransactionEnt
     toAccountId: existing.toAccountId,
     cardId: existing.cardId,
     billId: existing.billId,
+    assetId: existing.assetId,
     categoryId: existing.categoryId,
     subCategoryId: existing.subCategoryId,
     merchantKey: existing.merchant,
@@ -212,6 +213,7 @@ export const planNewTransaction = (facts: NewTransactionFacts): NewTransactionPl
   const idempotencyKey = deriveIdempotencyKey(
     {
       fundingSourceId: funding.sourceId,
+      counterpartyId: funding.counterpartyId,
       billPeriodKey: funding.billPeriodKey,
       type,
       currency,

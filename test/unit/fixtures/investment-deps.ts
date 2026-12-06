@@ -10,6 +10,8 @@ import { Locale } from '../../../src/models/locale.js';
 import { type CurrencyCode } from '../../../src/models/money.js';
 import { SEEDED_CURRENCIES } from './currencies.js';
 import { NOW } from './investment.js';
+import * as idempotency from '../../../src/logic/investment/idempotency.js';
+import { KEY_DECIMALS as TRADE_KEY_DECIMALS } from '../../../src/logic/investment/trades.js';
 
 /** What the stubbed repos hold: the flows read it through `Deps` and decide, they never write it back. */
 export type InvestmentWorld = {
@@ -25,7 +27,7 @@ export type InvestmentWorld = {
   ids?: string[];
 };
 
-const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
+const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 };
 
 /** The `list` of a stubbed repo that narrows the way the real one does. */
 const eventsMatching =
@@ -71,6 +73,8 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     investments: {
       list: eventsMatching(events),
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
+      findByIdempotencyKey: async (key: string) =>
+        events.find((event) => idempotency.deriveKey(event, TRADE_KEY_DECIMALS) === key) ?? null,
     },
     currencies: { list: async () => SEEDED_CURRENCIES } as Deps['currencies'],
     currencyRates: { list: async () => world.rates ?? [] } as unknown as Deps['currencyRates'],

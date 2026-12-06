@@ -29,6 +29,10 @@ describe('opening.plan', () => {
       date: '2026-11-18',
       quantity: 10,
       unitCost: 8,
+      fees: null,
+      cashAccountId: null,
+      ratioFrom: null,
+      ratioTo: null,
       note: null,
     });
     expect(plan.initialBalance).toBe(0);
@@ -61,7 +65,7 @@ describe('opening.plan', () => {
             input: { account: 'x', asset: 'NU', quantity: 1, avgCost: 1, remainingCash },
             activity: {
               transactions,
-              movements: { income: 1000, expenses: 250, transfersIn: 0, transfersOut: 0 },
+              movements: { income: 1000, expenses: 250, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 },
             },
           }),
         )
@@ -82,7 +86,10 @@ describe('opening.plan', () => {
       const plan = opening
         .plan(
           facts({
-            activity: { transactions: 2, movements: { income: 0.1, expenses: 0, transfersIn: 0.2, transfersOut: 0 } },
+            activity: {
+              transactions: 2,
+              movements: { income: 0.1, expenses: 0, transfersIn: 0.2, transfersOut: 0, buyLegs: 0, sellLegs: 0 },
+            },
           }),
         )
         ._unsafeUnwrap();

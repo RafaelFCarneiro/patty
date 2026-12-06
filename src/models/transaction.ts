@@ -104,6 +104,7 @@ export const TransactionSchema = z.object({
     categoryId: Id.optional(),
     subCategoryId: Id.optional(),
     merchantKey: z.string().optional(),
+    assetId: Id.optional(),
   }),
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
@@ -141,6 +142,8 @@ export const TransactionViewSchema = z.object({
   cardName: z.string().optional(),
   /** The bill (fatura) this card transaction currently belongs to — absent for account transactions. */
   billId: Id.optional(),
+  /** The asset a dividend or distribution was paid for (Feature Design 023) — absent on every other transaction. */
+  assetId: Id.optional(),
   categoryId: Id.optional(),
   categoryName: z.string().optional(),
   subCategoryId: Id.optional(),
@@ -484,8 +487,9 @@ export type NewTransactionInput = Pick<
 >;
 
 export type NewTransactionFunding = {
-  refs: Pick<TransactionEntity['refs'], 'accountId' | 'cardId'>;
+  refs: Pick<TransactionEntity['refs'], 'accountId' | 'cardId' | 'assetId'>;
   sourceId?: string;
+  counterpartyId?: string;
   billPeriodKey?: string;
 };
 

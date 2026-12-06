@@ -19,14 +19,6 @@ describe('positions.fold / positions.foldAll — a position is derived, never st
     expect(positions.fold([late, early])).toEqual({ quantity: 7, avgCost: 6 });
   });
 
-  it('leaves the position as it is for the event types reserved for a later step', () => {
-    const opening = openingEvent();
-    const reserved = [InvestmentEventType.enum.buy, InvestmentEventType.enum.sell, InvestmentEventType.enum.split].map(
-      (type) => openingEvent({ id: type, type, date: '2026-11-10', quantity: 3, unitCost: 1 }),
-    );
-    expect(positions.fold([opening, ...reserved])).toEqual({ quantity: 10, avgCost: 8 });
-  });
-
   it('folds each account × asset on its own', () => {
     const events = [
       openingEvent({ id: 'e1', accountId: 'acc-1', assetId: 'asset-nu', quantity: 10 }),
@@ -47,5 +39,137 @@ describe('positions.fold / positions.foldAll — a position is derived, never st
   it('recognizes an opening', () => {
     expect(investmentEvents.isOpening(openingEvent())).toBe(true);
     expect(investmentEvents.isOpening(openingEvent({ type: InvestmentEventType.enum.buy }))).toBe(false);
+  });
+});
+
+const { buy, sell, split, opening } = InvestmentEventType.enum;
+
+const trade = (type: InvestmentEventType, id: string, date: string, quantity: number, unitCost: number, fees = 0) =>
+  openingEvent({ id, type, date, quantity, unitCost, fees, cashAccountId: 'acc-inv' });
+
+const held = (quantity: number, unitCost: number) => openingEvent({ date: '2026-01-01', quantity, unitCost });
+
+const splitOf = (id: string, date: string, ratioFrom: number, ratioTo: number) =>
+  openingEvent({ id, type: split, date, quantity: 1, unitCost: 0, ratioFrom, ratioTo });
+
+describe('positions.timeline — buy, sell and split at average cost (Feature Design 023 §2)', () => {
+  it('a buy adds the units and blends the price and the fees into the average cost', () => {
+    const events = [
+      openingEvent({ quantity: 10, unitCost: 8, date: '2026-01-01' }),
+      trade(buy, 'b', '2026-02-01', 10, 10, 20),
+    ];
+    expect(positions.fold(events)).toEqual({ quantity: 20, avgCost: (80 + 100 + 20) / 20 });
+  });
+
+  it('a buy with no position starts one at price plus fees per unit', () => {
+    expect(positions.fold([trade(buy, 'b', '2026-02-01', 4, 5, 2)])).toEqual({ quantity: 4, avgCost: 5.5 });
+  });
+
+  it('a bonus buy at price 0 lowers the average cost', () => {
+    const events = [held(10, 10), trade(buy, 'b', '2026-12-01', 10, 0)];
+    expect(positions.fold(events)).toEqual({ quantity: 20, avgCost: 5 });
+  });
+
+  it('a sell lowers the units, keeps the average cost, and realizes qty·price − fees − qty·avg', () => {
+    const sale = trade(sell, 's', '2026-03-01', 4, 12, 1);
+    const result = positions.timeline([held(10, 8), sale]);
+    expect(result.state).toEqual({ quantity: 6, avgCost: 8 });
+    expect(result.realized).toEqual({ s: 4 * 12 - 1 - 4 * 8 });
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('a partial sell realizes only the units sold, and a loss is negative', () => {
+    const result = positions.timeline([held(10, 8), trade(sell, 's', '2026-03-01', 2, 5)]);
+    expect(result.realized.s).toBe(-6);
+    expect(result.state.quantity).toBe(8);
+  });
+
+  it('a sell after a buy uses the blended average, not the opening cost', () => {
+    const events = [held(10, 8), trade(buy, 'b', '2026-02-01', 10, 12), trade(sell, 's', '2026-03-01', 5, 11)];
+    const result = positions.timeline(events);
+    expect(result.state).toEqual({ quantity: 15, avgCost: 10 });
+    expect(result.realized.s).toBe(5 * 11 - 5 * 10);
+  });
+
+  it('a split multiplies the units by to/from and divides the average cost, so the cost basis is unchanged', () => {
+    const events = [held(10, 8), splitOf('x', '2026-02-01', 1, 2)];
+    expect(positions.fold(events)).toEqual({ quantity: 20, avgCost: 4 });
+    expect(positions.fold([held(10, 8), splitOf('y', '2026-02-01', 10, 1)])).toEqual({
+      quantity: 1,
+      avgCost: 80,
+    });
+  });
+
+  it('a split after buys applies to everything bought before it, a buy after it is at the new price', () => {
+    const events = [
+      trade(buy, 'b1', '2026-01-01', 10, 20),
+      splitOf('x', '2026-02-01', 1, 2),
+      trade(buy, 'b2', '2026-03-01', 20, 5),
+    ];
+    expect(positions.fold(events)).toEqual({ quantity: 40, avgCost: 7.5 });
+  });
+
+  it('puts events that share a date in the order opening, split, buy, sell, then by id', () => {
+    const events = [
+      trade(sell, 'a-sell', '2026-05-01', 15, 10),
+      trade(buy, 'b-buy', '2026-05-01', 5, 10),
+      splitOf('c-split', '2026-05-01', 1, 2),
+      openingEvent({ id: 'd-opening', type: opening, date: '2026-05-01', quantity: 5, unitCost: 10 }),
+      trade(buy, 'a-buy', '2026-05-01', 5, 10),
+    ];
+    expect(positions.ordered(events).map((event) => event.id)).toEqual([
+      'd-opening',
+      'c-split',
+      'a-buy',
+      'b-buy',
+      'a-sell',
+    ]);
+    const result = positions.timeline(events);
+    expect(result.shortfall).toBeNull();
+    expect(result.state.quantity).toBe(5);
+  });
+
+  it('lets a same-day sell see that day’s buys', () => {
+    const events = [trade(sell, 's', '2026-05-01', 5, 10), trade(buy, 'b', '2026-05-01', 5, 8)];
+    expect(positions.timeline(events).shortfall).toBeNull();
+  });
+
+  it('reports the first date the position goes short, and by how much', () => {
+    const events = [
+      openingEvent({ quantity: 10, unitCost: 8, date: '2026-01-01' }),
+      trade(sell, 's1', '2026-02-01', 12, 9),
+      trade(sell, 's2', '2026-03-01', 1, 9),
+    ];
+    expect(positions.timeline(events).shortfall).toEqual({ date: '2026-02-01', quantity: 2 });
+  });
+
+  it('is short when a sell is dated before the buy that covers it', () => {
+    const events = [trade(buy, 'b', '2026-05-02', 5, 8), trade(sell, 's', '2026-05-01', 5, 10)];
+    expect(positions.timeline(events).shortfall).toEqual({ date: '2026-05-01', quantity: 5 });
+  });
+
+  it('absorbs float residue: selling every fractional unit leaves zero, not a shortfall', () => {
+    const events = [trade(buy, 'b', '2026-01-01', 0.1 + 0.2, 10), trade(sell, 's', '2026-01-02', 0.3, 10)];
+    const result = positions.timeline(events);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('drops a fully sold position from foldAll but keeps what is held', () => {
+    const events = [
+      openingEvent({ id: 'o1', assetId: 'asset-nu', date: '2026-01-01', quantity: 5, unitCost: 1 }),
+      trade(sell, 's1', '2026-03-01', 5, 2),
+      openingEvent({ id: 'o2', assetId: 'asset-kncr', quantity: 3, unitCost: 1 }),
+    ];
+    expect(positions.foldAll(events).map((p) => p.assetId)).toEqual(['asset-kncr']);
+  });
+
+  it('keeps the opening type table exhaustive: an opening resets whatever came before it', () => {
+    expect(
+      positions.fold([
+        trade(buy, 'b', '2026-01-01', 1, 1),
+        openingEvent({ id: 'z', type: opening, date: '2026-01-01', quantity: 9, unitCost: 2 }),
+      ]).quantity,
+    ).toBe(10);
   });
 });

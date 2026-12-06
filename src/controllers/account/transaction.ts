@@ -26,6 +26,7 @@ import {
   type UpdateAccountTransaction,
 } from '../../models/account.js';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
+import type { Asset } from '../../models/investment/asset.js';
 import {
   DELETE_TRANSACTION_CONFIRM_HINT,
   TRANSACTION_ENTITY_TAG,
@@ -68,6 +69,7 @@ const planAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
+  asset?: Pick<Asset, 'id'>,
 ): ResultAsync<NewTransactionPlan, AppError> =>
   safeTry(async function* () {
     yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategory);
@@ -85,7 +87,11 @@ const planAccountMovement = (
         source,
         currency,
         decimals: await resolveDecimals(deps, currency),
-        funding: { refs: { accountId: account?.id }, sourceId: account?.id },
+        funding: {
+          refs: { accountId: account?.id, assetId: asset?.id },
+          sourceId: account?.id,
+          counterpartyId: asset?.id,
+        },
         categorySelection,
         candidates: await matchCandidatesFor(deps, input.description, categorySelection),
         keepsUnmatchedMerchant: true,
@@ -98,9 +104,10 @@ const addAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
+  asset?: Pick<Asset, 'id'>,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
   safeTry(async function* () {
-    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source);
+    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source, asset);
 
     const locale = await deps.locale();
     const tagLinks = await resolveTagLinks(deps, entity.id, input.tags);
@@ -127,12 +134,14 @@ export const addAccountExpense = (
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
   addAccountMovement(deps, input, MovementType.enum.expense, source);
 
+/** `asset` links the income to what paid it (a dividend), and keeps two assets' identical payments apart. */
 export const addAccountIncome = (
   deps: Deps,
   input: AddAccountMovement,
   source: TransactionSource,
+  asset?: Pick<Asset, 'id'>,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
-  addAccountMovement(deps, input, MovementType.enum.income, source);
+  addAccountMovement(deps, input, MovementType.enum.income, source, asset);
 
 export const importAccountStatement = async (
   deps: Deps,

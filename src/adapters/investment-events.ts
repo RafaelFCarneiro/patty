@@ -15,6 +15,10 @@ export const dbToEntity = (row: InvestmentEventRow): InvestmentEventEntity =>
     date: row.date,
     quantity: row.quantity,
     unitCost: row.unitCost,
+    fees: row.fees,
+    cashAccountId: row.cashAccountId,
+    ratioFrom: row.ratioFrom,
+    ratioTo: row.ratioTo,
     note: row.note,
     version: row.version,
   });

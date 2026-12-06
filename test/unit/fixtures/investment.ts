@@ -78,6 +78,10 @@ export const openingEvent = (overrides: Partial<InvestmentEvent> = {}): Investme
   date: '2026-11-01',
   quantity: 10,
   unitCost: 8,
+  fees: null,
+  cashAccountId: null,
+  ratioFrom: null,
+  ratioTo: null,
   note: null,
   ...overrides,
 });
@@ -113,5 +117,8 @@ export const valuationContext = (overrides: Partial<ValuationContext> = {}): Val
 
 export const NO_ACTIVITY = {
   accountDecimals: 2,
-  activity: { transactions: 0, movements: { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 } },
+  activity: {
+    transactions: 0,
+    movements: { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 },
+  },
 };

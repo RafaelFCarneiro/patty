@@ -89,6 +89,10 @@ export const AccountBalanceSchema = AccountSchema.extend({
   expenses: z.number(),
   transfersIn: z.number(),
   transfersOut: z.number(),
+  buyLegs: z.number().describe('Cash paid out by buys through today (quantity × price + fees), on the cash account'),
+  sellLegs: z
+    .number()
+    .describe('Cash received from sells through today (quantity × price − fees), on the cash account'),
   projectedBalance: z.number().optional().describe('Effective balance + pending through projectedAsOf, if supplied'),
   converted: ConvertedValueSchema.optional().describe(
     'Read-time valuation of balance in the base currency (ADR-026); absent when no exchange rate is on file',
@@ -315,12 +319,14 @@ export const ACCOUNT_OWNED_TYPES: ReadonlySet<AccountType> = new Set([
   AccountType.enum.investment,
 ]);
 
-export type BalanceParts = {
-  initialBalance: number;
+export type PendingParts = {
   income: number;
   expenses: number;
   transfersIn: number;
   transfersOut: number;
 };
 
-export type PendingParts = Omit<BalanceParts, 'initialBalance'>;
+/** What moved an account's cash besides its starting balance: its transactions and the cash legs of trades. */
+export type MovementParts = PendingParts & { buyLegs: number; sellLegs: number };
+
+export type BalanceParts = MovementParts & { initialBalance: number };

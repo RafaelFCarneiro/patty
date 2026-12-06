@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as conversion from '../../../../src/logic/investment/conversion.js';
 
-const NONE = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
+const NONE = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 };
 
 describe('conversion.afterOpening — the account while it holds positions', () => {
   it('sets the cash that stays and remembers the cash it changed from', () => {
@@ -41,7 +41,7 @@ describe('conversion.afterOpening — remainingCash is the balance after, the ac
   });
 
   it('offsets income and expenses and transfers out: initialBalance = remainingCash − net', () => {
-    const movements = { income: 300, expenses: 120.5, transfersIn: 50, transfersOut: 10 };
+    const movements = { income: 300, expenses: 120.5, transfersIn: 50, transfersOut: 10, buyLegs: 0, sellLegs: 0 };
     expect(conversion.afterOpening({ initialBalance: 700, cashBeforeHoldings: null }, 85, movements, 2)).toEqual({
       initialBalance: -134.5,
       cashBeforeHoldings: 700,
@@ -51,6 +51,11 @@ describe('conversion.afterOpening — remainingCash is the balance after, the ac
   it('rounds the offset to the account currency’s decimals, not float noise', () => {
     const movements = { ...NONE, income: 0.1, expenses: 0.2 };
     expect(conversion.afterOpening(account, 0, movements, 2).initialBalance).toBe(0.1);
+  });
+
+  it('offsets the cash legs of trades the account already has: a balance of 600 from a sell, 0 from a buy', () => {
+    expect(conversion.afterOpening(account, 0, { ...NONE, sellLegs: 600 }, 2).initialBalance).toBe(-600);
+    expect(conversion.afterOpening(account, 0, { ...NONE, buyLegs: 250 }, 2).initialBalance).toBe(250);
   });
 
   it('nets the movements', () => {

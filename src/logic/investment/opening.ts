@@ -52,6 +52,10 @@ const openingEvent = (facts: OpeningFacts, unitCost: number): InvestmentEvent =>
   date: facts.input.date ?? facts.today,
   quantity: facts.input.quantity,
   unitCost,
+  fees: null,
+  cashAccountId: null,
+  ratioFrom: null,
+  ratioTo: null,
   note: facts.input.note ?? null,
 });
 

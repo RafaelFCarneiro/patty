@@ -12,7 +12,8 @@ import {
   mergeAccountPatch,
   withTypeLabel,
 } from '../../logic/account.js';
-import { computeBalance, computeProjectedBalance } from '../../logic/balance.js';
+import { computeBalance, computeProjectedBalance, legsNet } from '../../logic/balance.js';
+import { toIsoDate } from '../../logic/period.js';
 import { consolidateNetWorth, valueAccount } from '../../logic/currency-rate.js';
 import * as persistence from '../../logic/persistence.js';
 import { resolveByName } from '../../logic/resolve.js';
@@ -26,6 +27,7 @@ import {
   type AccountSnapshots,
   type BalancesAndHoldings,
   type CreateAccount,
+  type MovementParts,
   type UpdateAccount,
 } from '../../models/account.js';
 import { notFound } from '../../models/error.js';
@@ -57,11 +59,29 @@ export const createAccount = (deps: Deps, input: CreateAccount): ResultAsync<Flo
     return ok({ persist, response: account });
   });
 
+const laterThan = (date: string, other: string): string => (date > other ? date : other);
+
+const projectedOf = async (
+  deps: Deps,
+  account: Account,
+  today: string,
+  projectedAsOf: string,
+  atToday: MovementParts,
+  balance: number,
+): Promise<number> => {
+  const [pending, atHorizon] = await Promise.all([
+    deps.transactions.pendingBalanceParts(account.id, projectedAsOf),
+    deps.accounts.balanceParts(account.id, laterThan(projectedAsOf, today)),
+  ]);
+  return computeProjectedBalance(balance, pending, legsNet(atHorizon) - legsNet(atToday));
+};
+
 const balanceOf = async (deps: Deps, account: Account, projectedAsOf?: string): Promise<AccountBalance> => {
-  const parts = await deps.accounts.balanceParts(account.id);
+  const today = toIsoDate(deps.clock());
+  const parts = await deps.accounts.balanceParts(account.id, today);
   const balance = computeBalance({ initialBalance: account.initialBalance, ...parts });
   const projectedBalance = projectedAsOf
-    ? computeProjectedBalance(balance, await deps.transactions.pendingBalanceParts(account.id, projectedAsOf))
+    ? await projectedOf(deps, account, today, projectedAsOf, parts, balance)
     : undefined;
   return { ...account, ...parts, balance, projectedBalance };
 };
