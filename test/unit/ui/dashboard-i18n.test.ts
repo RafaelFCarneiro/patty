@@ -1,11 +1,11 @@
 import { validation } from '../../../src/models/error.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { EMPTY_PAGE } from './transactions-fixtures.js';
 import { describe, expect, it } from 'vitest';
 import { parsedError, STATUS } from './api-contract.js';
 import {
   LANGUAGES,
-  LEGACY_PAGES,
   loadFragment,
   makeStubElement,
   type MarkupNode,
@@ -196,19 +196,9 @@ const violationsOf = (name: string) => {
   return [...markupViolations(withoutTable(source)), ...scriptViolations(source), ...portugueseViolations(source)];
 };
 
-// LEGACY_PAGES still carry hard-coded text. The list only shrinks: a dashboard that passes the guard must be
-// removed from it (the test below fails until it is), and a new dashboard never joins it.
 describe('bundled dashboards take their text from the i18n table', () => {
-  it('lists only dashboards that exist', () => {
-    expect(LEGACY_PAGES.filter((name) => !DASHBOARDS.includes(name))).toEqual([]);
-  });
-
-  it.each(DASHBOARDS.filter((name) => !LEGACY_PAGES.includes(name)))('%s has no hard-coded text', (name) => {
+  it.each(DASHBOARDS)('%s has no hard-coded text', (name) => {
     expect(violationsOf(name)).toEqual([]);
-  });
-
-  it.each(LEGACY_PAGES)('%s still has hard-coded text, so it stays on the list (remove it once it passes)', (name) => {
-    expect(violationsOf(name).length).toBeGreaterThan(0);
   });
 });
 
@@ -1247,11 +1237,34 @@ const MIGRATED_PAGES = [
     ],
     sameAsEnglish: { pt: [], es: [] },
   },
+  {
+    name: 'comparative',
+    headingKey: 'page_title',
+    load: (fragment: Fragment) => fragment.scope.loadDashboardData(),
+    listId: 'income-categories-list',
+    loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('panels-loading'),
+    // The page's empty answer is an empty page of transactions.
+    emptyReply: EMPTY_PAGE,
+    // Keys the page reaches through a table of its own (the status of an entry, the empty list of a kind).
+    tableKeys: ['status_effective', 'status_pending', 'empty_income', 'empty_expense'],
+    sameAsEnglish: { pt: [], es: [] },
+  },
+  {
+    name: 'projections',
+    headingKey: 'page_title',
+    load: (fragment: Fragment) => fragment.scope.loadDashboardData(),
+    listId: 'heatmap-income-body',
+    loadingOverlay: (fragment: Fragment) => fragment.document.getElementById('heatmap-loading'),
+    emptyReply: EMPTY_PAGE,
+    tableKeys: ['empty_income', 'empty_expense'],
+    sameAsEnglish: { pt: ['total'], es: ['total'] },
+  },
 ];
 const LOAD_ERROR_KEY = 'toast_load_error';
 
 describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) => {
   const { name, headingKey, load, listId, loadingOverlay } = page;
+  const emptyReply = 'emptyReply' in page ? page.emptyReply : [];
   const loadFailureIn = async (tag: string) => {
     const fragment = loadFragment(name, { locale: tag });
     fragment.sandbox.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
@@ -1307,7 +1320,7 @@ describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) =>
     const list = fragment.document.getElementById(listId);
     list.innerHTML = 'replacement';
     list.textContent = 'replacement';
-    fragment.sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve([]) }));
+    fragment.sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve(emptyReply) }));
     const pending = load(fragment);
     fragment.supersede();
     await pending;
@@ -1332,7 +1345,7 @@ describe.each(MIGRATED_PAGES)('$name.html follows the PATTY language', (page) =>
     fragment.document.getElementById('expensePieChart').getContext = () => ({ clearRect() {}, fillText() {} });
     fragment.sandbox.fetch = () => later(40).then(() => Promise.reject(new Error('offline')));
     const older = load(fragment);
-    fragment.sandbox.fetch = accepted;
+    fragment.sandbox.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(emptyReply) });
     const newer = load(fragment);
     await Promise.all([older, newer]);
     expect(fragment.toasts).toEqual([]);
@@ -1430,7 +1443,7 @@ describe('overview.html and pending.html answer every action in the page languag
     request: Sent;
     // The page's wording of the outcome, with its placeholders filled.
     expected: (table: Record<string, string>) => string;
-    loading: (fragment: Fragment) => { classList: { remove: () => void } };
+    loading: (fragment: Fragment) => { classList: { remove: (name: string) => void } };
   };
 
   // The write itself answers `answer`; everything the page asks for afterwards answers an empty list.
@@ -2017,16 +2030,41 @@ const FORMER_PAGE_GLOBALS = [
   'handleDeleteCategory',
   'handleDeleteSubcategory',
   'toggleCategoryNode',
+  'toggleCategoryAccordion',
+  'loadTransactionsData',
+  'calculateAndRenderAll',
+  'renderCategoryColumns',
+  'renderComparativeCharts',
+  'renderHeatMap',
+  'renderProjectionLineChart',
+  'showHeatmapCellDetails',
+  'openModal',
+  'closeModal',
+  'initDashboard',
+  'runInit',
+  'refreshComparative',
+  'refreshProjections',
+  'projectionMonths',
+  'barChartInstance',
+  'projectionChartInstance',
 ];
 
-describe.each(['cards', 'budget', 'tags', 'dashboards', 'overview', 'pending', 'accounts', 'categories'])(
-  '%s.html keeps its script private',
-  (name) => {
-    it('leaves none of its tables, helpers or state on the window, only its page object', () => {
-      const { sandbox, scope } = loadFragment(name);
-      expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
-      expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
-      expect(typeof scope.TRANSLATIONS).toBe('object');
-    });
-  },
-);
+describe.each([
+  'cards',
+  'budget',
+  'tags',
+  'dashboards',
+  'overview',
+  'pending',
+  'accounts',
+  'categories',
+  'comparative',
+  'projections',
+])('%s.html keeps its script private', (name) => {
+  it('leaves none of its tables, helpers or state on the window, only its page object', () => {
+    const { sandbox, scope } = loadFragment(name);
+    expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
+    expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
+    expect(typeof scope.TRANSLATIONS).toBe('object');
+  });
+});
