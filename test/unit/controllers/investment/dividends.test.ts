@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { addAccountIncome } from '../../../../src/controllers/account/transaction.js';
+import type { Deps } from '../../../../src/controllers/deps.js';
 import { recordDividend } from '../../../../src/controllers/investment/dividends.js';
+import { DIVIDEND_CATEGORY } from '../../../../src/models/investment/core.js';
+import { TRANSACTION_ENTITY_TAG, TransactionSource } from '../../../../src/models/transaction.js';
 import { AccountType } from '../../../../src/models/account.js';
-import { TransactionSource } from '../../../../src/models/transaction.js';
 import { investmentDeps } from '../../fixtures/investment-deps.js';
 import { investmentAccount, kncrAsset, nuAsset } from '../../fixtures/investment.js';
 
@@ -11,19 +14,67 @@ const cash = (overrides = {}) => ({
   ...overrides,
 });
 
-const deps = () => ({
-  ...investmentDeps({
+const INVESTMENTS_CATEGORY = { id: 'cat-investments', name: DIVIDEND_CATEGORY, kind: 'income', names: null };
+
+const deps = () => {
+  const base = investmentDeps({
     accounts: [cash(), cash({ id: 'acc-brl', name: 'Reais', currency: 'BRL' })],
     assets: [
       { ...nuAsset(), version: 0 },
       { ...kncrAsset(), version: 0 },
+      { ...nuAsset({ id: 'asset-two', symbol: 'TWO' }), version: 0 },
     ],
-  }),
-});
+  });
+  return {
+    ...base,
+    categories: { list: async () => [INVESTMENTS_CATEGORY] } as unknown as Deps['categories'],
+    merchants: { matchCandidates: async () => [] } as unknown as Deps['merchants'],
+    tags: { list: async () => [] } as unknown as Deps['tags'],
+  };
+};
+
+const insertedTransaction = async (input: typeof INPUT) => {
+  const outcome = (await recordDividend(deps(), input, TransactionSource.enum.mcp))._unsafeUnwrap();
+  const inserted = outcome.persist.find((p) => p.entity === TRANSACTION_ENTITY_TAG);
+  return inserted as unknown as {
+    idempotencyKey: string;
+    model: { description: string; type: string; refs: { assetId?: string; accountId?: string; categoryId?: string } };
+  };
+};
 
 const INPUT = { cashAccount: 'Checking USD', asset: 'NU', amount: 5, date: '2026-05-01' };
 
 describe('recordDividend', () => {
+  it('inserts one income on the cash account, linked to its asset, in the Investments category', async () => {
+    const inserted = await insertedTransaction(INPUT);
+    expect(inserted.model).toMatchObject({
+      description: 'Dividend NYSE:NU',
+      type: 'income',
+      refs: { assetId: nuAsset().id, accountId: 'acc-cash', categoryId: 'cat-investments' },
+    });
+  });
+
+  it('keys two assets paying the same amount the same day apart', async () => {
+    const nu = await insertedTransaction(INPUT);
+    const other = await insertedTransaction({ ...INPUT, asset: 'TWO' });
+    expect(nu.idempotencyKey).not.toBe(other.idempotencyKey);
+  });
+
+  it('keeps an income with no asset on the key it always had: the asset only adds to the identity', async () => {
+    const income = { description: 'Dividend NYSE:NU', amount: 5, date: '2026-05-01', account: 'Checking USD' };
+    const keyOf = async (asset?: { id: string }) => {
+      const flow = await addAccountIncome(deps(), income, TransactionSource.enum.mcp, asset);
+      return (
+        flow._unsafeUnwrap().persist.find((p) => p.entity === TRANSACTION_ENTITY_TAG) as unknown as {
+          idempotencyKey: string;
+        }
+      ).idempotencyKey;
+    };
+    expect(await keyOf()).toBe(await keyOf());
+    expect(await keyOf({ id: 'asset-one' })).not.toBe(await keyOf());
+    expect(await keyOf({ id: 'asset-one' })).not.toBe(await keyOf({ id: 'asset-two' }));
+  });
+
   it('refuses a cash account in another currency than the asset', async () => {
     const result = await recordDividend(deps(), { ...INPUT, cashAccount: 'Reais' }, TransactionSource.enum.mcp);
     expect(result._unsafeUnwrapErr()).toEqual({

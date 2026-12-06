@@ -134,7 +134,6 @@ export const addAccountExpense = (
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
   addAccountMovement(deps, input, MovementType.enum.expense, source);
 
-/** `asset` links the income to what paid it (a dividend), and keeps two assets' identical payments apart. */
 export const addAccountIncome = (
   deps: Deps,
   input: AddAccountMovement,

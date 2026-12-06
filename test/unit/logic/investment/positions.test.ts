@@ -91,6 +91,11 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.realized.s).toBe(5 * 11 - 5 * 10);
   });
 
+  it('a buy after a full sell starts again at price plus fees per unit, ignoring the old average cost', () => {
+    const events = [held(10, 50), trade(sell, 's', '2026-02-01', 10, 60), trade(buy, 'b', '2026-03-01', 4, 5, 2)];
+    expect(positions.fold(events)).toEqual({ quantity: 4, avgCost: 5.5 });
+  });
+
   it('a split multiplies the units by to/from and divides the average cost, so the cost basis is unchanged', () => {
     const events = [held(10, 8), splitOf('x', '2026-02-01', 1, 2)];
     expect(positions.fold(events)).toEqual({ quantity: 20, avgCost: 4 });

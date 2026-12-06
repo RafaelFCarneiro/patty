@@ -1,7 +1,6 @@
 import { eq, or, sql } from 'drizzle-orm';
 import * as accountAdapters from '../../../adapters/accounts.js';
 import type { Account, AccountEntity, AccountReferences } from '../../../models/account.js';
-import { InvestmentEventType } from '../../../models/investment/core.js';
 import { TransactionStatus, TransactionType } from '../../../models/transaction.js';
 import { BalancePartsRow } from '../../../wire/db/accounts.js';
 import type { Db } from '../driver.js';
@@ -14,7 +13,7 @@ export type AccountsRepo = {
   findById: (id: string) => Promise<Account | null>;
   findByName: (name: string) => Promise<Account | null>;
   findRawById: (id: string) => Promise<AccountEntity | null>;
-  balanceParts: (accountId: string, asOf: string) => Promise<BalancePartsRow>;
+  balanceParts: (accountId: string) => Promise<BalancePartsRow>;
   countReferences: (accountId: string) => Promise<AccountReferences>;
   countEffectiveTransactions: (accountId: string) => Promise<number>;
 };
@@ -51,40 +50,13 @@ const findRawById = async ({ db, userId }: RepoScope, id: string): ReturnType<Ac
   return rows[0] ? accountAdapters.dbToEntity(rows[0]) : null;
 };
 
-// A trade's cash leg is dated like a transaction: only the legs through `asOf` have moved the cash.
-const legsThrough = (userId: string, accountId: string, type: InvestmentEventType, asOf: string, sign: 1 | -1) =>
-  sql`COALESCE((
-          SELECT SUM(e.quantity * e.unit_cost + ${sign} * COALESCE(e.fees, 0)) FROM investment_events e
-          WHERE ${ownedBy(userId, 'e')}
-            AND e.cash_account_id = ${accountId}
-            AND e.type = ${type}
-            AND e.date <= ${asOf}
-        ), 0)`;
-
-type BalancePartsSqlRow = {
-  income: number;
-  expenses: number;
-  transfers_out: number;
-  transfers_in: number;
-  buy_legs: number;
-  sell_legs: number;
-};
-
-const NO_BALANCE_PARTS: BalancePartsSqlRow = {
-  income: 0,
-  expenses: 0,
-  transfers_out: 0,
-  transfers_in: 0,
-  buy_legs: 0,
-  sell_legs: 0,
-};
-
-const balanceParts = async (
-  { db, userId }: RepoScope,
-  accountId: string,
-  asOf: string,
-): ReturnType<AccountsRepo['balanceParts']> => {
-  const [found] = await db.all<BalancePartsSqlRow>(sql`
+const balanceParts = async ({ db, userId }: RepoScope, accountId: string): ReturnType<AccountsRepo['balanceParts']> => {
+  const [row] = await db.all<{
+    income: number;
+    expenses: number;
+    transfers_out: number;
+    transfers_in: number;
+  }>(sql`
       SELECT
         COALESCE(SUM(CASE WHEN t.type = ${TransactionType.enum.income}   THEN t.amount ELSE 0 END), 0) AS income,
         COALESCE(SUM(CASE WHEN t.type = ${TransactionType.enum.expense}  THEN t.amount ELSE 0 END), 0) AS expenses,
@@ -95,22 +67,17 @@ const balanceParts = async (
             AND t2.to_account_id = ${accountId}
             AND t2.type = ${TransactionType.enum.transfer}
             AND t2.status = ${TransactionStatus.enum.effective}
-        ), 0) AS transfers_in,
-        ${legsThrough(userId, accountId, InvestmentEventType.enum.buy, asOf, 1)} AS buy_legs,
-        ${legsThrough(userId, accountId, InvestmentEventType.enum.sell, asOf, -1)} AS sell_legs
+        ), 0) AS transfers_in
       FROM transactions t
       WHERE ${ownedBy(userId, 't')}
         AND t.from_account_id = ${accountId}
         AND t.status = ${TransactionStatus.enum.effective}
     `);
-  const row = found ?? NO_BALANCE_PARTS;
   return BalancePartsRow.parse({
-    income: row.income,
-    expenses: row.expenses,
-    transfersIn: row.transfers_in,
-    transfersOut: row.transfers_out,
-    buyLegs: row.buy_legs,
-    sellLegs: row.sell_legs,
+    income: row?.income ?? 0,
+    expenses: row?.expenses ?? 0,
+    transfersIn: row?.transfers_in ?? 0,
+    transfersOut: row?.transfers_out ?? 0,
   });
 };
 
@@ -174,7 +141,7 @@ export const accountsRepo = (db: Db, userId: string): AccountsRepo => {
     findById: (id) => findById(scope, id),
     findByName: (name) => findByName(scope, name),
     findRawById: (id) => findRawById(scope, id),
-    balanceParts: (accountId, asOf) => balanceParts(scope, accountId, asOf),
+    balanceParts: (accountId) => balanceParts(scope, accountId),
     countReferences: (accountId) => countReferences(scope, accountId),
     countEffectiveTransactions: (accountId) => countEffectiveTransactions(scope, accountId),
   };

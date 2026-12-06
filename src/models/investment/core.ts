@@ -12,8 +12,12 @@ import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
 
 export const INVESTMENT_EVENT_ENTITY_TAG = 'investment_event';
 
-/** The default category of a dividend: the seeded "Investments" category. */
+const NOTE_DESCRIPTION = 'Free-text note';
+const SPLIT_RATIO = 'Split ratio from:to';
+
 export const DIVIDEND_CATEGORY = 'Investments';
+export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';
+export const DIVIDEND_DESCRIPTION_DEFAULT = `${DIVIDEND_DESCRIPTION_PREFIX} EXCHANGE:SYMBOL`;
 
 export const InvestmentEventType = z.enum(['opening', 'buy', 'sell', 'split']);
 export type InvestmentEventType = z.infer<typeof InvestmentEventType>;
@@ -31,14 +35,9 @@ export const InvestmentEventSchema = z.object({
     .describe('Cost of one unit in the asset currency: the average cost of an opening, the price of a buy or sell'),
   fees: z.number().nonnegative().nullable().describe('Trade fees in the asset currency; null off a buy or sell'),
   cashAccountId: Id.nullable().describe('The account the trade’s cash leg is on; null off a buy or sell'),
-  ratioFrom: z
-    .number()
-    .int()
-    .positive()
-    .nullable()
-    .describe('Split ratio from:to — the units before; null off a split'),
-  ratioTo: z.number().int().positive().nullable().describe('Split ratio from:to — the units after; null off a split'),
-  note: z.string().nullable().describe('Free-text note, or null'),
+  ratioFrom: z.number().int().positive().nullable().describe(`${SPLIT_RATIO} — the units before; null off a split`),
+  ratioTo: z.number().int().positive().nullable().describe(`${SPLIT_RATIO} — the units after; null off a split`),
+  note: z.string().nullable().describe(`${NOTE_DESCRIPTION}, or null`),
 });
 export type InvestmentEvent = z.infer<typeof InvestmentEventSchema>;
 
@@ -48,7 +47,6 @@ export type InvestmentEventEntity = z.infer<typeof InvestmentEventEntitySchema>;
 const QUANTITY_DESCRIPTION = 'Units held; fractional shares allowed';
 const AVG_COST_DESCRIPTION = 'Average cost of one unit in the asset currency';
 const REFERENCE_DATE_DESCRIPTION = 'YYYY-MM-DD; defaults to today';
-const NOTE_DESCRIPTION = 'Free-text note';
 
 export const OpenPositionSchema = z.object({
   account: z.string().min(1).describe('Name of the investment account that holds the position'),
@@ -84,9 +82,8 @@ const PRICE_DESCRIPTION = 'Price of one unit in the asset currency';
 const FEES_DESCRIPTION = 'Fees and taxes of the trade, in the asset currency; default 0';
 const CASH_ACCOUNT_DESCRIPTION =
   'Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself';
-const RATIO_FROM_DESCRIPTION =
-  'Split ratio from:to — units before the split, a positive integer (a 1:2 split doubles the units)';
-const RATIO_TO_DESCRIPTION = 'Split ratio from:to — units after the split, a positive integer';
+const RATIO_FROM_DESCRIPTION = `${SPLIT_RATIO} — units before the split, a positive integer (a 1:2 split doubles the units)`;
+const RATIO_TO_DESCRIPTION = `${SPLIT_RATIO} — units after the split, a positive integer`;
 
 export const TradeSchema = z.object({
   account: z.string().min(1).describe(TRADE_ACCOUNT_DESCRIPTION),
@@ -119,7 +116,7 @@ export const RecordDividendSchema = z.object({
   asset: z.string().min(1).describe(TRADE_ASSET_DESCRIPTION),
   amount: Money.describe('Amount received, in full units of the asset currency'),
   date: IsoDate.describe('YYYY-MM-DD the dividend was paid'),
-  description: z.string().min(1).optional().describe('Defaults to "Dividend EXCHANGE:SYMBOL"'),
+  description: z.string().min(1).optional().describe(`Defaults to "${DIVIDEND_DESCRIPTION_DEFAULT}"`),
   discriminator: z.string().min(1).optional().describe(DISCRIMINATOR_DESCRIPTION),
 });
 export type RecordDividendInput = z.infer<typeof RecordDividendSchema>;
@@ -134,7 +131,7 @@ export const UpdateInvestmentEventSchema = z.object({
   ratioFrom: z.number().int().positive().optional().describe(`${RATIO_FROM_DESCRIPTION} (split)`),
   ratioTo: z.number().int().positive().optional().describe(`${RATIO_TO_DESCRIPTION} (split)`),
   date: IsoDate.optional().describe('YYYY-MM-DD'),
-  note: z.string().min(1).nullable().optional().describe('Free-text note; null clears it'),
+  note: z.string().min(1).nullable().optional().describe(`${NOTE_DESCRIPTION}; null clears it`),
 });
 export type UpdateInvestmentEventInput = z.infer<typeof UpdateInvestmentEventSchema>;
 
@@ -349,6 +346,10 @@ export const investmentErrors = {
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
   }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
+  duplicateEvent: (type: InvestmentEventType, asset: string, date: string): InvestmentError => ({
+    code: 'validation',
+    issues: [`an identical ${type} of ${asset} on ${date} is already recorded`],
+  }),
   negativePosition: (asset: string, shortfall: Shortfall): InvestmentError => ({
     code: 'validation',
     issues: [`${asset} would be short by ${shortfall.quantity} unit(s) on ${shortfall.date} — more is sold than held`],
@@ -388,7 +389,6 @@ export type PositionState = Pick<Position, 'quantity' | 'avgCost'>;
 
 export type Shortfall = { date: string; quantity: number };
 
-/** A position's timeline folded: where it ends, what each sell realized, and the first point it went negative. */
 export type Timeline = { state: PositionState; realized: Record<string, number>; shortfall: Shortfall | null };
 
 export type InvestmentEventIdentity = Pick<
@@ -470,6 +470,7 @@ export type AccountConversion = { initialBalance: number; cashBeforeHoldings: nu
 export type AccountAfterDeletion = AccountConversion & { restored: boolean };
 
 export type TradeType = typeof InvestmentEventType.enum.buy | typeof InvestmentEventType.enum.sell;
+export const TRADE_TYPES: readonly TradeType[] = [InvestmentEventType.enum.buy, InvestmentEventType.enum.sell];
 
 export type EventDraftFacts = {
   id: string;
@@ -478,19 +479,57 @@ export type EventDraftFacts = {
   cash?: Pick<Account, 'id'>;
 };
 
-export type EventFacts = {
+export type CashAccountFacts = Pick<Account, 'id' | 'name' | 'type' | 'currency'>;
+
+export type RuleFacts = {
   candidate: InvestmentEvent;
+  account: Pick<Account, 'id' | 'name' | 'type'>;
+  asset: Asset;
+  cash?: CashAccountFacts;
+};
+
+export type EventFacts = RuleFacts & {
   idempotencyKey: string;
   recorded: InvestmentEvent | undefined;
   events: readonly InvestmentEvent[];
-  account: Pick<Account, 'id' | 'name' | 'type'>;
-  asset: Asset;
-  cash?: Pick<Account, 'id' | 'name' | 'type' | 'currency'>;
 };
 
 export type EventPlan = { event: InvestmentEvent; idempotencyKey: string; created: boolean; timeline: Timeline };
 
 export type EventRule = readonly [
-  isViolated: (facts: EventFacts) => boolean,
-  refusal: (facts: EventFacts) => InvestmentError,
+  isViolated: (facts: RuleFacts) => boolean,
+  refusal: (facts: RuleFacts) => InvestmentError,
 ];
+
+export type ResultParts = {
+  plan: EventPlan;
+  decimals: number;
+  settlement: {
+    account: Pick<Account, 'name'>;
+    asset: Pick<Asset, 'symbol' | 'exchange'>;
+    cash: Pick<Account, 'name'> | undefined;
+  };
+};
+
+export type PatchField = Exclude<keyof UpdateInvestmentEventInput, 'id'>;
+
+/** A buy, sell or split's accounts as the flow read them: each snapshot carries the version the write guards. */
+export type Settlement = {
+  account: Account;
+  asset: Asset;
+  cash: Account | undefined;
+  snapshot: AccountEntity;
+  cashSnapshot: AccountEntity | undefined;
+};
+
+/** What an edit of one event reads before it decides: the edited event, its position, and the accounts it touches. */
+export type EditFacts = {
+  entity: InvestmentEventEntity;
+  snapshot: AccountEntity;
+  asset: Asset;
+  events: readonly InvestmentEvent[];
+  cash: Account | undefined;
+  cashSnapshots: AccountEntity[];
+};
+
+export type Decision = { plan: EventPlan; decimals: number; settlement: Settlement };

@@ -67,6 +67,11 @@ describe('modelToDb', () => {
     });
   });
 
+  it('writes the asset a dividend was paid for into its refs', () => {
+    const { refs } = transactionAdapters.modelToDb({ ...draft, refs: { accountId: 'acc-1', assetId: 'asset-1' } });
+    expect(refs.assetId).toBe('asset-1');
+  });
+
   it('supports transfer drafts (both account refs, no classification edge data)', () => {
     const { props, refs } = transactionAdapters.modelToDb({
       ...draft,
@@ -190,6 +195,11 @@ describe('dbToModel', () => {
     expect(tx.toAccountId).toBeUndefined();
     expect(tx.rawInput).toBeUndefined();
     expect(tx.billId).toBeUndefined();
+  });
+
+  it('maps asset_id to assetId, and its absence to undefined', () => {
+    expect(transactionAdapters.dbToModel(sqlRow({ asset_id: 'asset-1' })).assetId).toBe('asset-1');
+    expect(transactionAdapters.dbToModel(sqlRow({ asset_id: null })).assetId).toBeUndefined();
   });
 
   it('maps bill_id to billId when the transaction belongs to a bill', () => {

@@ -414,6 +414,11 @@ describe('entityFromExisting — RawTransactionView → TransactionEntity (Desig
     });
   });
 
+  it('carries the asset a dividend was paid for into the entity a confirmation or edit rewrites', () => {
+    expect(entityFromExisting({ ...baseTx, assetId: 'asset-1' }).refs.assetId).toBe('asset-1');
+    expect(entityFromExisting(baseTx).refs.assetId).toBeUndefined();
+  });
+
   it('drops version, tags, idempotencyKey, and localized-label/name fields — not part of TransactionEntity', () => {
     const entity = entityFromExisting(baseTx);
     expect(entity).not.toHaveProperty('version');

@@ -213,6 +213,84 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
     expect(route.payload.error.code).toBe(tool.payload.error.code);
   });
 
+  it('refuses an unknown cash account with a 404 and another currency with a 422, like the tools', async () => {
+    await ctx.db.insert(accounts).values({
+      id: 'acc-reais',
+      userId: OWNER_USER_ID,
+      name: 'Reais',
+      type: 'checking',
+      currency: 'BRL',
+      initialBalance: 0,
+    });
+    const buy = { account: 'Broker', asset: 'NU', quantity: 1, price: 1, date: '2026-10-06' };
+    const dividend = { cashAccount: 'Broker', asset: 'NU', amount: 1, date: '2026-10-06' };
+    const cases = [
+      ['/api/investment-events/buy', 'buy_asset', { ...buy, cashAccount: 'Nope' }, 404, 'unknown_account'],
+      ['/api/investment-events/buy', 'buy_asset', { ...buy, cashAccount: 'Reais' }, 422, 'validation'],
+      ['/api/dividends', 'record_dividend', { ...dividend, cashAccount: 'Nope' }, 404, 'unknown_account'],
+      ['/api/dividends', 'record_dividend', { ...dividend, cashAccount: 'Reais' }, 422, 'validation'],
+    ] as const;
+    for (const [url, name, body, status, errorCode] of cases) {
+      const route = await viaPost(url, body);
+      const tool = await viaTool(name, body);
+      expect(route.status).toBe(status);
+      expect(route.payload.error.code).toBe(errorCode);
+      expect(tool.payload.error.code).toBe(errorCode);
+    }
+  });
+
+  it('answers an ambiguous account on a trade route with the 409 the OpenAPI document declares', async () => {
+    const body = { account: 'Brok', asset: 'NU', quantity: 1, price: 1, date: '2026-10-07' };
+    const route = await viaPost('/api/investment-events/buy', body);
+    expect(route.status).toBe(409);
+    expect(route.payload.error.code).toBe((await viaTool('buy_asset', body)).payload.error.code);
+    const { payload } = await viaRoute('/api/openapi.json');
+    expect(payload.paths['/api/investment-events/buy'].post.responses['409']).toBeDefined();
+  });
+
+  it('PATCH and DELETE /api/investment-events/:id answer what the tools answer', async () => {
+    const bought = await viaPost('/api/investment-events/buy', {
+      account: 'Broker',
+      asset: 'NU',
+      quantity: 2,
+      price: 4,
+      date: '2026-10-08',
+    });
+    const id = bought.payload.event.id as string;
+
+    const patched = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/investment-events/${id}`,
+      payload: { price: 5 },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json()).toMatchObject({ id, avgCost: 5, quantity: 2 });
+    expect(patched.json()).toEqual((await viaTool('update_investment_event', { id, price: 5 })).payload);
+
+    const unknown = await ctx.app.inject({
+      method: 'PATCH',
+      url: '/api/investment-events/nope',
+      payload: { price: 5 },
+    });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().error.code).toBe(
+      (await viaTool('update_investment_event', { id: 'nope', price: 5 })).payload.error.code,
+    );
+    const unstored = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/investment-events/${id}`,
+      payload: { ratioTo: 2 },
+    });
+    expect(unstored.statusCode).toBe(422);
+
+    const removed = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json()).toEqual({ deleted: true });
+    const again = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    expect(again.json()).toEqual((await viaTool('delete_investment_event', { id })).payload);
+    expect(again.json()).toEqual({ deleted: false });
+  });
+
   it('documents the holdings routes in the OpenAPI document', async () => {
     const { payload } = await viaRoute('/api/openapi.json');
     expect(Object.keys(payload.paths)).toEqual(
@@ -224,6 +302,7 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
         '/api/investment-events/sell',
         '/api/investment-events/split',
         '/api/dividends',
+        '/api/investment-events/{id}',
       ]),
     );
   });

@@ -13,7 +13,5 @@ export const BalancePartsRow = z.object({
   expenses: z.number(),
   transfersIn: z.number(),
   transfersOut: z.number(),
-  buyLegs: z.number(),
-  sellLegs: z.number(),
 });
 export type BalancePartsRow = z.infer<typeof BalancePartsRow>;

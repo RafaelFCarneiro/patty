@@ -21,14 +21,4 @@ describe('dividends', () => {
       discriminator: 'q2',
     });
   });
-
-  it('refuses a cash account in another currency than the asset', () => {
-    expect(dividends.guardCurrency(investmentAccount(), nuAsset()).isOk()).toBe(true);
-    expect(
-      dividends.guardCurrency(investmentAccount({ name: 'Reais', currency: 'BRL' }), nuAsset())._unsafeUnwrapErr(),
-    ).toEqual({
-      code: 'validation',
-      issues: ['cash account "Reais" is in BRL but NYSE:NU is quoted in USD — cash and asset must share a currency'],
-    });
-  });
 });

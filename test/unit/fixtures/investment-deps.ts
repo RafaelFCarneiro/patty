@@ -5,7 +5,11 @@ import type { Deps } from '../../../src/controllers/deps.js';
 import type { AccountEntity } from '../../../src/models/account.js';
 import type { AssetEntity, AssetPriceEntity } from '../../../src/models/investment/asset.js';
 import type { CurrencyRateEntity } from '../../../src/models/currency-rate.js';
-import type { AccountActivity, InvestmentEventEntity } from '../../../src/models/investment/core.js';
+import {
+  InvestmentEventType,
+  type AccountActivity,
+  type InvestmentEventEntity,
+} from '../../../src/models/investment/core.js';
 import { Locale } from '../../../src/models/locale.js';
 import { type CurrencyCode } from '../../../src/models/money.js';
 import { SEEDED_CURRENCIES } from './currencies.js';
@@ -75,6 +79,13 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
       findByIdempotencyKey: async (key: string) =>
         events.find((event) => idempotency.deriveKey(event, TRADE_KEY_DECIMALS) === key) ?? null,
+      tradesSettlingOn: async (cashAccountId: string, asOf: string) =>
+        events.filter(
+          (event) =>
+            event.cashAccountId === cashAccountId &&
+            (event.type === InvestmentEventType.enum.buy || event.type === InvestmentEventType.enum.sell) &&
+            event.date <= asOf,
+        ),
     },
     currencies: { list: async () => SEEDED_CURRENCIES } as Deps['currencies'],
     currencyRates: { list: async () => world.rates ?? [] } as unknown as Deps['currencyRates'],

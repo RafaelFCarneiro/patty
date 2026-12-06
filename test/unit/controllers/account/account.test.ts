@@ -8,6 +8,8 @@ import {
 import type { Deps } from '../../../../src/controllers/deps.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import { ACCOUNT_ENTITY_TAG, AccountType, type Account, type AccountEntity } from '../../../../src/models/account.js';
+import type { InvestmentEventEntity } from '../../../../src/models/investment/core.js';
+import { openingEvent } from '../../fixtures/investment.js';
 import { Remedy } from '../../../../src/models/remedy.js';
 import type { CurrencyRateEntity } from '../../../../src/models/currency-rate.js';
 import { CurrencyCode, type Currency } from '../../../../src/models/money.js';
@@ -319,7 +321,7 @@ describe('updateAccount — functional core (ADR-021 phase 3a)', () => {
 
 describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestrated per ADR-028)', () => {
   const NOW = new Date('2026-08-12T12:00:00.000Z');
-  const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 };
+  const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
   const CURRENCIES: Currency[] = [
     { code: CurrencyCode.enum.BRL, symbol: 'R$', name: 'Real', decimals: 2 },
     { code: CurrencyCode.enum.USD, symbol: '$', name: 'Dollar', decimals: 2 },
@@ -350,6 +352,7 @@ describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestr
         findByName: async (name: string) => opts.accounts.find((a) => a.name === name) ?? null,
         balanceParts: async () => ZERO_PARTS,
       } as unknown as Deps['accounts'],
+      investments: { list: async () => [], tradesSettlingOn: async () => [] } as unknown as Deps['investments'],
       currencies: { list: async () => CURRENCIES } as Deps['currencies'],
       currencyRates: { list: async () => opts.rates ?? [] } as unknown as Deps['currencyRates'],
       settings: {
@@ -414,10 +417,17 @@ describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestr
   });
 
   describe('the cash legs of trades', () => {
-    const LEGS_BY_DATE: Record<string, { buyLegs: number; sellLegs: number }> = {
-      '2026-08-12': { buyLegs: 300, sellLegs: 100 },
-      '2026-09-01': { buyLegs: 500, sellLegs: 100 },
-    };
+    const trade = (type: 'buy' | 'sell', date: string, quantity: number): InvestmentEventEntity => ({
+      ...openingEvent({ id: `ev-${type}-${date}`, accountId: 'acc-other', date }),
+      type,
+      quantity,
+      unitCost: 100,
+      cashAccountId: 'acc-usd',
+      version: 0,
+    });
+    // 300 bought and 100 sold through today (2026-08-12, the leg of that very day included), 500 bought on 09-01.
+    const TRADES = [trade('buy', '2026-08-01', 3), trade('sell', '2026-08-12', 1), trade('buy', '2026-09-01', 5)];
+
     const legsDeps = (asked: string[]): Deps => {
       const base = balanceDeps({
         accounts: [
@@ -427,32 +437,44 @@ describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestr
       });
       return {
         ...base,
-        accounts: {
-          ...base.accounts,
-          balanceParts: async (_id: string, asOf: string) => {
+        investments: {
+          list: async () => [],
+          tradesSettlingOn: async (_cash: string, asOf: string) => {
             asked.push(asOf);
-            return { ...ZERO_PARTS, ...LEGS_BY_DATE[asOf] };
+            return TRADES.filter((event) => event.date <= asOf);
           },
-        },
+        } as unknown as Deps['investments'],
         transactions: {
           pendingBalanceParts: async () => ({ income: 50, expenses: 0, transfersIn: 0, transfersOut: 0 }),
         } as unknown as Deps['transactions'],
       };
     };
 
-    it('subtracts buy legs and adds sell legs, counting only the legs dated through today', async () => {
+    it('subtracts buy legs and adds sell legs, counting a leg dated today but none dated later', async () => {
       const asked: string[] = [];
       const [entry] = (await getAccountBalances(legsDeps(asked)))._unsafeUnwrap().balances;
       expect(entry).toMatchObject({ balance: 800, buyLegs: 300, sellLegs: 100 });
       expect(asked).toEqual(['2026-08-12']);
     });
 
-    it('a projection also counts the legs and pending transactions that fall due by its date', async () => {
+    it('a leg dated today is already in the balance, so a projection to today does not move it again', async () => {
+      const [entry] = (await getAccountBalances(legsDeps([]), { projectedAsOf: '2026-08-12' }))._unsafeUnwrap()
+        .balances;
+      expect(entry).toMatchObject({ balance: 800, projectedBalance: 850 });
+    });
+
+    it('a projection counts the legs dated exactly on its date, with the pending transactions', async () => {
       const asked: string[] = [];
       const [entry] = (await getAccountBalances(legsDeps(asked), { projectedAsOf: '2026-09-01' }))._unsafeUnwrap()
         .balances;
-      expect(entry).toMatchObject({ balance: 800, projectedBalance: 800 + 50 - 200 });
-      expect(asked).toEqual(['2026-08-12', '2026-09-01']);
+      expect(entry).toMatchObject({ balance: 800, projectedBalance: 800 + 50 - 500 });
+      expect(asked).toEqual(['2026-09-01']);
+    });
+
+    it('a projection the day before a leg leaves that leg out', async () => {
+      const [entry] = (await getAccountBalances(legsDeps([]), { projectedAsOf: '2026-08-31' }))._unsafeUnwrap()
+        .balances;
+      expect(entry).toMatchObject({ projectedBalance: 850 });
     });
 
     it('a projection to a past date asks for no later legs than today', async () => {
@@ -460,6 +482,7 @@ describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestr
       const [entry] = (await getAccountBalances(legsDeps(asked), { projectedAsOf: '2026-08-01' }))._unsafeUnwrap()
         .balances;
       expect(entry).toMatchObject({ balance: 800, projectedBalance: 850 });
+      expect(asked).toEqual(['2026-08-12']);
     });
   });
 

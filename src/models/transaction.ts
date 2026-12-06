@@ -142,7 +142,6 @@ export const TransactionViewSchema = z.object({
   cardName: z.string().optional(),
   /** The bill (fatura) this card transaction currently belongs to — absent for account transactions. */
   billId: Id.optional(),
-  /** The asset a dividend or distribution was paid for (Feature Design 023) — absent on every other transaction. */
   assetId: Id.optional(),
   categoryId: Id.optional(),
   categoryName: z.string().optional(),

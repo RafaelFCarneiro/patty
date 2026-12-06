@@ -325,6 +325,29 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       expect(twice.created).toBe(true);
     });
 
+    it('is read back with its asset by search_transactions, and an edit keeps the link', async () => {
+      const paid = (await tool('record_dividend', {
+        cashAccount: 'Trade Cash',
+        asset: 'TRDA',
+        amount: 3.25,
+        date: D(23),
+        description: 'Readback payout',
+      })) as Dividend;
+      const found = (await searchTransactions(client, { text: 'Readback payout' })) as Array<{
+        id: string;
+        assetId?: string;
+      }>;
+      expect(found).toHaveLength(1);
+      expect(found[0]!.assetId).toBe(paid.transaction.assetId);
+
+      await tool('update_account_transaction', { id: paid.transaction.id, amount: 4 });
+      const edited = (await searchTransactions(client, { text: 'Readback payout' })) as Array<{
+        amount: number;
+        assetId?: string;
+      }>;
+      expect(edited[0]).toMatchObject({ amount: 4, assetId: paid.transaction.assetId });
+    });
+
     it('refuses an asset in another currency than the account, and an unknown asset', async () => {
       const error = await toolError('record_dividend', {
         cashAccount: 'Trade Cash',
@@ -375,13 +398,83 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       expect(await balanceOf(name)).toMatchObject({ balance: 700 });
     });
 
-    it('when the trade itself is the last, it restores the cash and takes its leg with it', async () => {
+    it('when the trade itself is the last, it takes its leg and leaves no remembered cash to restore', async () => {
       await broker('TB Only', 300);
       const bought = await buy({ account: 'TB Only', asset: 'TRDA', quantity: 1, price: 50, date: D(3) });
       expect(await balanceOf('TB Only')).toMatchObject({ balance: 250 });
       const deleted = (await tool('delete_investment_event', { id: bought.event.id })) as Deleted;
       expect(deleted.deleted).toBe(true);
       expect(await balanceOf('TB Only')).toMatchObject({ balance: 300, buyLegs: 0 });
+    });
+  });
+
+  describe('an account that only receives the cash of trades', () => {
+    it('cannot be deleted, or change type or currency, while a trade settles on it', async () => {
+      await tool('create_account', { name: 'TB Settles', type: 'checking', currency: 'USD', initialBalance: 100 });
+      await broker('TB Settler', 0);
+      await buy({
+        account: 'TB Settler',
+        asset: 'TRDA',
+        quantity: 1,
+        price: 10,
+        date: D(4),
+        cashAccount: 'TB Settles',
+      });
+
+      const blocked = (await toolError('delete_account', { name: 'TB Settles' })) as {
+        error: { code: string; references: { investmentEvents: number } };
+      };
+      expect(blocked.error.code).toBe('in_use');
+      expect(blocked.error.references.investmentEvents).toBe(1);
+      expect(code(await toolError('update_account', { name: 'TB Settles', type: 'savings' }))).toBe('validation');
+      expect(code(await toolError('update_account', { name: 'TB Settles', currency: 'BRL' }))).toBe('validation');
+    });
+  });
+
+  describe('editing a buy, sell or split gives it the identity it now has', () => {
+    it('lets the old identity be recorded again, and refuses an edit into an identity already recorded', async () => {
+      await broker('TB Rekey');
+      const first = await buy({ account: 'TB Rekey', asset: 'TRDA', quantity: 2, price: 10, date: D(5) });
+      await tool('update_investment_event', { id: first.event.id, quantity: 3 });
+
+      const again = await buy({ account: 'TB Rekey', asset: 'TRDA', quantity: 2, price: 10, date: D(5) });
+      expect(again.created).toBe(true);
+      expect(again.event.id).not.toBe(first.event.id);
+      expect(again.position.quantity).toBe(5);
+
+      const clash = await toolError('update_investment_event', { id: again.event.id, quantity: 3 });
+      expect(issues(clash)[0]).toContain('an identical buy of ZTX:TRDA on 2024-02-05 is already recorded');
+    });
+  });
+
+  describe('the last event of an account whose trade settled on another account', () => {
+    it('gives back the remembered cash and the cash account’s balance when it is deleted', async () => {
+      await broker('TB Remember', 700);
+      const opened = (await tool('open_position', {
+        account: 'TB Remember',
+        asset: 'TRDB',
+        quantity: 1,
+        avgCost: 1,
+        remainingCash: 85,
+        date: D(6),
+      })) as { id: string };
+      const cashBefore = (await balanceOf('Trade Cash')).balance;
+      const bought = await buy({
+        account: 'TB Remember',
+        asset: 'TRDA',
+        quantity: 1,
+        price: 30,
+        date: D(7),
+        cashAccount: 'Trade Cash',
+      });
+      expect((await balanceOf('Trade Cash')).balance).toBe(cashBefore - 30);
+
+      expect(((await tool('delete_investment_event', { id: opened.id })) as Deleted).restoredCash).toBeUndefined();
+      const deleted = (await tool('delete_investment_event', { id: bought.event.id })) as Deleted;
+
+      expect(deleted).toEqual({ deleted: true, restoredCash: { account: 'TB Remember', initialBalance: 700 } });
+      expect((await balanceOf('Trade Cash')).balance).toBe(cashBefore);
+      expect(await balanceOf('TB Remember')).toMatchObject({ balance: 700 });
     });
   });
 });

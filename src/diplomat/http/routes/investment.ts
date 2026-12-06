@@ -1,10 +1,13 @@
 import { z } from 'zod';
-import * as accountAdapters from '../../../adapters/accounts.js';
 import * as investmentAdapters from '../../../adapters/investment-events.js';
 import * as transactionAdapters from '../../../adapters/transactions.js';
 import { listAssets } from '../../../controllers/investment/assets.js';
 import { recordDividend } from '../../../controllers/investment/dividends.js';
-import { listInvestmentEvents } from '../../../controllers/investment/events.js';
+import {
+  deleteInvestmentEvent,
+  listInvestmentEvents,
+  updateInvestmentEvent,
+} from '../../../controllers/investment/events.js';
 import { getPortfolio } from '../../../controllers/investment/portfolio.js';
 import { buyAsset, recordSplit, sellAsset } from '../../../controllers/investment/trades.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
@@ -12,6 +15,7 @@ import { TransactionSource } from '../../../models/transaction.js';
 import { CreateTransactionOut } from '../../../wire/out/transactions.js';
 import { AssetViewSchema } from '../../../models/investment/asset.js';
 import {
+  DeleteInvestmentEventResultSchema,
   GetPortfolioSchema,
   InvestmentEventViewSchema,
   ListInvestmentEventsSchema,
@@ -21,10 +25,11 @@ import {
   SellResultSchema,
   TradeResultSchema,
   TradeSchema,
+  UpdateInvestmentEventSchema,
 } from '../../../models/investment/core.js';
 import { ListAssetsInputSchema, ListAssetsQuerySchema } from '../../../wire/in/investment.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, notFound404, parse, send, sendUpsert, validation422 } from '../respond.js';
+import { conflict409, idParam, notFound404, parse, pathParam, send, sendUpsert, validation422 } from '../respond.js';
 
 const INVESTMENTS_TAG = 'Investments';
 
@@ -83,7 +88,7 @@ const listInvestmentEventsRoute: RouteDefinition = {
   },
 };
 
-const REPLAY_RESPONSE = 'The same event was already recorded (idempotent replay)';
+const REPLAY_RESPONSE = 'The same record already existed (idempotent replay)';
 
 const tradeResponses = (recorded: string, schema: typeof TradeResultSchema | typeof SellResultSchema) => ({
   200: okResponse(REPLAY_RESPONSE, schema),
@@ -105,7 +110,7 @@ const buyAssetRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(TradeSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => buyAsset(deps, input).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => buyAsset(deps, input).map(investmentAdapters.eventOutcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -122,7 +127,7 @@ const sellAssetRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(TradeSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => sellAsset(deps, input).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => sellAsset(deps, input).map(investmentAdapters.eventOutcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -139,7 +144,7 @@ const recordSplitRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(RecordSplitSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => recordSplit(deps, input).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb);
+    const flow = () => recordSplit(deps, input).map(investmentAdapters.eventOutcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -152,7 +157,7 @@ const recordDividendRoute: RouteDefinition = {
   summary: 'Record a dividend as income on the cash account, linked to its asset',
   request: { body: jsonBody(RecordDividendSchema) },
   responses: {
-    200: okResponse('The same dividend was already recorded (idempotent replay)', CreateTransactionOut),
+    200: okResponse(REPLAY_RESPONSE, CreateTransactionOut),
     201: okResponse('Dividend recorded', CreateTransactionOut),
     404: notFound404,
     409: conflict409,
@@ -167,6 +172,49 @@ const recordDividendRoute: RouteDefinition = {
   },
 };
 
+const updateInvestmentEventRoute: RouteDefinition = {
+  method: 'patch',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/:id',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Update an investment event of any type; only the fields its type stores',
+  request: { params: idParam, body: jsonBody(UpdateInvestmentEventSchema.omit({ id: true })) },
+  responses: {
+    200: okResponse('Event updated', InvestmentEventViewSchema),
+    404: notFound404,
+    409: conflict409,
+    422: validation422,
+  },
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
+    if (!input) return reply;
+    const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.eventOutcomeToDb);
+    return send(reply, await runEffects(flow));
+  },
+};
+
+const deleteInvestmentEventRoute: RouteDefinition = {
+  method: 'delete',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/:id',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Delete an investment event of any type; the last one of an account gives its earlier cash back',
+  request: { params: idParam },
+  responses: {
+    200: okResponse('Event deleted, or already gone', DeleteInvestmentEventResultSchema),
+    404: notFound404,
+    409: conflict409,
+    422: validation422,
+  },
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const flow = () =>
+      deleteInvestmentEvent(deps, { id: pathParam(req, 'id') }).map(investmentAdapters.eventOutcomeToDb);
+    return send(reply, await runEffects(flow));
+  },
+};
+
 export const investmentRoutes: RouteDefinition[] = [
   getPortfolioRoute,
   listAssetsRoute,
@@ -175,4 +223,6 @@ export const investmentRoutes: RouteDefinition[] = [
   sellAssetRoute,
   recordSplitRoute,
   recordDividendRoute,
+  updateInvestmentEventRoute,
+  deleteInvestmentEventRoute,
 ];

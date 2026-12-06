@@ -1,8 +1,12 @@
 import * as R from 'remeda';
+import { okAsync, ResultAsync } from 'neverthrow';
 import type { Persistable } from '@rfc0/effect-runner';
+import type { AppError } from '../../common/errors.js';
+import { okOr } from '../../common/result.js';
 import * as persistence from '../../logic/persistence.js';
 import * as investmentEvents from '../../logic/investment/events.js';
 import { ACCOUNT_ENTITY_TAG, type Account, type AccountEntity } from '../../models/account.js';
+import { notFound } from '../../models/error.js';
 import type { Asset } from '../../models/investment/asset.js';
 import type { EventRow, InvestmentEvent, InvestmentEventView } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
@@ -32,3 +36,25 @@ export const viewsOf = async (deps: Deps, events: readonly InvestmentEvent[]): P
     ),
   );
 };
+
+/** The stored snapshot of a cash account other than the investment account, read for the version the write guards. */
+export const readCashSnapshot = (
+  deps: Deps,
+  investmentAccountId: string,
+  cashAccountId: string | null | undefined,
+): ResultAsync<AccountEntity | undefined, AppError> =>
+  cashAccountId === null || cashAccountId === undefined || cashAccountId === investmentAccountId
+    ? okAsync(undefined)
+    : ResultAsync.fromSafePromise(deps.accounts.findRawById(cashAccountId)).andThen((snapshot) =>
+        okOr(snapshot, notFound('account', cashAccountId, [])),
+      );
+
+/** The accounts a trade's cash legs settle on change balance with it, so each is written, the cash accounts after
+ *  the investment account. */
+export const touchAccounts = (snapshots: ReadonlyArray<AccountEntity | undefined>): Persistable[] =>
+  R.pipe(
+    snapshots,
+    R.filter(R.isNonNullish),
+    R.uniqueBy((snapshot) => snapshot.id),
+    R.map(touchAccount),
+  );
