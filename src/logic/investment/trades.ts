@@ -1,3 +1,4 @@
+import type { PersistOutcome } from '@rfc0/effect-runner';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { ACCOUNT_OWNED_TYPES, AccountType, type Account } from '../../models/account.js';
@@ -112,8 +113,8 @@ export const guardRules = (facts: RuleFacts): Result<void, InvestmentError> => {
   return facts.cash ? guardCash(facts.cash, facts.asset) : ok(undefined);
 };
 
-const guardedOr = (facts: EventFacts, timeline: Timeline): Result<EventPlan, InvestmentError> =>
-  guardTimeline(facts.events.concat(facts.candidate), facts.asset).map(() => ({
+const planCreated = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
+  guardTimeline([...facts.events, facts.candidate], facts.asset).map((timeline) => ({
     event: facts.candidate,
     idempotencyKey: facts.idempotencyKey,
     created: true,
@@ -128,9 +129,7 @@ const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
 });
 
 export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
-  facts.recorded
-    ? ok(replayed(facts, facts.recorded))
-    : guardRules(facts).andThen(() => guardedOr(facts, positions.timeline([...facts.events, facts.candidate])));
+  facts.recorded ? ok(replayed(facts, facts.recorded)) : guardRules(facts).andThen(() => planCreated(facts));
 
 /** An event that changes (edited or removed) must leave the position whole at every date. */
 export const guardTimeline = (
@@ -186,4 +185,10 @@ export const decideDeletion = (facts: DeletionFacts): Result<DeletionPlan, Inves
     timeline,
     after: conversion.afterDeletion(facts.account, conversion.isLastEvent(facts.events, facts.event.id)),
   }));
+};
+
+/** The response once the insert is persisted: the id the event holds and whether this write created it. */
+export const resolveResponse = <T extends TradeResult>(planned: T, outcome: PersistOutcome): T => {
+  const { id, created } = investmentEvents.persisted(outcome);
+  return { ...planned, event: { ...planned.event, id }, created };
 };

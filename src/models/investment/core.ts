@@ -12,15 +12,18 @@ import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
 
 export const INVESTMENT_EVENT_ENTITY_TAG = 'investment_event';
 
+const COST_BASIS_DESCRIPTION = 'quantity × avgCost, in the asset currency';
+const ASSET_LABEL_DESCRIPTION = 'EXCHANGE:SYMBOL';
 const NOTE_DESCRIPTION = 'Free-text note';
 const SPLIT_RATIO = 'Split ratio from:to';
 
 export const DIVIDEND_CATEGORY = 'Investments';
 
-/** Units are kept, rounded and keyed to this many decimals: finer than any currency, since a quote can carry more. */
+/** The unit price is keyed, and a shortfall reported, to this many decimals: finer than any currency, since a quote
+ *  can carry more. Units themselves fold unrounded; a residue below 1e-9 counts as zero. */
 export const QUANTITY_DECIMALS = 8;
 export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';
-export const DIVIDEND_DESCRIPTION_DEFAULT = `${DIVIDEND_DESCRIPTION_PREFIX} EXCHANGE:SYMBOL`;
+export const DIVIDEND_DESCRIPTION_DEFAULT = `${DIVIDEND_DESCRIPTION_PREFIX} ${ASSET_LABEL_DESCRIPTION}`;
 
 export const InvestmentEventType = z.enum(['opening', 'buy', 'sell', 'split']);
 export type InvestmentEventType = z.infer<typeof InvestmentEventType>;
@@ -160,7 +163,7 @@ export type DeleteInvestmentEventInput = z.infer<typeof DeleteInvestmentEventSch
 export const InvestmentEventViewSchema = z.object({
   id: Id,
   account: z.string().describe('Account name'),
-  asset: z.string().describe('EXCHANGE:SYMBOL'),
+  asset: z.string().describe(ASSET_LABEL_DESCRIPTION),
   type: InvestmentEventType,
   date: IsoDate,
   quantity: z.number().nullable().describe('Units; null on a split'),
@@ -180,10 +183,10 @@ export type InvestmentEventView = z.infer<typeof InvestmentEventViewSchema>;
 
 export const PositionSummarySchema = z.object({
   account: z.string().describe('Account name'),
-  asset: z.string().describe('EXCHANGE:SYMBOL'),
+  asset: z.string().describe(ASSET_LABEL_DESCRIPTION),
   quantity: z.number().describe('Units held after the write; 0 when nothing is left'),
   avgCost: z.number().describe('Average cost of one unit, in the asset currency'),
-  costBasis: z.number().describe('quantity × avgCost, in the asset currency'),
+  costBasis: z.number().describe(COST_BASIS_DESCRIPTION),
 });
 export type PositionSummary = z.infer<typeof PositionSummarySchema>;
 
@@ -202,7 +205,7 @@ export const SellResultSchema = TradeResultSchema.extend({
 export type SellResult = z.infer<typeof SellResultSchema>;
 
 export const OpenPositionResultSchema = InvestmentEventViewSchema.extend({
-  costBasis: z.number().describe('quantity × avgCost, in the asset currency'),
+  costBasis: z.number().describe(COST_BASIS_DESCRIPTION),
   warnings: z.array(z.string()).describe('Things the caller should know, e.g. P&L starting at the latest price'),
   created: z
     .boolean()
@@ -223,7 +226,7 @@ export type PositionExclusionReason = z.infer<typeof PositionExclusionReason>;
 
 export const ExcludedPositionSchema = z.object({
   account: z.string().describe('Account name'),
-  asset: z.string().describe('EXCHANGE:SYMBOL'),
+  asset: z.string().describe(ASSET_LABEL_DESCRIPTION),
   reason: PositionExclusionReason.describe(
     'no_price: no price on file | no_rate: no exchange rate to the base currency',
   ),
@@ -244,14 +247,14 @@ export const PositionValuationSchema = z.object({
   accountId: Id,
   account: z.string().describe('Account name'),
   assetId: Id,
-  asset: z.string().describe('EXCHANGE:SYMBOL'),
+  asset: z.string().describe(ASSET_LABEL_DESCRIPTION),
   name: z.string(),
   assetClass: AssetClass,
   pricing: AssetPricing,
   currency: CurrencyCode.describe('Asset (quote) currency'),
   quantity: z.number(),
   avgCost: z.number(),
-  costBasis: z.number().describe('quantity × avgCost, in the asset currency'),
+  costBasis: z.number().describe(COST_BASIS_DESCRIPTION),
   price: z.number().nullable().describe('Latest price of one unit; null when none is on file'),
   priceAsOf: UtcTimestamp.nullable(),
   priceStale: z.boolean().describe('True when the price is older than its pricing class allows'),

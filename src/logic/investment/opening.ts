@@ -2,7 +2,6 @@ import type { PersistOutcome } from '@rfc0/effect-runner';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { AccountType, type Account } from '../../models/account.js';
-import { Id } from '../../models/id.js';
 import {
   InvestmentEventType,
   investmentErrors,
@@ -135,6 +134,5 @@ export const result = (
 
 export const resolveResponse = (planned: OpenPositionResult, outcome: PersistOutcome): OpenPositionResult => ({
   ...planned,
-  id: Id.parse(outcome.read),
-  created: outcome.applied,
+  ...investmentEvents.persisted(outcome),
 });

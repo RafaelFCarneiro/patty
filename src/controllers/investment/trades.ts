@@ -16,7 +16,6 @@ import {
   type SplitSettlement,
   type TradeType,
 } from '../../models/investment/core.js';
-import { Id } from '../../models/id.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import { loadAccountSnapshot, readCashSnapshot, touchAccounts } from './shared.js';
@@ -78,13 +77,6 @@ const gatherAndDecide = (
     return ok({ plan, decimals, settlement: yield* settledAs(deps, settlement, plan.event) });
   });
 
-const settled = (outcome: PersistOutcome) => ({ id: Id.parse(outcome.read), created: outcome.applied });
-
-const withOutcome = <T extends TradeResult>(planned: T, outcomes: PersistOutcome[]): T => {
-  const { id, created } = settled(persistence.outcomeFor(INVESTMENT_EVENT_ENTITY_TAG, outcomes));
-  return { ...planned, event: { ...planned.event, id }, created };
-};
-
 const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planned: T): FlowOutcome<T> =>
   plan.created
     ? {
@@ -96,7 +88,8 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
             idempotencyKey: plan.idempotencyKey,
           }),
         ],
-        response: (outcomes: PersistOutcome[]) => withOutcome(planned, outcomes),
+        response: (outcomes: PersistOutcome[]) =>
+          trades.resolveResponse(planned, persistence.outcomeFor(INVESTMENT_EVENT_ENTITY_TAG, outcomes)),
       }
     : { persist: [], response: planned };
 

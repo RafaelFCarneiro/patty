@@ -59,6 +59,27 @@ describe('openPosition', () => {
     expect((response as { warnings: string[] }).warnings).toHaveLength(1);
   });
 
+  it('counts the cash legs of trades already settling on the account in the cash it keeps', async () => {
+    const buyOfOther = eventEntity({
+      id: 'earlier-buy',
+      assetId: 'asset-kncr',
+      type: InvestmentEventType.enum.buy,
+      date: '2026-10-01',
+      quantity: 5,
+      unitCost: 50,
+      fees: 0,
+      cashAccountId: 'acc-inv',
+    });
+    const { persist } = await decidedWith(
+      openPosition(investmentDeps({ ...world, accounts: [account({ initialBalance: 0 })], events: [buyOfOther] }), {
+        ...OPEN,
+        remainingCash: 85,
+      }),
+      stored('event-new'),
+    );
+    expect(persist[0]).toMatchObject({ model: { initialBalance: 85 + 250 } });
+  });
+
   it('reports no activity and no warning when the account has no effective transactions', async () => {
     const { response } = await decidedWith(
       openPosition(investmentDeps(world), { ...OPEN, remainingCash: 0 }),

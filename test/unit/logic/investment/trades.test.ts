@@ -106,9 +106,27 @@ describe('trades.decide', () => {
     });
   });
 
-  it('refuses a sell dated before the units are held', () => {
+  it('refuses a sell dated before the opening that holds the units', () => {
     const early = trades.buildTrade(sell, DRAFT, { ...INPUT, quantity: 1, date: '2025-12-31' });
-    expect(trades.decide(facts(early))._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });
+    expect(trades.decide(facts(early))._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'sell', date: '2025-12-31', openingDate: '2026-01-01' }),
+    );
+  });
+
+  it('refuses a sell of units never held, with the date and the shortfall', () => {
+    const sale = trades.buildTrade(sell, DRAFT, INPUT);
+    expect(trades.decide(facts(sale, { events: [] }))._unsafeUnwrapErr()).toEqual(
+      investmentErrors.negativePosition('NYSE:NU', { date: '2026-03-01', quantity: 4 }),
+    );
+  });
+
+  it('answers a replay even when the rules would now refuse the cash account', () => {
+    const recorded = { ...trades.buildTrade(sell, { ...DRAFT, id: 'stored' }, INPUT) };
+    const brl = { ...investmentAccount({ id: 'acc-cash', name: 'Reais' }), currency: 'BRL' as const };
+    const plan = trades
+      .decide(facts(trades.buildTrade(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded], cash: brl }))
+      ._unsafeUnwrap();
+    expect(plan.created).toBe(false);
   });
 
   it('refuses an account that is not an investment account', () => {
@@ -282,5 +300,21 @@ describe('trades.decideDeletion — what the rest of the position and the accoun
     const other = { ...OPENING, id: 'other', assetId: 'asset-kncr' };
     const result = trades.decideDeletion({ event: stored, account, events: [stored, other], asset: nuAsset() });
     expect(result._unsafeUnwrap().timeline.state).toEqual({ quantity: 0, avgCost: 0 });
+  });
+});
+
+describe('trades.resolveResponse — the response once the insert is persisted', () => {
+  const planned = trades.buildResult({
+    plan: trades.decide(facts(trades.buildTrade(buy, DRAFT, INPUT)))._unsafeUnwrap(),
+    decimals: 2,
+    settlement: { account: investmentAccount(), asset: nuAsset(), cash: investmentAccount() },
+  });
+
+  it('carries the persisted id and whether this write created it', () => {
+    const outcome = { entity: 'investment_event', applied: false, read: 'stored-id' };
+    const response = trades.resolveResponse(planned, outcome);
+    expect(response.event.id).toBe('stored-id');
+    expect(response.created).toBe(false);
+    expect(response.position).toEqual(planned.position);
   });
 });

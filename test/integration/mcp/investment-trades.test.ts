@@ -459,6 +459,15 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
     });
   });
 
+  describe('opening a position on an account that already has trade legs', () => {
+    it('sets the cash so the balance equals remainingCash, counting the legs', async () => {
+      await broker('TB Legs', 1000);
+      await buy({ account: 'TB Legs', asset: 'TRDA', quantity: 2, price: 100, date: D(8) });
+      await tool('open_position', { account: 'TB Legs', asset: 'TRDB', quantity: 3, avgCost: 10, remainingCash: 85 });
+      expect((await balanceOf('TB Legs')).balance).toBe(85);
+    });
+  });
+
   describe('an opening is the first event of its position', () => {
     it('refuses a trade dated before the opening, an opening after a trade, and edits across it', async () => {
       await broker('TB Order');

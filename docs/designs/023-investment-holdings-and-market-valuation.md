@@ -119,13 +119,13 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 
 ### 8. Trades and dividends — decisions of step 2
 
-- **Fold.** Buy, sell and split fold at average cost. A buy raises the units and blends its cost in: its fees
-  are part of that cost, so the new average is (held cost + `qty·price + fees`) ÷ new units. A sell keeps the average
-  cost and realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and
-  divides the average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day
-  sell never precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals. Any
-  write whose timeline is negative at any date (create, update or delete) is refused with that date and the
-  shortfall.
+- **Fold.** Buy, sell and split fold at average cost. A buy raises the units and blends its cost in: its fees are part
+  of that cost, so the new average is (held cost + `qty·price + fees`) ÷ new units. A sell keeps the average cost and
+  realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and divides the
+  average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell never
+  precedes the buy that funds it and a split applies to the day's trades. Units fold unrounded (a residue below 1e-9
+  counts as zero). Any write whose timeline is negative at any date (create, update or delete) is refused with that
+  date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
   investment account). The cash account must be an owned account that is not a credit account, in the asset's
   currency; another user's account is "unknown", like any reference.
@@ -142,12 +142,12 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   version bump with no field change. Two concurrent writes on one account, or a trade and a rewrite or deletion of
   its cash account, therefore conflict; the loser re-reads, and the fold or the references check refuses what no
   longer fits.
-- **Idempotency.** The key of a buy, sell or split hashes account, asset, type, date, quantity and price (rounded to
-  8 decimals), the ratio for splits only, and the optional discriminator. Fees and the cash account are not part of
-  the identity. A replay answers the stored event with `created: false`. An edit keeps the key the event was inserted
-  with (the persistence contract carries a key on insert only), so after an edit a new write identical to the event's
-  pre-edit identity is answered as that event with `created: false`. Known limit: pass a discriminator to record it
-  as a new trade. An opening is looked up by its fields, not by a stored key.
+- **Idempotency.** The key of a buy, sell or split hashes account, asset, type, date, quantity and price (the price
+  rounded to 8 decimals), the ratio for splits only, and the optional discriminator. Fees and the cash account are not
+  part of the identity. A replay answers the stored event with `created: false`. An edit keeps the key the event was
+  inserted with (the persistence contract carries a key on insert only), so after an edit a new write identical to the
+  event's pre-edit identity is answered as that event with `created: false`. Known limit: pass a discriminator to
+  record it as a new trade. An opening is looked up by its fields, not by a stored key.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
   `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
@@ -201,7 +201,7 @@ optional `discriminator`; a dividend is a transaction and uses the existing deri
 - **Partial sell:** average cost unchanged; realized P&L only on the units sold.
 - **Selling more than held, or an edit that makes an earlier point negative:** refused with date and shortfall.
 - **A trade dated before the position's opening, an `open_position` after an earlier trade, or an edit moving either
-  across the other:** refused (`validation`: a <type> on <date> precedes the opening on <date>).
+  across the other:** refused (`validation`: a <type> of <asset> on <date> precedes the opening on <date>).
 - **Missing price:** listed with quantity and cost, `value: null`, excluded from totals and named as excluded.
 - **Stale price or rate:** valued, flagged; totals say `stale: true` if any part is.
 - **Multi-currency:** each position is valued in its asset currency, then converted; a missing FX pair excludes it
@@ -257,7 +257,8 @@ Implement this design in the steps of its Plan, one branch each, behind the full
    with holdings; tenancy rows (shared assets and prices, owned events). Tests per behavior; `docs/mcp-tools.md`.
 2. **`feat/investment-events`** — `buy`/`sell`/`split` with cash legs and the balance rule, `record_dividend`
    (`transactions.asset_id`), realized P&L; deleting any investment event updates the account, and the account's last
-   event restores `cash_before_holdings`; an opening must be its position's first event. Touches the balance rule and the schema: also run /patty-review.
+   event restores `cash_before_holdings`; an opening must be its position's first event. Touches the balance rule
+   and the schema: also run /patty-review.
 3. **`feat/investment-performance`** — `get_investment_performance`, `reconcile_holdings`, an investments dashboard.
 
 Constraints throughout: positions are derived, never stored; a missing price or rate is `null` and excluded, never 0;

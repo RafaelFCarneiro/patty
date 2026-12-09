@@ -1,5 +1,7 @@
+import type { PersistOutcome } from '@rfc0/effect-runner';
 import * as R from 'remeda';
 import type { Account } from '../../models/account.js';
+import { Id } from '../../models/id.js';
 import type { Asset } from '../../models/investment/asset.js';
 import {
   InvestmentEventType,
@@ -80,4 +82,10 @@ export const mergePatch = (
   ratioTo: keepUnlessGiven(patch.ratioTo, existing.ratioTo),
   date: keepUnlessGiven(patch.date, existing.date),
   note: clearsNote(patch) ? null : keepUnlessGiven(patch.note, existing.note),
+});
+
+/** What the persisted insert says about an event: the id it holds and whether this write created it. */
+export const persisted = (outcome: PersistOutcome): { id: string; created: boolean } => ({
+  id: Id.parse(outcome.read),
+  created: outcome.applied,
 });
