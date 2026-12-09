@@ -13,10 +13,19 @@ describe('opening.plan', () => {
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
+    events: [],
     existingOpening: undefined,
     decimals: 2,
     ...NO_ACTIVITY,
     ...overrides,
+  });
+
+  it('refuses an opening dated after a trade already on the position', () => {
+    const earlier = openingEvent({ id: 'b', type: 'buy', date: '2026-10-01', fees: 0, cashAccountId: 'acc-inv' });
+    const error = opening.plan(facts({ events: [earlier] }))._unsafeUnwrapErr();
+    expect(error).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-10-01', openingDate: '2026-11-18' }),
+    );
   });
 
   it('plans an opening at the given average cost, dated today, with the account’s cash at 0', () => {
@@ -198,6 +207,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
+    events: [],
     existingOpening: undefined,
     decimals: 2,
     ...NO_ACTIVITY,
@@ -209,6 +219,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
       .plan(
         facts({
           account: investmentAccount({ type: AccountType.enum.savings }),
+          events: [],
           existingOpening: openingEvent({ id: 'old', quantity: 99 }),
         }),
       )
@@ -227,6 +238,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
       .plan(
         facts({
           input: { account: 'x', asset: 'NU', quantity: 1 },
+          events: [],
           existingOpening: openingEvent({ id: 'old', quantity: 99 }),
         }),
       )
@@ -243,6 +255,7 @@ describe('the unit cost — the given one, else the latest price, else refused',
     account: investmentAccount(),
     asset: nuAsset(),
     price,
+    events: [],
     existingOpening: undefined,
     decimals: 2,
     ...NO_ACTIVITY,
@@ -283,6 +296,7 @@ describe('opening.resolveResponse — the response is built from what the write 
         account: investmentAccount(),
         asset: nuAsset(),
         price: undefined,
+        events: [],
         existingOpening: undefined,
         decimals: 2,
         ...NO_ACTIVITY,
@@ -322,6 +336,7 @@ describe('opening.plan — the same opening recorded again is safe by design (AD
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
+    events: [],
     existingOpening: existing,
     decimals: 2,
     ...NO_ACTIVITY,

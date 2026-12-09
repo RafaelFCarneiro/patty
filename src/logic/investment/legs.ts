@@ -3,7 +3,7 @@ import type { TradeLegs } from '../../models/account.js';
 import { InvestmentEventType, type InvestmentEvent, type TradeType } from '../../models/investment/core.js';
 import { legsNet } from '../balance.js';
 
-export const feesOf = (event: InvestmentEvent): number => event.fees ?? 0;
+const feesOf = (event: InvestmentEvent): number => event.fees ?? 0;
 
 export const buyLeg = (event: InvestmentEvent): number => event.quantity * event.unitCost + feesOf(event);
 

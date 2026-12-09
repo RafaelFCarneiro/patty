@@ -192,7 +192,7 @@ const deleteInvestmentEventTool = defineTool({
 const TRADE_NOTE =
   'The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); its ' +
   'currency must equal the asset currency. The cash leg lives on the event, not in transactions: spending ' +
-  'summaries, budgets and correlations never see it, while get_account_balances does. The position is the fold ' +
+  `summaries, budgets and correlations never see it, while ${T.get_account_balances} does. The position is the fold ` +
   'of its events in date order (same day: opening, split, buy, sell), at average cost. Idempotent on account, ' +
   'asset, type, date, quantity, price and `discriminator` (fees and the cash account are not part of it): a ' +
   'replay returns the stored event with created: false.';

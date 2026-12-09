@@ -500,6 +500,8 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
       opening.
     - An account with investment events cannot be deleted or change type or currency; an account without positions
       answers exactly as before.
+    - An opening is the first event of its position: a trade dated before it, or an opening after a trade, is refused
+      like a negative timeline (create, update and delete alike).
     - Events are `opening`, `buy`, `sell` and `split`, folded at average cost; within one date the order is opening,
       split, buy, sell, then id. The fold also yields the realized P&L of each sell. A write whose timeline goes
       negative on any date — create, update or delete — is refused with the date and the shortfall
@@ -1044,7 +1046,7 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
   `composition/`, `main.ts`, `config.ts`. ESM with NodeNext: relative imports end in `.js`.
 - A domain with more than one file in a layer gets a folder in that layer and its files drop the folder's name:
   `logic/demo/plan.ts`, `logic/demo/database.ts` (not `logic/demo.ts`, `logic/demo-database.ts`); likewise
-  `controllers/auth/`, `models/demo/`; the holdings domain (Feature Design 023) is `logic/investment/{positions,idempotency,opening,events,trades,dividends,conversion,valuation,net-worth,asset}.ts`, `models/investment/{core,asset}.ts` and `controllers/investment/{assets,events,trades,dividends,shared,portfolio}.ts`. A layer holds only what it is for: types live in `models/` (`controllers/deps.ts`, the dependency ports file, is the one exception), so `logic/` and `controllers/` hold functions and constants.
+  `controllers/auth/`, `models/demo/`; the holdings domain (Feature Design 023) is `logic/investment/{positions,idempotency,opening,events,trades,dividends,legs,conversion,valuation,net-worth,asset}.ts`, `models/investment/{core,asset}.ts` and `controllers/investment/{assets,events,trades,dividends,legs,shared,portfolio}.ts`. A layer holds only what it is for: types live in `models/` (`controllers/deps.ts`, the dependency ports file, is the one exception), so `logic/` and `controllers/` hold functions and constants.
 - Tests live under `test/unit/` and `test/integration/` in a mirrored path, never colocated (the vitest configs scan only
   those folders, so `src/**/*.test.ts` silently never runs). Every `logic/` function has a mirrored
   `test/unit/logic/*.test.ts`; shared fixtures are in `test/unit/fixtures/`.

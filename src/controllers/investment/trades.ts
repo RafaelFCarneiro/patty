@@ -1,11 +1,8 @@
-import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
+import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import type { FlowOutcome, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
-import { okOr } from '../../common/result.js';
 import * as persistence from '../../logic/persistence.js';
 import * as trades from '../../logic/investment/trades.js';
-import type { Account } from '../../models/account.js';
-import { notFound } from '../../models/error.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
   InvestmentEventType,
@@ -21,28 +18,22 @@ import {
 import { Id } from '../../models/id.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
-import { readCashSnapshot, touchAccounts } from './shared.js';
+import { loadAccountSnapshot, touchAccounts } from './shared.js';
 
 const resolveSettlement = (
   deps: Deps,
-  input: { account: string; asset: string },
-  cashRef: ((account: Account) => ResultAsync<Account, AppError>) | undefined,
+  input: { account: string; asset: string; cashAccount?: string },
 ): ResultAsync<Settlement, AppError> =>
   safeTry(async function* () {
-    const account = yield* resolveAccountRef(deps, input.account);
+    const ref = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const cash = cashRef ? yield* cashRef(account) : undefined;
-    const snapshot = yield* okOr(await deps.accounts.findRawById(account.id), notFound('account', account.id, []));
-    const cashSnapshot = yield* readCashSnapshot(deps, account.id, cash?.id);
-    return ok({ account, asset, cash, snapshot, cashSnapshot });
+    const account = yield* loadAccountSnapshot(deps, ref.id);
+    const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;
+    const cash = cashRef && cashRef.id !== account.id ? yield* loadAccountSnapshot(deps, cashRef.id) : account;
+    return ok({ account, asset, cash });
   });
 
-const cashAccountOf =
-  (deps: Deps, ref: string | undefined) =>
-  (account: Account): ResultAsync<Account, AppError> =>
-    ref ? resolveAccountRef(deps, ref) : okAsync(account);
-
-const decide = (
+const gatherAndDecide = (
   deps: Deps,
   settlement: Settlement,
   candidate: InvestmentEvent,
@@ -79,7 +70,7 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
   plan.created
     ? {
         persist: [
-          ...touchAccounts([settlement.snapshot, settlement.cashSnapshot]),
+          ...touchAccounts([settlement.account, settlement.cash]),
           persistence.insert({
             entity: INVESTMENT_EVENT_ENTITY_TAG,
             model: plan.event,
@@ -92,11 +83,11 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
 
 const trade = (deps: Deps, type: TradeType, input: TradeInput): ResultAsync<Decision, AppError> =>
   safeTry(async function* () {
-    const settlement = yield* resolveSettlement(deps, input, cashAccountOf(deps, input.cashAccount));
+    const settlement = yield* resolveSettlement(deps, input);
     const { account, asset } = settlement;
     const cash = settlement.cash ?? account;
     const candidate = trades.buildTrade(type, { id: deps.newId(), account, asset, cash }, input);
-    return ok(yield* decide(deps, settlement, candidate, input.discriminator));
+    return ok(yield* gatherAndDecide(deps, settlement, candidate, input.discriminator));
   });
 
 export const buyAsset = (deps: Deps, input: TradeInput): ResultAsync<FlowOutcome<TradeResult>, AppError> =>
@@ -109,9 +100,9 @@ export const sellAsset = (deps: Deps, input: TradeInput): ResultAsync<FlowOutcom
 
 export const recordSplit = (deps: Deps, input: RecordSplitInput): ResultAsync<FlowOutcome<TradeResult>, AppError> =>
   safeTry(async function* () {
-    const settlement = yield* resolveSettlement(deps, input, undefined);
+    const settlement = { ...(yield* resolveSettlement(deps, input)), cash: undefined };
     const { account, asset } = settlement;
     const candidate = trades.buildSplit({ id: deps.newId(), account, asset }, input);
-    const decision = yield* decide(deps, settlement, candidate, undefined);
+    const decision = yield* gatherAndDecide(deps, settlement, candidate, undefined);
     return ok(outcomeOf(decision, trades.buildResult(decision)));
   });

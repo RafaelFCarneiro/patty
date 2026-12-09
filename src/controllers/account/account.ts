@@ -27,6 +27,7 @@ import {
   type AccountSnapshots,
   type BalancesAndHoldings,
   type CreateAccount,
+  type EffectiveBalance,
   type UpdateAccount,
 } from '../../models/account.js';
 import { notFound } from '../../models/error.js';
@@ -63,7 +64,7 @@ const projectedOf = async (
   deps: Deps,
   accountId: string,
   projectedAsOf: string,
-  effective: { balance: number; legsAhead: number },
+  effective: EffectiveBalance,
 ): Promise<number> =>
   computeProjectedBalance(
     effective.balance,

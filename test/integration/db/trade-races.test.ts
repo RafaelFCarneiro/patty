@@ -202,6 +202,23 @@ describe('two concurrent writers on one position (Feature Design 023 §7)', () =
   });
 });
 
+describe('two identical writes at once are one trade (Feature Design 023 §7)', () => {
+  it('two identical buys settling on another account: one is created, the other retries and replays', async () => {
+    await createAccount('acc-race-twin', 'Race Twin', 'investment', 0);
+    await createAccount('acc-race-twin-cash', 'Race Twin Cash', 'checking', 500);
+    const next = bothReadBeforeEitherWrites();
+    const [a, b] = [next(), next()];
+    const input = trade('Race Twin', '2026-09-01', 2, 'Race Twin Cash');
+
+    const [first, second] = await Promise.all([buy(a.deps, input), buy(b.deps, input)]);
+
+    expect([first._unsafeUnwrap().created, second._unsafeUnwrap().created].sort()).toEqual([false, true]);
+    expect([a.reads(), b.reads()].sort()).toEqual([1, 2]);
+    expect(await scoped.deps.investments.list({ accountId: 'acc-race-twin' })).toHaveLength(1);
+    expect(await balanceOf('Race Twin Cash')).toBe(480);
+  });
+});
+
 /** The flow reads `accountId`'s stored row, then `between` runs to completion, then the flow goes on with it. */
 const staleReadOf = (accountId: string, between: () => Promise<unknown>): { deps: Deps; reads: () => number } => {
   let reads = 0;
@@ -330,5 +347,53 @@ describe('a trade settling on another account guards that account too (Feature D
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'in_use' });
     expect(reads).toBe(2);
     expect(await scoped.deps.accounts.findById('acc-race-keep2')).not.toBeNull();
+  });
+
+  it('deleting a trade settled on another account retries when that account is rewritten meanwhile', async () => {
+    await createAccount('acc-race-dd', 'Race DD', 'investment', 0);
+    await createAccount('acc-race-ddx', 'Race DDX', 'checking', 500);
+    const bought = (await buy(scoped.deps, trade('Race DD', '2026-09-01', 2, 'Race DDX')))._unsafeUnwrap();
+    const rival = staleReadOf('acc-race-ddx', async () => {
+      (
+        await scoped.runEffects(() =>
+          updateAccount(scoped.deps, { name: 'Race DDX', initialBalance: 600 }).map(accountAdapters.outcomeToDb),
+        )
+      )._unsafeUnwrap();
+    });
+
+    (
+      await scoped.runEffects(() =>
+        deleteInvestmentEvent(rival.deps, { id: bought.event.id }).map(investmentAdapters.eventOutcomeToDb),
+      )
+    )._unsafeUnwrap();
+
+    expect(rival.reads()).toBe(2);
+    expect(await balanceOf('Race DDX')).toBe(600);
+  });
+
+  it('moving a trade’s cash leg away retries when the old cash account is rewritten meanwhile', async () => {
+    await createAccount('acc-race-mv', 'Race MV', 'investment', 0);
+    await createAccount('acc-race-mvx', 'Race MVX', 'checking', 500);
+    await createAccount('acc-race-mvy', 'Race MVY', 'checking', 500);
+    const bought = (await buy(scoped.deps, trade('Race MV', '2026-09-01', 2, 'Race MVX')))._unsafeUnwrap();
+    const rival = staleReadOf('acc-race-mvx', async () => {
+      (
+        await scoped.runEffects(() =>
+          updateAccount(scoped.deps, { name: 'Race MVX', initialBalance: 600 }).map(accountAdapters.outcomeToDb),
+        )
+      )._unsafeUnwrap();
+    });
+
+    (
+      await scoped.runEffects(() =>
+        updateInvestmentEvent(rival.deps, { id: bought.event.id, cashAccount: 'Race MVY' }).map(
+          investmentAdapters.eventOutcomeToDb,
+        ),
+      )
+    )._unsafeUnwrap();
+
+    expect(rival.reads()).toBe(2);
+    expect(await balanceOf('Race MVX')).toBe(600);
+    expect(await balanceOf('Race MVY')).toBe(480);
   });
 });

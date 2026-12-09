@@ -56,8 +56,10 @@ method:
 
 Bonus shares (*bonificação*) are a `buy` with price 0 or the declared cost. Like balances, positions are never
 stored, so editing or deleting a past event recomputes everything after it. A write that would make any point of the
-timeline negative (selling more than held, at that date) is refused with the date and the shortfall. Quantities
-are `real` like amounts (ADR-026 §2; fractional shares allowed).
+timeline negative (selling more than held, at that date) is refused with the date and the shortfall. An opening
+sets the state outright, so it must be the first event of its position: a buy, sell or split dated before it, or an
+opening recorded or moved after one, is refused with both dates (an earlier trade's cash leg would still have moved
+cash while the fold erased its units). Quantities are `real` like amounts (ADR-026 §2; fractional shares allowed).
 
 ### 3. Money movements keep cash flow clean by construction
 
@@ -198,6 +200,8 @@ optional `discriminator`; a dividend is a transaction and uses the existing deri
 
 - **Partial sell:** average cost unchanged; realized P&L only on the units sold.
 - **Selling more than held, or an edit that makes an earlier point negative:** refused with date and shortfall.
+- **A trade dated before the position's opening, an `open_position` after an earlier trade, or an edit moving either
+  across the other:** refused (`validation`: a <type> on <date> precedes the opening on <date>).
 - **Missing price:** listed with quantity and cost, `value: null`, excluded from totals and named as excluded.
 - **Stale price or rate:** valued, flagged; totals say `stale: true` if any part is.
 - **Multi-currency:** each position is valued in its asset currency, then converted; a missing FX pair excludes it

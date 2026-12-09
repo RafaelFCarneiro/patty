@@ -7,6 +7,7 @@ import type { AssetEntity, AssetPriceEntity } from '../../../src/models/investme
 import type { CurrencyRateEntity } from '../../../src/models/currency-rate.js';
 import {
   InvestmentEventType,
+  QUANTITY_DECIMALS,
   type AccountActivity,
   type InvestmentEventEntity,
 } from '../../../src/models/investment/core.js';
@@ -15,7 +16,6 @@ import { type CurrencyCode } from '../../../src/models/money.js';
 import { SEEDED_CURRENCIES } from './currencies.js';
 import { NOW } from './investment.js';
 import * as idempotency from '../../../src/logic/investment/idempotency.js';
-import { KEY_DECIMALS as TRADE_KEY_DECIMALS } from '../../../src/logic/investment/trades.js';
 
 /** What the stubbed repos hold: the flows read it through `Deps` and decide, they never write it back. */
 export type InvestmentWorld = {
@@ -78,7 +78,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
       list: eventsMatching(events),
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
       findByIdempotencyKey: async (key: string) =>
-        events.find((event) => idempotency.deriveKey(event, TRADE_KEY_DECIMALS) === key) ?? null,
+        events.find((event) => idempotency.deriveKey(event, QUANTITY_DECIMALS) === key) ?? null,
       tradesSettlingOn: async (cashAccountId: string, asOf: string) =>
         events.filter(
           (event) =>

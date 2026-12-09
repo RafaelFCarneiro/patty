@@ -16,6 +16,9 @@ const NOTE_DESCRIPTION = 'Free-text note';
 const SPLIT_RATIO = 'Split ratio from:to';
 
 export const DIVIDEND_CATEGORY = 'Investments';
+
+/** Units are kept, rounded and keyed to this many decimals: finer than any currency, since a quote can carry more. */
+export const QUANTITY_DECIMALS = 8;
 export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';
 export const DIVIDEND_DESCRIPTION_DEFAULT = `${DIVIDEND_DESCRIPTION_PREFIX} EXCHANGE:SYMBOL`;
 
@@ -346,6 +349,13 @@ export const investmentErrors = {
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
   }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
+  precedesOpening: (asset: string, earlier: Precedence): InvestmentError => ({
+    code: 'validation',
+    issues: [
+      `a ${earlier.type} of ${asset} on ${earlier.date} precedes the opening on ${earlier.openingDate} — ` +
+        'an opening must be the first event of its position',
+    ],
+  }),
   negativePosition: (asset: string, shortfall: Shortfall): InvestmentError => ({
     code: 'validation',
     issues: [`${asset} would be short by ${shortfall.quantity} unit(s) on ${shortfall.date} — more is sold than held`],
@@ -385,7 +395,14 @@ export type PositionState = Pick<Position, 'quantity' | 'avgCost'>;
 
 export type Shortfall = { date: string; quantity: number };
 
-export type Timeline = { state: PositionState; realized: Record<string, number>; shortfall: Shortfall | null };
+export type Precedence = { type: InvestmentEventType; date: string; openingDate: string };
+
+export type Timeline = {
+  state: PositionState;
+  realized: Record<string, number>;
+  shortfall: Shortfall | null;
+  precedesOpening: Precedence | null;
+};
 
 export type InvestmentEventIdentity = Pick<
   InvestmentEvent,
@@ -401,6 +418,7 @@ export type OpeningFacts = {
   asset: Asset;
   price: AssetPrice | undefined;
   existingOpening: InvestmentEvent | undefined;
+  events: readonly InvestmentEvent[];
   decimals: number;
   accountDecimals: number;
   activity: AccountActivity;
@@ -472,7 +490,6 @@ export type EventDraftFacts = {
   id: string;
   account: Pick<Account, 'id'>;
   asset: Pick<Asset, 'id'>;
-  cash?: Pick<Account, 'id'>;
 };
 
 export type CashAccountFacts = Pick<Account, 'id' | 'name' | 'type' | 'currency'>;
@@ -510,20 +527,14 @@ export type ResultParts = {
 export type PatchField = Exclude<keyof UpdateInvestmentEventInput, 'id'>;
 
 /** A buy, sell or split's accounts as the flow read them: each snapshot carries the version the write guards. */
-export type Settlement = {
-  account: Account;
-  asset: Asset;
-  cash: Account | undefined;
-  snapshot: AccountEntity;
-  cashSnapshot: AccountEntity | undefined;
-};
+export type Settlement = { account: AccountEntity; asset: Asset; cash: AccountEntity | undefined };
 
 export type EditFacts = {
   entity: InvestmentEventEntity;
   snapshot: AccountEntity;
   asset: Asset;
   events: readonly InvestmentEvent[];
-  cash: Account | undefined;
+  cash: AccountEntity | undefined;
   cashSnapshots: AccountEntity[];
 };
 

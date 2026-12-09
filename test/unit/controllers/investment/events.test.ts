@@ -670,3 +670,72 @@ describe('deleteInvestmentEvent — every event type', () => {
     expect(response).toEqual({ deleted: true });
   });
 });
+
+describe('an edit decides from the snapshots it guards, not from the earlier list read', () => {
+  const cash = account({ id: 'acc-cash', name: 'Checking USD', type: AccountType.enum.checking });
+  const opening = eventEntity({ id: 'A', date: '2026-01-01' });
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+
+  it('refuses a cash account whose snapshot changed currency after it was listed', async () => {
+    const base = investmentDeps({ accounts: [account(), cash], assets: [asset()], events: [opening, buyEvent] });
+    const stale = {
+      ...base,
+      accounts: {
+        ...base.accounts,
+        findRawById: async (id: string) =>
+          id === cash.id ? { ...cash, currency: 'BRL' as const } : await base.accounts.findRawById(id),
+      },
+    };
+    const result = await updateInvestmentEvent(stale, { id: 'buy-1', cashAccount: 'Checking USD' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch(
+        { name: 'Checking USD', currency: 'BRL' },
+        { label: 'NYSE:NU', currency: 'USD' },
+      ),
+    );
+  });
+});
+
+describe('an opening is the first event of its position', () => {
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+  const opening = eventEntity({ id: 'A', date: '2026-01-01' });
+  const world = (events: InvestmentEventEntity[]) =>
+    investmentDeps({ accounts: [account()], assets: [asset()], events });
+
+  it('refuses open_position dated after a trade already on the position', async () => {
+    const result = await openPosition(world([buyEvent]), { ...OPEN, date: '2026-03-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-02-01', openingDate: '2026-03-01' }),
+    );
+  });
+
+  it('refuses an edit that moves a buy before the opening', async () => {
+    const result = await updateInvestmentEvent(world([opening, buyEvent]), { id: 'buy-1', date: '2025-12-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2025-12-01', openingDate: '2026-01-01' }),
+    );
+  });
+
+  it('refuses an edit that moves the opening after a buy', async () => {
+    const result = await updateInvestmentEvent(world([opening, buyEvent]), { id: 'A', date: '2026-03-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-02-01', openingDate: '2026-03-01' }),
+    );
+  });
+});

@@ -3,6 +3,7 @@ import * as trades from '../../../../src/logic/investment/trades.js';
 import { AccountType } from '../../../../src/models/account.js';
 import {
   InvestmentEventType,
+  investmentErrors,
   type EventFacts,
   type InvestmentEvent,
   type TradeInput,
@@ -210,6 +211,22 @@ describe('trades.guardCash — the one rule for where cash lands, for trades and
   it('refuses a credit account', () => {
     expect(trades.guardCash(investmentAccount({ type: 'credit' }), nuAsset())._unsafeUnwrapErr()).toMatchObject({
       code: 'validation',
+    });
+  });
+});
+
+describe('a trade dated before the position’s opening', () => {
+  const early = trades.buildTrade(buy, DRAFT, { ...INPUT, date: '2025-12-01' });
+
+  it('is refused on create, naming both dates', () => {
+    expect(trades.decide(facts(early))._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2025-12-01', openingDate: '2026-01-01' }),
+    );
+  });
+
+  it('is refused by guardTimeline for an edit or a deletion that leaves it there', () => {
+    expect(trades.guardTimeline([OPENING, early], nuAsset())._unsafeUnwrapErr()).toMatchObject({
+      issues: [expect.stringContaining('precedes the opening on 2026-01-01')],
     });
   });
 });

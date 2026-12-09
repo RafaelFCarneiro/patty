@@ -37,6 +37,12 @@ export const viewsOf = async (deps: Deps, events: readonly InvestmentEvent[]): P
   );
 };
 
+/** An account's stored snapshot: the facts a write decides from and the version it guards. */
+export const loadAccountSnapshot = (deps: Deps, accountId: string): ResultAsync<AccountEntity, AppError> =>
+  ResultAsync.fromSafePromise(deps.accounts.findRawById(accountId)).andThen((snapshot) =>
+    okOr(snapshot, notFound('account', accountId, [])),
+  );
+
 /** The stored snapshot of a cash account other than the investment account, read for the version the write guards. */
 export const readCashSnapshot = (
   deps: Deps,
@@ -45,9 +51,7 @@ export const readCashSnapshot = (
 ): ResultAsync<AccountEntity | undefined, AppError> =>
   cashAccountId === null || cashAccountId === undefined || cashAccountId === investmentAccountId
     ? okAsync(undefined)
-    : ResultAsync.fromSafePromise(deps.accounts.findRawById(cashAccountId)).andThen((snapshot) =>
-        okOr(snapshot, notFound('account', cashAccountId, [])),
-      );
+    : loadAccountSnapshot(deps, cashAccountId);
 
 /** The accounts a trade's cash legs settle on change balance with it, so each is written, the cash accounts after
  *  the investment account. */

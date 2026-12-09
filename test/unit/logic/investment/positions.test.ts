@@ -178,3 +178,22 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     ).toBe(10);
   });
 });
+
+describe('positions.timeline — an opening is the first event of its position', () => {
+  const opening = openingEvent({ id: 'op', quantity: 5, unitCost: 8, date: '2026-02-01' });
+
+  it('flags the earliest event dated before the opening', () => {
+    const earlier = trade(buy, 'b', '2026-01-01', 10, 10);
+    expect(positions.timeline([opening, earlier]).precedesOpening).toEqual({
+      type: 'buy',
+      date: '2026-01-01',
+      openingDate: '2026-02-01',
+    });
+  });
+
+  it('accepts trades on or after the opening date, and positions with no opening', () => {
+    const sameDay = trade(buy, 'b', '2026-02-01', 10, 10);
+    expect(positions.timeline([opening, sameDay]).precedesOpening).toBeNull();
+    expect(positions.timeline([trade(buy, 'b', '2026-01-01', 10, 10)]).precedesOpening).toBeNull();
+  });
+});

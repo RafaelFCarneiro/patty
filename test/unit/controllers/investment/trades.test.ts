@@ -240,3 +240,37 @@ describe('recordSplit', () => {
     expect(response).toMatchObject({ created: false, position: { quantity: 20 } });
   });
 });
+
+describe('a trade decides from the snapshot it guards, not from the earlier list read', () => {
+  const staleDeps = (changed: AccountEntity) => {
+    const base = investmentDeps(world);
+    return {
+      ...base,
+      accounts: {
+        ...base.accounts,
+        findRawById: async (id: string) =>
+          (id === changed.id ? changed : null) ?? (await base.accounts.findRawById(id)),
+      },
+    };
+  };
+
+  it('refuses when the investment account stopped being one between the two reads', async () => {
+    const result = await buyAsset(staleDeps(account({ type: AccountType.enum.checking })), TRADE);
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.notInvestmentAccount('Nu Holdings (NYSE:NU)', AccountType.enum.checking),
+    );
+  });
+
+  it('refuses when the cash account changed currency between the two reads', async () => {
+    const result = await buyAsset(staleDeps(cashAccount({ currency: 'BRL' })), {
+      ...TRADE,
+      cashAccount: 'Checking USD',
+    });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch(
+        { name: 'Checking USD', currency: 'BRL' },
+        { label: 'NYSE:NU', currency: 'USD' },
+      ),
+    );
+  });
+});

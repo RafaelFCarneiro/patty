@@ -33,7 +33,7 @@ import * as conversion from '../../logic/investment/conversion.js';
 import * as opening from '../../logic/investment/opening.js';
 import * as trades from '../../logic/investment/trades.js';
 import { movementsOf } from './legs.js';
-import { readCashSnapshot, touchAccount, touchAccounts, viewsOf } from './shared.js';
+import { loadAccountSnapshot, readCashSnapshot, touchAccount, touchAccounts, viewsOf } from './shared.js';
 
 const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: AccountEntity, asset: Asset) => {
   const today = toIsoDate(deps.clock());
@@ -53,6 +53,7 @@ const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: Acco
     asset,
     price: assetRules.latestPrice(prices, asset.id),
     existingOpening: R.find(existing, investmentEvents.isOpening),
+    events: existing,
     decimals,
     accountDecimals,
     activity: { transactions, movements: settlement.movements },
@@ -69,7 +70,7 @@ export const openPosition = (
   safeTry(async function* () {
     const resolved = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const snapshot = yield* okOr(await deps.accounts.findRawById(resolved.id), notFound('account', resolved.id, []));
+    const snapshot = yield* loadAccountSnapshot(deps, resolved.id);
     const facts = await gatherOpening(deps, input, snapshot, asset);
     const plan = yield* opening.plan(facts);
     const event = persistence.insert({
@@ -111,16 +112,8 @@ const holdingAsset = (deps: Deps, assetId: string): ResultAsync<Asset, AppError>
 const withEvent = (events: readonly InvestmentEvent[], event: InvestmentEvent): InvestmentEvent[] =>
   R.map(events, (stored) => (stored.id === event.id ? event : stored));
 
-const cashOf = (
-  deps: Deps,
-  patch: UpdateInvestmentEventInput,
-  event: InvestmentEvent,
-): ResultAsync<Account | undefined, AppError> =>
-  patch.cashAccount
-    ? resolveAccountRef(deps, patch.cashAccount)
-    : ResultAsync.fromSafePromise(
-        event.cashAccountId ? deps.accounts.findById(event.cashAccountId) : Promise.resolve(null),
-      ).map((account) => account ?? undefined);
+const patchedCash = (deps: Deps, patch: UpdateInvestmentEventInput): ResultAsync<Account | undefined, AppError> =>
+  patch.cashAccount ? resolveAccountRef(deps, patch.cashAccount) : okAsync(undefined);
 
 const viewOf = (deps: Deps, event: InvestmentEvent): ResultAsync<InvestmentEventView, AppError> =>
   ResultAsync.fromSafePromise(viewsOf(deps, [event])).andThen(([view]) =>
@@ -142,18 +135,15 @@ const gatherEdit = (
   input: UpdateInvestmentEventInput,
 ): ResultAsync<EditFacts, AppError> =>
   safeTry(async function* () {
-    const cash = yield* cashOf(deps, input, existing);
-    const entity = investmentEvents.mergePatch(existing, input, input.cashAccount ? cash : undefined);
-    const snapshot = yield* okOr(
-      await deps.accounts.findRawById(entity.accountId),
-      notFound('account', entity.accountId, []),
-    );
+    const entity = investmentEvents.mergePatch(existing, input, yield* patchedCash(deps, input));
+    const snapshot = yield* loadAccountSnapshot(deps, entity.accountId);
     const cashSnapshots = yield* cashSnapshotsOf(deps, entity.accountId, [
       existing.cashAccountId,
       entity.cashAccountId,
     ]);
     const asset = yield* holdingAsset(deps, entity.assetId);
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
+    const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
     return ok({ entity, snapshot, asset, events, cash, cashSnapshots });
   });
 
@@ -192,10 +182,7 @@ const removeEvent = (
   event: InvestmentEventEntity,
 ): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
   safeTry(async function* () {
-    const account = yield* okOr(
-      await deps.accounts.findRawById(event.accountId),
-      notFound('account', event.accountId, []),
-    );
+    const account = yield* loadAccountSnapshot(deps, event.accountId);
     const cashSnapshots = yield* cashSnapshotsOf(deps, event.accountId, [event.cashAccountId]);
     const asset = yield* holdingAsset(deps, event.assetId);
     const onAccount = await deps.investments.list({ accountId: event.accountId });

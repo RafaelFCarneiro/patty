@@ -3,6 +3,7 @@ import * as R from 'remeda';
 import { ACCOUNT_OWNED_TYPES, AccountType, type Account } from '../../models/account.js';
 import {
   InvestmentEventType,
+  QUANTITY_DECIMALS,
   investmentErrors,
   type CashAccountFacts,
   type EventDraftFacts,
@@ -28,9 +29,6 @@ import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
 import * as idempotency from './idempotency.js';
 import * as positions from './positions.js';
-
-/** Trades and splits are keyed at a precision finer than any currency: a quote can carry more than 2 decimals. */
-export const KEY_DECIMALS = 8;
 
 /** A split has no quantity or cost; these fill the columns every event carries. */
 const SPLIT_QUANTITY = 1;
@@ -72,7 +70,7 @@ export const buildSplit = (facts: EventDraftFacts, input: RecordSplitInput): Inv
 });
 
 export const buildKey = (event: InvestmentEvent, discriminator?: string): string =>
-  idempotency.deriveKey(event, KEY_DECIMALS, discriminator);
+  idempotency.deriveKey(event, QUANTITY_DECIMALS, discriminator);
 
 const isNotInvestmentAccount = ({ account }: RuleFacts): boolean => account.type !== AccountType.enum.investment;
 
@@ -110,10 +108,13 @@ export const check = (facts: RuleFacts): Result<void, InvestmentError> => {
   return facts.cash ? guardCash(facts.cash, facts.asset) : ok(undefined);
 };
 
-const shortfallOr = (facts: EventFacts, timeline: Timeline): Result<EventPlan, InvestmentError> =>
-  timeline.shortfall
-    ? err(investmentErrors.negativePosition(assetRules.label(facts.asset), timeline.shortfall))
-    : ok({ event: facts.candidate, idempotencyKey: facts.idempotencyKey, created: true, timeline });
+const guardedOr = (facts: EventFacts, timeline: Timeline): Result<EventPlan, InvestmentError> =>
+  guardTimeline(facts.events.concat(facts.candidate), facts.asset).map(() => ({
+    event: facts.candidate,
+    idempotencyKey: facts.idempotencyKey,
+    created: true,
+    timeline,
+  }));
 
 const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
   event: recorded,
@@ -126,7 +127,7 @@ export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
   check(facts).andThen(() =>
     facts.recorded
       ? ok(replayed(facts, facts.recorded))
-      : shortfallOr(facts, positions.timeline([...facts.events, facts.candidate])),
+      : guardedOr(facts, positions.timeline([...facts.events, facts.candidate])),
   );
 
 /** An event that changes (edited or removed) must leave the position whole at every date. */
@@ -135,9 +136,9 @@ export const guardTimeline = (
   asset: Pick<Asset, 'symbol' | 'exchange'>,
 ): Result<Timeline, InvestmentError> => {
   const timeline = positions.timeline(events);
-  return timeline.shortfall
-    ? err(investmentErrors.negativePosition(assetRules.label(asset), timeline.shortfall))
-    : ok(timeline);
+  const label = assetRules.label(asset);
+  if (timeline.precedesOpening) return err(investmentErrors.precedesOpening(label, timeline.precedesOpening));
+  return timeline.shortfall ? err(investmentErrors.negativePosition(label, timeline.shortfall)) : ok(timeline);
 };
 
 export const summarize = (

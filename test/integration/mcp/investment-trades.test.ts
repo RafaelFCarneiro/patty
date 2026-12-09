@@ -431,6 +431,57 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
     });
   });
 
+  describe('the date boundary of a cash leg, on the real clock', () => {
+    it('counts a leg dated today now and a leg dated tomorrow only in the projection', async () => {
+      await broker('TB Edge', 1000);
+      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      await buy({ account: 'TB Edge', asset: 'TRDA', quantity: 1, price: 10, date: day(0) });
+      await buy({ account: 'TB Edge', asset: 'TRDA', quantity: 2, price: 10, date: day(1) });
+
+      expect(await balanceOf('TB Edge')).toMatchObject({ balance: 990, buyLegs: 10 });
+      expect(await balanceOf('TB Edge', day(1))).toMatchObject({ balance: 990, projectedBalance: 970 });
+    });
+  });
+
+  describe('an opening is the first event of its position', () => {
+    it('refuses a trade dated before the opening, an opening after a trade, and edits across it', async () => {
+      await broker('TB Order');
+      await buy({ account: 'TB Order', asset: 'TRDA', quantity: 1, price: 10, date: D(10) });
+      const late = await toolError('open_position', {
+        account: 'TB Order',
+        asset: 'TRDA',
+        quantity: 5,
+        avgCost: 8,
+        date: D(12),
+      });
+      expect(code(late)).toBe('validation');
+      expect(issues(late)[0]).toContain('a buy of ZTX:TRDA on 2024-02-10 precedes the opening on 2024-02-12');
+
+      await broker('TB Order2');
+      const opened = (await tool('open_position', {
+        account: 'TB Order2',
+        asset: 'TRDA',
+        quantity: 5,
+        avgCost: 8,
+        date: D(12),
+      })) as { id: string };
+      const early = await toolError('buy_asset', {
+        account: 'TB Order2',
+        asset: 'TRDA',
+        quantity: 1,
+        price: 10,
+        date: D(10),
+      });
+      expect(issues(early)[0]).toContain('a buy of ZTX:TRDA on 2024-02-10 precedes the opening on 2024-02-12');
+
+      const bought = await buy({ account: 'TB Order2', asset: 'TRDA', quantity: 1, price: 10, date: D(13) });
+      const movedBuy = await toolError('update_investment_event', { id: bought.event.id, date: D(11) });
+      expect(issues(movedBuy)[0]).toContain('precedes the opening on 2024-02-12');
+      const movedOpening = await toolError('update_investment_event', { id: opened.id, date: D(14) });
+      expect(issues(movedOpening)[0]).toContain('a buy of ZTX:TRDA on 2024-02-13 precedes the opening on 2024-02-14');
+    });
+  });
+
   describe('an edit keeps the key its event was inserted with', () => {
     it('edits a discriminated twin and still answers the original write as the stored event', async () => {
       await broker('TB Twin');

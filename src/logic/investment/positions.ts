@@ -1,6 +1,7 @@
 import * as R from 'remeda';
 import {
   InvestmentEventType,
+  QUANTITY_DECIMALS,
   type InvestmentEvent,
   type Position,
   type PositionState,
@@ -11,9 +12,7 @@ import { buyLeg, sellLeg } from './legs.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
-const EMPTY_TIMELINE: Timeline = { state: NO_POSITION, realized: {}, shortfall: null };
-
-const QUANTITY_DECIMALS = 8;
+const EMPTY_TIMELINE: Timeline = { state: NO_POSITION, realized: {}, shortfall: null, precedesOpening: null };
 
 const QUANTITY_EPSILON = 10 ** -(QUANTITY_DECIMALS + 1);
 
@@ -72,11 +71,22 @@ const advance = (timeline: Timeline, event: InvestmentEvent): Timeline => {
     state,
     realized: { ...timeline.realized, ...realizedBy(timeline.state, event) },
     shortfall: firstShortfall(timeline, state, event),
+    precedesOpening: null,
   };
 };
 
-export const timeline = (events: readonly InvestmentEvent[]): Timeline =>
-  R.reduce(ordered(events), advance, EMPTY_TIMELINE);
+const precedesOpening = (sorted: readonly InvestmentEvent[]): Timeline['precedesOpening'] => {
+  const opening = R.find(sorted, (event) => event.type === InvestmentEventType.enum.opening);
+  const first = sorted[0];
+  return opening && first && first !== opening
+    ? { type: first.type, date: first.date, openingDate: opening.date }
+    : null;
+};
+
+export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
+  const sorted = ordered(events);
+  return { ...R.reduce(sorted, advance, EMPTY_TIMELINE), precedesOpening: precedesOpening(sorted) };
+};
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;
 

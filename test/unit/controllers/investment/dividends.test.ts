@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addAccountIncome } from '../../../../src/controllers/account/transaction.js';
 import type { Deps } from '../../../../src/controllers/deps.js';
 import { recordDividend } from '../../../../src/controllers/investment/dividends.js';
-import { DIVIDEND_CATEGORY } from '../../../../src/models/investment/core.js';
+import { DIVIDEND_CATEGORY, investmentErrors } from '../../../../src/models/investment/core.js';
 import { TRANSACTION_ENTITY_TAG, TransactionSource } from '../../../../src/models/transaction.js';
 import { AccountType } from '../../../../src/models/account.js';
 import { investmentDeps } from '../../fixtures/investment-deps.js';
@@ -81,6 +81,16 @@ describe('recordDividend', () => {
       code: 'validation',
       issues: ['cash account "Reais" is in BRL but NYSE:NU is quoted in USD — cash and asset must share a currency'],
     });
+  });
+
+  it('refuses a credit account as the cash account, like a trade does', async () => {
+    const card = cash({ id: 'acc-card', name: 'Card: Visa', type: AccountType.enum.credit });
+    const base = deps();
+    const withCard = { ...base, accounts: investmentDeps({ accounts: [cash(), card] }).accounts };
+    const result = await recordDividend(withCard, { ...INPUT, cashAccount: 'Card: Visa' }, TransactionSource.enum.mcp);
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashAccountNotOwned('Card: Visa', AccountType.enum.credit),
+    );
   });
 
   it('refuses an unknown asset and an unknown cash account', async () => {

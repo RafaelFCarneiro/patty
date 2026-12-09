@@ -21,6 +21,7 @@ import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
 import * as conversion from './conversion.js';
 import * as idempotency from './idempotency.js';
+import * as positions from './positions.js';
 
 const isNotInvestmentAccount = ({ account }: OpeningFacts): boolean => account.type !== AccountType.enum.investment;
 
@@ -104,11 +105,20 @@ const buildOpeningPlan = (facts: OpeningFacts, { unitCost, warnings }: CostResol
   };
 };
 
+const guardFirst = (facts: OpeningFacts): Result<void, InvestmentError> => {
+  const earlier = facts.existingOpening
+    ? null
+    : positions.timeline([...facts.events, openingEvent(facts, facts.input.avgCost ?? 0)]).precedesOpening;
+  return earlier ? err(investmentErrors.precedesOpening(assetRules.label(facts.asset), earlier)) : ok(undefined);
+};
+
 export const plan = (facts: OpeningFacts): Result<OpeningPlan, InvestmentError> => {
   const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
   return violated
     ? err(violated[1](facts))
-    : resolveUnitCost(facts).map((resolution) => buildOpeningPlan(facts, resolution));
+    : guardFirst(facts)
+        .andThen(() => resolveUnitCost(facts))
+        .map((resolution) => buildOpeningPlan(facts, resolution));
 };
 
 export const result = (
