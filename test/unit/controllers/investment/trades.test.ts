@@ -5,6 +5,7 @@ import { ACCOUNT_ENTITY_TAG, AccountType, type AccountEntity } from '../../../..
 import type { AssetEntity } from '../../../../src/models/investment/asset.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
+  investmentErrors,
   InvestmentEventType,
   type InvestmentEventEntity,
 } from '../../../../src/models/investment/core.js';
@@ -100,12 +101,12 @@ describe('buyAsset', () => {
     const brl = cashAccount({ id: 'acc-brl', name: 'Reais', currency: 'BRL' });
     const card = cashAccount({ id: 'acc-card', name: 'Card: Visa', type: AccountType.enum.credit });
     const deps = investmentDeps({ ...world, accounts: [...world.accounts, brl, card] });
-    expect((await buyAsset(deps, { ...TRADE, cashAccount: 'Reais' }))._unsafeUnwrapErr()).toMatchObject({
-      code: 'validation',
-    });
-    expect((await buyAsset(deps, { ...TRADE, cashAccount: 'Card: Visa' }))._unsafeUnwrapErr()).toMatchObject({
-      code: 'validation',
-    });
+    expect((await buyAsset(deps, { ...TRADE, cashAccount: 'Reais' }))._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch({ name: 'Reais', currency: 'BRL' }, { label: 'NYSE:NU', currency: 'USD' }),
+    );
+    expect((await buyAsset(deps, { ...TRADE, cashAccount: 'Card: Visa' }))._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashAccountNotOwned('Card: Visa', AccountType.enum.credit),
+    );
     expect((await buyAsset(deps, { ...TRADE, cashAccount: 'Nope' }))._unsafeUnwrapErr()).toMatchObject({
       code: 'unknown_account',
     });

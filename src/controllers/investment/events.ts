@@ -1,4 +1,4 @@
-import { ok, okAsync, ResultAsync, safeTry } from 'neverthrow';
+import { ok, okAsync, ResultAsync, safeTry, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
@@ -16,7 +16,9 @@ import {
   type EditFacts,
   type InvestmentEvent,
   type InvestmentEventEntity,
+  type InvestmentError,
   type InvestmentEventView,
+  type Timeline,
   type ListInvestmentEventsInput,
   type OpenPositionInput,
   type OpenPositionResult,
@@ -35,7 +37,7 @@ import { readCashSnapshot, touchAccount, touchAccounts, viewsOf } from './shared
 
 const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: AccountEntity, asset: Asset) => {
   const today = toIsoDate(deps.clock());
-  const [existing, prices, decimals, accountDecimals, movements, transactions] = await Promise.all([
+  const [existing, prices, decimals, accountDecimals, settlement, transactions] = await Promise.all([
     deps.investments.list({ accountId: account.id, assetId: asset.id }),
     deps.assetPrices.latest(),
     resolveDecimals(deps, asset.currency),
@@ -53,7 +55,7 @@ const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: Acco
     existingOpening: R.find(existing, investmentEvents.isOpening),
     decimals,
     accountDecimals,
-    activity: { transactions, movements },
+    activity: { transactions, movements: settlement.movements },
   };
 };
 
@@ -155,18 +157,12 @@ const gatherEdit = (
     return ok({ entity, snapshot, asset, events, cash, cashSnapshots });
   });
 
-const guardEdit = (deps: Deps, facts: EditFacts, key: string | undefined): ResultAsync<void, AppError> =>
-  safeTry(async function* () {
-    const { entity, snapshot, asset, events, cash } = facts;
-    yield* trades.check({ candidate: entity, account: snapshot, asset, cash });
-    yield* trades.guardTimeline(withEvent(events, entity), asset);
-    const clash = key === undefined ? null : await deps.investments.findByIdempotencyKey(key);
-    yield* guard(
-      clash === null || clash.id === entity.id,
-      investmentErrors.duplicateEvent(entity.type, assetRules.label(asset), entity.date),
-    );
-    return ok(undefined);
-  });
+const guardEdit = (facts: EditFacts): Result<Timeline, InvestmentError> => {
+  const { entity, snapshot, asset, events, cash } = facts;
+  return trades
+    .check({ candidate: entity, account: snapshot, asset, cash })
+    .andThen(() => trades.guardTimeline(withEvent(events, entity), asset));
+};
 
 export const updateInvestmentEvent = (
   deps: Deps,
@@ -180,12 +176,8 @@ export const updateInvestmentEvent = (
     const { entity, snapshot, cashSnapshots } = facts;
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response: yield* viewOf(deps, entity) });
 
-    const key = trades.editedKey(entity);
-    yield* guardEdit(deps, facts, key);
-    const update = persistence.update({
-      entity: INVESTMENT_EVENT_ENTITY_TAG,
-      model: { ...entity, ...(key === undefined ? {} : { idempotencyKey: key }) },
-    });
+    yield* guardEdit(facts);
+    const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
     return ok({
       persist: [...touchAccounts([snapshot, ...cashSnapshots]), update],
       response: yield* viewOf(deps, entity),

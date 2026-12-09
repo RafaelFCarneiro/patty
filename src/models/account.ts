@@ -326,6 +326,8 @@ export type PendingParts = {
   transfersOut: number;
 };
 
-export type MovementParts = PendingParts & { buyLegs: number; sellLegs: number };
+export type TradeLegs = { buyLegs: number; sellLegs: number };
+
+export type MovementParts = PendingParts & TradeLegs;
 
 export type BalanceParts = MovementParts & { initialBalance: number };

@@ -89,7 +89,6 @@ const RULES: readonly EventRule[] = [
   [isNoopSplit, refuseNoopSplit],
 ];
 
-/** Where a cash leg or a dividend lands: an account of the caller's that holds cash, in the asset's currency. */
 export const guardCash = (
   cash: CashAccountFacts,
   asset: Pick<Asset, 'symbol' | 'exchange' | 'currency'>,
@@ -129,10 +128,6 @@ export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
       ? ok(replayed(facts, facts.recorded))
       : shortfallOr(facts, positions.timeline([...facts.events, facts.candidate])),
   );
-
-/** The key an edited buy, sell or split now answers to; an opening keeps the identity it is looked up by. */
-export const editedKey = (event: InvestmentEvent): string | undefined =>
-  investmentEvents.isOpening(event) ? undefined : buildKey(event);
 
 /** An event that changes (edited or removed) must leave the position whole at every date. */
 export const guardTimeline = (

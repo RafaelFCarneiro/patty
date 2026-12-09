@@ -39,7 +39,6 @@ export const isOpening = (event: Pick<InvestmentEvent, 'type'>): boolean =>
 
 const TRADE_FIELDS = ['quantity', 'price', 'fees', 'cashAccount', 'date', 'note'] as const;
 
-/** The fields an event of each type stores, so the ones it can edit: a type is never changed. */
 const STORED_FIELDS = {
   [InvestmentEventType.enum.opening]: ['quantity', 'avgCost', 'date', 'note'],
   [InvestmentEventType.enum.buy]: TRADE_FIELDS,

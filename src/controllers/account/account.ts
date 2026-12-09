@@ -13,8 +13,7 @@ import {
   withTypeLabel,
 } from '../../logic/account.js';
 import { computeBalance, computeProjectedBalance } from '../../logic/balance.js';
-import * as legs from '../../logic/investment/legs.js';
-import { latestDate, toIsoDate } from '../../logic/period.js';
+import { toIsoDate } from '../../logic/period.js';
 import { consolidateNetWorth, valueAccount } from '../../logic/currency-rate.js';
 import * as persistence from '../../logic/persistence.js';
 import { resolveByName } from '../../logic/resolve.js';
@@ -34,6 +33,7 @@ import { notFound } from '../../models/error.js';
 import type { ValuationContext } from '../../models/investment/core.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { Remedy } from '../../models/remedy.js';
+import { movementsOf } from '../investment/legs.js';
 import type { Deps } from '../deps.js';
 import { valueHoldings } from '../investment/portfolio.js';
 import { resolveAccountRef, resolutionToResult } from '../resolve.js';
@@ -73,15 +73,10 @@ const projectedOf = async (
 
 const balanceOf = async (deps: Deps, account: Account, projectedAsOf?: string): Promise<AccountBalance> => {
   const today = toIsoDate(deps.clock());
-  const horizon = latestDate(today, projectedAsOf ?? today);
-  const [parts, trades] = await Promise.all([
-    deps.accounts.balanceParts(account.id),
-    deps.investments.tradesSettlingOn(account.id, horizon),
-  ]);
-  const movements = { ...parts, ...legs.through(trades, today) };
+  const { movements, legsAhead } = await movementsOf(deps, account.id, today, projectedAsOf);
   const balance = computeBalance({ initialBalance: account.initialBalance, ...movements });
   const projectedBalance = projectedAsOf
-    ? await projectedOf(deps, account.id, projectedAsOf, { balance, legsAhead: legs.ahead(trades, today, horizon) })
+    ? await projectedOf(deps, account.id, projectedAsOf, { balance, legsAhead })
     : undefined;
   return { ...account, ...movements, balance, projectedBalance };
 };

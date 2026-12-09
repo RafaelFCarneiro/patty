@@ -282,6 +282,7 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
       payload: { ratioTo: 2 },
     });
     expect(unstored.statusCode).toBe(422);
+    expect(unstored.json().error.code).toBe('validation');
 
     const removed = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
     expect(removed.statusCode).toBe(200);
@@ -289,6 +290,36 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
     const again = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
     expect(again.json()).toEqual((await viaTool('delete_investment_event', { id })).payload);
     expect(again.json()).toEqual({ deleted: false });
+  });
+
+  it('PATCH and DELETE refuse an edit or a deletion that leaves a later sell short, with a 422', async () => {
+    const bought = await viaPost('/api/investment-events/buy', {
+      account: 'Broker',
+      asset: 'VOO',
+      quantity: 5,
+      price: 4,
+      date: '2026-10-09',
+    });
+    await viaPost('/api/investment-events/sell', {
+      account: 'Broker',
+      asset: 'VOO',
+      quantity: 5,
+      price: 6,
+      date: '2026-10-10',
+    });
+    const id = bought.payload.event.id as string;
+
+    const lowered = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/investment-events/${id}`,
+      payload: { quantity: 3 },
+    });
+    expect(lowered.statusCode).toBe(422);
+    expect(lowered.json().error.issues[0]).toContain('short by 2');
+
+    const removed = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    expect(removed.statusCode).toBe(422);
+    expect(removed.json().error.issues[0]).toContain('short by 5');
   });
 
   it('documents the holdings routes in the OpenAPI document', async () => {

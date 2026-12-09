@@ -19,7 +19,6 @@ import {
 import { decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
 import { investmentAccount, kncrAsset, NOW, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
-import * as trades from '../../../../src/logic/investment/trades.js';
 
 const account = (overrides: Partial<AccountEntity> = {}): AccountEntity => ({
   ...investmentAccount(),
@@ -475,26 +474,17 @@ describe('updateInvestmentEvent — every event type', () => {
     expect(persist.map((p) => modelOf(p).id)).toEqual(['acc-inv', 'acc-cash', 'acc-other', 'buy-1']);
   });
 
-  it('writes the key of the edited identity, so the old identity is free to be recorded again', async () => {
+  it('writes no key on an edit: the event keeps the one it was inserted with', async () => {
     const { persist } = await decided(updateInvestmentEvent(deps([opening, buyEvent]), { id: 'buy-1', quantity: 6 }));
-    const edited = { ...buyEvent, quantity: 6 };
-    const model = modelOf(persist[1]);
-    expect(model.idempotencyKey).toBe(trades.buildKey(edited));
-    expect(model.idempotencyKey).not.toBe(trades.buildKey(buyEvent));
-  });
-
-  it('keeps an opening’s identity: no key is written for it', async () => {
-    const { persist } = await decided(updateInvestmentEvent(deps([opening]), { id: opening.id, quantity: 9 }));
     expect(modelOf(persist[1])).not.toHaveProperty('idempotencyKey');
   });
 
-  it('refuses an edit that makes a buy identical to another recorded one', async () => {
-    const twin = eventEntity({ ...buyEvent, id: 'buy-2', quantity: 7 });
-    const result = await updateInvestmentEvent(deps([opening, buyEvent, twin]), { id: 'buy-1', quantity: 7 });
-    expect(result._unsafeUnwrapErr()).toEqual({
-      code: 'validation',
-      issues: ['an identical buy of NYSE:NU on 2026-02-01 is already recorded'],
-    });
+  it('edits a discriminated twin’s note without refusing it as a duplicate of its sibling', async () => {
+    const twin = eventEntity({ ...buyEvent, id: 'buy-2' });
+    const { persist } = await decided(
+      updateInvestmentEvent(deps([opening, buyEvent, twin]), { id: 'buy-2', note: 'second lot' }),
+    );
+    expect(modelOf(persist[1])).toMatchObject({ id: 'buy-2', note: 'second lot' });
   });
 
   it('refuses a sell moved before the buy that covers it', async () => {
@@ -526,9 +516,16 @@ describe('updateInvestmentEvent — every event type', () => {
     expect(error).toEqual(investmentErrors.fieldNotStored(InvestmentEventType.enum.buy, ['avgCost']));
     expect(
       (await updateInvestmentEvent(deps([opening, splitEvent]), { id: 'split-1', quantity: 2 }))._unsafeUnwrapErr(),
-    ).toMatchObject({
-      code: 'validation',
+    ).toEqual(investmentErrors.fieldNotStored(InvestmentEventType.enum.split, ['quantity']));
+  });
+
+  it('refuses an edit that makes a split change nothing', async () => {
+    const result = await updateInvestmentEvent(deps([opening, splitEvent]), {
+      id: 'split-1',
+      ratioFrom: 2,
+      ratioTo: 2,
     });
+    expect(result._unsafeUnwrapErr()).toEqual(investmentErrors.noopSplit('NYSE:NU'));
   });
 
   it('refuses an edit of an earlier buy that leaves a later sell short, with the date and shortfall', async () => {
@@ -561,7 +558,9 @@ describe('updateInvestmentEvent — every event type', () => {
     const brl = account({ id: 'acc-brl', name: 'Reais', currency: 'BRL', type: AccountType.enum.checking });
     const withBrl = investmentDeps({ accounts: [account(), brl], assets: [asset()], events: [opening, buyEvent] });
     const result = await updateInvestmentEvent(withBrl, { id: 'buy-1', cashAccount: 'Reais' });
-    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch({ name: 'Reais', currency: 'BRL' }, { label: 'NYSE:NU', currency: 'USD' }),
+    );
   });
 });
 

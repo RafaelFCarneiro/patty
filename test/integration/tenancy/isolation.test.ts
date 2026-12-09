@@ -184,10 +184,13 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     args: (a) => ({ cashAccount: a.acc1.name, asset: 'ZZNU', amount: 1, date: '2026-09-10' }),
     expected: notFound('unknown_account'),
   },
-  update_investment_event: {
-    args: (a) => ({ id: a.event.id, quantity: 2 }),
-    expected: notFound('unknown_investment_event'),
-  },
+  update_investment_event: [
+    { args: (a) => ({ id: a.event.id, quantity: 2 }), expected: notFound('unknown_investment_event') },
+    {
+      args: (a, b) => ({ id: b.trade.id, cashAccount: a.acc1.name }),
+      expected: notFound('unknown_account'),
+    },
+  ],
   delete_investment_event: { args: (a) => ({ id: a.event.id }), expected: noop },
   get_portfolio: [
     { args: () => ({}), expected: scoped(['ZZ-B Brokerage'], ['ZZ-A']) },
@@ -612,11 +615,18 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     status: 404,
     expected: notFound('unknown_account'),
   },
-  'PATCH /api/investment-events/:id': {
-    call: (a) => ({ url: `/api/investment-events/${a.event.id}`, body: { quantity: 2 } }),
-    status: 404,
-    expected: notFound('unknown_investment_event'),
-  },
+  'PATCH /api/investment-events/:id': [
+    {
+      call: (a) => ({ url: `/api/investment-events/${a.event.id}`, body: { quantity: 2 } }),
+      status: 404,
+      expected: notFound('unknown_investment_event'),
+    },
+    {
+      call: (a, b) => ({ url: `/api/investment-events/${b.trade.id}`, body: { cashAccount: a.acc1.name } }),
+      status: 404,
+      expected: notFound('unknown_account'),
+    },
+  ],
   'DELETE /api/investment-events/:id': {
     call: (a) => ({ url: `/api/investment-events/${a.event.id}` }),
     status: 200,

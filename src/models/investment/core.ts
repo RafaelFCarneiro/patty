@@ -346,10 +346,6 @@ export const investmentErrors = {
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
   }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
-  duplicateEvent: (type: InvestmentEventType, asset: string, date: string): InvestmentError => ({
-    code: 'validation',
-    issues: [`an identical ${type} of ${asset} on ${date} is already recorded`],
-  }),
   negativePosition: (asset: string, shortfall: Shortfall): InvestmentError => ({
     code: 'validation',
     issues: [`${asset} would be short by ${shortfall.quantity} unit(s) on ${shortfall.date} — more is sold than held`],
@@ -522,7 +518,6 @@ export type Settlement = {
   cashSnapshot: AccountEntity | undefined;
 };
 
-/** What an edit of one event reads before it decides: the edited event, its position, and the accounts it touches. */
 export type EditFacts = {
   entity: InvestmentEventEntity;
   snapshot: AccountEntity;

@@ -117,11 +117,11 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 
 ### 8. Trades and dividends — decisions of step 2
 
-- **Fold.** Buy, sell and split fold at average cost. A buy raises the units and blends its cost in: its fees are
-  part of that cost, so the new average is (held cost + `qty·price + fees`) ÷ new units. A sell keeps the average
-  cost and realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and divides
-  the average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell
-  never precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals. Any
+- **Fold.** Buy, sell and split fold at average cost. A buy raises the units and blends its cost in: its fees
+  are part of that cost, so the new average is (held cost + `qty·price + fees`) ÷ new units. A sell keeps the average
+  cost and realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and
+  divides the average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day
+  sell never precedes the buy that funds it and a split applies to the day's trades. Units are kept to 8 decimals. Any
   write whose timeline is negative at any date (create, update or delete) is refused with that date and the
   shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
@@ -142,9 +142,10 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   longer fits.
 - **Idempotency.** The key of a buy, sell or split hashes account, asset, type, date, quantity and price (rounded to
   8 decimals), the ratio for splits only, and the optional discriminator. Fees and the cash account are not part of
-  the identity. A replay answers the stored event with `created: false`. Editing a buy, sell or split gives it the
-  key of the identity it now has (without a discriminator), so the identity it had is free to be recorded again, and
-  an edit into an identity already recorded is refused. An opening is looked up by its fields, not by a stored key.
+  the identity. A replay answers the stored event with `created: false`. An edit keeps the key the event was inserted
+  with (the persistence contract carries a key on insert only), so after an edit a new write identical to the event's
+  pre-edit identity is answered as that event with `created: false`. Known limit: pass a discriminator to record it
+  as a new trade. An opening is looked up by its fields, not by a stored key.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
   `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
@@ -154,7 +155,11 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
   `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).
   `open_position` stays MCP-only: it is the guided conversion of an account's cash into holdings, an agent-driven
-  workflow whose inputs (`remainingCash`) a dashboard has no way to know. The accounts dashboard already listens to
+  workflow whose inputs (`remainingCash`) a dashboard has no way to know. So do `register_asset` and
+  `set_asset_prices`: assets and prices are shared reference data, written by the agent's quote refresh, not by a
+  tenant dashboard (only `GET /api/assets` exists). Assets are a shared catalog (`register_asset` renames
+  idempotently, so there is no update or delete) and prices are append-only history. The accounts dashboard
+  already listens to
   the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
 - **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
   on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`

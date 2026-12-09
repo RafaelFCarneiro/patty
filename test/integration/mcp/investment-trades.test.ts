@@ -431,19 +431,40 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
     });
   });
 
-  describe('editing a buy, sell or split gives it the identity it now has', () => {
-    it('lets the old identity be recorded again, and refuses an edit into an identity already recorded', async () => {
+  describe('an edit keeps the key its event was inserted with', () => {
+    it('edits a discriminated twin and still answers the original write as the stored event', async () => {
+      await broker('TB Twin');
+      const args = { account: 'TB Twin', asset: 'TRDA', quantity: 2, price: 10, date: D(5) };
+      const plain = await buy(args);
+      const twin = await buy({ ...args, discriminator: 'second lot' });
+      expect(twin.created).toBe(true);
+
+      const edited = (await tool('update_investment_event', { id: twin.event.id, note: 'noted' })) as {
+        id: string;
+        note: string;
+      };
+      expect(edited).toMatchObject({ id: twin.event.id, note: 'noted' });
+
+      const replay = await buy({ ...args, discriminator: 'second lot' });
+      expect(replay.created).toBe(false);
+      expect(replay.event.id).toBe(twin.event.id);
+      expect((await buy(args)).event.id).toBe(plain.event.id);
+    });
+
+    it('answers the pre-edit identity as the edited event: a discriminator records it as a new trade', async () => {
       await broker('TB Rekey');
-      const first = await buy({ account: 'TB Rekey', asset: 'TRDA', quantity: 2, price: 10, date: D(5) });
+      const args = { account: 'TB Rekey', asset: 'TRDA', quantity: 2, price: 10, date: D(5) };
+      const first = await buy(args);
       await tool('update_investment_event', { id: first.event.id, quantity: 3 });
 
-      const again = await buy({ account: 'TB Rekey', asset: 'TRDA', quantity: 2, price: 10, date: D(5) });
-      expect(again.created).toBe(true);
-      expect(again.event.id).not.toBe(first.event.id);
-      expect(again.position.quantity).toBe(5);
+      const again = await buy(args);
+      expect(again.created).toBe(false);
+      expect(again.event.id).toBe(first.event.id);
+      expect(again.position.quantity).toBe(3);
 
-      const clash = await toolError('update_investment_event', { id: again.event.id, quantity: 3 });
-      expect(issues(clash)[0]).toContain('an identical buy of ZTX:TRDA on 2024-02-05 is already recorded');
+      const distinct = await buy({ ...args, discriminator: 'again' });
+      expect(distinct.created).toBe(true);
+      expect(distinct.position.quantity).toBe(5);
     });
   });
 
