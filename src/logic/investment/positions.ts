@@ -6,13 +6,14 @@ import {
   type Position,
   type PositionState,
   type Timeline,
+  type Walk,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
 import { buyLeg, sellLeg } from './legs.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
-const EMPTY_TIMELINE: Timeline = { state: NO_POSITION, realized: {}, shortfall: null, precedesOpening: null };
+const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null };
 
 const QUANTITY_EPSILON = 10 ** -(QUANTITY_DECIMALS + 1);
 
@@ -61,17 +62,16 @@ const applyEvent = (state: PositionState, event: InvestmentEvent): PositionState
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: sellLeg(event) - event.quantity * state.avgCost } : {};
 
-const firstShortfall = (timeline: Timeline, state: PositionState, event: InvestmentEvent): Timeline['shortfall'] =>
+const firstShortfall = (timeline: Walk, state: PositionState, event: InvestmentEvent): Timeline['shortfall'] =>
   timeline.shortfall ??
   (state.quantity < 0 ? { date: event.date, quantity: roundToDecimals(-state.quantity, QUANTITY_DECIMALS) } : null);
 
-const advance = (timeline: Timeline, event: InvestmentEvent): Timeline => {
+const advance = (timeline: Walk, event: InvestmentEvent): Walk => {
   const state = applyEvent(timeline.state, event);
   return {
     state,
     realized: { ...timeline.realized, ...realizedBy(timeline.state, event) },
     shortfall: firstShortfall(timeline, state, event),
-    precedesOpening: null,
   };
 };
 
@@ -85,7 +85,7 @@ const precedesOpening = (sorted: readonly InvestmentEvent[]): Timeline['precedes
 
 export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
   const sorted = ordered(events);
-  return { ...R.reduce(sorted, advance, EMPTY_TIMELINE), precedesOpening: precedesOpening(sorted) };
+  return { ...R.reduce(sorted, advance, EMPTY_WALK), precedesOpening: precedesOpening(sorted) };
 };
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;

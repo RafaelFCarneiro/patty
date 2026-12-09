@@ -12,7 +12,7 @@ import {
 } from '../../models/investment/core.js';
 import * as assetRules from './asset.js';
 
-const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.type === InvestmentEventType.enum.split;
+export const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.type === InvestmentEventType.enum.split;
 
 export const view = (
   event: InvestmentEvent,
@@ -63,6 +63,9 @@ const keepUnlessGiven = <T>(given: T | undefined, current: T): T => given ?? cur
 
 const clearsNote = (patch: UpdateInvestmentEventInput): boolean => patch.note === null;
 
+/** An opening's average cost and a trade's price are one column, named differently on the wire. */
+const unitCostOf = (patch: UpdateInvestmentEventInput): number | undefined => patch.avgCost ?? patch.price;
+
 export const mergePatch = (
   existing: InvestmentEventEntity,
   patch: UpdateInvestmentEventInput,
@@ -70,7 +73,7 @@ export const mergePatch = (
 ): InvestmentEventEntity => ({
   ...existing,
   quantity: keepUnlessGiven(patch.quantity, existing.quantity),
-  unitCost: keepUnlessGiven(patch.avgCost ?? patch.price, existing.unitCost),
+  unitCost: keepUnlessGiven(unitCostOf(patch), existing.unitCost),
   fees: keepUnlessGiven(patch.fees, existing.fees),
   cashAccountId: keepUnlessGiven(cash?.id, existing.cashAccountId),
   ratioFrom: keepUnlessGiven(patch.ratioFrom, existing.ratioFrom),

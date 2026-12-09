@@ -397,6 +397,8 @@ export type Shortfall = { date: string; quantity: number };
 
 export type Precedence = { type: InvestmentEventType; date: string; openingDate: string };
 
+export type Walk = Omit<Timeline, 'precedesOpening'>;
+
 export type Timeline = {
   state: PositionState;
   realized: Record<string, number>;
@@ -520,14 +522,16 @@ export type ResultParts = {
   settlement: {
     account: Pick<Account, 'name'>;
     asset: Pick<Asset, 'symbol' | 'exchange'>;
-    cash: Pick<Account, 'name'> | undefined;
+    cash?: Pick<Account, 'name'>;
   };
 };
 
 export type PatchField = Exclude<keyof UpdateInvestmentEventInput, 'id'>;
 
 /** A buy, sell or split's accounts as the flow read them: each snapshot carries the version the write guards. */
-export type Settlement = { account: AccountEntity; asset: Asset; cash: AccountEntity | undefined };
+export type SplitSettlement = { account: AccountEntity; asset: Asset };
+
+export type Settlement = SplitSettlement & { cash: AccountEntity };
 
 export type EditFacts = {
   entity: InvestmentEventEntity;
@@ -538,4 +542,13 @@ export type EditFacts = {
   cashSnapshots: AccountEntity[];
 };
 
-export type Decision = { plan: EventPlan; decimals: number; settlement: Settlement };
+export type Decision = { plan: EventPlan; decimals: number; settlement: SplitSettlement & { cash?: AccountEntity } };
+
+export type DeletionFacts = {
+  event: InvestmentEvent;
+  account: AccountConversion;
+  events: readonly InvestmentEvent[];
+  asset: Pick<Asset, 'symbol' | 'exchange'>;
+};
+
+export type DeletionPlan = { timeline: Timeline; after: AccountAfterDeletion };

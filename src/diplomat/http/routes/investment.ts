@@ -203,7 +203,6 @@ const deleteInvestmentEventRoute: RouteDefinition = {
   request: { params: idParam },
   responses: {
     200: okResponse('Event deleted, or already gone', DeleteInvestmentEventResultSchema),
-    404: notFound404,
     409: conflict409,
     422: validation422,
   },

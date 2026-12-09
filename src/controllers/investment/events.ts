@@ -1,4 +1,4 @@
-import { ok, okAsync, ResultAsync, safeTry, type Result } from 'neverthrow';
+import { ok, okAsync, ResultAsync, safeTry } from 'neverthrow';
 import * as R from 'remeda';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
@@ -16,9 +16,7 @@ import {
   type EditFacts,
   type InvestmentEvent,
   type InvestmentEventEntity,
-  type InvestmentError,
   type InvestmentEventView,
-  type Timeline,
   type ListInvestmentEventsInput,
   type OpenPositionInput,
   type OpenPositionResult,
@@ -29,7 +27,6 @@ import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
 import * as investmentEvents from '../../logic/investment/events.js';
-import * as conversion from '../../logic/investment/conversion.js';
 import * as opening from '../../logic/investment/opening.js';
 import * as trades from '../../logic/investment/trades.js';
 import { movementsOf } from './legs.js';
@@ -109,9 +106,6 @@ const holdingAsset = (deps: Deps, assetId: string): ResultAsync<Asset, AppError>
     ),
   );
 
-const withEvent = (events: readonly InvestmentEvent[], event: InvestmentEvent): InvestmentEvent[] =>
-  R.map(events, (stored) => (stored.id === event.id ? event : stored));
-
 const patchedCash = (deps: Deps, patch: UpdateInvestmentEventInput): ResultAsync<Account | undefined, AppError> =>
   patch.cashAccount ? resolveAccountRef(deps, patch.cashAccount) : okAsync(undefined);
 
@@ -147,13 +141,6 @@ const gatherEdit = (
     return ok({ entity, snapshot, asset, events, cash, cashSnapshots });
   });
 
-const guardEdit = (facts: EditFacts): Result<Timeline, InvestmentError> => {
-  const { entity, snapshot, asset, events, cash } = facts;
-  return trades
-    .check({ candidate: entity, account: snapshot, asset, cash })
-    .andThen(() => trades.guardTimeline(withEvent(events, entity), asset));
-};
-
 export const updateInvestmentEvent = (
   deps: Deps,
   input: UpdateInvestmentEventInput,
@@ -164,14 +151,12 @@ export const updateInvestmentEvent = (
     yield* guard(unstored.length === 0, investmentErrors.fieldNotStored(existing.type, unstored));
     const facts = yield* gatherEdit(deps, existing, input);
     const { entity, snapshot, cashSnapshots } = facts;
-    if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response: yield* viewOf(deps, entity) });
+    const response = yield* viewOf(deps, entity);
+    if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response });
 
-    yield* guardEdit(facts);
+    yield* trades.decideEdit(facts);
     const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
-    return ok({
-      persist: [...touchAccounts([snapshot, ...cashSnapshots]), update],
-      response: yield* viewOf(deps, entity),
-    });
+    return ok({ persist: [...touchAccounts([snapshot, ...cashSnapshots]), update], response });
   });
 
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
@@ -186,11 +171,7 @@ const removeEvent = (
     const cashSnapshots = yield* cashSnapshotsOf(deps, event.accountId, [event.cashAccountId]);
     const asset = yield* holdingAsset(deps, event.assetId);
     const onAccount = await deps.investments.list({ accountId: event.accountId });
-    yield* trades.guardTimeline(
-      R.filter(onAccount, (stored) => stored.assetId === event.assetId && stored.id !== event.id),
-      asset,
-    );
-    const after = conversion.afterDeletion(account, conversion.isLastEvent(onAccount, event.id));
+    const { after } = yield* trades.decideDeletion({ event, account, events: onAccount, asset });
     const update = touchAccount({
       ...account,
       initialBalance: after.initialBalance,

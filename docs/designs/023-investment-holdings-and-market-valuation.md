@@ -257,7 +257,7 @@ Implement this design in the steps of its Plan, one branch each, behind the full
    with holdings; tenancy rows (shared assets and prices, owned events). Tests per behavior; `docs/mcp-tools.md`.
 2. **`feat/investment-events`** — `buy`/`sell`/`split` with cash legs and the balance rule, `record_dividend`
    (`transactions.asset_id`), realized P&L; deleting any investment event updates the account, and the account's last
-   event restores `cash_before_holdings`. Touches the balance rule and the schema: also run /patty-review.
+   event restores `cash_before_holdings`; an opening must be its position's first event. Touches the balance rule and the schema: also run /patty-review.
 3. **`feat/investment-performance`** — `get_investment_performance`, `reconcile_holdings`, an investments dashboard.
 
 Constraints throughout: positions are derived, never stored; a missing price or rate is `null` and excluded, never 0;

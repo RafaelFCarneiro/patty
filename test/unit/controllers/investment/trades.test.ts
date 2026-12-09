@@ -274,3 +274,29 @@ describe('a trade decides from the snapshot it guards, not from the earlier list
     );
   });
 });
+
+describe('a replay is answered as the stored event, whatever the request or the state now says', () => {
+  const storedBuy = async (cashAccountName?: string): Promise<InvestmentEventEntity> => {
+    const { persist } = await decided(buyAsset(investmentDeps(world), { ...TRADE, cashAccount: cashAccountName }));
+    return { ...(persist[persist.length - 1] as unknown as { model: InvestmentEventEntity }).model, version: 1 };
+  };
+
+  it('shows the cash account the stored event has, not the one the repeat named', async () => {
+    const original = await storedBuy('Checking USD');
+    const replay = await decided(buyAsset(investmentDeps({ ...world, events: [opening(), original] }), TRADE));
+    expect(replay.persist).toEqual([]);
+    expect(replay.response).toMatchObject({ created: false, event: { cashAccount: 'Checking USD' } });
+  });
+
+  it('stays created: false after the cash account became one a new trade would refuse', async () => {
+    const original = await storedBuy('Checking USD');
+    const changed = cashAccount({ currency: 'BRL' });
+    const replay = await decided(
+      buyAsset(investmentDeps({ ...world, accounts: [account(), changed], events: [opening(), original] }), {
+        ...TRADE,
+        cashAccount: 'Checking USD',
+      }),
+    );
+    expect(replay.response).toMatchObject({ created: false, event: { cashAccount: 'Checking USD' } });
+  });
+});

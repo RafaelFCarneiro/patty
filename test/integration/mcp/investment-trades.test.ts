@@ -132,10 +132,11 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
 
   it('settles on a separate cash account in the asset currency, the investment cash untouched', async () => {
     await broker('TB Sep', 200);
-    const cashBefore = (await balanceOf('Trade Cash')).balance;
-    await buy({ account: 'TB Sep', asset: 'TRDB', quantity: 2, price: 30, date: D(2), cashAccount: 'Trade Cash' });
+    await tool('create_account', { name: 'TB Sep Cash', type: 'checking', currency: 'USD', initialBalance: 500 });
+    const cashBefore = (await balanceOf('TB Sep Cash')).balance;
+    await buy({ account: 'TB Sep', asset: 'TRDB', quantity: 2, price: 30, date: D(2), cashAccount: 'TB Sep Cash' });
     expect(await balanceOf('TB Sep')).toMatchObject({ balance: 200, buyLegs: 0 });
-    expect(await balanceOf('Trade Cash')).toMatchObject({ balance: cashBefore - 60, buyLegs: 60 });
+    expect(await balanceOf('TB Sep Cash')).toMatchObject({ balance: cashBefore - 60, buyLegs: 60 });
     await sell({
       account: 'TB Sep',
       asset: 'TRDB',
@@ -143,9 +144,9 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       price: 40,
       fees: 1,
       date: D(3),
-      cashAccount: 'Trade Cash',
+      cashAccount: 'TB Sep Cash',
     });
-    expect(await balanceOf('Trade Cash')).toMatchObject({
+    expect(await balanceOf('TB Sep Cash')).toMatchObject({
       balance: cashBefore - 60 + 39,
       buyLegs: 60,
       sellLegs: 39,
@@ -264,7 +265,11 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
     const args = { account: 'TB Replay', asset: 'TRDA', quantity: 2, price: 10, date: D(18) };
     const first = await buy(args);
     const again = await buy({ ...args, fees: 5, cashAccount: 'Trade Cash' });
-    expect(again).toMatchObject({ created: false, event: { id: first.event.id }, position: { quantity: 2 } });
+    expect(again).toMatchObject({
+      created: false,
+      event: { id: first.event.id, cashAccount: 'TB Replay' },
+      position: { quantity: 2 },
+    });
     expect(await balanceOf('TB Replay')).toMatchObject({ balance: 980, buyLegs: 20 });
     const twin = await buy({ ...args, discriminator: 'second lot' });
     expect(twin.created).toBe(true);

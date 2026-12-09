@@ -230,3 +230,57 @@ describe('a trade dated before the position’s opening', () => {
     });
   });
 });
+
+describe('trades.decideEdit — an edit passes the rules of a new event and leaves the position whole', () => {
+  const stored = { ...trades.buildTrade(buy, DRAFT, INPUT), version: 2 };
+  const editFacts = (entity: typeof stored, events: InvestmentEvent[] = [OPENING, stored]) => ({
+    entity,
+    snapshot: { ...investmentAccount(), version: 1 },
+    asset: nuAsset(),
+    events,
+    cash: { ...investmentAccount(), version: 1 },
+    cashSnapshots: [],
+  });
+
+  it('answers the timeline with the edited event in place of the stored one', () => {
+    const timeline = trades.decideEdit(editFacts({ ...stored, quantity: 6 }))._unsafeUnwrap();
+    expect(timeline.state.quantity).toBe(16);
+  });
+
+  it('refuses an edit that leaves a later sell short', () => {
+    const sale = trades.buildTrade(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
+    const result = trades.decideEdit(editFacts({ ...stored, quantity: 1 }, [OPENING, stored, sale]));
+    expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('short by')] });
+  });
+
+  it('refuses a cash account that is not in the asset currency', () => {
+    const facts = { ...editFacts(stored), cash: { ...investmentAccount(), currency: 'BRL' as const, version: 1 } };
+    expect(trades.decideEdit(facts)._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });
+  });
+});
+
+describe('trades.decideDeletion — what the rest of the position and the account look like after', () => {
+  const stored = trades.buildTrade(buy, DRAFT, INPUT);
+  const sale = trades.buildTrade(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
+  const account = { initialBalance: 5, cashBeforeHoldings: 100 };
+
+  it('refuses a deletion that leaves a later sell short', () => {
+    const result = trades.decideDeletion({ event: stored, account, events: [OPENING, stored, sale], asset: nuAsset() });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('short by')] });
+  });
+
+  it('gives the remembered cash back only with the account’s last event', () => {
+    const last = trades.decideDeletion({ event: stored, account, events: [stored], asset: nuAsset() })._unsafeUnwrap();
+    expect(last.after).toEqual({ initialBalance: 100, cashBeforeHoldings: null, restored: true });
+    const notLast = trades
+      .decideDeletion({ event: stored, account, events: [OPENING, stored], asset: nuAsset() })
+      ._unsafeUnwrap();
+    expect(notLast.after).toMatchObject({ restored: false });
+  });
+
+  it('only counts the events of the deleted event’s asset toward the timeline', () => {
+    const other = { ...OPENING, id: 'other', assetId: 'asset-kncr' };
+    const result = trades.decideDeletion({ event: stored, account, events: [stored, other], asset: nuAsset() });
+    expect(result._unsafeUnwrap().timeline.state).toEqual({ quantity: 0, avgCost: 0 });
+  });
+});

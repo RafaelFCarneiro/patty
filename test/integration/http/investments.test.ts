@@ -29,6 +29,14 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
       currency: 'USD',
       initialBalance: 100,
     });
+    await ctx.db.insert(accounts).values({
+      id: 'acc-broker-2',
+      userId: OWNER_USER_ID,
+      name: 'Broker 2',
+      type: 'investment',
+      currency: 'USD',
+      initialBalance: 0,
+    });
     await ctx.db.insert(assets).values([
       {
         id: 'a-nu',
@@ -137,14 +145,6 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
   });
 
   it('answers an ambiguous account or asset with the 409 the OpenAPI document declares', async () => {
-    await ctx.db.insert(accounts).values({
-      id: 'acc-broker-2',
-      userId: OWNER_USER_ID,
-      name: 'Broker 2',
-      type: 'investment',
-      currency: 'USD',
-      initialBalance: 0,
-    });
     const route = await viaRoute('/api/portfolio?account=Brok');
     const tool = await viaTool('get_portfolio', { account: 'Brok' });
     expect(route.status).toBe(409);

@@ -6,6 +6,9 @@ import {
   QUANTITY_DECIMALS,
   investmentErrors,
   type CashAccountFacts,
+  type DeletionFacts,
+  type DeletionPlan,
+  type EditFacts,
   type EventDraftFacts,
   type EventFacts,
   type EventPlan,
@@ -26,6 +29,7 @@ import {
 import type { Asset } from '../../models/investment/asset.js';
 import { roundToDecimals } from '../money.js';
 import * as assetRules from './asset.js';
+import * as conversion from './conversion.js';
 import * as investmentEvents from './events.js';
 import * as idempotency from './idempotency.js';
 import * as positions from './positions.js';
@@ -78,7 +82,7 @@ const refuseNotInvestmentAccount = ({ account }: RuleFacts): InvestmentError =>
   investmentErrors.notInvestmentAccount(account.name, account.type);
 
 const isNoopSplit = ({ candidate }: RuleFacts): boolean =>
-  candidate.type === InvestmentEventType.enum.split && candidate.ratioFrom === candidate.ratioTo;
+  investmentEvents.isSplit(candidate) && candidate.ratioFrom === candidate.ratioTo;
 
 const refuseNoopSplit = ({ asset }: RuleFacts): InvestmentError => investmentErrors.noopSplit(assetRules.label(asset));
 
@@ -102,7 +106,7 @@ export const guardCash = (
       );
 };
 
-export const check = (facts: RuleFacts): Result<void, InvestmentError> => {
+export const guardRules = (facts: RuleFacts): Result<void, InvestmentError> => {
   const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
   if (violated) return err(violated[1](facts));
   return facts.cash ? guardCash(facts.cash, facts.asset) : ok(undefined);
@@ -124,11 +128,9 @@ const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
 });
 
 export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
-  check(facts).andThen(() =>
-    facts.recorded
-      ? ok(replayed(facts, facts.recorded))
-      : guardedOr(facts, positions.timeline([...facts.events, facts.candidate])),
-  );
+  facts.recorded
+    ? ok(replayed(facts, facts.recorded))
+    : guardRules(facts).andThen(() => guardedOr(facts, positions.timeline([...facts.events, facts.candidate])));
 
 /** An event that changes (edited or removed) must leave the position whole at every date. */
 export const guardTimeline = (
@@ -141,7 +143,7 @@ export const guardTimeline = (
   return timeline.shortfall ? err(investmentErrors.negativePosition(label, timeline.shortfall)) : ok(timeline);
 };
 
-export const summarize = (
+const summarize = (
   state: PositionState,
   account: Pick<Account, 'name'>,
   asset: Pick<Asset, 'symbol' | 'exchange'>,
@@ -164,3 +166,24 @@ export const buildSellResult = (parts: ResultParts): SellResult => ({
   ...buildResult(parts),
   realizedPnl: roundToDecimals(parts.plan.timeline.realized[parts.plan.event.id] ?? 0, parts.decimals),
 });
+
+const withEvent = (events: readonly InvestmentEvent[], event: InvestmentEvent): InvestmentEvent[] =>
+  R.map(events, (stored) => (stored.id === event.id ? event : stored));
+
+/** An edited event must pass the same rules as a new one and leave its position whole at every date. */
+export const decideEdit = (facts: EditFacts): Result<Timeline, InvestmentError> =>
+  guardRules({ candidate: facts.entity, account: facts.snapshot, asset: facts.asset, cash: facts.cash }).andThen(() =>
+    guardTimeline(withEvent(facts.events, facts.entity), facts.asset),
+  );
+
+/** A deleted event must leave the rest of its position whole; the last one on the account gives its cash back. */
+export const decideDeletion = (facts: DeletionFacts): Result<DeletionPlan, InvestmentError> => {
+  const remaining = R.filter(
+    facts.events,
+    (stored) => stored.assetId === facts.event.assetId && stored.id !== facts.event.id,
+  );
+  return guardTimeline(remaining, facts.asset).map((timeline) => ({
+    timeline,
+    after: conversion.afterDeletion(facts.account, conversion.isLastEvent(facts.events, facts.event.id)),
+  }));
+};

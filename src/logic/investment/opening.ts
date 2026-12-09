@@ -21,7 +21,7 @@ import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
 import * as conversion from './conversion.js';
 import * as idempotency from './idempotency.js';
-import * as positions from './positions.js';
+import * as trades from './trades.js';
 
 const isNotInvestmentAccount = ({ account }: OpeningFacts): boolean => account.type !== AccountType.enum.investment;
 
@@ -105,20 +105,16 @@ const buildOpeningPlan = (facts: OpeningFacts, { unitCost, warnings }: CostResol
   };
 };
 
-const guardFirst = (facts: OpeningFacts): Result<void, InvestmentError> => {
-  const earlier = facts.existingOpening
-    ? null
-    : positions.timeline([...facts.events, openingEvent(facts, facts.input.avgCost ?? 0)]).precedesOpening;
-  return earlier ? err(investmentErrors.precedesOpening(assetRules.label(facts.asset), earlier)) : ok(undefined);
-};
+const guardPosition = (facts: OpeningFacts, plan: OpeningPlan): Result<OpeningPlan, InvestmentError> =>
+  facts.existingOpening ? ok(plan) : trades.guardTimeline([...facts.events, plan.event], facts.asset).map(() => plan);
 
 export const plan = (facts: OpeningFacts): Result<OpeningPlan, InvestmentError> => {
   const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
   return violated
     ? err(violated[1](facts))
-    : guardFirst(facts)
-        .andThen(() => resolveUnitCost(facts))
-        .map((resolution) => buildOpeningPlan(facts, resolution));
+    : resolveUnitCost(facts)
+        .map((resolution) => buildOpeningPlan(facts, resolution))
+        .andThen((planned) => guardPosition(facts, planned));
 };
 
 export const result = (
