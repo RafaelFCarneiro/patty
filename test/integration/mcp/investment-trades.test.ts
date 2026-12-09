@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, callToolError, makeClient, searchTransactions } from './helpers.js';
+import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
+import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
+import { buildApp, type AppContext } from '../app-builder.js';
+import { connectInProcess } from '../mcp-in-process.js';
+import { callTool, callToolError, searchTransactions } from './helpers.js';
 
 type Balance = {
   name: string;
@@ -39,14 +45,17 @@ const PERIOD = { month: 2, year: 2024 };
 const FUTURE = '2099-01-01';
 
 describe('MCP integration > buy, sell, split and dividends (Feature Design 023 step 2)', () => {
+  let tmpDir: string;
+  let ctx: AppContext;
   let client: Client;
-  let transport: StreamableHTTPClientTransport;
+  let close: () => Promise<void>;
 
+  // Its own database: it sets the locale and the base currency and leaves unpriced positions behind.
   beforeAll(async () => {
-    const c = makeClient();
-    client = c.client;
-    transport = c.transport;
-    await client.connect(transport);
+    tmpDir = mkdtempSync(join(tmpdir(), 'patty-investment-trades-'));
+    ctx = await buildApp({ dbPath: join(tmpDir, 'test.db') });
+    await ctx.app.ready();
+    ({ client, close } = await connectInProcess(buildMcpServer(ctx.runtime, ctx.version, { gate: ownerGate })));
     await callTool(client, { name: 'set_locale', args: { locale: 'en', source: 'explicit' } });
     await callTool(client, { name: 'set_base_currency', args: { baseCurrency: 'USD' } });
     await tool('register_asset', {
@@ -78,7 +87,9 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
   });
 
   afterAll(async () => {
-    await transport.close();
+    await close();
+    await ctx.app.close();
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 
   const tool = (name: string, args: Record<string, unknown> = {}) => callTool(client, { name, args });

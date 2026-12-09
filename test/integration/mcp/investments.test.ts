@@ -133,7 +133,9 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
 
     // Mark-to-market never writes a transaction: a new price moves the portfolio, not the ledger.
     await tool('set_asset_prices', { prices: [{ asset: 'AAA', price: 15, asOf: A_DAY_LATER }] });
-    expect(((await tool('get_portfolio', {})) as Portfolio).positions[0]?.marketValue).toBe(1800);
+    expect(((await tool('get_portfolio', { account: 'Brokerage A' })) as Portfolio).positions[0]?.marketValue).toBe(
+      1800,
+    );
     expect(await searchTransactions(client, {})).toEqual(transactionsBefore);
   });
 
