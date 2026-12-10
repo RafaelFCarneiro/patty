@@ -22,3 +22,19 @@ describe('dividends', () => {
     });
   });
 });
+
+describe('dividends.isMovedDividend', () => {
+  const dividend = { assetId: 'asset-nu', accountId: 'acc-1' };
+
+  it('is false for a transaction without an asset', () => {
+    expect(dividends.isMovedDividend({ accountId: 'acc-1' }, { id: 'acc-2' })).toBe(false);
+  });
+
+  it('is false when the dividend stays on its account', () => {
+    expect(dividends.isMovedDividend(dividend, { id: 'acc-1' })).toBe(false);
+  });
+
+  it('is true when a dividend goes to another account', () => {
+    expect(dividends.isMovedDividend(dividend, { id: 'acc-2' })).toBe(true);
+  });
+});

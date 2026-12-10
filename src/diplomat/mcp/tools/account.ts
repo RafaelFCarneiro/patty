@@ -1,5 +1,4 @@
 import { ToolName } from '../tool-name.js';
-import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { z } from 'zod';
 import {
   createAccount,
@@ -16,6 +15,7 @@ import {
   updateAccountTransaction,
 } from '../../../controllers/account/transaction.js';
 import { AccountType } from '../../../models/account.js';
+import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { DeleteTransactionSchema, TransactionSource } from '../../../models/transaction.js';
 import {
   AddAccountMovementSchema,

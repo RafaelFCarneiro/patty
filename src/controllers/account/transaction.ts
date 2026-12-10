@@ -167,13 +167,9 @@ export const importAccountStatement = async (
   return { lines, flowFor };
 };
 
-const guardDividendMove = (
-  deps: Deps,
-  existing: TransactionView,
-  target: Account | null,
-): ResultAsync<void, AppError> =>
+const guardDividendMove = (deps: Deps, existing: TransactionView, target: Account): ResultAsync<void, AppError> =>
   safeTry(async function* () {
-    if (target === null || !dividends.movesAccount(existing, target)) return ok(undefined);
+    if (!dividends.isMovedDividend(existing, target)) return ok(undefined);
     const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
     return guardCash(target, asset);
   });
@@ -189,9 +185,9 @@ export const updateAccountTransaction = (
     yield* guardTransferMutability(existing, input);
 
     const target = R.isNonNullish(input.account) ? yield* resolveAccountRef(deps, input.account) : null;
-    yield* guardDividendMove(deps, existing, target);
-    const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
-    const entity = mergePatch(existing, input, categorySelection, { account });
+    if (target) yield* guardDividendMove(deps, existing, target);
+    const { categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
+    const entity = mergePatch(existing, input, categorySelection, { account: target });
 
     const locale = await deps.locale();
     const merchantCorrection = resolveMerchantCorrection(existing, entity.refs.categoryId);

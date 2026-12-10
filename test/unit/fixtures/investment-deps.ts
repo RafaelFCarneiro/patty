@@ -1,8 +1,8 @@
 import type { ResultAsync } from 'neverthrow';
-import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
+import { PersistOp, type FlowOutcome, type Persistable, type PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../../src/common/errors.js';
 import type { Deps } from '../../../src/controllers/deps.js';
-import type { AccountEntity } from '../../../src/models/account.js';
+import { ACCOUNT_ENTITY_TAG, type AccountEntity } from '../../../src/models/account.js';
 import type { AssetEntity, AssetPriceEntity } from '../../../src/models/investment/asset.js';
 import type { CurrencyRateEntity } from '../../../src/models/currency-rate.js';
 import {
@@ -140,3 +140,11 @@ export const decidedWith = async <T>(
     response: typeof response === 'function' ? (response as (o: PersistOutcome[]) => T)(outcomes) : response,
   };
 };
+
+/** The version check a replay carries on the account it was read at. */
+export const accountCheck = (account: Pick<AccountEntity, 'id' | 'version'>) => ({
+  op: PersistOp.enum.check,
+  entity: ACCOUNT_ENTITY_TAG,
+  id: account.id,
+  version: account.version,
+});

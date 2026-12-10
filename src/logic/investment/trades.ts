@@ -1,7 +1,8 @@
 import type { PersistOutcome } from '@rfc0/effect-runner';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
-import { ACCOUNT_OWNED_TYPES, AccountType, type Account } from '../../models/account.js';
+import { AccountType, type Account } from '../../models/account.js';
+import { isAccountOwnedType } from '../account.js';
 import {
   InvestmentEventType,
   NO_SPLIT_FIELDS,
@@ -93,7 +94,7 @@ export const guardCash = (
   cash: CashAccountFacts,
   asset: Pick<Asset, 'symbol' | 'exchange' | 'currency'>,
 ): Result<void, InvestmentError> => {
-  if (!ACCOUNT_OWNED_TYPES.has(cash.type)) return err(investmentErrors.cashAccountNotOwned(cash.name, cash.type));
+  if (!isAccountOwnedType(cash.type)) return err(investmentErrors.cashAccountNotOwned(cash.name, cash.type));
   return cash.currency === asset.currency
     ? ok(undefined)
     : err(

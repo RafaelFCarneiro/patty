@@ -110,10 +110,10 @@ const cashSnapshotsOf = (
 ): ResultAsync<AccountEntity[], AppError> =>
   safeTry(async function* () {
     const ids = legs.cashAccountIds(accountId, cashAccountIds);
-    const found = await Promise.all(
+    const lookups = await Promise.all(
       R.map(ids, async (id) => okOr(await deps.accounts.findRawById(id), notFound('account', id, []))),
     );
-    return Result.combine(found);
+    return Result.combine(lookups);
   });
 
 const gatherEdit = (

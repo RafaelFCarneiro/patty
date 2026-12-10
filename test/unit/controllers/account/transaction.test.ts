@@ -886,7 +886,7 @@ describe('updateAccountTransaction — a moved dividend keeps the cash-account r
       transactions: { getById: async () => dividendTx } as unknown as Deps['transactions'],
     });
 
-  it('refuses a move to an account of another currency, persisting nothing', async () => {
+  it('refuses a move to an account of another currency', async () => {
     const result = await updateAccountTransaction(depsFor(), { id: 'tx-1', account: 'Cash BRL' });
     expect(result._unsafeUnwrapErr()).toMatchObject({
       code: 'validation',
@@ -912,6 +912,48 @@ describe('updateAccountTransaction — a moved dividend keeps the cash-account r
     } as unknown as Deps['assets'];
     (await updateAccountTransaction(deps, { id: 'tx-1', account: 'Cash USD' }))._unsafeUnwrap();
     expect(reads).toBe(0);
+  });
+
+  it('does not read the asset when a plain transaction moves to another account', async () => {
+    let reads = 0;
+    const deps = makeDeps({
+      accounts: { list: async () => [usd, otherUsd, brl], findById: async () => usd } as unknown as Deps['accounts'],
+      assets: {
+        findById: async () => {
+          reads += 1;
+          return null;
+        },
+      } as unknown as Deps['assets'],
+      transactions: {
+        getById: async () => ({ ...dividendTx, assetId: undefined }),
+      } as unknown as Deps['transactions'],
+    });
+    (await updateAccountTransaction(deps, { id: 'tx-1', account: 'Cash BRL' }))._unsafeUnwrap();
+    expect(reads).toBe(0);
+  });
+
+  it('resolves the target once, so guard and write see the same account when the name is reassigned', async () => {
+    const targetUsd = account({ id: 'acc-target-usd', name: 'Target', currency: CurrencyCode.enum.USD });
+    const targetBrl = account({ id: 'acc-target-brl', name: 'Target', currency: CurrencyCode.enum.BRL });
+    let lists = 0;
+    const deps = makeDeps({
+      accounts: {
+        list: async () => {
+          lists += 1;
+          return [usd, lists === 1 ? targetUsd : targetBrl];
+        },
+        findById: async () => usd,
+      } as unknown as Deps['accounts'],
+      assets: { findById: async () => ({ ...nuAsset(), version: 0 }) } as unknown as Deps['assets'],
+      transactions: { getById: async () => dividendTx } as unknown as Deps['transactions'],
+    });
+
+    const outcome = (await updateAccountTransaction(deps, { id: 'tx-1', account: 'Target' }))._unsafeUnwrap();
+
+    const persisted = outcome.persist[0] as { model: { refs: { accountId: string }; currency: string } };
+    expect(persisted.model.refs.accountId).toBe('acc-target-usd');
+    expect(persisted.model.currency).toBe(CurrencyCode.enum.USD);
+    expect(lists).toBe(1);
   });
 
   it('accepts a move to another account in the asset currency and keeps the asset', async () => {

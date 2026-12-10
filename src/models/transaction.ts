@@ -508,10 +508,7 @@ export type NewTransactionFacts = {
 
 export type NewTransactionPlan = { entity: TransactionEntity; classification: ClassifyOutcome; idempotencyKey: string };
 
-export type UpdateTransactionPatch = UpdateTransaction & { account?: string };
-
 export type TransactionUpdateDecision = {
-  account: { id: string; currency: CurrencyCode } | null;
   effectiveType: MovementType | undefined;
   categorySelection: CategorySelection | null;
 };

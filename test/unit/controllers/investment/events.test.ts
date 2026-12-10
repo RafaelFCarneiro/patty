@@ -16,7 +16,7 @@ import {
   investmentErrors,
   type InvestmentEventEntity,
 } from '../../../../src/models/investment/core.js';
-import { decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
+import { accountCheck, decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
 import { investmentAccount, kncrAsset, NOW, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
 
@@ -237,9 +237,7 @@ describe('openPosition', () => {
     const { persist, response } = await decided(
       openPosition(deps, { ...OPEN, date: '2026-11-01', quantity: 10, avgCost: 8 }),
     );
-    expect(persist).toEqual([
-      { op: PersistOp.enum.check, entity: ACCOUNT_ENTITY_TAG, id: account().id, version: account().version },
-    ]);
+    expect(persist).toEqual([accountCheck(account())]);
     expect(response).toMatchObject({ id: 'stored', created: false });
   });
 
