@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -15,7 +15,7 @@ const entriesUnder = (dir: string): string[] =>
 
 const genericallyNamed = (layer: string) =>
   entriesUnder(join(ROOT, layer))
-    .filter((path) => GENERIC_NAME.test(path.split('/').pop() ?? ''))
+    .filter((path) => GENERIC_NAME.test(basename(path)))
     .map((path) => relative(ROOT, path));
 
 describe('domain module names', () => {
