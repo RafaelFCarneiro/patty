@@ -3,9 +3,7 @@ import * as timestamp from '../timestamp.js';
 import type { Account } from '../../models/account.js';
 import type { Asset, AssetPrice } from '../../models/investment/asset.js';
 import {
-  InvestmentEventType,
   PositionExclusionReason,
-  TRADE_PRECISION_DECIMALS,
   type InvestmentEvent,
   type AllocationSlice,
   type AssetFigures,
@@ -26,8 +24,7 @@ import type { ConversionResult } from '../../models/currency-rate.js';
 import type { CurrencyCode, DecimalsFor } from '../../models/money.js';
 import { convert } from '../currency-rate.js';
 import { roundToDecimals } from '../money.js';
-import { toIsoDate } from '../period.js';
-import { positionKeyOf, quoteSplitFactor } from './positions.js';
+import { quoteSplitFactor } from './positions.js';
 import * as assetRules from './asset.js';
 
 const PERCENT = 100;
@@ -126,12 +123,11 @@ export const value = (facts: PositionFacts, context: ValuationContext): Position
 
 const adjustedQuote = (
   quote: AssetPrice | undefined,
-  splits: readonly InvestmentEvent[],
-  today: string,
+  splits: readonly InvestmentEvent[] = [],
 ): AssetPrice | undefined => {
   if (quote === undefined) return quote;
-  const factor = quoteSplitFactor(splits, today, quote.asOf);
-  return factor === 1 ? quote : { ...quote, price: roundToDecimals(quote.price * factor, TRADE_PRECISION_DECIMALS) };
+  const factor = quoteSplitFactor(splits, quote.asOf);
+  return factor === 1 ? quote : { ...quote, price: quote.price * factor };
 };
 
 export const valueAll = (
@@ -140,13 +136,8 @@ export const valueAll = (
   assets: readonly Asset[],
   prices: readonly AssetPrice[],
   context: ValuationContext,
-  events: readonly InvestmentEvent[],
+  splitsByAsset: Readonly<Record<string, readonly InvestmentEvent[]>>,
 ): PositionValuation[] => {
-  const today = toIsoDate(context.now);
-  const splitsByPosition = R.groupBy(
-    R.filter(events, (event) => event.type === InvestmentEventType.enum.split),
-    positionKeyOf,
-  );
   const accountById = R.indexBy(accounts, (account) => account.id);
   const assetById = R.indexBy(assets, (asset) => asset.id);
   return R.pipe(
@@ -155,11 +146,7 @@ export const valueAll = (
       position,
       account: accountById[position.accountId],
       asset: assetById[position.assetId],
-      price: adjustedQuote(
-        assetRules.latestPrice(prices, position.assetId),
-        splitsByPosition[positionKeyOf(position)] ?? [],
-        today,
-      ),
+      price: adjustedQuote(assetRules.latestPrice(prices, position.assetId), splitsByAsset[position.assetId]),
     })),
     R.filter((facts): facts is PositionFacts => facts.account !== undefined && facts.asset !== undefined),
     R.map((facts) => value(facts, context)),

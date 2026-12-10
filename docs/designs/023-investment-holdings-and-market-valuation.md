@@ -124,9 +124,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and divides the
   average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell never
   precedes the buy that funds it and a split applies to the day's trades. A quote dated before a split is multiplied
-  by `ratioFrom/ratioTo` at read time (for each counted split after the quote's UTC date), so the value is unchanged. Units fold unrounded (a residue below 1e-9
-  counts as zero). Any write whose timeline is negative at any date (create, update or delete) is refused with that
-  date and the shortfall.
+  by `ratioFrom/ratioTo` at read time (for each split of the asset, deduplicated across the user's accounts, that
+  counts today and falls after the quote's UTC date), so the value is unchanged. Units fold unrounded (a residue below 1e-9 counts as zero). Any write whose timeline is negative at any
+  date (create, update or delete) is refused with that date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
   investment account). The cash account must be an owned account that is not a credit account, in the asset's
   currency; another user's account is "unknown", like any reference.

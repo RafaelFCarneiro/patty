@@ -17,10 +17,8 @@ export const description = (asset: Pick<Asset, 'symbol' | 'exchange'>): string =
 
 export const movement = (
   input: RecordDividendInput,
-  cash: Pick<Account, 'name'>,
   asset: Pick<Asset, 'symbol' | 'exchange'>,
 ): AddAccountMovement => ({
-  account: cash.name,
   amount: input.amount,
   date: input.date,
   description: input.description ?? description(asset),

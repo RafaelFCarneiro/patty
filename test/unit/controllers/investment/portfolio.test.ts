@@ -320,6 +320,53 @@ describe('a quote before a split prices the units after it (Feature Design 023 Â
     expect(portfolio.totals.marketValue).toBe(1000);
   });
 
+  it('leaves the quote alone while the split is dated after today', async () => {
+    const future = event({
+      id: 'future-split',
+      type: InvestmentEventType.enum.split,
+      date: '2026-11-19',
+      ratioFrom: 1,
+      ratioTo: 2,
+      quantity: 1,
+      unitCost: 0,
+    });
+    const world = { ...splitWorld, events: [splitWorld.events[0]!, future] };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 10, price: 20, marketValue: 200 });
+  });
+
+  it('values a position opened after the split at the adjusted quote, the split being another accountâ€™s', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 10, date: '2026-11-12' }),
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), { account: 'Broker B' }))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 10, price: 10, marketValue: 100 });
+  });
+
+  it('applies a split recorded in two accounts once', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 8, date: '2026-11-01' }),
+        { ...splitWorld.events[1]!, id: 'b-split', accountId: 'acc-b' },
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => [p.price, p.marketValue])).toEqual([
+      [10, 200],
+      [10, 200],
+    ]);
+  });
+
   it('adds the same holdings to the net worth', async () => {
     const result = (await getAccountBalances(investmentDeps(splitWorld)))._unsafeUnwrap();
     expect(result.consolidatedNetWorth.holdings?.value).toBe(1000);

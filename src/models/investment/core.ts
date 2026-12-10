@@ -27,8 +27,10 @@ export const NO_TRADE_FIELDS = { fees: null, cashAccountId: null } as const;
 export const NO_SPLIT_FIELDS = { ratioFrom: null, ratioTo: null } as const;
 
 export const CASH_CURRENCY_NOTE = 'its currency must equal the asset currency';
-export type DividendLink = { asset: Pick<Asset, 'id'>; account: Account };
-
+export const SPLIT_QUOTE_NOTE =
+  'A quote dated (UTC) before a split of the asset is multiplied by ratioFrom/ratioTo for each such split that ' +
+  "counts today (each split of the asset counted once, however many of the user's accounts recorded it), so price " +
+  "and marketValue are in post-split units; priceAsOf stays the quote's own date.";
 export const DIVIDEND_MOVE_NOTE =
   "A dividend (it carries assetId) can only move to a non-credit account in the asset's currency.";
 export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';
@@ -131,6 +133,8 @@ export const RecordDividendSchema = z.object({
   discriminator: z.string().min(1).optional().describe(DISCRIMINATOR_DESCRIPTION),
 });
 export type RecordDividendInput = z.infer<typeof RecordDividendSchema>;
+
+export type DividendLink = { asset: Pick<Asset, 'id'>; account: Account };
 
 export const UpdateInvestmentEventSchema = z.object({
   id: Id.describe('Event id, from the investment event list'),

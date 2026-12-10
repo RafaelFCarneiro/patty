@@ -3,6 +3,11 @@ import { expandCompactOffset, HOURS_PER_DAY, MS_PER_HOUR } from '../models/times
 /** Parses any timestamp `IsoTimestamp` accepts, compact offsets (`-03`, `-0300`) included. */
 export const parse = (text: string): Date => new Date(expandCompactOffset(text));
 
+const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
+
+/** The UTC calendar date (`YYYY-MM-DD`) of any accepted timestamp; unlike `period.toIsoDate`, never the local one. */
+export const utcDate = (text: string): string => canonical(text).slice(0, ISO_DATE_LENGTH);
+
 /** The UTC ISO form (`YYYY-MM-DDTHH:mm:ss.sssZ`) of any accepted timestamp. */
 export const canonical = (text: string): string => parse(text).toISOString();
 

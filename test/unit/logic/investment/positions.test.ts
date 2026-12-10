@@ -222,30 +222,64 @@ describe('positions.countsToday — holdings follow the legs, which settle throu
 });
 
 describe('positions.quoteSplitFactor — a quote taken before a split prices the units after it', () => {
-  const today = '2026-06-30';
   const split = (date: string, ratioFrom: number, ratioTo: number) =>
     openingEvent({ id: `s-${date}`, type: InvestmentEventType.enum.split, date, ratioFrom, ratioTo });
 
   it('scales a quote dated before the split by ratioFrom/ratioTo', () => {
-    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], today, '2026-06-01T12:00:00.000Z')).toBe(0.5);
+    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-01T12:00:00.000Z')).toBe(0.5);
   });
 
   it('leaves a quote dated on the split date, or after it, as it is', () => {
-    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], today, '2026-06-10T00:00:00.000Z')).toBe(1);
-    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], today, '2026-06-11T00:00:00.000Z')).toBe(1);
+    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-10T00:00:00.000Z')).toBe(1);
+    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-11T00:00:00.000Z')).toBe(1);
   });
 
   it('compounds every split after the quote and skips the ones before it', () => {
     const splits = [split('2026-05-01', 1, 5), split('2026-06-10', 1, 2), split('2026-06-20', 1, 3)];
-    expect(positions.quoteSplitFactor(splits, today, '2026-06-01T00:00:00.000Z')).toBeCloseTo(1 / 6, 12);
-  });
-
-  it('ignores a split dated after today, which has not counted yet', () => {
-    expect(positions.quoteSplitFactor([split('2026-07-01', 1, 2)], today, '2026-06-01T00:00:00.000Z')).toBe(1);
+    expect(positions.quoteSplitFactor(splits, '2026-06-01T00:00:00.000Z')).toBeCloseTo(1 / 6, 12);
   });
 
   it('reads the quote’s UTC date, not the local one', () => {
-    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], today, '2026-06-09T23:30:00.000Z')).toBe(0.5);
-    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], today, '2026-06-10T00:30:00.000Z')).toBe(1);
+    const previousZone = process.env.TZ;
+    process.env.TZ = 'America/Sao_Paulo';
+    try {
+      expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-10T00:30:00.000Z')).toBe(1);
+      expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-09T23:30:00.000Z')).toBe(0.5);
+    } finally {
+      if (previousZone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousZone;
+    }
+  });
+});
+
+describe('positions.splitsByAsset — each split of an asset, once across accounts', () => {
+  const split = (id: string, overrides = {}) =>
+    openingEvent({
+      id,
+      type: InvestmentEventType.enum.split,
+      date: '2026-06-10',
+      ratioFrom: 1,
+      ratioTo: 2,
+      ...overrides,
+    });
+
+  it('keeps only splits, grouped by asset', () => {
+    const grouped = positions.splitsByAsset([openingEvent(), split('s1'), split('s2', { assetId: 'asset-other' })]);
+    expect(Object.keys(grouped)).toEqual(['asset-nu', 'asset-other']);
+    expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['s1']);
+  });
+
+  it('counts the same split recorded in two accounts once', () => {
+    const grouped = positions.splitsByAsset([split('a'), split('b', { accountId: 'acc-two' })]);
+    expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a']);
+  });
+
+  it('keeps the same ratio on another date, or another ratio on the same date', () => {
+    const grouped = positions.splitsByAsset([
+      split('a'),
+      split('b', { date: '2026-06-11' }),
+      split('c', { ratioTo: 3 }),
+    ]);
+    expect(grouped['asset-nu']).toHaveLength(3);
   });
 });

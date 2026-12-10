@@ -546,6 +546,21 @@ describe('updateCardTransaction / deleteCardTransaction — ownership by account
   });
 });
 
+describe('updateCardTransaction — category and sub-category together', () => {
+  it('is refused as a validation error, by the card patch guard alone', async () => {
+    const deps = makeDeps({
+      transactions: {
+        getById: async () => ({ ...baseTx, accountId: 'acc-card-internal', cardId: 'card-1' }),
+      } as unknown as Deps['transactions'],
+      accounts: {
+        findById: async () => account({ id: 'acc-card-internal', type: AccountType.enum.credit }),
+      } as unknown as Deps['accounts'],
+    });
+    const result = await updateCardTransaction(deps, { id: 'tx-1', category: 'Food', subCategory: 'Groceries' });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation', issues: [expect.stringContaining('both')] });
+  });
+});
+
 describe('updateCardTransaction — account field (ADR-019 compose-up watchpoint)', () => {
   // UpdateCardTransactionSchema still accepts `account` (extended onto the minimal core, not
   // omitted) precisely so this dedicated, friendly error fires — a `.strict()` rejection of an

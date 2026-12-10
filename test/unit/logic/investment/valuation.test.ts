@@ -14,6 +14,7 @@ import {
   rateOf,
   valuationContext,
 } from '../../fixtures/investment.js';
+import * as positions from '../../../../src/logic/investment/positions.js';
 import * as valuation from '../../../../src/logic/investment/valuation.js';
 import * as timestamp from '../../../../src/logic/timestamp.js';
 
@@ -199,7 +200,7 @@ describe('valuation.valueAll', () => {
       { accountId: 'acc-inv', assetId: 'asset-gone', quantity: 2, avgCost: 1 },
     ];
     const prices = [priceOf(nu, 10, '2026-11-10T00:00:00.000Z', 'old'), priceOf(nu, 12, FRESH, 'new')];
-    const valued = valuation.valueAll(positions, [investmentAccount()], [nu], prices, valuationContext(), []);
+    const valued = valuation.valueAll(positions, [investmentAccount()], [nu], prices, valuationContext(), {});
     expect(valued).toHaveLength(1);
     expect(valued[0]).toMatchObject({ asset: 'NYSE:NU', price: 12, marketValue: 24 });
   });
@@ -215,14 +216,14 @@ describe('valuation.valueAll — splits after the quote', () => {
     ratioFrom: 1,
     ratioTo: 2,
   });
-  const valued = (asOf: string, events = [split]) =>
+  const valued = (asOf: string, splits = positions.splitsByAsset([split])) =>
     valuation.valueAll(
       [position],
       [investmentAccount()],
       [nu],
       [priceOf(nu, 20, asOf)],
       valuationContext(),
-      events,
+      splits,
     )[0]!;
 
   it('prices the units after a split at the quote divided by the ratio', () => {
@@ -233,8 +234,28 @@ describe('valuation.valueAll — splits after the quote', () => {
     expect(valued('2026-11-10T00:00:00.000Z')).toMatchObject({ price: 20, marketValue: 400 });
   });
 
+  it('does not round the adjusted quote before multiplying by the units', () => {
+    const big = { accountId: 'acc-inv', assetId: 'asset-nu', quantity: 3_000_000, avgCost: 0.001 };
+    const [valuedBig] = valuation.valueAll(
+      [big],
+      [investmentAccount()],
+      [nu],
+      [priceOf(nu, 0.001, '2026-11-05T00:00:00.000Z')],
+      valuationContext(),
+      positions.splitsByAsset([{ ...split, ratioTo: 3 }]),
+    );
+    expect(valuedBig!.marketValue).toBe(1000);
+  });
+
   it('keeps a missing quote missing', () => {
-    const [none] = valuation.valueAll([position], [investmentAccount()], [nu], [], valuationContext(), [split]);
+    const [none] = valuation.valueAll(
+      [position],
+      [investmentAccount()],
+      [nu],
+      [],
+      valuationContext(),
+      positions.splitsByAsset([split]),
+    );
     expect(none).toMatchObject({ price: null, marketValue: null, noPrice: true });
   });
 });

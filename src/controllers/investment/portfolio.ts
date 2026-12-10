@@ -22,14 +22,18 @@ export const valueHoldings = async (
   context: ValuationContext,
 ): Promise<PositionValuation[]> => {
   const accountIds = new Set(R.map(accounts, (account) => account.id));
-  const countsToday = positions.countsToday(toIsoDate(context.now));
-  const events = R.filter(
-    await deps.investments.list(),
-    (event) => accountIds.has(event.accountId) && countsToday(event),
-  );
+  const counted = R.filter(await deps.investments.list(), positions.countsToday(toIsoDate(context.now)));
+  const events = R.filter(counted, (event) => accountIds.has(event.accountId));
   if (events.length === 0) return [];
   const [assets, prices] = await Promise.all([deps.assets.list(), deps.assetPrices.latest()]);
-  return valuation.valueAll(positions.foldAll(events), accounts, assets, prices, context, events);
+  return valuation.valueAll(
+    positions.foldAll(events),
+    accounts,
+    assets,
+    prices,
+    context,
+    positions.splitsByAsset(counted),
+  );
 };
 
 export const getPortfolio = (deps: Deps, input: GetPortfolioInput): ResultAsync<PortfolioView, AppError> =>
