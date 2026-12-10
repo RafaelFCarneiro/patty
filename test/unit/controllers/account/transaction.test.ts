@@ -901,6 +901,26 @@ describe('updateAccountTransaction — a moved dividend keeps the cash-account r
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'unknown_asset' });
   });
 
+  it('refuses category and sub-category together before it resolves the account', async () => {
+    let lists = 0;
+    const deps = depsFor();
+    deps.accounts = {
+      list: async () => {
+        lists += 1;
+        return [];
+      },
+      findById: async () => usd,
+    } as unknown as Deps['accounts'];
+    const result = await updateAccountTransaction(deps, {
+      id: 'tx-1',
+      account: 'Nowhere',
+      category: 'Food',
+      subCategory: 'Groceries',
+    });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation', issues: [expect.stringContaining('both')] });
+    expect(lists).toBe(0);
+  });
+
   it('does not read the asset when the edit keeps the account', async () => {
     const deps = depsFor();
     let reads = 0;

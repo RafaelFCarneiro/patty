@@ -508,11 +508,6 @@ export type NewTransactionFacts = {
 
 export type NewTransactionPlan = { entity: TransactionEntity; classification: ClassifyOutcome; idempotencyKey: string };
 
-export type TransactionUpdateDecision = {
-  effectiveType: MovementType | undefined;
-  categorySelection: CategorySelection | null;
-};
-
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 export type BulkItemResult<E = unknown> =

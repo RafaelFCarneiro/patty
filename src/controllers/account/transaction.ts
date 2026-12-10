@@ -51,7 +51,7 @@ import {
   resolveTagLinks,
 } from '../resolve.js';
 import type { StatementImportPlan } from '../transaction/bulk.js';
-import { decideTransactionUpdate, resolveCategorySelection } from '../transaction/core.js';
+import { resolveCategorySelection, resolveUpdateCategory } from '../transaction/core.js';
 
 const assertAccountOwnedLegs = (
   deps: Deps,
@@ -184,9 +184,10 @@ export const updateAccountTransaction = (
     yield* guard(isAccountOwned, transactionErrors.wrongOperation(Remedy.enum.update_card_transaction));
     yield* guardTransferMutability(existing, input);
 
+    yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategoryUpdate);
     const target = R.isNonNullish(input.account) ? yield* resolveAccountRef(deps, input.account) : null;
-    if (target) yield* guardDividendMove(deps, existing, target);
-    const { categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
+    if (R.isNonNullish(target)) yield* guardDividendMove(deps, existing, target);
+    const categorySelection = yield* resolveUpdateCategory(deps, input, existing);
     const entity = mergePatch(existing, input, categorySelection, { account: target });
 
     const locale = await deps.locale();
