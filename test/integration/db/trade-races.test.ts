@@ -252,9 +252,13 @@ describe('a trade settling on another account guards that account too (Feature D
     const rival = staleReadOf('acc-race-x', async () => {
       (
         await scoped.runEffects(() =>
-          openPosition(scoped.deps, { account: 'Race X', asset: 'RCE', quantity: 1, avgCost: 1, remainingCash: 85 })
-            .map(accountAdapters.outcomeToDb)
-            .map(investmentAdapters.outcomeToDb),
+          openPosition(scoped.deps, {
+            account: 'Race X',
+            asset: 'RCE',
+            quantity: 1,
+            avgCost: 1,
+            remainingCash: 85,
+          }).map(investmentAdapters.outcomeToDb),
         )
       )._unsafeUnwrap();
     });

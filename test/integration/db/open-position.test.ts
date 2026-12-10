@@ -77,9 +77,7 @@ const racingDeps = (name: string, concurrentCash: number): Deps => {
 
 const open = (deps: Deps, account: string, asset: string, remainingCash: number) =>
   scoped.runEffects(() =>
-    openPosition(deps, { account, asset, quantity: 1, avgCost: 1, remainingCash })
-      .map(accountAdapters.outcomeToDb)
-      .map(investmentAdapters.outcomeToDb),
+    openPosition(deps, { account, asset, quantity: 1, avgCost: 1, remainingCash }).map(investmentAdapters.outcomeToDb),
   );
 
 const cashOf = async (name: string) => (await scoped.deps.accounts.findByName(name))?.initialBalance;

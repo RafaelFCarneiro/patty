@@ -51,9 +51,9 @@ const createBroker = (id: string, name: string, initialBalance: number) =>
 
 const open = (deps: Deps, account: string, remainingCash: number) =>
   scoped.runEffects(() =>
-    openPosition(deps, { account, asset: 'AAA', quantity: 1, avgCost: 500, remainingCash })
-      .map(accountAdapters.outcomeToDb)
-      .map(investmentAdapters.outcomeToDb),
+    openPosition(deps, { account, asset: 'AAA', quantity: 1, avgCost: 500, remainingCash }).map(
+      investmentAdapters.outcomeToDb,
+    ),
   );
 
 const remove = (deps: Deps, id: string) =>
