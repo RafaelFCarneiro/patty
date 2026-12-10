@@ -29,7 +29,7 @@ export const valueHoldings = async (
   );
   if (events.length === 0) return [];
   const [assets, prices] = await Promise.all([deps.assets.list(), deps.assetPrices.latest()]);
-  return valuation.valueAll(positions.foldAll(events), accounts, assets, prices, context);
+  return valuation.valueAll(positions.foldAll(events), accounts, assets, prices, context, events);
 };
 
 export const getPortfolio = (deps: Deps, input: GetPortfolioInput): ResultAsync<PortfolioView, AppError> =>

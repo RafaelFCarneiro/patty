@@ -9,11 +9,14 @@ import {
   type Walk,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
+import * as timestamp from '../timestamp.js';
 import { buyLeg, sellLeg } from './legs.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
 const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null };
+
+const ISO_DATE_LENGTH = 'YYYY-MM-DD'.length;
 
 const QUANTITY_EPSILON = 10 ** -(TRADE_PRECISION_DECIMALS + 1);
 
@@ -92,8 +95,6 @@ export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;
 
-const positionKey = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
-
 const toPosition = (events: readonly [InvestmentEvent, ...InvestmentEvent[]]): Position => ({
   accountId: events[0].accountId,
   assetId: events[0].assetId,
@@ -107,5 +108,27 @@ export const countsToday =
   (event: Pick<InvestmentEvent, 'type' | 'date'>): boolean =>
     event.type === InvestmentEventType.enum.opening || event.date <= today;
 
+const quoteDate = (asOf: string): string => timestamp.parse(asOf).toISOString().slice(0, ISO_DATE_LENGTH);
+
+/** What a quote taken before a position's splits must be multiplied by to price today's units: each split that counts
+ *  today and is dated after the quote's UTC date scales it by ratioFrom/ratioTo. */
+export const positionKeyOf = (item: { accountId: string; assetId: string }): string =>
+  JSON.stringify([item.accountId, item.assetId]);
+
+export const quoteSplitFactor = (splits: readonly InvestmentEvent[], today: string, quoteAsOf: string): number =>
+  R.pipe(
+    splits,
+    R.filter(countsToday(today)),
+    R.filter((event) => event.type === InvestmentEventType.enum.split && event.date > quoteDate(quoteAsOf)),
+    R.reduce((factor, split) => factor * ((split.ratioFrom ?? 1) / (split.ratioTo ?? 1)), 1),
+  );
+
 export const foldAll = (events: readonly InvestmentEvent[]): Position[] =>
-  R.pipe(events, R.groupBy(positionKey), R.values(), R.filter(R.isDefined), R.map(toPosition), R.filter(isHeld));
+  R.pipe(
+    events,
+    R.groupBy((event: InvestmentEvent) => positionKeyOf(event)),
+    R.values(),
+    R.filter(R.isDefined),
+    R.map(toPosition),
+    R.filter(isHeld),
+  );

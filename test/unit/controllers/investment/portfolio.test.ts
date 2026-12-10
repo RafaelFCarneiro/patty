@@ -292,3 +292,36 @@ describe('holdings count the events dated through today (Feature Design 023 §8)
     expect(portfolio.positions.map((p) => p.quantity)).toEqual([10]);
   });
 });
+
+describe('a quote before a split prices the units after it (Feature Design 023 §2)', () => {
+  const splitWorld = {
+    accounts: [checking, account({ initialBalance: 0 })],
+    assets: [asset()],
+    events: [
+      event({ quantity: 10, unitCost: 8, date: '2026-11-01' }),
+      event({
+        id: 'split',
+        type: InvestmentEventType.enum.split,
+        date: '2026-11-10',
+        ratioFrom: 1,
+        ratioTo: 2,
+        quantity: 1,
+        unitCost: 0,
+      }),
+    ],
+    prices: [price(nuAsset(), 20, '2026-11-05T12:00:00.000Z')],
+    rates: RATES,
+    baseCurrency: BRL,
+  };
+
+  it('values 10 units at $20 followed by a 1:2 split at 200, not 400', async () => {
+    const portfolio = (await getPortfolio(investmentDeps(splitWorld), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 20, price: 10, marketValue: 200 });
+    expect(portfolio.totals.marketValue).toBe(1000);
+  });
+
+  it('adds the same holdings to the net worth', async () => {
+    const result = (await getAccountBalances(investmentDeps(splitWorld)))._unsafeUnwrap();
+    expect(result.consolidatedNetWorth.holdings?.value).toBe(1000);
+  });
+});
