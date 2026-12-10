@@ -2063,7 +2063,7 @@
     {
       "name": "get_portfolio",
       "title": "Get portfolio",
-      "description": "The positions, valued at read time: quantity, average cost, latest price, market value, cost basis and unrealized P&L, in the asset currency and in the base currency, each with `asOf`, `stale`, `noPrice` and `noRate`. `stale` is `priceStale` or `rateStale` (the price or the rate to the base currency is old), with `priceAsOf` and `rateAsOf` beside them; fiat rates and market prices age by weekday hours. A position with no price or no exchange rate is listed with null values — never 0 — and named in `totals.excluded`. Also totals in the base currency and the allocation by asset class and by currency. A quote dated (UTC) before a split of the asset is multiplied by ratioFrom/ratioTo for each such split that counts today (each split of the asset counted once, however many of the user's accounts recorded it), so price and marketValue are in post-split units; priceAsOf stays the quote's own date. Optionally one account by name.",
+      "description": "The positions, valued at read time: quantity, average cost, latest price, market value, cost basis and unrealized P&L, in the asset currency and in the base currency, each with `asOf`, `stale`, `noPrice` and `noRate`. `stale` is `priceStale` or `rateStale` (the price or the rate to the base currency is old), with `priceAsOf` and `rateAsOf` beside them; fiat rates and market prices age by weekday hours. A position with no price or no exchange rate is listed with null values — never 0 — and named in `totals.excluded`. Also totals in the base currency and the allocation by asset class and by currency. Optionally one account by name.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -65,3 +65,15 @@ describe('elapsedHours', () => {
     expect(timestamp.elapsedHours(new Date('2026-08-14T20:00:00Z'), new Date('2026-08-17T08:00:00Z'))).toBe(60);
   });
 });
+
+describe('utcDate', () => {
+  it('is the UTC calendar date of an offset timestamp, not the written one', () => {
+    expect(timestamp.utcDate('2026-06-09T22:00:00-03:00')).toBe('2026-06-10');
+    expect(timestamp.utcDate('2026-06-10T01:00:00+03:00')).toBe('2026-06-09');
+  });
+
+  it('reads a compact offset the same way', () => {
+    expect(timestamp.utcDate('2026-06-09T22:00:00-0300')).toBe('2026-06-10');
+    expect(timestamp.utcDate('2026-06-09T22:00:00-03')).toBe('2026-06-10');
+  });
+});

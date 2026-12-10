@@ -239,6 +239,10 @@ describe('positions.quoteSplitFactor — a quote taken before a split prices the
     expect(positions.quoteSplitFactor(splits, '2026-06-01T00:00:00.000Z')).toBeCloseTo(1 / 6, 12);
   });
 
+  it('reads a quote written with an offset by its UTC date', () => {
+    expect(positions.quoteSplitFactor([split('2026-06-10', 1, 2)], '2026-06-09T22:00:00-03:00')).toBe(1);
+  });
+
   it('reads the quote’s UTC date, not the local one', () => {
     const previousZone = process.env.TZ;
     process.env.TZ = 'America/Sao_Paulo';

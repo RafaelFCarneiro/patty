@@ -22,8 +22,8 @@ export const valueHoldings = async (
   context: ValuationContext,
 ): Promise<PositionValuation[]> => {
   const accountIds = new Set(R.map(accounts, (account) => account.id));
-  const counted = R.filter(await deps.investments.list(), positions.countsToday(toIsoDate(context.now)));
-  const events = R.filter(counted, (event) => accountIds.has(event.accountId));
+  const countedEvents = R.filter(await deps.investments.list(), positions.countsToday(toIsoDate(context.now)));
+  const events = R.filter(countedEvents, (event) => accountIds.has(event.accountId));
   if (events.length === 0) return [];
   const [assets, prices] = await Promise.all([deps.assets.list(), deps.assetPrices.latest()]);
   return valuation.valueAll(
@@ -32,7 +32,7 @@ export const valueHoldings = async (
     assets,
     prices,
     context,
-    positions.splitsByAsset(counted),
+    positions.splitsByAsset(countedEvents),
   );
 };
 

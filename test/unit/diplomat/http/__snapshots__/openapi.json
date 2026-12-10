@@ -18222,7 +18222,7 @@
                           "price": {
                             "type": "number",
                             "nullable": true,
-                            "description": "Latest price of one unit; null when none is on file"
+                            "description": "Latest price of one unit; null when none is on file. A quote dated (UTC) before a split of the asset is multiplied by ratioFrom/ratioTo for each such split that counts today (each split of the asset counted once, however many of the user's accounts recorded it), so price and marketValue are in post-split units; priceAsOf stays the quote's own date."
                           },
                           "priceAsOf": {
                             "type": "string",
@@ -18236,7 +18236,7 @@
                           "marketValue": {
                             "type": "number",
                             "nullable": true,
-                            "description": "quantity × price in the asset currency; null with no price — never 0"
+                            "description": "quantity × price in the asset currency; null with no price — never 0. A quote dated (UTC) before a split of the asset is multiplied by ratioFrom/ratioTo for each such split that counts today (each split of the asset counted once, however many of the user's accounts recorded it), so price and marketValue are in post-split units; priceAsOf stays the quote's own date."
                           },
                           "unrealized": {
                             "type": "number",

@@ -25,7 +25,6 @@ import {
   ListInvestmentEventsSchema,
   OpenPositionSchema,
   CASH_CURRENCY_NOTE,
-  SPLIT_QUOTE_NOTE,
   DIVIDEND_CATEGORY,
   DIVIDEND_DESCRIPTION_DEFAULT,
   RecordDividendSchema,
@@ -286,7 +285,6 @@ const getPortfolioTool = defineTool({
       '`noRate`. `stale` is `priceStale` or `rateStale` (the price or the rate to the base currency is old), with ' +
       '`priceAsOf` and `rateAsOf` beside them; fiat rates and market prices age by weekday hours. A position with no price or no exchange rate is listed with null values — never 0 — and named in ' +
       '`totals.excluded`. Also totals in the base currency and the allocation by asset class and by currency. ' +
-      `${SPLIT_QUOTE_NOTE} ` +
       'Optionally one account by name.',
     inputSchema: GetPortfolioSchema.shape,
   },

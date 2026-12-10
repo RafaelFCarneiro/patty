@@ -244,7 +244,7 @@ describe('valuation.valueAll — splits after the quote', () => {
       valuationContext(),
       positions.splitsByAsset([{ ...split, ratioTo: 3 }]),
     );
-    expect(valuedBig!.marketValue).toBe(1000);
+    expect(valuedBig).toMatchObject({ price: 0.00033333, marketValue: 1000 });
   });
 
   it('keeps a missing quote missing', () => {

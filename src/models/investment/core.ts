@@ -134,6 +134,8 @@ export const RecordDividendSchema = z.object({
 });
 export type RecordDividendInput = z.infer<typeof RecordDividendSchema>;
 
+export type SplitsByAsset = Readonly<Record<string, readonly InvestmentEvent[]>>;
+
 export type DividendLink = { asset: Pick<Asset, 'id'>; account: Account };
 
 export const UpdateInvestmentEventSchema = z.object({
@@ -264,10 +266,13 @@ export const PositionValuationSchema = z.object({
   quantity: z.number(),
   avgCost: z.number(),
   costBasis: z.number().describe(COST_BASIS_DESCRIPTION),
-  price: z.number().nullable().describe('Latest price of one unit; null when none is on file'),
+  price: z.number().nullable().describe(`Latest price of one unit; null when none is on file. ${SPLIT_QUOTE_NOTE}`),
   priceAsOf: UtcTimestamp.nullable(),
   priceStale: z.boolean().describe('True when the price is older than its pricing class allows'),
-  marketValue: z.number().nullable().describe('quantity × price in the asset currency; null with no price — never 0'),
+  marketValue: z
+    .number()
+    .nullable()
+    .describe(`quantity × price in the asset currency; null with no price — never 0. ${SPLIT_QUOTE_NOTE}`),
   unrealized: z.number().nullable().describe('marketValue − costBasis in the asset currency'),
   base: BaseValuationSchema.nullable().describe('The same figures in the base currency; null with no exchange rate'),
   asOf: UtcTimestamp.nullable().describe('The older of the price and the rate used'),

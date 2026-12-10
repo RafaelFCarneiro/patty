@@ -5,6 +5,7 @@ import {
   type InvestmentEvent,
   type Position,
   type PositionState,
+  type SplitsByAsset,
   type Timeline,
   type Walk,
 } from '../../models/investment/core.js';
@@ -94,8 +95,10 @@ export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;
 
-export const positionKeyOf = <T extends { accountId: string; assetId: string }>(item: T): string =>
-  JSON.stringify([item.accountId, item.assetId]);
+const positionKeyOf = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
+
+const splitKeyOf = (event: InvestmentEvent): string =>
+  JSON.stringify([event.assetId, event.date, event.ratioFrom, event.ratioTo]);
 
 const toPosition = (events: readonly [InvestmentEvent, ...InvestmentEvent[]]): Position => ({
   accountId: events[0].accountId,
@@ -110,20 +113,20 @@ export const countsToday =
   (event: Pick<InvestmentEvent, 'type' | 'date'>): boolean =>
     event.type === InvestmentEventType.enum.opening || event.date <= today;
 
-const isSplitAfter =
+const isAfter =
   (quoteDay: string) =>
-  (event: InvestmentEvent): boolean =>
-    isSplit(event) && event.date > quoteDay;
+  (split: InvestmentEvent): boolean =>
+    split.date > quoteDay;
 
-/** What a quote taken before a position's splits is multiplied by to price its units today. */
+/** What a quote taken before an asset's splits (given as splits only) is multiplied by to price its units today. */
 export const quoteSplitFactor = (splits: readonly InvestmentEvent[], quoteAsOf: string): number =>
-  1 / R.pipe(splits, R.filter(isSplitAfter(timestamp.utcDate(quoteAsOf))), R.map(splitFactor), R.product());
+  1 / R.pipe(splits, R.filter(isAfter(timestamp.utcDate(quoteAsOf))), R.map(splitFactor), R.product());
 
-export const splitsByAsset = (events: readonly InvestmentEvent[]): Record<string, InvestmentEvent[]> =>
+export const splitsByAsset = (events: readonly InvestmentEvent[]): SplitsByAsset =>
   R.pipe(
     events,
     R.filter(isSplit),
-    R.uniqueBy((event) => JSON.stringify([event.assetId, event.date, event.ratioFrom, event.ratioTo])),
+    R.uniqueBy(splitKeyOf),
     R.groupBy((event) => event.assetId),
   );
 

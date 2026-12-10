@@ -4,6 +4,7 @@ import type { Account } from '../../models/account.js';
 import type { Asset, AssetPrice } from '../../models/investment/asset.js';
 import {
   PositionExclusionReason,
+  TRADE_PRECISION_DECIMALS,
   type InvestmentEvent,
   type AllocationSlice,
   type AssetFigures,
@@ -15,6 +16,7 @@ import {
   type Position,
   type PositionFacts,
   type PositionValuation,
+  type SplitsByAsset,
   type PriceReading,
   type RateReading,
   type ValuationContext,
@@ -74,7 +76,7 @@ const NO_PRICE: PriceReading = { price: null, priceAsOf: null, noPrice: true, pr
 const readPrice = ({ asset, price }: PositionFacts, context: ValuationContext): PriceReading =>
   price
     ? {
-        price: price.price,
+        price: roundToDecimals(price.price, TRADE_PRECISION_DECIMALS),
         priceAsOf: price.asOf,
         noPrice: false,
         priceStale: assetRules.isPriceStale(asset.pricing, price.asOf, context.now, context.priceThresholds),
@@ -136,7 +138,7 @@ export const valueAll = (
   assets: readonly Asset[],
   prices: readonly AssetPrice[],
   context: ValuationContext,
-  splitsByAsset: Readonly<Record<string, readonly InvestmentEvent[]>>,
+  splitsByAsset: SplitsByAsset,
 ): PositionValuation[] => {
   const accountById = R.indexBy(accounts, (account) => account.id);
   const assetById = R.indexBy(assets, (asset) => asset.id);
