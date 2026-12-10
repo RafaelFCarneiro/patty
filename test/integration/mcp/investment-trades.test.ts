@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { addDays, toIsoDate } from '../../../src/logic/period.js';
 import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { buildApp, type AppContext } from '../app-builder.js';
@@ -466,7 +467,7 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
   describe('the date boundary of a cash leg, on the real clock', () => {
     it('counts a leg dated today now and a leg dated tomorrow only in the projection', async () => {
       await broker('TB Edge', 1000);
-      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const day = (offset: number) => addDays(toIsoDate(new Date()), offset); // the server's local day, not UTC's
       await buy({ account: 'TB Edge', asset: 'TRDA', quantity: 1, price: 10, date: day(0) });
       await buy({ account: 'TB Edge', asset: 'TRDA', quantity: 2, price: 10, date: day(1) });
 
