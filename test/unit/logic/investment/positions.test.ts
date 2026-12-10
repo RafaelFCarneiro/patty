@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as R from 'remeda';
 import { InvestmentEventType } from '../../../../src/models/investment/core.js';
 import { openingEvent } from '../../fixtures/investment.js';
 import * as investmentEvents from '../../../../src/logic/investment/events.js';
@@ -178,24 +179,59 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.shortfall).toBeNull();
   });
 
-  it('keeps a remainder of 1e-4 on a 1e9 position instead of folding it to 0', () => {
+  it('keeps a remainder of 1e-3 on a 1e9 position instead of folding it to 0', () => {
     const events = [
       openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
-      trade(sell, 's', '2026-02-01', 1e9 - 1e-4, 1),
+      trade(sell, 's', '2026-02-01', 1e9 - 1e-3, 1),
     ];
     const result = positions.timeline(events);
-    expect(result.state.quantity).toBeCloseTo(1e-4, 6);
+    expect(result.state.quantity).toBeCloseTo(1e-3, 6);
     expect(result.shortfall).toBeNull();
   });
 
-  it('still reports a shortfall of 1e-4 on a large position', () => {
+  it('still reports a shortfall of 1e-3 on a large position', () => {
     const events = [
       openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
-      trade(sell, 's', '2026-02-01', 1e9 + 1e-4, 1),
+      trade(sell, 's', '2026-02-01', 1e9 + 1e-3, 1),
     ];
     const shortfall = positions.timeline(events).shortfall;
     expect(shortfall?.date).toBe('2026-02-01');
-    expect(shortfall?.quantity).toBeCloseTo(1e9 + 1e-4 - 1e9, 8);
+    expect(shortfall?.quantity).toBeCloseTo(1e9 + 1e-3 - 1e9, 8);
+  });
+
+  const smallSells = (count: number, quantity: number) =>
+    R.times(count, (index) => trade(sell, `s${String(index).padStart(3, '0')}`, '2026-02-01', quantity, 9));
+
+  it.each([
+    ['1 held, 100 sells of 0.01', 1, 100, 0.01],
+    ['10 held, 100 sells of 0.1', 10, 100, 0.1],
+    ['7.7 held, 110 sells of 0.07', 7.7, 110, 0.07],
+  ])('sells a position off in small pieces to exactly 0: %s', (_name, held, count, quantity) => {
+    const result = positions.timeline([
+      openingEvent({ quantity: held, unitCost: 8, date: '2026-01-01' }),
+      ...smallSells(count, quantity),
+    ]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('still ends at exactly 0 after a split between the opening and many small sells', () => {
+    const result = positions.timeline([
+      openingEvent({ quantity: 3, unitCost: 8, date: '2026-01-01' }),
+      splitOf('split', '2026-01-15', 1, 3),
+      ...smallSells(90, 0.1),
+    ]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('still refuses a real shortfall after many small sells: 1 held, 101 sells of 0.01', () => {
+    const result = positions.timeline([
+      openingEvent({ quantity: 1, unitCost: 8, date: '2026-01-01' }),
+      ...smallSells(101, 0.01),
+    ]);
+    expect(result.shortfall?.date).toBe('2026-02-01');
+    expect(result.shortfall?.quantity).toBeCloseTo(0.01, 8);
   });
 
   it('is short when a sell is dated before the buy that covers it', () => {

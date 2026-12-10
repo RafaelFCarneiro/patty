@@ -514,8 +514,9 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     - Events are `opening`, `buy`, `sell` and `split`, folded at average cost; within one date the order is opening,
       split, buy, sell, then id. The fold also yields the realized P&L of each sell. A write whose timeline goes
       negative on any date — create, update or delete — is refused with the date and the shortfall
-      (`logic/investment/positions.ts`, `trades.ts`). Units fold unrounded; a remainder below 1e-14 of the larger of the
-      units held and sold counts as zero.
+      (`logic/investment/positions.ts`, `trades.ts`). Units fold unrounded; a remainder below 1e-13 of the largest
+      number of units the position has held counts as zero (thousands of equal sells on one position could still drift
+      past it).
     - Every investment event write (create, update, delete) also writes the investment account and every cash account
       its legs settle on, so two concurrent writes on one account conflict and retry: of two sells that together
       exceed the holding, one lands, and a concurrent `open_position`, `update_account` or `delete_account` on the cash

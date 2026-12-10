@@ -423,14 +423,15 @@ export type Shortfall = { date: string; quantity: number };
 
 export type Precedence = { type: InvestmentEventType; date: string; openingDate: string };
 
-export type Walk = Omit<Timeline, 'precedesOpening'>;
-
-export type Timeline = {
+export type Walk = {
   state: PositionState;
   realized: Record<string, number>;
   shortfall: Shortfall | null;
-  precedesOpening: Precedence | null;
+  /** The most units the position has held so far, which the float error of its sells is relative to. */
+  peak: number;
 };
+
+export type Timeline = Omit<Walk, 'peak'> & { precedesOpening: Precedence | null };
 
 export type SplitRatioFields = Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
 

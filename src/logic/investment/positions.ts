@@ -14,9 +14,10 @@ import * as ratio from './ratio.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
-const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null };
+const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null, peak: 0 };
 
-const RELATIVE_QUANTITY_EPSILON = 1e-14;
+/** Float error builds up over a position's sells; thousands of equal sells could still drift past this. */
+const RELATIVE_QUANTITY_EPSILON = 1e-13;
 
 /** The order of events that share a date: a same-day sell sees that day's buys, a same-day buy sees the split. */
 const SAME_DATE_ORDER = {
@@ -34,9 +35,11 @@ export const ordered = (events: readonly InvestmentEvent[]): InvestmentEvent[] =
     (event) => event.id,
   );
 
-const withoutResidue = (held: number, sold: number): number => {
+const withoutResidue = (held: number, sold: number, peak: number): number => {
   const remaining = held - sold;
-  return Math.abs(remaining) < RELATIVE_QUANTITY_EPSILON * Math.max(Math.abs(held), Math.abs(sold)) ? 0 : remaining;
+  return Math.abs(remaining) < RELATIVE_QUANTITY_EPSILON * Math.max(peak, Math.abs(held), Math.abs(sold))
+    ? 0
+    : remaining;
 };
 
 const reportedShortfall = (quantity: number): number => {
@@ -53,18 +56,24 @@ const bought = (state: PositionState, event: InvestmentEvent): PositionState => 
 const EVENT_STEPS = {
   [InvestmentEventType.enum.opening]: (_state, event) => ({ quantity: event.quantity, avgCost: event.unitCost }),
   [InvestmentEventType.enum.buy]: bought,
-  [InvestmentEventType.enum.sell]: (state, event) => ({
-    quantity: withoutResidue(state.quantity, event.quantity),
+  [InvestmentEventType.enum.sell]: (state, event, peak) => ({
+    quantity: withoutResidue(state.quantity, event.quantity, peak),
     avgCost: state.avgCost,
   }),
   [InvestmentEventType.enum.split]: (state, event) => ({
     quantity: state.quantity * ratio.factor(event),
     avgCost: state.avgCost / ratio.factor(event),
   }),
-} as const satisfies Record<InvestmentEventType, (state: PositionState, event: InvestmentEvent) => PositionState>;
+} as const satisfies Record<
+  InvestmentEventType,
+  (state: PositionState, event: InvestmentEvent, peak: number) => PositionState
+>;
 
-const applyEvent = (state: PositionState, event: InvestmentEvent): PositionState =>
-  EVENT_STEPS[event.type](state, event);
+const applyEvent = (state: PositionState, event: InvestmentEvent, peak: number): PositionState =>
+  EVENT_STEPS[event.type](state, event, peak);
+
+const peakAfter = (peak: number, state: PositionState, event: InvestmentEvent): number =>
+  event.type === InvestmentEventType.enum.split ? peak * ratio.factor(event) : Math.max(peak, Math.abs(state.quantity));
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: legs.sell(event) - event.quantity * state.avgCost } : {};
@@ -73,11 +82,12 @@ const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent
   walk.shortfall ?? (state.quantity < 0 ? { date: event.date, quantity: reportedShortfall(-state.quantity) } : null);
 
 const advance = (walk: Walk, event: InvestmentEvent): Walk => {
-  const state = applyEvent(walk.state, event);
+  const state = applyEvent(walk.state, event, walk.peak);
   return {
     state,
     realized: { ...walk.realized, ...realizedBy(walk.state, event) },
     shortfall: firstShortfall(walk, state, event),
+    peak: peakAfter(walk.peak, state, event),
   };
 };
 
@@ -91,7 +101,8 @@ const precedesOpening = (sorted: readonly InvestmentEvent[]): Timeline['precedes
 
 export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
   const sorted = ordered(events);
-  return { ...R.reduce(sorted, advance, EMPTY_WALK), precedesOpening: precedesOpening(sorted) };
+  const { state, realized, shortfall } = R.reduce(sorted, advance, EMPTY_WALK);
+  return { state, realized, shortfall, precedesOpening: precedesOpening(sorted) };
 };
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;
