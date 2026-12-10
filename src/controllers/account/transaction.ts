@@ -28,7 +28,7 @@ import {
   type UpdateAccountTransaction,
 } from '../../models/account.js';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
-import type { Asset } from '../../models/investment/asset.js';
+import type { DividendLink } from '../../models/investment/core.js';
 import {
   DELETE_TRANSACTION_CONFIRM_HINT,
   TRANSACTION_ENTITY_TAG,
@@ -72,12 +72,12 @@ const planAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
-  asset?: Pick<Asset, 'id'>,
+  dividend?: DividendLink,
 ): ResultAsync<NewTransactionPlan, AppError> =>
   safeTry(async function* () {
     yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategory);
 
-    const account = yield* resolveFundingAccount(deps, input.account);
+    const account = dividend?.account ?? (yield* resolveFundingAccount(deps, input.account));
     const currency = resolveCurrency(account, input);
     const categorySelection = yield* resolveCategorySelection(deps, input, type);
 
@@ -91,9 +91,9 @@ const planAccountMovement = (
         currency,
         decimals: await resolveDecimals(deps, currency),
         funding: {
-          refs: { accountId: account?.id, assetId: asset?.id },
+          refs: { accountId: account?.id, assetId: dividend?.asset.id },
           sourceId: account?.id,
-          counterpartyId: asset?.id,
+          counterpartyId: dividend?.asset.id,
         },
         categorySelection,
         candidates: await matchCandidatesFor(deps, input.description, categorySelection),
@@ -107,10 +107,10 @@ const addAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
-  asset?: Pick<Asset, 'id'>,
+  dividend?: DividendLink,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
   safeTry(async function* () {
-    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source, asset);
+    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source, dividend);
 
     const locale = await deps.locale();
     const tagLinks = await resolveTagLinks(deps, entity.id, input.tags);
@@ -141,9 +141,9 @@ export const addAccountIncome = (
   deps: Deps,
   input: AddAccountMovement,
   source: TransactionSource,
-  asset?: Pick<Asset, 'id'>,
+  dividend?: DividendLink,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
-  addAccountMovement(deps, input, MovementType.enum.income, source, asset);
+  addAccountMovement(deps, input, MovementType.enum.income, source, dividend);
 
 export const importAccountStatement = async (
   deps: Deps,

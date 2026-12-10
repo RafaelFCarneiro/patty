@@ -18,5 +18,5 @@ export const recordDividend = (
     const cash = yield* resolveAccountRef(deps, input.cashAccount);
     const asset = yield* resolveAssetRef(deps, input.asset);
     yield* trades.guardCash(cash, asset);
-    return ok(yield* addAccountIncome(deps, dividends.movement(input, cash, asset), source, asset));
+    return ok(yield* addAccountIncome(deps, dividends.movement(input, cash, asset), source, { asset, account: cash }));
   });

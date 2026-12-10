@@ -27,6 +27,8 @@ export const NO_TRADE_FIELDS = { fees: null, cashAccountId: null } as const;
 export const NO_SPLIT_FIELDS = { ratioFrom: null, ratioTo: null } as const;
 
 export const CASH_CURRENCY_NOTE = 'its currency must equal the asset currency';
+export type DividendLink = { asset: Pick<Asset, 'id'>; account: Account };
+
 export const DIVIDEND_MOVE_NOTE =
   "A dividend (it carries assetId) can only move to a non-credit account in the asset's currency.";
 export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';

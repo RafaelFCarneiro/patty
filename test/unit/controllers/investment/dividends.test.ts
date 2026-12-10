@@ -63,7 +63,8 @@ describe('recordDividend', () => {
   it('keeps an income with no asset on the key it always had: the asset only adds to the identity', async () => {
     const income = { description: 'Dividend NYSE:NU', amount: 5, date: '2026-05-01', account: 'Checking USD' };
     const keyOf = async (asset?: { id: string }) => {
-      const flow = await addAccountIncome(deps(), income, TransactionSource.enum.mcp, asset);
+      const link = asset && { asset, account: cash() };
+      const flow = await addAccountIncome(deps(), income, TransactionSource.enum.mcp, link);
       return (
         flow._unsafeUnwrap().persist.find((p) => p.entity === TRANSACTION_ENTITY_TAG) as unknown as {
           idempotencyKey: string;
@@ -102,5 +103,31 @@ describe('recordDividend', () => {
     expect(
       (await recordDividend(deps(), { ...INPUT, cashAccount: 'Nope' }, TransactionSource.enum.mcp))._unsafeUnwrapErr(),
     ).toMatchObject({ code: 'unknown_account' });
+  });
+
+  it('funds the cash account it validated, even if the name is reassigned between reads', async () => {
+    let lists = 0;
+    const base = deps();
+    const renamed = {
+      ...base,
+      accounts: {
+        ...base.accounts,
+        list: async () => {
+          lists += 1;
+          return [lists === 1 ? cash({ name: 'Cash' }) : cash({ id: 'acc-brl', name: 'Cash', currency: 'BRL' })];
+        },
+      } as Deps['accounts'],
+    };
+
+    const outcome = (
+      await recordDividend(renamed, { ...INPUT, cashAccount: 'Cash' }, TransactionSource.enum.mcp)
+    )._unsafeUnwrap();
+
+    const inserted = outcome.persist.find((p) => p.entity === TRANSACTION_ENTITY_TAG) as unknown as {
+      model: { refs: { accountId: string }; currency: string };
+    };
+    expect(inserted.model.refs.accountId).toBe('acc-cash');
+    expect(inserted.model.currency).toBe('USD');
+    expect(lists).toBe(1);
   });
 });
