@@ -1,10 +1,11 @@
-import { ok, okAsync, ResultAsync, safeTry } from 'neverthrow';
+import { ok, okAsync, Result, ResultAsync, safeTry } from 'neverthrow';
 import * as R from 'remeda';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import { guard, okOr } from '../../common/result.js';
 import * as persistence from '../../logic/persistence.js';
 import { toIsoDate } from '../../logic/period.js';
+import { notFound } from '../../models/error.js';
 import type { Account, AccountEntity } from '../../models/account.js';
 import type { Asset } from '../../models/investment/asset.js';
 import {
@@ -22,13 +23,7 @@ import {
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
-import {
-  resolveAccountRef,
-  resolveAccountSnapshot,
-  resolveAsset,
-  resolveAssetRef,
-  resolveDecimals,
-} from '../resolve.js';
+import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
 import * as investmentEvents from '../../logic/investment/events.js';
 import * as opening from '../../logic/investment/opening.js';
@@ -73,7 +68,7 @@ export const openPosition = (
   safeTry(async function* () {
     const resolved = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const snapshot = yield* resolveAccountSnapshot(deps, resolved.id);
+    const snapshot = yield* okOr(await deps.accounts.findRawById(resolved.id), notFound('account', resolved.id, []));
     const facts = await gatherOpening(deps, input, snapshot, asset);
     const plan = yield* opening.plan(facts);
     const event = persistence.insert({
@@ -113,7 +108,11 @@ const cashSnapshotsOf = (
   accountId: string,
   cashAccountIds: ReadonlyArray<string | null>,
 ): ResultAsync<AccountEntity[], AppError> =>
-  ResultAsync.combine(R.map(legs.cashAccountIds(accountId, cashAccountIds), (id) => resolveAccountSnapshot(deps, id)));
+  safeTry(async function* () {
+    const ids = legs.cashAccountIds(accountId, cashAccountIds);
+    const rows = await Promise.all(R.map(ids, (id) => deps.accounts.findRawById(id)));
+    return Result.combine(R.map(ids, (id, index) => okOr(rows[index], notFound('account', id, []))));
+  });
 
 const gatherEdit = (
   deps: Deps,
@@ -122,12 +121,15 @@ const gatherEdit = (
 ): ResultAsync<EditGather, AppError> =>
   safeTry(async function* () {
     const entity = investmentEvents.mergePatch(existing, input, yield* patchedCash(deps, input));
-    const snapshot = yield* resolveAccountSnapshot(deps, entity.accountId);
+    const snapshot = yield* okOr(
+      await deps.accounts.findRawById(entity.accountId),
+      notFound('account', entity.accountId, []),
+    );
     const cashSnapshots = yield* cashSnapshotsOf(deps, entity.accountId, [
       existing.cashAccountId,
       entity.cashAccountId,
     ]);
-    const asset = yield* resolveAsset(deps, entity.assetId);
+    const asset = yield* okOr(await deps.assets.findById(entity.assetId), notFound('asset', entity.assetId, []));
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
     const [accounts, assets] = await Promise.all([deps.accounts.list(), deps.assets.list()]);
@@ -163,9 +165,12 @@ const removeEvent = (
   event: InvestmentEventEntity,
 ): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
   safeTry(async function* () {
-    const account = yield* resolveAccountSnapshot(deps, event.accountId);
+    const account = yield* okOr(
+      await deps.accounts.findRawById(event.accountId),
+      notFound('account', event.accountId, []),
+    );
     const cashSnapshots = yield* cashSnapshotsOf(deps, event.accountId, [event.cashAccountId]);
-    const asset = yield* resolveAsset(deps, event.assetId);
+    const asset = yield* okOr(await deps.assets.findById(event.assetId), notFound('asset', event.assetId, []));
     const onAccount = await deps.investments.list({ accountId: event.accountId });
     const { after } = yield* trades.decideDeletion({ event, account, events: onAccount, asset });
     const update = investmentEvents.accountWrites([

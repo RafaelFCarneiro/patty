@@ -1,4 +1,6 @@
-import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
+import { ok, safeTry, type ResultAsync } from 'neverthrow';
+import { okOr } from '../../common/result.js';
+import { notFound } from '../../models/error.js';
 import type { FlowOutcome, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import * as persistence from '../../logic/persistence.js';
@@ -21,13 +23,13 @@ import {
   type TradeType,
 } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
-import { resolveAccountRef, resolveAccountSnapshot, resolveAssetRef, resolveDecimals } from '../resolve.js';
+import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 
 const resolveSettlement = (deps: Deps, input: PositionRef): ResultAsync<Settlement, AppError> =>
   safeTry(async function* () {
     const ref = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const account = yield* resolveAccountSnapshot(deps, ref.id);
+    const account = yield* okOr(await deps.accounts.findRawById(ref.id), notFound('account', ref.id, []));
     return ok({ account, asset });
   });
 
@@ -36,7 +38,9 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
     const { account, asset } = yield* resolveSettlement(deps, input);
     const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;
     const [cashId] = legs.cashAccountIds(account.id, [cashRef?.id]);
-    const cash = cashId ? yield* resolveAccountSnapshot(deps, cashId) : account;
+    const cash = cashId
+      ? yield* okOr(await deps.accounts.findRawById(cashId), notFound('account', cashId, []))
+      : account;
     return ok({ account, asset, cash });
   });
 
@@ -46,11 +50,15 @@ const settledAs = (
   settlement: DecidedSettlement,
   event: InvestmentEvent,
 ): ResultAsync<DecidedSettlement, AppError> =>
-  event.cashAccountId === (settlement.cash?.id ?? null)
-    ? okAsync(settlement)
-    : event.cashAccountId === null
-      ? okAsync({ ...settlement, cash: undefined })
-      : resolveAccountSnapshot(deps, event.cashAccountId).map((cash) => ({ ...settlement, cash }));
+  safeTry(async function* () {
+    if (event.cashAccountId === (settlement.cash?.id ?? null)) return ok(settlement);
+    if (event.cashAccountId === null) return ok({ ...settlement, cash: undefined });
+    const cash = yield* okOr(
+      await deps.accounts.findRawById(event.cashAccountId),
+      notFound('account', event.cashAccountId, []),
+    );
+    return ok({ ...settlement, cash });
+  });
 
 const gatherAndDecide = (
   deps: Deps,

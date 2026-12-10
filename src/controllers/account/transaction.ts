@@ -39,12 +39,12 @@ import {
   type TransactionSource,
   type TransactionView,
 } from '../../models/transaction.js';
+import { notFound } from '../../models/error.js';
 import { Remedy } from '../../models/remedy.js';
 import type { Deps } from '../deps.js';
 import {
   matchCandidatesFor,
   resolveAccountRef,
-  resolveAsset,
   resolveDecimals,
   resolveLegAccounts,
   resolveTagLinks,
@@ -178,7 +178,7 @@ export const updateAccountTransaction = (
 
     const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
     if (existing.assetId && account && account.id !== existing.accountId) {
-      const asset = yield* resolveAsset(deps, existing.assetId);
+      const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
       yield* guardCash(account, asset);
     }
     const entity = mergePatch(existing, input, categorySelection, { account });
