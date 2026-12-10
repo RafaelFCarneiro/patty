@@ -52,8 +52,7 @@ export const readCashSnapshot = (
     ? okAsync(undefined)
     : loadAccountSnapshot(deps, cashAccountId);
 
-/** The accounts a trade's cash legs settle on change balance with it, so each is written, the cash accounts after
- *  the investment account. */
+/** The accounts a trade's cash legs settle on change balance with it, so each is written. */
 export const touchAccounts = (snapshots: ReadonlyArray<AccountEntity | undefined>): Persistable[] =>
   R.pipe(
     snapshots,

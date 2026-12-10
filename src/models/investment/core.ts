@@ -489,7 +489,7 @@ export type AccountConversion = { initialBalance: number; cashBeforeHoldings: nu
 
 export type AccountAfterDeletion = AccountConversion & { restored: boolean };
 
-const TradeTypeSchema = InvestmentEventType.extract(['buy', 'sell']);
+const TradeTypeSchema = InvestmentEventType.extract([InvestmentEventType.enum.buy, InvestmentEventType.enum.sell]);
 export type TradeType = z.infer<typeof TradeTypeSchema>;
 export const TRADE_TYPES = TradeTypeSchema.options;
 
@@ -549,7 +549,11 @@ export type EditFacts = {
   cash: AccountEntity | undefined;
 };
 
-export type Decision = { plan: EventPlan; decimals: number; settlement: Settlement & { cash?: AccountEntity } };
+export type DecidedSettlement = Settlement & { cash?: AccountEntity };
+
+export type Decision = { plan: EventPlan; decimals: number; settlement: DecidedSettlement };
+
+export type EditGather = { facts: EditFacts; cashSnapshots: AccountEntity[] };
 
 export type DeletionFacts = {
   event: InvestmentEvent;

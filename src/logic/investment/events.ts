@@ -22,20 +22,23 @@ export const view = (
   account: Pick<Account, 'name'>,
   asset: Pick<Asset, 'symbol' | 'exchange'>,
   cash?: Pick<Account, 'name'>,
-): InvestmentEventView => ({
-  id: event.id,
-  account: account.name,
-  asset: assetRules.label(asset),
-  type: event.type,
-  date: event.date,
-  quantity: isSplit(event) ? null : event.quantity,
-  avgCost: isSplit(event) ? null : event.unitCost,
-  fees: event.fees,
-  cashAccount: cash?.name ?? null,
-  ratioFrom: event.ratioFrom,
-  ratioTo: event.ratioTo,
-  note: event.note,
-});
+): InvestmentEventView => {
+  const split = isSplit(event);
+  return {
+    id: event.id,
+    account: account.name,
+    asset: assetRules.label(asset),
+    type: event.type,
+    date: event.date,
+    quantity: split ? null : event.quantity,
+    avgCost: split ? null : event.unitCost,
+    fees: event.fees,
+    cashAccount: cash?.name ?? null,
+    ratioFrom: event.ratioFrom,
+    ratioTo: event.ratioTo,
+    note: event.note,
+  };
+};
 
 export const isOpening = (event: Pick<InvestmentEvent, 'type'>): boolean =>
   event.type === InvestmentEventType.enum.opening;
@@ -85,7 +88,6 @@ export const mergePatch = (
   note: clearsNote(patch) ? null : keepUnlessGiven(patch.note, existing.note),
 });
 
-/** What the persisted insert says about an event: the id it holds and whether this write created it. */
 export const persisted = (outcome: PersistOutcome): PersistedEvent => ({
   id: Id.parse(outcome.read),
   created: outcome.applied,

@@ -2,7 +2,6 @@ import { InvestmentEventType, type InvestmentEventIdentity } from '../../models/
 import { keyOf } from '../idempotency.js';
 import { roundToDecimals } from '../money.js';
 
-/** A split is told apart by its ratio; every other type is keyed without one. */
 const ratioOf = (identity: InvestmentEventIdentity): number[] =>
   identity.type === InvestmentEventType.enum.split ? [identity.ratioFrom ?? 0, identity.ratioTo ?? 0] : [];
 

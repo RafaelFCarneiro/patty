@@ -13,7 +13,7 @@ import {
   investmentErrors,
   type DeleteInvestmentEventInput,
   type DeleteInvestmentEventResult,
-  type EditFacts,
+  type EditGather,
   type InvestmentEvent,
   type InvestmentEventEntity,
   type InvestmentEventView,
@@ -124,7 +124,7 @@ const gatherEdit = (
   deps: Deps,
   existing: InvestmentEventEntity,
   input: UpdateInvestmentEventInput,
-): ResultAsync<{ facts: EditFacts; cashSnapshots: AccountEntity[] }, AppError> =>
+): ResultAsync<EditGather, AppError> =>
   safeTry(async function* () {
     const entity = investmentEvents.mergePatch(existing, input, yield* patchedCash(deps, input));
     const snapshot = yield* loadAccountSnapshot(deps, entity.accountId);

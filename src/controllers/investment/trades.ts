@@ -6,6 +6,7 @@ import * as trades from '../../logic/investment/trades.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
   InvestmentEventType,
+  type DecidedSettlement,
   type Decision,
   type PositionRef,
   type InvestmentEvent,
@@ -40,9 +41,9 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
 /** A replay shows the settlement the stored event has, which the request may not have named. */
 const settledAs = (
   deps: Deps,
-  settlement: Decision['settlement'],
+  settlement: DecidedSettlement,
   event: InvestmentEvent,
-): ResultAsync<Decision['settlement'], AppError> =>
+): ResultAsync<DecidedSettlement, AppError> =>
   event.cashAccountId === (settlement.cash?.id ?? null)
     ? okAsync(settlement)
     : event.cashAccountId === null
@@ -51,7 +52,7 @@ const settledAs = (
 
 const gatherAndDecide = (
   deps: Deps,
-  settlement: Decision['settlement'],
+  settlement: DecidedSettlement,
   candidate: InvestmentEvent,
   discriminator: string | undefined,
 ): ResultAsync<Decision, AppError> =>

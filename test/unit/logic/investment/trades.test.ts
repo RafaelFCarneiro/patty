@@ -258,7 +258,6 @@ describe('trades.decideEdit — an edit passes the rules of a new event and leav
     asset: nuAsset(),
     events,
     cash: { ...investmentAccount(), version: 1 },
-    cashSnapshots: [],
   });
 
   it('answers the timeline with the edited event in place of the stored one', () => {
