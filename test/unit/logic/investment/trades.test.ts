@@ -127,6 +127,7 @@ describe('trades.decide', () => {
       .decide(facts(trades.buildTrade(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded], cash: brl }))
       ._unsafeUnwrap();
     expect(plan.created).toBe(false);
+    expect(plan.event).toBe(recorded);
   });
 
   it('refuses an account that is not an investment account', () => {
@@ -296,10 +297,10 @@ describe('trades.decideDeletion — what the rest of the position and the accoun
     expect(notLast.after).toMatchObject({ restored: false });
   });
 
-  it('only counts the events of the deleted event’s asset toward the timeline', () => {
-    const other = { ...OPENING, id: 'other', assetId: 'asset-kncr' };
-    const result = trades.decideDeletion({ event: stored, account, events: [stored, other], asset: nuAsset() });
-    expect(result._unsafeUnwrap().timeline.state).toEqual({ quantity: 0, avgCost: 0 });
+  it('only guards the events of the deleted event’s asset', () => {
+    const otherSale = { ...trades.buildTrade(sell, { ...DRAFT, id: 'other' }, INPUT), assetId: 'asset-kncr' };
+    const result = trades.decideDeletion({ event: stored, account, events: [stored, otherSale], asset: nuAsset() });
+    expect(result.isOk()).toBe(true);
   });
 });
 

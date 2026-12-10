@@ -1,11 +1,13 @@
 import type { PersistOutcome } from '@rfc0/effect-runner';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
-import { AccountType, type Account } from '../../models/account.js';
+import type { Account } from '../../models/account.js';
 import {
   InvestmentEventType,
   investmentErrors,
   investmentWarnings,
+  NO_SPLIT_FIELDS,
+  NO_TRADE_FIELDS,
   type CostResolution,
   type InvestmentError,
   type InvestmentEvent,
@@ -21,11 +23,6 @@ import * as investmentEvents from './events.js';
 import * as conversion from './conversion.js';
 import * as idempotency from './idempotency.js';
 import * as trades from './trades.js';
-
-const isNotInvestmentAccount = ({ account }: OpeningFacts): boolean => account.type !== AccountType.enum.investment;
-
-const refuseNotInvestmentAccount = ({ account }: OpeningFacts): InvestmentError =>
-  investmentErrors.notInvestmentAccount(account.name, account.type);
 
 const refuseOpeningExists = ({ account, asset }: OpeningFacts): InvestmentError =>
   investmentErrors.openingExists(account.name, assetRules.label(asset));
@@ -52,10 +49,8 @@ const openingEvent = (facts: OpeningFacts, unitCost: number): InvestmentEvent =>
   date: facts.input.date ?? facts.today,
   quantity: facts.input.quantity,
   unitCost,
-  fees: null,
-  cashAccountId: null,
-  ratioFrom: null,
-  ratioTo: null,
+  ...NO_TRADE_FIELDS,
+  ...NO_SPLIT_FIELDS,
   note: facts.input.note ?? null,
 });
 
@@ -73,7 +68,7 @@ const conflictsWithExistingOpening = (facts: OpeningFacts): boolean =>
   facts.existingOpening !== undefined && !isRecordedAgain(facts);
 
 const RULES: readonly OpeningRule[] = [
-  [isNotInvestmentAccount, refuseNotInvestmentAccount],
+  [trades.isNotInvestmentAccount, trades.refuseNotInvestmentAccount],
   [conflictsWithExistingOpening, refuseOpeningExists],
 ];
 

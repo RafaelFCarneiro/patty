@@ -330,7 +330,6 @@ export type TradeLegs = { buyLegs: number; sellLegs: number };
 
 export type MovementParts = PendingParts & TradeLegs;
 
-/** An account's movements through today, and the net its legs dated after today still move through a horizon. */
 export type CashMovements = { movements: MovementParts; legsAhead: number };
 
 export type EffectiveBalance = { balance: number; legsAhead: number };

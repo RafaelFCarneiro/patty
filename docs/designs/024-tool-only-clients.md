@@ -13,9 +13,9 @@ session that receives the server's tools and nothing else — never sees any of 
 skills do not arrive.
 
 That agent can call `save_dashboard`, but cannot do what the tool's description told it to: read `patty://openapi` for
-the contract, follow the skill's checklist, or run the `refresh_quotes` prompt. At the time of this design it also had no REST route for
-the holdings (`get_portfolio`, `list_assets`, `list_investment_events` were MCP-only; the reads have since been added),
-so the dashboard it builds had no `/api` endpoint to fetch an investments view from.
+the contract, follow the skill's checklist, or run the `refresh_quotes` prompt. At the time of this design it also had
+no REST route for the holdings (`get_portfolio`, `list_assets`, `list_investment_events` were MCP-only; the reads have
+since been added), so the dashboard it builds had no `/api` endpoint to fetch an investments view from.
 
 ## Decision
 

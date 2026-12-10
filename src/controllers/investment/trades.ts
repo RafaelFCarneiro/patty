@@ -7,23 +7,21 @@ import {
   INVESTMENT_EVENT_ENTITY_TAG,
   InvestmentEventType,
   type Decision,
+  type PositionRef,
   type InvestmentEvent,
   type RecordSplitInput,
   type SellResult,
   type TradeInput,
   type TradeResult,
+  type TradeSettlement,
   type Settlement,
-  type SplitSettlement,
   type TradeType,
 } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import { loadAccountSnapshot, readCashSnapshot, touchAccounts } from './shared.js';
 
-const resolveSettlement = (
-  deps: Deps,
-  input: { account: string; asset: string },
-): ResultAsync<SplitSettlement, AppError> =>
+const resolveSettlement = (deps: Deps, input: PositionRef): ResultAsync<Settlement, AppError> =>
   safeTry(async function* () {
     const ref = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
@@ -31,7 +29,7 @@ const resolveSettlement = (
     return ok({ account, asset });
   });
 
-const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Settlement, AppError> =>
+const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<TradeSettlement, AppError> =>
   safeTry(async function* () {
     const { account, asset } = yield* resolveSettlement(deps, input);
     const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;

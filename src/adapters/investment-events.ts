@@ -29,6 +29,5 @@ export const modelToDb = (entity: InvestmentEventEntity): InvestmentEventRow => 
 
 export const { persistableToDb, outcomeToDb } = persistence.entityDbAdapter(INVESTMENT_EVENT_ENTITY_TAG, modelToDb);
 
-/** An investment event write also writes its accounts: both entities go through their adapters. */
 export const eventOutcomeToDb = <T>(outcome: FlowOutcome<T>): FlowOutcome<T> =>
   outcomeToDb(accountAdapters.outcomeToDb(outcome));

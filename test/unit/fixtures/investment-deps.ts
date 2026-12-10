@@ -7,7 +7,7 @@ import type { AssetEntity, AssetPriceEntity } from '../../../src/models/investme
 import type { CurrencyRateEntity } from '../../../src/models/currency-rate.js';
 import {
   InvestmentEventType,
-  QUANTITY_DECIMALS,
+  TRADE_PRECISION_DECIMALS,
   type AccountActivity,
   type InvestmentEventEntity,
 } from '../../../src/models/investment/core.js';
@@ -66,6 +66,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     } as unknown as Deps['accounts'],
     assets: {
       list: async () => assets,
+      findById: async (id: string) => assets.find((asset) => asset.id === id) ?? null,
       findByKey: async (symbol: string, exchange: string) =>
         assets.find((asset) => asset.symbol === symbol && asset.exchange === exchange) ?? null,
     } as Deps['assets'],
@@ -78,7 +79,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
       list: eventsMatching(events),
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
       findByIdempotencyKey: async (key: string) =>
-        events.find((event) => idempotency.deriveKey(event, QUANTITY_DECIMALS) === key) ?? null,
+        events.find((event) => idempotency.deriveKey(event, TRADE_PRECISION_DECIMALS) === key) ?? null,
       tradesSettlingOn: async (cashAccountId: string, asOf: string) =>
         events.filter(
           (event) =>

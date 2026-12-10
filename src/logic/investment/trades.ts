@@ -4,13 +4,16 @@ import * as R from 'remeda';
 import { ACCOUNT_OWNED_TYPES, AccountType, type Account } from '../../models/account.js';
 import {
   InvestmentEventType,
-  QUANTITY_DECIMALS,
+  NO_SPLIT_FIELDS,
+  NO_TRADE_FIELDS,
+  TRADE_PRECISION_DECIMALS,
   investmentErrors,
   type CashAccountFacts,
   type DeletionFacts,
   type DeletionPlan,
   type EditFacts,
   type EventDraftFacts,
+  type TradeDraftFacts,
   type EventFacts,
   type EventPlan,
   type EventRule,
@@ -39,14 +42,7 @@ import * as positions from './positions.js';
 const SPLIT_QUANTITY = 1;
 const SPLIT_UNIT_COST = 0;
 
-const NO_TRADE_FIELDS = { fees: null, cashAccountId: null } as const;
-const NO_SPLIT_FIELDS = { ratioFrom: null, ratioTo: null } as const;
-
-export const buildTrade = (
-  type: TradeType,
-  facts: EventDraftFacts & { cash: Pick<Account, 'id'> },
-  input: TradeInput,
-): InvestmentEvent => ({
+export const buildTrade = (type: TradeType, facts: TradeDraftFacts, input: TradeInput): InvestmentEvent => ({
   id: facts.id,
   accountId: facts.account.id,
   assetId: facts.asset.id,
@@ -75,11 +71,12 @@ export const buildSplit = (facts: EventDraftFacts, input: RecordSplitInput): Inv
 });
 
 export const buildKey = (event: InvestmentEvent, discriminator?: string): string =>
-  idempotency.deriveKey(event, QUANTITY_DECIMALS, discriminator);
+  idempotency.deriveKey(event, TRADE_PRECISION_DECIMALS, discriminator);
 
-const isNotInvestmentAccount = ({ account }: RuleFacts): boolean => account.type !== AccountType.enum.investment;
+export const isNotInvestmentAccount = ({ account }: Pick<RuleFacts, 'account'>): boolean =>
+  account.type !== AccountType.enum.investment;
 
-const refuseNotInvestmentAccount = ({ account }: RuleFacts): InvestmentError =>
+export const refuseNotInvestmentAccount = ({ account }: Pick<RuleFacts, 'account'>): InvestmentError =>
   investmentErrors.notInvestmentAccount(account.name, account.type);
 
 const isNoopSplit = ({ candidate }: RuleFacts): boolean =>
@@ -107,7 +104,7 @@ export const guardCash = (
       );
 };
 
-export const guardRules = (facts: RuleFacts): Result<void, InvestmentError> => {
+const guardRules = (facts: RuleFacts): Result<void, InvestmentError> => {
   const violated = R.find(RULES, ([isViolated]) => isViolated(facts));
   if (violated) return err(violated[1](facts));
   return facts.cash ? guardCash(facts.cash, facts.asset) : ok(undefined);
@@ -131,7 +128,6 @@ const replayed = (facts: EventFacts, recorded: InvestmentEvent): EventPlan => ({
 export const decide = (facts: EventFacts): Result<EventPlan, InvestmentError> =>
   facts.recorded ? ok(replayed(facts, facts.recorded)) : guardRules(facts).andThen(() => planCreated(facts));
 
-/** An event that changes (edited or removed) must leave the position whole at every date. */
 export const guardTimeline = (
   events: readonly InvestmentEvent[],
   asset: Pick<Asset, 'symbol' | 'exchange'>,
@@ -169,25 +165,22 @@ export const buildSellResult = (parts: ResultParts): SellResult => ({
 const withEvent = (events: readonly InvestmentEvent[], event: InvestmentEvent): InvestmentEvent[] =>
   R.map(events, (stored) => (stored.id === event.id ? event : stored));
 
-/** An edited event must pass the same rules as a new one and leave its position whole at every date. */
 export const decideEdit = (facts: EditFacts): Result<Timeline, InvestmentError> =>
   guardRules({ candidate: facts.entity, account: facts.snapshot, asset: facts.asset, cash: facts.cash }).andThen(() =>
     guardTimeline(withEvent(facts.events, facts.entity), facts.asset),
   );
 
-/** A deleted event must leave the rest of its position whole; the last one on the account gives its cash back. */
+/** The last event on an account, whenever deleted, gives back the cash the account held before its holdings. */
 export const decideDeletion = (facts: DeletionFacts): Result<DeletionPlan, InvestmentError> => {
   const remaining = R.filter(
     facts.events,
     (stored) => stored.assetId === facts.event.assetId && stored.id !== facts.event.id,
   );
-  return guardTimeline(remaining, facts.asset).map((timeline) => ({
-    timeline,
+  return guardTimeline(remaining, facts.asset).map(() => ({
     after: conversion.afterDeletion(facts.account, conversion.isLastEvent(facts.events, facts.event.id)),
   }));
 };
 
-/** The response once the insert is persisted: the id the event holds and whether this write created it. */
 export const resolveResponse = <T extends TradeResult>(planned: T, outcome: PersistOutcome): T => {
   const { id, created } = investmentEvents.persisted(outcome);
   return { ...planned, event: { ...planned.event, id }, created };

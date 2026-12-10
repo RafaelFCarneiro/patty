@@ -37,7 +37,6 @@ export const viewsOf = async (deps: Deps, events: readonly InvestmentEvent[]): P
   );
 };
 
-/** An account's stored snapshot: the facts a write decides from and the version it guards. */
 export const loadAccountSnapshot = (deps: Deps, accountId: string): ResultAsync<AccountEntity, AppError> =>
   ResultAsync.fromSafePromise(deps.accounts.findRawById(accountId)).andThen((snapshot) =>
     okOr(snapshot, notFound('account', accountId, [])),

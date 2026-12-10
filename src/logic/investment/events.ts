@@ -9,6 +9,7 @@ import {
   type InvestmentEvent,
   type InvestmentEventEntity,
   type InvestmentEventView,
+  type PersistedEvent,
   type PatchField,
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
@@ -85,7 +86,7 @@ export const mergePatch = (
 });
 
 /** What the persisted insert says about an event: the id it holds and whether this write created it. */
-export const persisted = (outcome: PersistOutcome): { id: string; created: boolean } => ({
+export const persisted = (outcome: PersistOutcome): PersistedEvent => ({
   id: Id.parse(outcome.read),
   created: outcome.applied,
 });

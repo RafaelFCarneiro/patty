@@ -99,11 +99,8 @@ export const listInvestmentEvents = (
   });
 
 const holdingAsset = (deps: Deps, assetId: string): ResultAsync<Asset, AppError> =>
-  ResultAsync.fromSafePromise(deps.assets.list()).andThen((assets) =>
-    okOr(
-      R.find(assets, (asset) => asset.id === assetId),
-      notFound('asset', assetId, []),
-    ),
+  ResultAsync.fromSafePromise(deps.assets.findById(assetId)).andThen((asset) =>
+    okOr(asset, notFound('asset', assetId, [])),
   );
 
 const patchedCash = (deps: Deps, patch: UpdateInvestmentEventInput): ResultAsync<Account | undefined, AppError> =>
@@ -127,7 +124,7 @@ const gatherEdit = (
   deps: Deps,
   existing: InvestmentEventEntity,
   input: UpdateInvestmentEventInput,
-): ResultAsync<EditFacts, AppError> =>
+): ResultAsync<{ facts: EditFacts; cashSnapshots: AccountEntity[] }, AppError> =>
   safeTry(async function* () {
     const entity = investmentEvents.mergePatch(existing, input, yield* patchedCash(deps, input));
     const snapshot = yield* loadAccountSnapshot(deps, entity.accountId);
@@ -138,7 +135,7 @@ const gatherEdit = (
     const asset = yield* holdingAsset(deps, entity.assetId);
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
-    return ok({ entity, snapshot, asset, events, cash, cashSnapshots });
+    return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots });
   });
 
 export const updateInvestmentEvent = (
@@ -149,8 +146,8 @@ export const updateInvestmentEvent = (
     const existing = yield* okOr(await deps.investments.findById(input.id), investmentErrors.unknownEvent(input.id));
     const unstored = investmentEvents.unstoredFields(existing.type, input);
     yield* guard(unstored.length === 0, investmentErrors.fieldNotStored(existing.type, unstored));
-    const facts = yield* gatherEdit(deps, existing, input);
-    const { entity, snapshot, cashSnapshots } = facts;
+    const { facts, cashSnapshots } = yield* gatherEdit(deps, existing, input);
+    const { entity, snapshot } = facts;
     const response = yield* viewOf(deps, entity);
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response });
 

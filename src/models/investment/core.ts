@@ -17,11 +17,16 @@ const ASSET_LABEL_DESCRIPTION = 'EXCHANGE:SYMBOL';
 const NOTE_DESCRIPTION = 'Free-text note';
 const SPLIT_RATIO = 'Split ratio from:to';
 
-export const DIVIDEND_CATEGORY = 'Investments';
+export const INVESTMENTS_CATEGORY = 'Investments';
+export const DIVIDEND_CATEGORY = INVESTMENTS_CATEGORY;
 
-/** The unit price is keyed, and a shortfall reported, to this many decimals: finer than any currency, since a quote
- *  can carry more. Units themselves fold unrounded; a residue below 1e-9 counts as zero. */
-export const QUANTITY_DECIMALS = 8;
+/** Decimals of the unit price in an event's key and of a reported shortfall: finer than any currency. */
+export const TRADE_PRECISION_DECIMALS = 8;
+
+export const NO_TRADE_FIELDS = { fees: null, cashAccountId: null } as const;
+export const NO_SPLIT_FIELDS = { ratioFrom: null, ratioTo: null } as const;
+
+export const CASH_CURRENCY_NOTE = 'its currency must equal the asset currency';
 export const DIVIDEND_DESCRIPTION_PREFIX = 'Dividend';
 export const DIVIDEND_DESCRIPTION_DEFAULT = `${DIVIDEND_DESCRIPTION_PREFIX} ${ASSET_LABEL_DESCRIPTION}`;
 
@@ -86,8 +91,7 @@ const TRADE_ACCOUNT_DESCRIPTION = 'Name of the investment account that holds the
 const TRADE_ASSET_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" when ambiguous';
 const PRICE_DESCRIPTION = 'Price of one unit in the asset currency';
 const FEES_DESCRIPTION = 'Fees and taxes of the trade, in the asset currency; default 0';
-const CASH_ACCOUNT_DESCRIPTION =
-  'Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself';
+const CASH_ACCOUNT_DESCRIPTION = `Cash account the trade settles on (${CASH_CURRENCY_NOTE}); default: the investment account itself`;
 const RATIO_FROM_DESCRIPTION = `${SPLIT_RATIO} — units before the split, a positive integer (a 1:2 split doubles the units)`;
 const RATIO_TO_DESCRIPTION = `${SPLIT_RATIO} — units after the split, a positive integer`;
 
@@ -115,10 +119,7 @@ export const RecordSplitSchema = z.object({
 export type RecordSplitInput = z.infer<typeof RecordSplitSchema>;
 
 export const RecordDividendSchema = z.object({
-  cashAccount: z
-    .string()
-    .min(1)
-    .describe('Account the dividend was paid into (its currency must equal the asset currency)'),
+  cashAccount: z.string().min(1).describe(`Account the dividend was paid into (${CASH_CURRENCY_NOTE})`),
   asset: z.string().min(1).describe(TRADE_ASSET_DESCRIPTION),
   amount: Money.describe('Amount received, in full units of the asset currency'),
   date: IsoDate.describe('YYYY-MM-DD the dividend was paid'),
@@ -488,14 +489,17 @@ export type AccountConversion = { initialBalance: number; cashBeforeHoldings: nu
 
 export type AccountAfterDeletion = AccountConversion & { restored: boolean };
 
-export type TradeType = typeof InvestmentEventType.enum.buy | typeof InvestmentEventType.enum.sell;
-export const TRADE_TYPES: readonly TradeType[] = [InvestmentEventType.enum.buy, InvestmentEventType.enum.sell];
+const TradeTypeSchema = InvestmentEventType.extract(['buy', 'sell']);
+export type TradeType = z.infer<typeof TradeTypeSchema>;
+export const TRADE_TYPES = TradeTypeSchema.options;
 
 export type EventDraftFacts = {
   id: string;
   account: Pick<Account, 'id'>;
   asset: Pick<Asset, 'id'>;
 };
+
+export type TradeDraftFacts = EventDraftFacts & { cash: Pick<Account, 'id'> };
 
 export type CashAccountFacts = Pick<Account, 'id' | 'name' | 'type' | 'currency'>;
 
@@ -519,22 +523,23 @@ export type EventRule = readonly [
   refusal: (facts: RuleFacts) => InvestmentError,
 ];
 
-export type ResultParts = {
-  plan: EventPlan;
-  decimals: number;
-  settlement: {
-    account: Pick<Account, 'name'>;
-    asset: Pick<Asset, 'symbol' | 'exchange'>;
-    cash?: Pick<Account, 'name'>;
-  };
+export type ResultSettlement = {
+  account: Pick<Account, 'name'>;
+  asset: Pick<Asset, 'symbol' | 'exchange'>;
+  cash?: Pick<Account, 'name'>;
 };
+
+export type ResultParts = { plan: EventPlan; decimals: number; settlement: ResultSettlement };
+
+export type PersistedEvent = { id: string; created: boolean };
+
+export type PositionRef = Pick<TradeInput, 'account' | 'asset'>;
 
 export type PatchField = Exclude<keyof UpdateInvestmentEventInput, 'id'>;
 
-/** A buy, sell or split's accounts as the flow read them: each snapshot carries the version the write guards. */
-export type SplitSettlement = { account: AccountEntity; asset: Asset };
+export type Settlement = { account: AccountEntity; asset: Asset };
 
-export type Settlement = SplitSettlement & { cash: AccountEntity };
+export type TradeSettlement = Settlement & { cash: AccountEntity };
 
 export type EditFacts = {
   entity: InvestmentEventEntity;
@@ -542,10 +547,9 @@ export type EditFacts = {
   asset: Asset;
   events: readonly InvestmentEvent[];
   cash: AccountEntity | undefined;
-  cashSnapshots: AccountEntity[];
 };
 
-export type Decision = { plan: EventPlan; decimals: number; settlement: SplitSettlement & { cash?: AccountEntity } };
+export type Decision = { plan: EventPlan; decimals: number; settlement: Settlement & { cash?: AccountEntity } };
 
 export type DeletionFacts = {
   event: InvestmentEvent;
@@ -554,4 +558,4 @@ export type DeletionFacts = {
   asset: Pick<Asset, 'symbol' | 'exchange'>;
 };
 
-export type DeletionPlan = { timeline: Timeline; after: AccountAfterDeletion };
+export type DeletionPlan = { after: AccountAfterDeletion };

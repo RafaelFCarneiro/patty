@@ -24,6 +24,7 @@ import {
   GetPortfolioSchema,
   ListInvestmentEventsSchema,
   OpenPositionSchema,
+  CASH_CURRENCY_NOTE,
   DIVIDEND_CATEGORY,
   DIVIDEND_DESCRIPTION_DEFAULT,
   RecordDividendSchema,
@@ -190,8 +191,8 @@ const deleteInvestmentEventTool = defineTool({
 });
 
 const TRADE_NOTE =
-  'The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); its ' +
-  'currency must equal the asset currency. The cash leg lives on the event, not in transactions: spending ' +
+  'The trade settles on `cashAccount` (default: the investment account itself, which then holds broker cash); ' +
+  `${CASH_CURRENCY_NOTE}. The cash leg lives on the event, not in transactions: spending ` +
   `summaries, budgets and correlations never see it, while ${T.get_account_balances} does. The position is the fold ` +
   'of its events in date order (same day: opening, split, buy, sell), at average cost. Idempotent on account, ' +
   'asset, type, date, quantity, price and `discriminator` (fees and the cash account are not part of it): a ' +
@@ -260,7 +261,8 @@ const recordDividendTool = defineTool({
     description:
       'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
       `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
-      `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. It counts in cash flow and spending summaries. The ` +
+      `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. ` +
+      'It counts in cash flow and spending summaries. The ' +
       'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
       '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
       'same day stay apart, a replay returns the stored transaction with created: false.',

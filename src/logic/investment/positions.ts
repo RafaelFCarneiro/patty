@@ -1,7 +1,7 @@
 import * as R from 'remeda';
 import {
   InvestmentEventType,
-  QUANTITY_DECIMALS,
+  TRADE_PRECISION_DECIMALS,
   type InvestmentEvent,
   type Position,
   type PositionState,
@@ -15,7 +15,7 @@ const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
 const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null };
 
-const QUANTITY_EPSILON = 10 ** -(QUANTITY_DECIMALS + 1);
+const QUANTITY_EPSILON = 10 ** -(TRADE_PRECISION_DECIMALS + 1);
 
 /** The order of events that share a date: a same-day sell sees that day's buys, a same-day buy sees the split. */
 const SAME_DATE_ORDER = {
@@ -62,16 +62,18 @@ const applyEvent = (state: PositionState, event: InvestmentEvent): PositionState
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: sellLeg(event) - event.quantity * state.avgCost } : {};
 
-const firstShortfall = (timeline: Walk, state: PositionState, event: InvestmentEvent): Timeline['shortfall'] =>
-  timeline.shortfall ??
-  (state.quantity < 0 ? { date: event.date, quantity: roundToDecimals(-state.quantity, QUANTITY_DECIMALS) } : null);
+const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent): Walk['shortfall'] =>
+  walk.shortfall ??
+  (state.quantity < 0
+    ? { date: event.date, quantity: roundToDecimals(-state.quantity, TRADE_PRECISION_DECIMALS) }
+    : null);
 
-const advance = (timeline: Walk, event: InvestmentEvent): Walk => {
-  const state = applyEvent(timeline.state, event);
+const advance = (walk: Walk, event: InvestmentEvent): Walk => {
+  const state = applyEvent(walk.state, event);
   return {
     state,
-    realized: { ...timeline.realized, ...realizedBy(timeline.state, event) },
-    shortfall: firstShortfall(timeline, state, event),
+    realized: { ...walk.realized, ...realizedBy(walk.state, event) },
+    shortfall: firstShortfall(walk, state, event),
   };
 };
 

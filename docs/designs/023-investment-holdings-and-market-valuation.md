@@ -160,9 +160,8 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   workflow whose inputs (`remainingCash`) a dashboard has no way to know. So do `register_asset` and
   `set_asset_prices`: assets and prices are shared reference data, written by the agent's quote refresh, not by a
   tenant dashboard (only `GET /api/assets` exists). Assets are a shared catalog (`register_asset` renames
-  idempotently, so there is no update or delete) and prices are append-only history. The accounts dashboard
-  already listens to
-  the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
+  idempotently, so there is no update or delete) and prices are append-only history. The accounts dashboard already
+  listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
 - **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
   on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`
   changes shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and
