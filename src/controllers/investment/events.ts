@@ -26,6 +26,8 @@ import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
 import * as investmentEvents from '../../logic/investment/events.js';
+import * as positions from '../../logic/investment/positions.js';
+import * as valuation from '../../logic/investment/valuation.js';
 import * as opening from '../../logic/investment/opening.js';
 import * as trades from '../../logic/investment/trades.js';
 import * as legs from '../../logic/investment/legs.js';
@@ -33,21 +35,23 @@ import { movementsOf } from '../account/account.js';
 
 const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: AccountEntity, asset: Asset) => {
   const today = toIsoDate(deps.clock());
-  const [existing, prices, decimals, accountDecimals, settlement, transactions] = await Promise.all([
+  const [existing, assetEvents, prices, decimals, accountDecimals, settlement, transactions] = await Promise.all([
     deps.investments.list({ accountId: account.id, assetId: asset.id }),
+    deps.investments.list({ assetId: asset.id }),
     deps.assetPrices.latest(),
     resolveDecimals(deps, asset.currency),
     resolveDecimals(deps, account.currency),
     movementsOf(deps, account.id, today),
     deps.accounts.countEffectiveTransactions(account.id),
   ]);
+  const openingSplits = positions.splitsByAsset(R.filter(assetEvents, positions.countsToday(input.date ?? today)));
   return {
     id: deps.newId(),
     today,
     input,
     account,
     asset,
-    price: assetRules.latestPrice(prices, asset.id),
+    price: valuation.adjustedQuote(assetRules.latestPrice(prices, asset.id), openingSplits[asset.id]),
     existingOpening: R.find(existing, investmentEvents.isOpening),
     events: existing,
     decimals,

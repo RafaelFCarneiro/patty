@@ -123,7 +123,7 @@ export const value = (facts: PositionFacts, context: ValuationContext): Position
   };
 };
 
-const adjustedQuote = (
+export const adjustedQuote = (
   quote: AssetPrice | undefined,
   splits: readonly InvestmentEvent[] = [],
 ): AssetPrice | undefined => {

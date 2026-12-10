@@ -73,7 +73,9 @@ export const OpenPositionSchema = z.object({
     .number()
     .nonnegative()
     .optional()
-    .describe(`${AVG_COST_DESCRIPTION}; omit to start P&L from the latest price (a warning says so)`),
+    .describe(
+      `${AVG_COST_DESCRIPTION}; omit to start P&L from the latest price, split-adjusted to the opening date (a warning says so)`,
+    ),
   date: IsoDate.optional().describe(REFERENCE_DATE_DESCRIPTION),
   remainingCash: z
     .number()

@@ -367,6 +367,21 @@ describe('a quote before a split prices the units after it (Feature Design 023 Â
     ]);
   });
 
+  it('applies equivalent split ratios from two accounts once', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 8, date: '2026-11-01' }),
+        { ...splitWorld.events[1]!, id: 'b-split', accountId: 'acc-b', ratioFrom: 2, ratioTo: 4 },
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.price)).toEqual([10, 10]);
+  });
+
   it('adds the same holdings to the net worth', async () => {
     const result = (await getAccountBalances(investmentDeps(splitWorld)))._unsafeUnwrap();
     expect(result.consolidatedNetWorth.holdings?.value).toBe(1000);

@@ -278,6 +278,11 @@ describe('positions.splitsByAsset — each split of an asset, once across accoun
     expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a']);
   });
 
+  it('counts equivalent ratios on one date once', () => {
+    const grouped = positions.splitsByAsset([split('a'), split('b', { ratioFrom: 2, ratioTo: 4 })]);
+    expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a']);
+  });
+
   it('keeps the same ratio on another date, or another ratio on the same date', () => {
     const grouped = positions.splitsByAsset([
       split('a'),

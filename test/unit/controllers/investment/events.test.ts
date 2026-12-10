@@ -197,6 +197,46 @@ describe('openPosition', () => {
     expect(response.warnings[0]).toContain('P&L for NYSE:NU starts at the latest price (13.2');
   });
 
+  describe('with a split recorded in another account', () => {
+    const split = eventEntity({
+      id: 'other-split',
+      accountId: 'acc-other',
+      type: InvestmentEventType.enum.split,
+      date: '2026-11-10',
+      ratioFrom: 1,
+      ratioTo: 2,
+      quantity: 1,
+      unitCost: 0,
+    });
+    const quoted = () =>
+      investmentDeps({
+        ...world,
+        events: [split],
+        prices: [{ ...priceOf(nuAsset(), 20, '2026-11-05T12:00:00.000Z'), version: 0 }],
+      });
+    const open = async (input: Record<string, unknown>) =>
+      decidedWith(
+        openPosition(quoted(), { account: OPEN.account, asset: 'NU', quantity: 10, ...input }),
+        stored('event-new'),
+      );
+
+    it('defaults the cost to the quote adjusted by that split, and the warning shows the price used', async () => {
+      const { persist, response } = await open({});
+      expect(persist[1]).toMatchObject({ model: { unitCost: 10 } });
+      expect(response.warnings[0]).toContain('starts at the latest price (10 as of');
+    });
+
+    it('leaves an explicit average cost untouched', async () => {
+      const { persist } = await open({ avgCost: 8 });
+      expect(persist[1]).toMatchObject({ model: { unitCost: 8 } });
+    });
+
+    it('does not apply a split dated after the opening date', async () => {
+      const { persist } = await open({ date: '2026-11-08' });
+      expect(persist[1]).toMatchObject({ model: { unitCost: 20 } });
+    });
+  });
+
   it('answers from the outcome: the stored event’s id, created true for a new opening', async () => {
     const { response } = await decidedWith(openPosition(investmentDeps(world), OPEN), stored('event-new'));
     expect(response).toMatchObject({ id: 'event-new', created: true });

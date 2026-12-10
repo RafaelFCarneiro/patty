@@ -1620,7 +1620,7 @@
     {
       "name": "open_position",
       "title": "Open position",
-      "description": "Convert a static investment account into a holding: record the quantity of an asset held in an investment account, at an average cost (default: the latest price, with a warning that P&L starts there; with no price either the call is refused — set a price or give avgCost). `remainingCash` (default 0) is the account's cash balance AFTER the conversion: the account's starting balance is set in the SAME write so that balance equals it, whatever activity the account already has (existing transactions are offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market moves (e.g. \"Rendimentos\" adjustments) BEFORE converting: they are not money and would stay in cash-flow reports. The account remembers its earlier starting balance, which comes back with its last event. One opening per account and asset (enforced by the database): edit it with update_investment_event. Not a transaction — nothing here touches spending summaries. Positions are derived from events, never stored; read them with get_portfolio.",
+      "description": "Convert a static investment account into a holding: record the quantity of an asset held in an investment account, at an average cost (default: the latest price, split-adjusted to the opening date, with a warning that P&L starts there; with no price either the call is refused — set a price or give avgCost). `remainingCash` (default 0) is the account's cash balance AFTER the conversion: the account's starting balance is set in the SAME write so that balance equals it, whatever activity the account already has (existing transactions are offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market moves (e.g. \"Rendimentos\" adjustments) BEFORE converting: they are not money and would stay in cash-flow reports. The account remembers its earlier starting balance, which comes back with its last event. One opening per account and asset (enforced by the database): edit it with update_investment_event. Not a transaction — nothing here touches spending summaries. Positions are derived from events, never stored; read them with get_portfolio.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1640,7 +1640,7 @@
             "description": "Units held; fractional shares allowed"
           },
           "avgCost": {
-            "description": "Average cost of one unit in the asset currency; omit to start P&L from the latest price (a warning says so)",
+            "description": "Average cost of one unit in the asset currency; omit to start P&L from the latest price, split-adjusted to the opening date (a warning says so)",
             "type": "number",
             "minimum": 0
           },

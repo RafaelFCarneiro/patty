@@ -106,7 +106,8 @@ redemption a `sell` (realized P&L included). A valuation update is a price, so i
 ### 7. Moving existing accounts
 
 `open_position` converts an account: the agent gives asset and quantity (and average cost, defaulting to the current
-price when unknown, with a warning that P&L starts from there). `remainingCash` (default 0) is the account's cash
+price when unknown, adjusted by the asset's splits dated after the quote and up to the opening's date, with a
+warning that P&L starts from there). `remainingCash` (default 0) is the account's cash
 balance **after** the conversion: the account's `initialBalance` is set to `remainingCash` minus the net movement of
 the transactions the account already has (income − expenses ± transfers), **in the same batch**, so the computed
 balance equals `remainingCash` and the old static value and the new holdings are never counted together. Existing

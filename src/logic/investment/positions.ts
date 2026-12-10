@@ -97,8 +97,13 @@ export const fold = (events: readonly InvestmentEvent[]): PositionState => timel
 
 const positionKeyOf = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
 
-const splitKeyOf = (event: InvestmentEvent): string =>
-  JSON.stringify([event.assetId, event.date, event.ratioFrom, event.ratioTo]);
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+const splitKeyOf = (event: InvestmentEvent): string => {
+  const [from, to] = [event.ratioFrom ?? 1, event.ratioTo ?? 1];
+  const divisor = gcd(from, to);
+  return JSON.stringify([event.assetId, event.date, from / divisor, to / divisor]);
+};
 
 const toPosition = (events: readonly [InvestmentEvent, ...InvestmentEvent[]]): Position => ({
   accountId: events[0].accountId,
