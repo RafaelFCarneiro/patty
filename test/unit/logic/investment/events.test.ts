@@ -119,3 +119,20 @@ describe('events: the fields each type stores', () => {
     });
   });
 });
+
+describe('events: views and account writes', () => {
+  const cash = investmentAccount({ id: 'acc-cash', name: 'Cash' });
+  const bought = openingEvent({ id: 'b', type: InvestmentEventType.enum.buy, cashAccountId: 'acc-cash' });
+
+  it('joins events to their account, asset and cash account, and drops an event whose account or asset is gone', () => {
+    const orphan = openingEvent({ id: 'o', assetId: 'gone' });
+    const shown = investmentEvents.views([bought, orphan], [investmentAccount(), cash], [nuAsset()]);
+    expect(shown.map((v) => [v.id, v.cashAccount])).toEqual([['b', 'Cash']]);
+  });
+
+  it('writes each account once, skipping the absent ones', () => {
+    const snapshot = { ...investmentAccount(), version: 1 };
+    const writes = investmentEvents.accountWrites([snapshot, undefined, snapshot, { ...cash, version: 2 }]);
+    expect(writes).toHaveLength(2);
+  });
+});

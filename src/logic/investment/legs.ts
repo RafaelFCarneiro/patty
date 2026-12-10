@@ -29,3 +29,12 @@ export const through = (trades: readonly InvestmentEvent[], date: string): Trade
 /** The net cash the legs dated after `today` and through `horizon` will still move. */
 export const ahead = (trades: readonly InvestmentEvent[], today: string, horizon: string): number =>
   legsNet(through(trades, horizon)) - legsNet(through(trades, today));
+
+/** The cash accounts a write reads for the version it guards: each id once, never the investment account itself. */
+export const cashAccountIds = (investmentAccountId: string, ids: ReadonlyArray<string | null | undefined>): string[] =>
+  R.pipe(
+    ids,
+    R.filter(R.isNonNullish),
+    R.filter((id) => id !== investmentAccountId),
+    R.unique(),
+  );

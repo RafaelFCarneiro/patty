@@ -13,7 +13,8 @@ import {
   withTypeLabel,
 } from '../../logic/account.js';
 import { computeBalance, computeProjectedBalance } from '../../logic/balance.js';
-import { toIsoDate } from '../../logic/period.js';
+import { latestDate, toIsoDate } from '../../logic/period.js';
+import * as legs from '../../logic/investment/legs.js';
 import { consolidateNetWorth, valueAccount } from '../../logic/currency-rate.js';
 import * as persistence from '../../logic/persistence.js';
 import { resolveByName } from '../../logic/resolve.js';
@@ -27,6 +28,7 @@ import {
   type AccountSnapshots,
   type BalancesAndHoldings,
   type CreateAccount,
+  type CashMovements,
   type EffectiveBalance,
   type UpdateAccount,
 } from '../../models/account.js';
@@ -34,7 +36,6 @@ import { notFound } from '../../models/error.js';
 import type { ValuationContext } from '../../models/investment/core.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { Remedy } from '../../models/remedy.js';
-import { movementsOf } from '../investment/legs.js';
 import type { Deps } from '../deps.js';
 import { valueHoldings } from '../investment/portfolio.js';
 import { resolveAccountRef, resolutionToResult } from '../resolve.js';
@@ -71,6 +72,22 @@ const projectedOf = async (
     await deps.transactions.pendingBalanceParts(accountId, projectedAsOf),
     effective.legsAhead,
   );
+
+/** What moved an account's cash through `today` (its transactions and the legs of the trades that settle on it),
+ *  and the net the legs dated after `today` and through `until` will still move. */
+export const movementsOf = async (
+  deps: Deps,
+  accountId: string,
+  today: string,
+  until: string = today,
+): Promise<CashMovements> => {
+  const horizon = latestDate(today, until);
+  const [parts, settling] = await Promise.all([
+    deps.accounts.balanceParts(accountId),
+    deps.investments.tradesSettlingOn(accountId, horizon),
+  ]);
+  return { movements: { ...parts, ...legs.through(settling, today) }, legsAhead: legs.ahead(settling, today, horizon) };
+};
 
 const balanceOf = async (deps: Deps, account: Account, projectedAsOf?: string): Promise<AccountBalance> => {
   const today = toIsoDate(deps.clock());

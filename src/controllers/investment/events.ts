@@ -7,7 +7,6 @@ import * as persistence from '../../logic/persistence.js';
 import { toIsoDate } from '../../logic/period.js';
 import type { Account, AccountEntity } from '../../models/account.js';
 import type { Asset } from '../../models/investment/asset.js';
-import { notFound } from '../../models/error.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
   investmentErrors,
@@ -24,13 +23,19 @@ import {
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
-import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
+import {
+  resolveAccountRef,
+  resolveAccountSnapshot,
+  resolveAsset,
+  resolveAssetRef,
+  resolveDecimals,
+} from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
 import * as investmentEvents from '../../logic/investment/events.js';
 import * as opening from '../../logic/investment/opening.js';
 import * as trades from '../../logic/investment/trades.js';
-import { movementsOf } from './legs.js';
-import { loadAccountSnapshot, readCashSnapshot, touchAccount, touchAccounts, viewsOf } from './shared.js';
+import * as legs from '../../logic/investment/legs.js';
+import { movementsOf } from '../account/account.js';
 
 const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: AccountEntity, asset: Asset) => {
   const today = toIsoDate(deps.clock());
@@ -57,8 +62,10 @@ const gatherOpening = async (deps: Deps, input: OpenPositionInput, account: Acco
   };
 };
 
-const holdingsWrite = (snapshot: AccountEntity, plan: OpeningPlan): Persistable =>
-  touchAccount({ ...snapshot, initialBalance: plan.initialBalance, cashBeforeHoldings: plan.cashBeforeHoldings });
+const holdingsWrite = (snapshot: AccountEntity, plan: OpeningPlan): Persistable[] =>
+  investmentEvents.accountWrites([
+    { ...snapshot, initialBalance: plan.initialBalance, cashBeforeHoldings: plan.cashBeforeHoldings },
+  ]);
 
 export const openPosition = (
   deps: Deps,
@@ -67,7 +74,7 @@ export const openPosition = (
   safeTry(async function* () {
     const resolved = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const snapshot = yield* loadAccountSnapshot(deps, resolved.id);
+    const snapshot = yield* resolveAccountSnapshot(deps, resolved.id);
     const facts = await gatherOpening(deps, input, snapshot, asset);
     const plan = yield* opening.plan(facts);
     const event = persistence.insert({
@@ -80,7 +87,7 @@ export const openPosition = (
       plan.recordedBefore
         ? { persist: [], response: planned }
         : {
-            persist: [holdingsWrite(snapshot, plan), event],
+            persist: [...holdingsWrite(snapshot, plan), event],
             response: (outcomes: PersistOutcome[]) =>
               opening.resolveResponse(planned, persistence.outcomeFor(INVESTMENT_EVENT_ENTITY_TAG, outcomes)),
           },
@@ -95,20 +102,16 @@ export const listInvestmentEvents = (
     const account = input.account ? yield* resolveAccountRef(deps, input.account) : undefined;
     const asset = input.asset ? yield* resolveAssetRef(deps, input.asset) : undefined;
     const events = await deps.investments.list({ accountId: account?.id, assetId: asset?.id });
-    return ok(await viewsOf(deps, events));
+    const [accounts, assets] = await Promise.all([deps.accounts.list(), deps.assets.list()]);
+    return ok(investmentEvents.views(events, accounts, assets));
   });
-
-const holdingAsset = (deps: Deps, assetId: string): ResultAsync<Asset, AppError> =>
-  ResultAsync.fromSafePromise(deps.assets.findById(assetId)).andThen((asset) =>
-    okOr(asset, notFound('asset', assetId, [])),
-  );
 
 const patchedCash = (deps: Deps, patch: UpdateInvestmentEventInput): ResultAsync<Account | undefined, AppError> =>
   patch.cashAccount ? resolveAccountRef(deps, patch.cashAccount) : okAsync(undefined);
 
 const viewOf = (deps: Deps, event: InvestmentEvent): ResultAsync<InvestmentEventView, AppError> =>
-  ResultAsync.fromSafePromise(viewsOf(deps, [event])).andThen(([view]) =>
-    okOr(view, investmentErrors.unknownEvent(event.id)),
+  ResultAsync.fromSafePromise(Promise.all([deps.accounts.list(), deps.assets.list()])).andThen(([accounts, assets]) =>
+    okOr(investmentEvents.views([event], accounts, assets)[0], investmentErrors.unknownEvent(event.id)),
   );
 
 const cashSnapshotsOf = (
@@ -116,9 +119,7 @@ const cashSnapshotsOf = (
   accountId: string,
   cashAccountIds: ReadonlyArray<string | null>,
 ): ResultAsync<AccountEntity[], AppError> =>
-  ResultAsync.combine(R.map(R.unique(cashAccountIds), (id) => readCashSnapshot(deps, accountId, id))).map(
-    R.filter(R.isNonNullish),
-  );
+  ResultAsync.combine(R.map(legs.cashAccountIds(accountId, cashAccountIds), (id) => resolveAccountSnapshot(deps, id)));
 
 const gatherEdit = (
   deps: Deps,
@@ -127,12 +128,12 @@ const gatherEdit = (
 ): ResultAsync<EditGather, AppError> =>
   safeTry(async function* () {
     const entity = investmentEvents.mergePatch(existing, input, yield* patchedCash(deps, input));
-    const snapshot = yield* loadAccountSnapshot(deps, entity.accountId);
+    const snapshot = yield* resolveAccountSnapshot(deps, entity.accountId);
     const cashSnapshots = yield* cashSnapshotsOf(deps, entity.accountId, [
       existing.cashAccountId,
       entity.cashAccountId,
     ]);
-    const asset = yield* holdingAsset(deps, entity.assetId);
+    const asset = yield* resolveAsset(deps, entity.assetId);
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
     return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots });
@@ -153,7 +154,7 @@ export const updateInvestmentEvent = (
 
     yield* trades.decideEdit(facts);
     const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
-    return ok({ persist: [...touchAccounts([snapshot, ...cashSnapshots]), update], response });
+    return ok({ persist: [...investmentEvents.accountWrites([snapshot, ...cashSnapshots]), update], response });
   });
 
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
@@ -164,19 +165,18 @@ const removeEvent = (
   event: InvestmentEventEntity,
 ): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
   safeTry(async function* () {
-    const account = yield* loadAccountSnapshot(deps, event.accountId);
+    const account = yield* resolveAccountSnapshot(deps, event.accountId);
     const cashSnapshots = yield* cashSnapshotsOf(deps, event.accountId, [event.cashAccountId]);
-    const asset = yield* holdingAsset(deps, event.assetId);
+    const asset = yield* resolveAsset(deps, event.assetId);
     const onAccount = await deps.investments.list({ accountId: event.accountId });
     const { after } = yield* trades.decideDeletion({ event, account, events: onAccount, asset });
-    const update = touchAccount({
-      ...account,
-      initialBalance: after.initialBalance,
-      cashBeforeHoldings: after.cashBeforeHoldings,
-    });
+    const update = investmentEvents.accountWrites([
+      { ...account, initialBalance: after.initialBalance, cashBeforeHoldings: after.cashBeforeHoldings },
+      ...cashSnapshots,
+    ]);
     const restoredCash = after.restored ? { account: account.name, initialBalance: after.initialBalance } : undefined;
     return ok({
-      persist: [update, ...touchAccounts(cashSnapshots), deletionOf(event)],
+      persist: [...update, deletionOf(event)],
       response: { deleted: true, restoredCash },
     });
   });

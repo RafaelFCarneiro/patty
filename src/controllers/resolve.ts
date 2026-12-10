@@ -7,7 +7,7 @@ import { normalizeMerchant } from '../logic/merchant.js';
 import { decimalsLookup } from '../logic/money.js';
 import { resolveByName, resolveByNames } from '../logic/resolve.js';
 import { resolveTagIds, resolveTagNames, tagSetPersistable } from '../logic/tag.js';
-import type { Account } from '../models/account.js';
+import type { Account, AccountEntity } from '../models/account.js';
 import type { Asset } from '../models/investment/asset.js';
 import type { Category, SubCategory } from '../models/category.js';
 import type { CreditCard } from '../models/credit-card.js';
@@ -37,6 +37,16 @@ export const resolveAccountRef = (deps: Deps, name: string): ResultAsync<Account
 export const resolveAssetRef = (deps: Deps, ref: string): ResultAsync<Asset, AppError> =>
   ResultAsync.fromSafePromise(deps.assets.list()).andThen((assets) =>
     resolutionToResult(assetRules.resolve(assets, ref), 'asset'),
+  );
+
+export const resolveAsset = (deps: Deps, assetId: string): ResultAsync<Asset, AppError> =>
+  ResultAsync.fromSafePromise(deps.assets.findById(assetId)).andThen((asset) =>
+    okOr(asset, notFound('asset', assetId, [])),
+  );
+
+export const resolveAccountSnapshot = (deps: Deps, accountId: string): ResultAsync<AccountEntity, AppError> =>
+  ResultAsync.fromSafePromise(deps.accounts.findRawById(accountId)).andThen((snapshot) =>
+    okOr(snapshot, notFound('account', accountId, [])),
   );
 
 export const resolveCategoryRef = (deps: Deps, name: string): ResultAsync<Category, AppError> =>

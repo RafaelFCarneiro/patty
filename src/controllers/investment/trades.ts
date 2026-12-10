@@ -2,6 +2,8 @@ import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
 import type { FlowOutcome, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import * as persistence from '../../logic/persistence.js';
+import * as investmentEvents from '../../logic/investment/events.js';
+import * as legs from '../../logic/investment/legs.js';
 import * as trades from '../../logic/investment/trades.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
@@ -19,14 +21,13 @@ import {
   type TradeType,
 } from '../../models/investment/core.js';
 import type { Deps } from '../deps.js';
-import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
-import { loadAccountSnapshot, readCashSnapshot, touchAccounts } from './shared.js';
+import { resolveAccountRef, resolveAccountSnapshot, resolveAssetRef, resolveDecimals } from '../resolve.js';
 
 const resolveSettlement = (deps: Deps, input: PositionRef): ResultAsync<Settlement, AppError> =>
   safeTry(async function* () {
     const ref = yield* resolveAccountRef(deps, input.account);
     const asset = yield* resolveAssetRef(deps, input.asset);
-    const account = yield* loadAccountSnapshot(deps, ref.id);
+    const account = yield* resolveAccountSnapshot(deps, ref.id);
     return ok({ account, asset });
   });
 
@@ -34,7 +35,8 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
   safeTry(async function* () {
     const { account, asset } = yield* resolveSettlement(deps, input);
     const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;
-    const cash = (yield* readCashSnapshot(deps, account.id, cashRef?.id)) ?? account;
+    const [cashId] = legs.cashAccountIds(account.id, [cashRef?.id]);
+    const cash = cashId ? yield* resolveAccountSnapshot(deps, cashId) : account;
     return ok({ account, asset, cash });
   });
 
@@ -48,7 +50,7 @@ const settledAs = (
     ? okAsync(settlement)
     : event.cashAccountId === null
       ? okAsync({ ...settlement, cash: undefined })
-      : loadAccountSnapshot(deps, event.cashAccountId).map((cash) => ({ ...settlement, cash }));
+      : resolveAccountSnapshot(deps, event.cashAccountId).map((cash) => ({ ...settlement, cash }));
 
 const gatherAndDecide = (
   deps: Deps,
@@ -80,7 +82,7 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
   plan.created
     ? {
         persist: [
-          ...touchAccounts([settlement.account, settlement.cash]),
+          ...investmentEvents.accountWrites([settlement.account, settlement.cash]),
           persistence.insert({
             entity: INVESTMENT_EVENT_ENTITY_TAG,
             model: plan.event,

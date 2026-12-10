@@ -6,6 +6,7 @@ import { assertNonCreditType, guardTransferMutability, isAccountOwnedType } from
 import { resolveCurrency } from '../../logic/money.js';
 import { resolveMerchantCorrection, withMerchant, withMerchantLearning } from '../../logic/merchant.js';
 import * as persistence from '../../logic/persistence.js';
+import { guardCash } from '../../logic/investment/trades.js';
 import { toIsoDate } from '../../logic/period.js';
 import { overlayResolvedTags } from '../../logic/tag.js';
 import {
@@ -40,10 +41,10 @@ import {
 } from '../../models/transaction.js';
 import { Remedy } from '../../models/remedy.js';
 import type { Deps } from '../deps.js';
-import { guardDividendCash } from '../investment/shared.js';
 import {
   matchCandidatesFor,
   resolveAccountRef,
+  resolveAsset,
   resolveDecimals,
   resolveLegAccounts,
   resolveTagLinks,
@@ -177,7 +178,8 @@ export const updateAccountTransaction = (
 
     const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
     if (existing.assetId && account && account.id !== existing.accountId) {
-      yield* guardDividendCash(deps, account, existing.assetId);
+      const asset = yield* resolveAsset(deps, existing.assetId);
+      yield* guardCash(account, asset);
     }
     const entity = mergePatch(existing, input, categorySelection, { account });
 

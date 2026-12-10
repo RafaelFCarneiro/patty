@@ -1,6 +1,6 @@
-import type { PersistOutcome } from '@rfc0/effect-runner';
+import type { Persistable, PersistOutcome } from '@rfc0/effect-runner';
 import * as R from 'remeda';
-import type { Account } from '../../models/account.js';
+import { ACCOUNT_ENTITY_TAG, type Account, type AccountEntity } from '../../models/account.js';
 import { Id } from '../../models/id.js';
 import type { Asset } from '../../models/investment/asset.js';
 import {
@@ -8,11 +8,13 @@ import {
   UpdateInvestmentEventSchema,
   type InvestmentEvent,
   type InvestmentEventEntity,
+  type EventRow,
   type InvestmentEventView,
   type PersistedEvent,
   type PatchField,
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
+import * as persistence from '../persistence.js';
 import * as assetRules from './asset.js';
 
 export const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.type === InvestmentEventType.enum.split;
@@ -92,3 +94,38 @@ export const persisted = (outcome: PersistOutcome): PersistedEvent => ({
   id: Id.parse(outcome.read),
   created: outcome.applied,
 });
+
+/** Every investment event write also writes the accounts it settles on, each once: two writes on one account conflict
+ *  and the later retries. */
+export const accountWrites = (snapshots: ReadonlyArray<AccountEntity | undefined>): Persistable[] =>
+  R.pipe(
+    snapshots,
+    R.filter(R.isNonNullish),
+    R.uniqueBy((snapshot) => snapshot.id),
+    R.map((snapshot) => persistence.update({ entity: ACCOUNT_ENTITY_TAG, model: snapshot })),
+  );
+
+const isDisplayable = (row: EventRow): row is { event: InvestmentEvent; account: Account; asset: Asset } =>
+  row.account !== undefined && row.asset !== undefined;
+
+export const views = (
+  events: readonly InvestmentEvent[],
+  accounts: readonly Account[],
+  assets: readonly Asset[],
+): InvestmentEventView[] => {
+  const accountById = R.indexBy(accounts, (account) => account.id);
+  const assetById = R.indexBy(assets, (asset) => asset.id);
+  return R.pipe(
+    events,
+    R.map((event) => ({ event, account: accountById[event.accountId], asset: assetById[event.assetId] })),
+    R.filter(isDisplayable),
+    R.map((row) =>
+      view(
+        row.event,
+        row.account,
+        row.asset,
+        row.event.cashAccountId === null ? undefined : accountById[row.event.cashAccountId],
+      ),
+    ),
+  );
+};

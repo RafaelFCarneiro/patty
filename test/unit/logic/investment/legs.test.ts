@@ -50,3 +50,9 @@ describe('ahead — the net still to move after today, through a horizon', () =>
     expect(legs.ahead(trades, '2026-11-18', '2026-12-31')).toBe(-104);
   });
 });
+
+describe('cashAccountIds — the cash accounts a write reads for their version', () => {
+  it('keeps each id once and drops the absent ones and the investment account itself', () => {
+    expect(legs.cashAccountIds('inv', ['c1', null, undefined, 'inv', 'c1', 'c2'])).toEqual(['c1', 'c2']);
+  });
+});
