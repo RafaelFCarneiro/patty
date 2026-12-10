@@ -397,3 +397,38 @@ describe('a trade settling on another account guards that account too (Feature D
     expect(await balanceOf('Race MVY')).toBe(480);
   });
 });
+
+describe('a replay answers from reads the account version still vouches for (Feature Design 023 §7)', () => {
+  it('a sell committed between the snapshot and the events reads is answered after a re-run, as stored', async () => {
+    await createAccount('acc-race-replay', 'Race Replay', 'investment', 1000);
+    (await buy(scoped.deps, trade('Race Replay', '2026-09-01', 10)))._unsafeUnwrap();
+    const selling = { ...trade('Race Replay', '2026-09-02', 4), price: 12 };
+    const rival = staleReadOf('acc-race-replay', async () => {
+      (await sell(scoped.deps, selling))._unsafeUnwrap();
+    });
+
+    const replay = (await sell(rival.deps, selling))._unsafeUnwrap();
+
+    expect(rival.reads()).toBe(2);
+    expect(replay).toMatchObject({ created: false, realizedPnl: 8, position: { quantity: 6 } });
+    expect(await sellsOf('acc-race-replay')).toHaveLength(1);
+  });
+
+  it('an opening that commits between the snapshot read and the events read is answered after a re-run', async () => {
+    await createAccount('acc-race-open', 'Race Open', 'investment', 500);
+    const opening = { account: 'Race Open', asset: 'RCE', quantity: 2, avgCost: 10, remainingCash: 100 };
+    const open = (deps: Deps) =>
+      scoped.runEffects(() =>
+        openPosition(deps, opening).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb),
+      );
+    const rival = staleReadOf('acc-race-open', async () => {
+      (await open(scoped.deps))._unsafeUnwrap();
+    });
+
+    const replay = (await open(rival.deps))._unsafeUnwrap();
+
+    expect(rival.reads()).toBe(2);
+    expect(replay.created).toBe(false);
+    expect(await scoped.deps.investments.list({ accountId: 'acc-race-open' })).toHaveLength(1);
+  });
+});

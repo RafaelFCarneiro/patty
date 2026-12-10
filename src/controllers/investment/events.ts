@@ -13,7 +13,6 @@ import {
   type DeleteInvestmentEventInput,
   type DeleteInvestmentEventResult,
   type EditGather,
-  type InvestmentEvent,
   type InvestmentEventEntity,
   type InvestmentEventView,
   type ListInvestmentEventsInput,
@@ -85,7 +84,7 @@ export const openPosition = (
     const planned = opening.result(plan, snapshot, asset, facts.decimals);
     return ok(
       plan.recordedBefore
-        ? { persist: [], response: planned }
+        ? { persist: investmentEvents.replayChecks(snapshot), response: planned }
         : {
             persist: [...holdingsWrite(snapshot, plan), event],
             response: (outcomes: PersistOutcome[]) =>
@@ -109,11 +108,6 @@ export const listInvestmentEvents = (
 const patchedCash = (deps: Deps, patch: UpdateInvestmentEventInput): ResultAsync<Account | undefined, AppError> =>
   patch.cashAccount ? resolveAccountRef(deps, patch.cashAccount) : okAsync(undefined);
 
-const viewOf = (deps: Deps, event: InvestmentEvent): ResultAsync<InvestmentEventView, AppError> =>
-  ResultAsync.fromSafePromise(Promise.all([deps.accounts.list(), deps.assets.list()])).andThen(([accounts, assets]) =>
-    okOr(investmentEvents.views([event], accounts, assets)[0], investmentErrors.unknownEvent(event.id)),
-  );
-
 const cashSnapshotsOf = (
   deps: Deps,
   accountId: string,
@@ -136,7 +130,8 @@ const gatherEdit = (
     const asset = yield* resolveAsset(deps, entity.assetId);
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
-    return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots });
+    const [accounts, assets] = await Promise.all([deps.accounts.list(), deps.assets.list()]);
+    return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots, accounts, assets });
   });
 
 export const updateInvestmentEvent = (
@@ -147,9 +142,12 @@ export const updateInvestmentEvent = (
     const existing = yield* okOr(await deps.investments.findById(input.id), investmentErrors.unknownEvent(input.id));
     const unstored = investmentEvents.unstoredFields(existing.type, input);
     yield* guard(unstored.length === 0, investmentErrors.fieldNotStored(existing.type, unstored));
-    const { facts, cashSnapshots } = yield* gatherEdit(deps, existing, input);
+    const { facts, cashSnapshots, accounts, assets } = yield* gatherEdit(deps, existing, input);
     const { entity, snapshot } = facts;
-    const response = yield* viewOf(deps, entity);
+    const response = yield* okOr(
+      investmentEvents.views([entity], accounts, assets)[0],
+      investmentErrors.unknownEvent(entity.id),
+    );
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response });
 
     yield* trades.decideEdit(facts);

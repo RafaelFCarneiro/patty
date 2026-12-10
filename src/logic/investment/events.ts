@@ -105,6 +105,12 @@ export const accountWrites = (snapshots: ReadonlyArray<AccountEntity | undefined
     R.map((snapshot) => persistence.update({ entity: ACCOUNT_ENTITY_TAG, model: snapshot })),
   );
 
+/** A replay writes nothing, but the answer was read in pieces: it holds only while the account still has the version
+ *  read, which every write of the original also bumped. */
+export const replayChecks = (snapshot: AccountEntity): Persistable[] => [
+  persistence.check({ entity: ACCOUNT_ENTITY_TAG, id: snapshot.id, version: snapshot.version }),
+];
+
 const isDisplayable = (row: EventRow): row is { event: InvestmentEvent; account: Account; asset: Asset } =>
   row.account !== undefined && row.asset !== undefined;
 

@@ -136,3 +136,11 @@ describe('events: views and account writes', () => {
     expect(writes).toHaveLength(2);
   });
 });
+
+describe('events: replayChecks', () => {
+  it('guards the account version a replay was read at, and writes nothing', () => {
+    const [check, ...rest] = investmentEvents.replayChecks({ ...investmentAccount(), version: 4 });
+    expect(check).toMatchObject({ op: 'check', entity: 'account', id: 'acc-inv', version: 4 });
+    expect(rest).toEqual([]);
+  });
+});

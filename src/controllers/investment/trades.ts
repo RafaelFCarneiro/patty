@@ -92,7 +92,7 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
         response: (outcomes: PersistOutcome[]) =>
           trades.resolveResponse(planned, persistence.outcomeFor(INVESTMENT_EVENT_ENTITY_TAG, outcomes)),
       }
-    : { persist: [], response: planned };
+    : { persist: investmentEvents.replayChecks(settlement.account), response: planned };
 
 const trade = (deps: Deps, type: TradeType, input: TradeInput): ResultAsync<Decision, AppError> =>
   safeTry(async function* () {

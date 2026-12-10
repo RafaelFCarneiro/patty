@@ -237,7 +237,7 @@ describe('openPosition', () => {
     const { persist, response } = await decided(
       openPosition(deps, { ...OPEN, date: '2026-11-01', quantity: 10, avgCost: 8 }),
     );
-    expect(persist).toEqual([]);
+    expect(persist).toEqual([expect.objectContaining({ op: PersistOp.enum.check })]);
     expect(response).toMatchObject({ id: 'stored', created: false });
   });
 

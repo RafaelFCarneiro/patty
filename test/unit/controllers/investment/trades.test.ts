@@ -136,7 +136,7 @@ describe('buyAsset', () => {
     const { persist, response } = await decided(
       buyAsset(investmentDeps({ ...world, events: [opening(), recorded] }), TRADE),
     );
-    expect(persist).toEqual([]);
+    expect(persist).toEqual([expect.objectContaining({ op: PersistOp.enum.check })]);
     expect(response).toMatchObject({ created: false, event: { id: 'event-old' }, position: { quantity: 14 } });
   });
 
@@ -236,7 +236,7 @@ describe('recordSplit', () => {
     const { persist, response } = await decided(
       recordSplit(investmentDeps({ ...world, events: [opening(), recorded] }), SPLIT),
     );
-    expect(persist).toEqual([]);
+    expect(persist).toEqual([expect.objectContaining({ op: PersistOp.enum.check })]);
     expect(response).toMatchObject({ created: false, position: { quantity: 20 } });
   });
 });
@@ -284,7 +284,7 @@ describe('a replay is answered as the stored event, whatever the request or the 
   it('shows the cash account the stored event has, not the one the repeat named', async () => {
     const original = await storedBuy('Checking USD');
     const replay = await decided(buyAsset(investmentDeps({ ...world, events: [opening(), original] }), TRADE));
-    expect(replay.persist).toEqual([]);
+    expect(replay.persist).toEqual([expect.objectContaining({ op: PersistOp.enum.check })]);
     expect(replay.response).toMatchObject({ created: false, event: { cashAccount: 'Checking USD' } });
   });
 

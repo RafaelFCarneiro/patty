@@ -553,7 +553,12 @@ export type DecidedSettlement = Settlement & { cash?: AccountEntity };
 
 export type Decision = { plan: EventPlan; decimals: number; settlement: DecidedSettlement };
 
-export type EditGather = { facts: EditFacts; cashSnapshots: AccountEntity[] };
+export type EditGather = {
+  facts: EditFacts;
+  cashSnapshots: AccountEntity[];
+  accounts: readonly Account[];
+  assets: readonly Asset[];
+};
 
 export type DeletionFacts = {
   event: InvestmentEvent;
