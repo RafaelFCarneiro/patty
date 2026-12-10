@@ -102,5 +102,10 @@ const toPosition = (events: readonly [InvestmentEvent, ...InvestmentEvent[]]): P
 
 const isHeld = (position: Position): boolean => position.quantity > 0;
 
+export const countsToday =
+  (today: string) =>
+  (event: Pick<InvestmentEvent, 'type' | 'date'>): boolean =>
+    event.type === InvestmentEventType.enum.opening || event.date <= today;
+
 export const foldAll = (events: readonly InvestmentEvent[]): Position[] =>
   R.pipe(events, R.groupBy(positionKey), R.values(), R.filter(R.isDefined), R.map(toPosition), R.filter(isHeld));

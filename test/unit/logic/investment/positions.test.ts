@@ -197,3 +197,26 @@ describe('positions.timeline — an opening is the first event of its position',
     expect(positions.timeline([trade(buy, 'b', '2026-01-01', 10, 10)]).precedesOpening).toBeNull();
   });
 });
+
+describe('positions.countsToday — holdings follow the legs, which settle through today', () => {
+  const today = '2026-06-01';
+  const future = '2026-06-02';
+  const keep = (events: ReturnType<typeof openingEvent>[]) => events.filter(positions.countsToday(today));
+
+  it('drops a buy, a sell and a split dated after today', () => {
+    const events = [InvestmentEventType.enum.buy, InvestmentEventType.enum.sell, InvestmentEventType.enum.split].map(
+      (type) => openingEvent({ type, date: future }),
+    );
+    expect(keep(events)).toEqual([]);
+  });
+
+  it('keeps an event dated today or before', () => {
+    const events = [openingEvent({ type: InvestmentEventType.enum.buy, date: today })];
+    expect(keep(events)).toEqual(events);
+  });
+
+  it('keeps an opening whatever its date, since its cash conversion is immediate', () => {
+    const events = [openingEvent({ date: future })];
+    expect(keep(events)).toEqual(events);
+  });
+});

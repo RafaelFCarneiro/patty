@@ -1,6 +1,7 @@
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
+import { toIsoDate } from '../../logic/period.js';
 import { resolveByName } from '../../logic/resolve.js';
 import type { Account } from '../../models/account.js';
 import type {
@@ -21,7 +22,11 @@ export const valueHoldings = async (
   context: ValuationContext,
 ): Promise<PositionValuation[]> => {
   const accountIds = new Set(R.map(accounts, (account) => account.id));
-  const events = R.filter(await deps.investments.list(), (event) => accountIds.has(event.accountId));
+  const countsToday = positions.countsToday(toIsoDate(context.now));
+  const events = R.filter(
+    await deps.investments.list(),
+    (event) => accountIds.has(event.accountId) && countsToday(event),
+  );
   if (events.length === 0) return [];
   const [assets, prices] = await Promise.all([deps.assets.list(), deps.assetPrices.latest()]);
   return valuation.valueAll(positions.foldAll(events), accounts, assets, prices, context);

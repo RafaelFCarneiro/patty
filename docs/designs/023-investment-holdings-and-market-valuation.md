@@ -136,7 +136,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   an account up to a date, and a pure rule (`logic/investment/legs.ts`) turns them into `buyLegs` and `sellLegs`.
   Today's balance counts the legs through today, `projectedAsOf` also those up to that date, and a balance as of a
   past date ignores later legs, the way a pending transaction is dated. The same rule gives the cash of a buy or
-  sell to the fold, so the formula lives once.
+  sell to the fold, so the formula lives once. Holdings follow the same dates: an event counts toward current
+  holdings when it is dated through today (an opening always counts, its cash conversion being immediate), so a buy
+  dated tomorrow neither adds units before its cash leaves nor does a future sell or split change units early.
 - **Every event write writes its accounts** (create, update, delete): the investment account, and every cash
   account whose balance the write changes (both the old and the new one when an edit moves a trade), each as a
   version bump with no field change. Two concurrent writes on one account, or a trade and a rewrite or deletion of
@@ -152,7 +154,8 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
   asset keeps the key it had. The cash account follows the same rule as a trade's (owned, not credit, asset
-  currency). A dividend is edited or deleted with the account-transaction tools.
+  currency). A dividend is edited or deleted with the account-transaction tools; moving it to another account
+  re-applies the cash-account rule.
 - **Surface.** `buy_asset`, `sell_asset`, `record_split` and `record_dividend` each have a REST route
   (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
   `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).

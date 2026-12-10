@@ -173,7 +173,7 @@ Input: `id` (required), optional `description`, `amount`, `type`, `date`, `accou
 
 REST mirror: `PATCH /api/accounts/transactions/:id`.
 
-Errors: `unknown_transaction`, resolution errors, `category_kind_mismatch`, `validation` (wrong-tool redirect, transfer immutability).
+Errors: `unknown_transaction`, resolution errors, `category_kind_mismatch`, `validation` (wrong-tool redirect, transfer immutability; moving a dividend, a transaction with an `assetId`, to an account of another currency than its asset or to a credit account).
 
 ### delete_account_transaction
 

@@ -4,7 +4,7 @@ import { getPortfolio } from '../../../../src/controllers/investment/portfolio.j
 import { AccountType, type AccountEntity } from '../../../../src/models/account.js';
 import type { AssetEntity, AssetPriceEntity } from '../../../../src/models/investment/asset.js';
 import { CurrencyCode } from '../../../../src/models/money.js';
-import type { InvestmentEventEntity } from '../../../../src/models/investment/core.js';
+import { InvestmentEventType, type InvestmentEventEntity } from '../../../../src/models/investment/core.js';
 import { investmentDeps } from '../../fixtures/investment-deps.js';
 import {
   cdbAsset,
@@ -257,5 +257,38 @@ describe('getAccountBalances — holdings in balances and net worth (Feature Des
     const result = (await getAccountBalances(investmentDeps(holdingsWorld), { account: 'Itaú' }))._unsafeUnwrap();
     expect('holdings' in result.consolidatedNetWorth).toBe(false);
     expect(result.consolidatedNetWorth.total).toBe(1000);
+  });
+});
+
+describe('holdings count the events dated through today (Feature Design 023 §8)', () => {
+  const TOMORROW = '2026-11-19';
+  const tomorrow = (overrides: Partial<InvestmentEventEntity>): InvestmentEventEntity =>
+    event({ id: 'future', date: TOMORROW, cashAccountId: 'acc-chk', fees: 0, ...overrides });
+  const worldWith = (...events: InvestmentEventEntity[]) => ({
+    accounts: [checking, account({ initialBalance: 0 })],
+    assets: [asset()],
+    events,
+    prices: [price(nuAsset(), 13, FRESH)],
+    rates: RATES,
+    baseCurrency: BRL,
+  });
+
+  it('keeps net worth at the cash while a buy dated tomorrow has not settled', async () => {
+    const buy = tomorrow({ type: InvestmentEventType.enum.buy, quantity: 1, unitCost: 100 });
+    const result = (await getAccountBalances(investmentDeps(worldWith(buy))))._unsafeUnwrap();
+    expect(result.consolidatedNetWorth.total).toBe(1000);
+  });
+
+  it('values the units held until a sell dated tomorrow settles', async () => {
+    const sell = tomorrow({ type: InvestmentEventType.enum.sell, quantity: 5, unitCost: 20 });
+    const portfolio = (await getPortfolio(investmentDeps(worldWith(event(), sell)), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.quantity)).toEqual([10]);
+  });
+
+  it('shows the pre-trade quantity in the portfolio for a buy and a split dated tomorrow', async () => {
+    const buy = tomorrow({ type: InvestmentEventType.enum.buy, quantity: 1, unitCost: 100 });
+    const split = tomorrow({ id: 'split', type: InvestmentEventType.enum.split, ratioFrom: 1, ratioTo: 2 });
+    const portfolio = (await getPortfolio(investmentDeps(worldWith(event(), buy, split)), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.quantity)).toEqual([10]);
   });
 });

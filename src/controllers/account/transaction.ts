@@ -40,6 +40,7 @@ import {
 } from '../../models/transaction.js';
 import { Remedy } from '../../models/remedy.js';
 import type { Deps } from '../deps.js';
+import { guardDividendCash } from '../investment/shared.js';
 import {
   matchCandidatesFor,
   resolveAccountRef,
@@ -175,6 +176,9 @@ export const updateAccountTransaction = (
     yield* guardTransferMutability(existing, input);
 
     const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
+    if (existing.assetId && account && account.id !== existing.accountId) {
+      yield* guardDividendCash(deps, account, existing.assetId);
+    }
     const entity = mergePatch(existing, input, categorySelection, { account });
 
     const locale = await deps.locale();

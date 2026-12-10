@@ -8,7 +8,8 @@ import * as investmentEvents from '../../logic/investment/events.js';
 import { ACCOUNT_ENTITY_TAG, type Account, type AccountEntity } from '../../models/account.js';
 import { notFound } from '../../models/error.js';
 import type { Asset } from '../../models/investment/asset.js';
-import type { EventRow, InvestmentEvent, InvestmentEventView } from '../../models/investment/core.js';
+import type { CashAccountFacts, EventRow, InvestmentEvent, InvestmentEventView } from '../../models/investment/core.js';
+import * as trades from '../../logic/investment/trades.js';
 import type { Deps } from '../deps.js';
 
 /** Every investment event write also writes its account: two writes on one account conflict and the later retries. */
@@ -60,3 +61,8 @@ export const touchAccounts = (snapshots: ReadonlyArray<AccountEntity | undefined
     R.uniqueBy((snapshot) => snapshot.id),
     R.map(touchAccount),
   );
+
+export const guardDividendCash = (deps: Deps, cash: CashAccountFacts, assetId: string): ResultAsync<void, AppError> =>
+  ResultAsync.fromSafePromise(deps.assets.findById(assetId))
+    .andThen((asset) => okOr(asset, notFound('asset', assetId, [])))
+    .andThen((asset) => trades.guardCash(cash, asset));

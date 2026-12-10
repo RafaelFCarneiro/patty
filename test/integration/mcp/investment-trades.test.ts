@@ -364,6 +364,22 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       expect(edited[0]).toMatchObject({ amount: 4, assetId: paid.transaction.assetId });
     });
 
+    it('refuses moving a dividend to an account of another currency, and keeps it where it was', async () => {
+      const paid = (await tool('record_dividend', {
+        cashAccount: 'Trade Cash',
+        asset: 'TRDA',
+        amount: 2,
+        date: D(24),
+        description: 'Move refused payout',
+      })) as Dividend;
+      const error = await toolError('update_account_transaction', { id: paid.transaction.id, account: 'Trade Reais' });
+      expect(issues(error)[0]).toContain('cash and asset must share a currency');
+      const found = (await searchTransactions(client, { text: 'Move refused payout' })) as Array<{
+        accountName?: string;
+      }>;
+      expect(found[0]?.accountName).toBe('Trade Cash');
+    });
+
     it('refuses an asset in another currency than the account, and an unknown asset', async () => {
       const error = await toolError('record_dividend', {
         cashAccount: 'Trade Cash',
