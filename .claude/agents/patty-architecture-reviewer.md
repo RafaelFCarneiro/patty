@@ -27,7 +27,10 @@ Check:
 5. **Writes.** A flow returns `{ persist, response }` and never writes. Competing changes to derived aggregate state
    must write the aggregate under the version read before dependent reads; two `check`s cannot serialize them.
    Use `check` for unchanged dependencies. Idempotency keys are domain-derived (`logic/idempotency.ts` `keyOf`).
-6. **Tenancy.** Every owned-table query and write is scoped to the caller; a new owned table has `user_id`, a scoped
+6. **Module naming.** A domain module whose functions share only their callers (whatever its name), and a controller
+   function that is not part of a flow, belong in the layer of what they are (pure → `logic/`, gather →
+   `controllers/resolve.ts`).
+7. **Tenancy.** Every owned-table query and write is scoped to the caller; a new owned table has `user_id`, a scoped
    repo and applier, a row in the isolation suite and a line in the tenancy map.
 
 Report each finding as `path:line — what is wrong — why it matters — the fix`, grouped as blocking / should change /

@@ -52,6 +52,7 @@ Rules:
 * Controllers should work with models, not wire schemas directly.
 * Controllers should be infrastructure-agnostic and interact through domain deps/ports.
 * Controllers should not call adapters directly; adaptation is the diplomat's responsibility.
+* A controller module is named for the flows it runs. A step that several flows use goes to the layer it belongs to: a pure decision or plan to logic, a lookup of external state to the module that holds the domain's lookups. There is no shared, helpers or utils module among controllers, or in logic or models.
 
 A good controller shape is query external state first, run logic on models, then emit effects if needed.
 
@@ -159,6 +160,7 @@ A concise dependency model aligned with the existing rule-file version is:
 * Using wire schemas in the domain layer.
 * Making model schemas identical to database schemas.
 * Hiding external state access inside logic.
+* A shared, helpers or utils module in the domain layers: code grouped by who calls it rather than by what it is.
 
 ## Suggested directory structure
 
