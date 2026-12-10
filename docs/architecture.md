@@ -959,6 +959,8 @@ How this repository binds the agnostic principles in `docs/canonical/` (`code-qu
 `diplomatic-architecture.md`, `functional-core-imperative-shell.md`). Each line states a binding — a library, a
 location, a lint rule or a limit — not the principle behind it.
 
+- No file or folder in `src/controllers`, `src/logic` or `src/models` is named shared, helpers, utils, common or misc; `test/unit/architecture/domain-module-names.test.ts` fails on each.
+
 ### Libraries per concern
 
 | Concern | Choice | ADR |

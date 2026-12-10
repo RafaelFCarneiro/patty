@@ -50,6 +50,7 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 
 - `logic/` is pure: no I/O, no runtime-state reads, no import of `diplomat/` or `controllers/`. The domain never imports the seed (`diplomat/db/seed/`).
 - `diplomat/*` stays thin: parse, delegate, translate. Orchestration belongs in controllers. Composition-root wiring that touches several `diplomat/*` modules lives in `src/composition/`, not in a diplomat.
+- No shared/helpers/utils/common/misc module in `controllers/`, `logic/` or `models/`: a step that several flows use goes to the layer it belongs to (pure → `logic/`, gather → `controllers/resolve.ts`).
 - Decode every external input (HTTP body, MCP args, SQL rows) with zod at the boundary; expected failures stay on the Result track.
 - Controllers return `ResultAsync<T, AppError>` via `safeTry` pipelines (gather → decide → persist; the decide step is a pure `logic/` function). Unexpected errors throw and become 500s.
 - Tools are the one surface every client gets: anything offered as a prompt, resource or skill is also reachable through a tool.
