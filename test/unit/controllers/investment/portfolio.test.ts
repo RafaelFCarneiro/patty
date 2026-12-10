@@ -150,6 +150,29 @@ describe('getAccountBalances — holdings in balances and net worth (Feature Des
     expect(result.consolidatedNetWorth).toEqual({ baseCurrency: BRL, total: 1500, excluded: [] });
   });
 
+  it('takes one date for cash and holdings: a read across midnight counts a next-day trade on neither', async () => {
+    const nextDayBuy = event({
+      id: 'next-day-buy',
+      type: InvestmentEventType.enum.buy,
+      date: '2026-11-19',
+      quantity: 5,
+      unitCost: 10,
+      fees: 0,
+      cashAccountId: invested.id,
+    });
+    const before = (await getAccountBalances(investmentDeps(holdingsWorld)))._unsafeUnwrap();
+    const calls = [new Date('2026-11-18T23:59:59.999Z')];
+    const deps = {
+      ...investmentDeps({ ...holdingsWorld, events: [event(), nextDayBuy] }),
+      clock: () => calls.shift() ?? new Date('2026-11-19T00:00:00.000Z'),
+    };
+    const result = (await getAccountBalances(deps))._unsafeUnwrap();
+    const nu = result.balances.find((b) => b.id === invested.id);
+    expect(nu?.balance).toBe(100);
+    expect(nu?.holdings?.cashBalance).toBe(100);
+    expect(result.consolidatedNetWorth.total).toBe(before.consolidatedNetWorth.total);
+  });
+
   it('splits an investment account into cash and holdings, and adds the holdings to the net worth', async () => {
     const result = (await getAccountBalances(investmentDeps(holdingsWorld)))._unsafeUnwrap();
     const [itau, nu] = result.balances;

@@ -87,8 +87,12 @@ export const movementsOf = async (
   return { movements: { ...parts, ...legs.through(settling, today) }, legsAhead: legs.ahead(settling, today, horizon) };
 };
 
-const balanceOf = async (deps: Deps, account: Account, projectedAsOf?: string): Promise<AccountBalance> => {
-  const today = toIsoDate(deps.clock());
+const balanceOf = async (
+  deps: Deps,
+  account: Account,
+  today: string,
+  projectedAsOf?: string,
+): Promise<AccountBalance> => {
   const { movements, legsAhead } = await movementsOf(deps, account.id, today, projectedAsOf);
   const balance = computeBalance({ initialBalance: account.initialBalance, ...movements });
   const projectedBalance = projectedAsOf
@@ -124,8 +128,9 @@ const readBalancesAndHoldings = async (
   attemptsLeft: number,
 ): Promise<BalancesAndHoldings> => {
   const before = await snapshotsOf(deps, accounts);
+  const today = toIsoDate(context.now);
   const [balances, holdings] = await Promise.all([
-    Promise.all(withSnapshotCash(accounts, before).map((account) => balanceOf(deps, account, projectedAsOf))),
+    Promise.all(withSnapshotCash(accounts, before).map((account) => balanceOf(deps, account, today, projectedAsOf))),
     valueHoldings(deps, accounts, context),
   ]);
   const moved = persistence.movedIds(before, await snapshotsOf(deps, accounts));
