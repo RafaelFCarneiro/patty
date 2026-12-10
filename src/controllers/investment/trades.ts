@@ -44,7 +44,6 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
     return ok({ account, asset, cash });
   });
 
-/** A replay shows the settlement the stored event has, which the request may not have named. */
 const settledAs = (
   deps: Deps,
   settlement: DecidedSettlement,

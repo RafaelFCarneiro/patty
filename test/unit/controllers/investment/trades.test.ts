@@ -179,6 +179,14 @@ describe('sellAsset', () => {
     });
   });
 
+  it('refuses a sell of 5e-10 with no holdings, naming the unrounded shortfall', async () => {
+    const result = await sellAsset(investmentDeps({ ...world, events: [] }), { ...TRADE, quantity: 5e-10 });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      code: 'validation',
+      issues: ['NYSE:NU would be short by 5e-10 unit(s) on 2026-03-01 — more is sold than held'],
+    });
+  });
+
   it('refuses a sell with no position at all', async () => {
     const result = await sellAsset(investmentDeps({ ...world, events: [] }), TRADE);
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });

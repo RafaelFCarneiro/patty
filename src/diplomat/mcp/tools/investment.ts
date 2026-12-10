@@ -243,8 +243,11 @@ const recordSplitTool = defineTool({
     description:
       'Record a stock split or reverse split as a ratio from:to (1:2 doubles the units, 10:1 is a reverse split). ' +
       'Units are multiplied by to/from and the average cost divided by it, so the position value is unchanged; ' +
-      'no cash moves. On a date shared with trades, the split applies first. Idempotent on account, asset, date ' +
-      'and ratio. Returns the event, the position after and `created`.',
+      'no cash moves. On a date shared with other events, the split applies after an opening and before trades. ' +
+      'Idempotent on account, asset, date and the gcd-reduced ratio: 2:4 after 1:2 on the same day, account and ' +
+      'asset is a replay (`created: false`, the stored event). A position held through a split must record that ' +
+      "split in its own account: the asset's splits normalize the quote for every position. " +
+      'Returns the event, the position after and `created`.',
     inputSchema: RecordSplitSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

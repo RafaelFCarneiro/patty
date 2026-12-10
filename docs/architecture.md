@@ -519,7 +519,8 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     - A buy or sell settles on a cash account (default the investment account) whose currency equals the asset's.
       Its cash leg is derived, not a row: `tradesSettlingOn` (investments repo) feeds `logic/investment/legs.ts`.
     - An edit keeps the key its event was inserted with, so a new write identical to the pre-edit identity answers as
-      that event (`created: false`); a discriminator records it as a new trade.
+      that event (`created: false`); a discriminator records it as a new trade. A split's idempotency key hashes the
+      gcd-reduced ratio (1:2 and 2:4 are one), the same identity the fold and the valuation count.
     - A dividend is an income transaction on the cash account, category `Investments`, with `transactions.asset_id`
       set; the asset is part of its idempotency identity (`logic/investment/dividends.ts`).
     - The last investment event of any type, when deleted, restores `cash_before_holdings`.
@@ -972,7 +973,7 @@ One line per convention; the mechanics are in the section named. Conventions wit
 - **Credit cards**: a transaction references its card and the cycle's bill (auto-created `open` from `closingDay`); a bill payment is the transfer `pay_bill` creates, never an expense (it would double-count) — Invariant 8.
 - **Recurring**: `recurring_rules.next_due`, materialized by `apply_due_recurring` with stable keys `rec-<ruleId>-<date>` — `docs/write-path.md`.
 - **Bulk import**: each line's key is derived by the single-add flow it dispatches to, against that line's own account/card and currency decimals; confidence below 0.6 flags `needs_review`, never blocks — `docs/write-path.md`.
-- **Holdings**: a position is derived from investment events, never stored; a missing price or rate is null and excluded from totals — Invariant 24.
+- **Holdings**: a position is derived from investment events, never stored; a missing price or rate is null and excluded from totals; a split's idempotency key hashes the gcd-reduced ratio (1:2 and 2:4 are one), the same identity the fold and the valuation count — Invariant 24.
 - **Demo marker**: `settings.instance_kind` is the only source of "this is a demo" — the paragraph "The database marks the demo" in this document (`docs/demo.md` covers using the demo).
 - **Tenancy and identity**: every owned row carries `user_id`; the owner is created by migration and claimed, every other user comes from an invite — § Tenancy (ADR-033 §5), Invariant 23, `docs/auth.md`.
 - **Tool scopes**: every MCP tool declares `annotations.readOnlyHint` (its single scope source) and every `RouteDefinition` a `scope`; `guardScopes` (`diplomat/mcp/scopes.ts`) refuses a tool without it — § Authentication.
@@ -1052,7 +1053,7 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
   `composition/`, `main.ts`, `config.ts`. ESM with NodeNext: relative imports end in `.js`.
 - A domain with more than one file in a layer gets a folder in that layer and its files drop the folder's name:
   `logic/demo/plan.ts`, `logic/demo/database.ts` (not `logic/demo.ts`, `logic/demo-database.ts`); likewise
-  `controllers/auth/`, `models/demo/`; the holdings domain (Feature Design 023) is `logic/investment/{positions,idempotency,opening,events,trades,dividends,legs,conversion,valuation,net-worth,asset}.ts`, `models/investment/{core,asset}.ts` and `controllers/investment/{assets,events,trades,dividends,portfolio}.ts`. A layer holds only what it is for: types live in `models/` (`controllers/deps.ts`, the dependency ports file, is the one exception), so `logic/` and `controllers/` hold functions and constants.
+  `controllers/auth/`, `models/demo/`; the holdings domain (Feature Design 023) is `logic/investment/{positions,idempotency,ratio,opening,events,trades,dividends,legs,conversion,valuation,net-worth,asset}.ts`, `models/investment/{core,asset}.ts` and `controllers/investment/{assets,events,trades,dividends,portfolio}.ts`. A layer holds only what it is for: types live in `models/` (`controllers/deps.ts`, the dependency ports file, is the one exception), so `logic/` and `controllers/` hold functions and constants.
 - Tests live under `test/unit/` and `test/integration/` in a mirrored path, never colocated (the vitest configs scan only
   those folders, so `src/**/*.test.ts` silently never runs). Every `logic/` function has a mirrored
   `test/unit/logic/*.test.ts`; shared fixtures are in `test/unit/fixtures/`.

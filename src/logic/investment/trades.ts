@@ -39,7 +39,6 @@ import * as investmentEvents from './events.js';
 import * as idempotency from './idempotency.js';
 import * as positions from './positions.js';
 
-/** A split has no quantity or cost; these fill the columns every event carries. */
 const SPLIT_QUANTITY = 1;
 const SPLIT_UNIT_COST = 0;
 

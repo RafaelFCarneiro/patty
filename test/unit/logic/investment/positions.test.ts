@@ -148,6 +148,24 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(positions.timeline(events).shortfall).toEqual({ date: '2026-02-01', quantity: 2 });
   });
 
+  it('counts a sale below the old absolute residue from an empty position as a shortfall, reported unrounded', () => {
+    const events = [trade(sell, 's', '2026-02-01', 5e-10, 9)];
+    expect(positions.timeline(events).shortfall).toEqual({ date: '2026-02-01', quantity: 5e-10 });
+  });
+
+  it.each([
+    ['10 sold as 3.3, 3.3, 3.4', [3.3, 3.3, 3.4], 10],
+    ['0.3 sold as 0.1 then 0.2', [0.1, 0.2], 0.3],
+  ])('still folds floating-point residue to exactly 0 with no shortfall: %s', (_name, sales, held) => {
+    const events = [
+      openingEvent({ quantity: held, unitCost: 8, date: '2026-01-01' }),
+      ...sales.map((quantity, index) => trade(sell, `s${index}`, `2026-02-0${index + 1}`, quantity, 9)),
+    ];
+    const result = positions.timeline(events);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
   it('is short when a sell is dated before the buy that covers it', () => {
     const events = [trade(buy, 'b', '2026-05-02', 5, 8), trade(sell, 's', '2026-05-01', 5, 10)];
     expect(positions.timeline(events).shortfall).toEqual({ date: '2026-05-01', quantity: 5 });
@@ -256,11 +274,11 @@ describe('positions.quoteSplitFactor — a quote taken before a split prices the
   });
 });
 
-describe('positions.quoteSplitFactor — bounded by an opening date', () => {
+describe('positions.openingSplitFactor — a quote in an opening’s units', () => {
   const split = (date: string, ratioFrom: number, ratioTo: number) =>
     openingEvent({ id: `s-${date}`, type: InvestmentEventType.enum.split, date, ratioFrom, ratioTo });
   const factor = (splits: ReturnType<typeof split>[], quoteDay: string, openingDate: string) =>
-    positions.quoteSplitFactor(splits, `${quoteDay}T12:00:00.000Z`, openingDate);
+    positions.openingSplitFactor(splits, `${quoteDay}T12:00:00.000Z`, openingDate);
 
   it('applies a split between the quote and the opening', () => {
     expect(factor([split('2026-06-10', 1, 2)], '2026-06-01', '2026-06-20')).toBe(0.5);

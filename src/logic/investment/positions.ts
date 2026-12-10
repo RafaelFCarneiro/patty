@@ -13,7 +13,7 @@ import { roundToDecimals } from '../money.js';
 import * as timestamp from '../timestamp.js';
 import { isSplit } from './events.js';
 import { buyLeg, sellLeg } from './legs.js';
-import { reducedRatio, splitRatio } from './ratio.js';
+import * as ratio from './ratio.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
@@ -37,12 +37,10 @@ export const ordered = (events: readonly InvestmentEvent[]): InvestmentEvent[] =
     (event) => event.id,
   );
 
-const withoutResidue = (quantity: number): number => (Math.abs(quantity) < QUANTITY_EPSILON ? 0 : quantity);
+const withoutResidue = (remaining: number, held: number, sold: number): number =>
+  Math.abs(remaining) < QUANTITY_EPSILON * Math.max(Math.abs(held), Math.abs(sold)) ? 0 : remaining;
 
-const splitFactor = (event: InvestmentEvent): number => {
-  const [from, to] = splitRatio(event);
-  return to / from;
-};
+const reportedShortfall = (quantity: number): number => roundToDecimals(quantity, TRADE_PRECISION_DECIMALS) || quantity;
 
 const bought = (state: PositionState, event: InvestmentEvent): PositionState => {
   const quantity = state.quantity + event.quantity;
@@ -54,12 +52,12 @@ const EVENT_STEPS = {
   [InvestmentEventType.enum.opening]: (_state, event) => ({ quantity: event.quantity, avgCost: event.unitCost }),
   [InvestmentEventType.enum.buy]: bought,
   [InvestmentEventType.enum.sell]: (state, event) => ({
-    quantity: withoutResidue(state.quantity - event.quantity),
+    quantity: withoutResidue(state.quantity - event.quantity, state.quantity, event.quantity),
     avgCost: state.avgCost,
   }),
   [InvestmentEventType.enum.split]: (state, event) => ({
-    quantity: state.quantity * splitFactor(event),
-    avgCost: state.avgCost / splitFactor(event),
+    quantity: state.quantity * ratio.factor(event),
+    avgCost: state.avgCost / ratio.factor(event),
   }),
 } as const satisfies Record<InvestmentEventType, (state: PositionState, event: InvestmentEvent) => PositionState>;
 
@@ -70,10 +68,7 @@ const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string
   event.type === InvestmentEventType.enum.sell ? { [event.id]: sellLeg(event) - event.quantity * state.avgCost } : {};
 
 const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent): Walk['shortfall'] =>
-  walk.shortfall ??
-  (state.quantity < 0
-    ? { date: event.date, quantity: roundToDecimals(-state.quantity, TRADE_PRECISION_DECIMALS) }
-    : null);
+  walk.shortfall ?? (state.quantity < 0 ? { date: event.date, quantity: reportedShortfall(-state.quantity) } : null);
 
 const advance = (walk: Walk, event: InvestmentEvent): Walk => {
   const state = applyEvent(walk.state, event);
@@ -102,7 +97,7 @@ export const fold = (events: readonly InvestmentEvent[]): PositionState => timel
 const positionKeyOf = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
 
 const splitKeyOf = (event: InvestmentEvent): string =>
-  JSON.stringify([event.assetId, event.date, ...reducedRatio(event)]);
+  JSON.stringify([event.assetId, event.date, ...ratio.reduced(event)]);
 
 const timesRecordedByOneAccount = (split: readonly InvestmentEvent[]): number =>
   Math.max(...R.values(R.countBy(split, (event) => event.accountId)));
@@ -121,33 +116,42 @@ export const countsToday =
     event.type === InvestmentEventType.enum.opening || event.date <= today;
 
 const isSplitAfter =
-  (quoteDay: string, openingDate?: string) =>
+  (quoteDay: string) =>
   (split: InvestmentEvent): boolean =>
-    split.date > quoteDay && (openingDate === undefined || split.date < openingDate);
+    split.date > quoteDay;
 
-const isSplitBefore =
+const isSplitBetween =
+  (quoteDay: string, openingDate: string) =>
+  (split: InvestmentEvent): boolean =>
+    split.date > quoteDay && split.date < openingDate;
+
+const isSplitUndone =
   (quoteDay: string, openingDate: string) =>
   (split: InvestmentEvent): boolean =>
     openingDate <= split.date && split.date <= quoteDay;
 
 const productOfFactors = (splits: readonly InvestmentEvent[], isCounted: (split: InvestmentEvent) => boolean): number =>
-  R.pipe(splits, R.filter(isCounted), R.map(splitFactor), R.product());
+  R.pipe(splits, R.filter(isCounted), R.map(ratio.factor), R.product());
 
-/**
- * What a quote is multiplied by to price units on the other side of an asset's splits. Without `openingDate` the units
- * are today's: every split dated after the quote's UTC date applies. With it the units are an opening's, which the
- * fold places before the splits of its own date: splits strictly between the quote's day and the opening's date apply,
- * and splits from the opening's date through the quote's day (a backdated opening) are undone.
- */
-export const quoteSplitFactor = (
+/** What a quote is multiplied by to price today's units: every split dated after the quote's UTC date applies. */
+export const quoteSplitFactor = (splits: readonly InvestmentEvent[], quoteAsOf: string): number =>
+  1 / productOfFactors(splits, isSplitAfter(timestamp.utcDate(quoteAsOf)));
+
+/** For an opening's units: splits strictly between the quote's day and the opening's date apply; later ones undo. */
+export const openingSplitFactor = (
   splits: readonly InvestmentEvent[],
   quoteAsOf: string,
-  openingDate?: string,
+  openingDate: string,
 ): number => {
   const quoteDay = timestamp.utcDate(quoteAsOf);
-  const undone = openingDate === undefined ? 1 : productOfFactors(splits, isSplitBefore(quoteDay, openingDate));
-  return undone / productOfFactors(splits, isSplitAfter(quoteDay, openingDate));
+  return (
+    productOfFactors(splits, isSplitUndone(quoteDay, openingDate)) /
+    productOfFactors(splits, isSplitBetween(quoteDay, openingDate))
+  );
 };
+
+const oneAccountsRecordings = (recordings: readonly InvestmentEvent[]): InvestmentEvent[] =>
+  R.take(recordings, timesRecordedByOneAccount(recordings));
 
 export const splitsByAsset = (events: readonly InvestmentEvent[]): SplitsByAsset =>
   R.pipe(
@@ -156,7 +160,7 @@ export const splitsByAsset = (events: readonly InvestmentEvent[]): SplitsByAsset
     R.groupBy(splitKeyOf),
     R.values(),
     R.filter(R.isDefined),
-    R.flatMap((same) => R.take(same, timesRecordedByOneAccount(same))),
+    R.flatMap(oneAccountsRecordings),
     R.groupBy((event) => event.assetId),
   );
 

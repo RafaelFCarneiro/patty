@@ -432,6 +432,8 @@ export type InvestmentEventIdentity = Pick<
 > &
   Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
 
+export type SplitRatio = [from: number, to: number];
+
 export type OpeningFacts = {
   id: string;
   today: string;

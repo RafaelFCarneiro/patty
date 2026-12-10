@@ -73,8 +73,6 @@ const projectedOf = async (
     effective.legsAhead,
   );
 
-/** What moved an account's cash through `today` (its transactions and the legs of the trades that settle on it),
- *  and the net the legs dated after `today` and through `until` will still move. */
 export const movementsOf = async (
   deps: Deps,
   accountId: string,

@@ -26,7 +26,6 @@ export const through = (trades: readonly InvestmentEvent[], date: string): Trade
   sellLegs: settled(trades, InvestmentEventType.enum.sell, date, sellLeg),
 });
 
-/** The net cash the legs dated after `today` and through `horizon` will still move. */
 export const ahead = (trades: readonly InvestmentEvent[], today: string, horizon: string): number =>
   legsNet(through(trades, horizon)) - legsNet(through(trades, today));
 

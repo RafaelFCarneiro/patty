@@ -1,10 +1,10 @@
 import { InvestmentEventType, type InvestmentEventIdentity } from '../../models/investment/core.js';
 import { keyOf } from '../idempotency.js';
 import { roundToDecimals } from '../money.js';
-import { reducedRatio } from './ratio.js';
+import * as ratio from './ratio.js';
 
 const ratioOf = (identity: InvestmentEventIdentity): number[] =>
-  identity.type === InvestmentEventType.enum.split ? [...reducedRatio(identity)] : [];
+  identity.type === InvestmentEventType.enum.split ? ratio.reduced(identity) : [];
 
 export const deriveKey = (identity: InvestmentEventIdentity, decimals: number, discriminator?: string): string =>
   keyOf([

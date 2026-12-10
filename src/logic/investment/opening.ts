@@ -4,6 +4,7 @@ import * as R from 'remeda';
 import type { Account } from '../../models/account.js';
 import {
   InvestmentEventType,
+  TRADE_PRECISION_DECIMALS,
   investmentErrors,
   investmentWarnings,
   NO_SPLIT_FIELDS,
@@ -17,7 +18,7 @@ import {
   type OpenPositionResult,
   type OpeningRule,
 } from '../../models/investment/core.js';
-import type { Asset } from '../../models/investment/asset.js';
+import type { Asset, AssetPrice } from '../../models/investment/asset.js';
 import { roundToDecimals } from '../money.js';
 import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
@@ -40,20 +41,29 @@ const givenCost = ({ input }: OpeningFacts): CostResolution | undefined =>
 
 const openingDateOf = ({ input, today }: OpeningFacts): string => input.date ?? today;
 
-export const costQuote = (facts: OpeningFacts): CostQuote | undefined => {
-  const { price, asset, assetEvents } = facts;
-  const factor = price
-    ? positions.quoteSplitFactor(positions.splitsByAsset(assetEvents)[asset.id] ?? [], price.asOf, openingDateOf(facts))
-    : 1;
-  return price && { price: price.price * factor, asOf: price.asOf, splitAdjusted: factor !== 1 };
+const splitAdjusted = (facts: OpeningFacts, quote: AssetPrice): CostQuote => {
+  const factor = positions.openingSplitFactor(
+    positions.splitsByAsset(facts.assetEvents)[facts.asset.id] ?? [],
+    quote.asOf,
+    openingDateOf(facts),
+  );
+  return { price: quote.price * factor, asOf: quote.asOf, splitAdjusted: factor !== 1 };
 };
+
+export const costQuote = (facts: OpeningFacts): CostQuote | undefined =>
+  facts.price && splitAdjusted(facts, facts.price);
 
 const costFromLatestPrice = (facts: OpeningFacts): CostResolution | undefined => {
   const quote = costQuote(facts);
   return (
     quote && {
       unitCost: quote.price,
-      warnings: [investmentWarnings.costFromPrice(assetRules.label(facts.asset), quote)],
+      warnings: [
+        investmentWarnings.costFromPrice(assetRules.label(facts.asset), {
+          ...quote,
+          price: roundToDecimals(quote.price, TRADE_PRECISION_DECIMALS),
+        }),
+      ],
     }
   );
 };

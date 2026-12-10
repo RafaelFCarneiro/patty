@@ -133,7 +133,7 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   by `ratioFrom/ratioTo` at read time, unrounded, and reported unrounded (for each split of the asset that counts
   today and falls after the quote's UTC date, counted once across the user's accounts and as often as one account
   records it), so the value is unchanged. Units fold unrounded
-  (a residue below 1e-9 counts as zero). Any write whose timeline is negative at any date (create, update or delete)
+  (a residue below 1e-9 of the quantities involved counts as zero). Any write whose timeline is negative at any date (create, update or delete)
   is refused with that date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
   investment account). The cash account must be an owned account that is not a credit account, in the asset's
@@ -161,7 +161,11 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   event's pre-edit identity is answered as that event with `created: false`. Known limit: pass a discriminator to
   record it as a new trade. An opening is looked up by its fields, not by a stored key.
 - **Known limits.** The same split recorded on different dates in two accounts applies twice. A same-UTC-day quote
-  counts as post-split. Stored prices are not rewritten; the adjustment is read-time only.
+  counts as post-split. Stored prices are not rewritten; the adjustment is read-time only. A position held through a
+  split must record that split in its own account; the asset's splits normalize the quote for every position, so an
+  unrecorded split undervalues it.
+- **Replay and delete race.** A replay of a sell can be falsely refused if an identical sell is deleted during the
+  gather; the window is one gather and a retry answers correctly.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
   `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no

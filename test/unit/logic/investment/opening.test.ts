@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { AccountType } from '../../../../src/models/account.js';
 import { investmentErrors, investmentWarnings, type OpeningFacts } from '../../../../src/models/investment/core.js';
-import { FRESH, NO_ACTIVITY, investmentAccount, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
+import {
+  FRESH,
+  NO_ACTIVITY,
+  investmentAccount,
+  nuAsset,
+  openingEvent,
+  priceOf,
+  valuationContext,
+} from '../../fixtures/investment.js';
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
 import * as opening from '../../../../src/logic/investment/opening.js';
+import * as positions from '../../../../src/logic/investment/positions.js';
+import * as valuation from '../../../../src/logic/investment/valuation.js';
 
 describe('opening.plan', () => {
   const facts = (overrides: Partial<OpeningFacts> = {}): OpeningFacts => ({
@@ -347,6 +357,62 @@ describe('opening.costQuote — the latest price in the opening’s units', () =
     expect(plan.warnings).toEqual([
       investmentWarnings.costFromPrice('NYSE:NU', { price: 10, asOf: '2026-11-05T12:00:00.000Z', splitAdjusted: true }),
     ]);
+  });
+});
+
+describe('the default cost and the valuation agree: cost basis equals market value at the quote', () => {
+  const QUOTE_AS_OF = '2026-11-05T12:00:00.000Z';
+  const split = (date: string, accountId: string) =>
+    openingEvent({
+      id: `split-${date}-${accountId}`,
+      accountId,
+      type: 'split',
+      date,
+      quantity: 1,
+      unitCost: 0,
+      ratioFrom: 1,
+      ratioTo: 3,
+    });
+  const valueOpened = (date: string, splits: ReturnType<typeof split>[]) => {
+    const facts: OpeningFacts = {
+      id: 'event-new',
+      today: '2026-11-18',
+      input: { account: 'x', asset: 'NU', quantity: 10, date },
+      account: investmentAccount(),
+      asset: nuAsset(),
+      price: priceOf(nuAsset(), 30, QUOTE_AS_OF),
+      assetEvents: splits,
+      decimals: 2,
+      ...NO_ACTIVITY,
+    };
+    const planned = opening.plan(facts)._unsafeUnwrap().event;
+    const held = positions.fold([planned, ...splits.filter((event) => event.accountId === 'acc-inv')]);
+    const [valued] = valuation.valueAll(
+      [{ accountId: 'acc-inv', assetId: 'asset-nu', ...held }],
+      [investmentAccount()],
+      [nuAsset()],
+      [priceOf(nuAsset(), 30, QUOTE_AS_OF)],
+      valuationContext(),
+      positions.splitsByAsset(splits),
+    );
+    return { held, marketValue: valued!.marketValue! };
+  };
+
+  it.each([
+    ['no split', '2026-11-08', []],
+    ['a split before the opening date, in another account', '2026-11-08', [split('2026-11-03', 'acc-other')]],
+    ['a split on the opening date', '2026-11-08', [split('2026-11-08', 'acc-inv')]],
+    ['a split after the opening date', '2026-11-08', [split('2026-11-10', 'acc-inv')]],
+    ['a backdated opening across a split', '2026-11-01', [split('2026-11-03', 'acc-inv')]],
+  ])('%s', (_name, date, splits) => {
+    const { held, marketValue } = valueOpened(date, splits);
+    expect(Math.abs(held.avgCost * held.quantity - marketValue)).toBeLessThan(1e-9);
+  });
+
+  it('undervalues a position held through a split that is missing from its own account', () => {
+    const { held, marketValue } = valueOpened('2026-11-01', [split('2026-11-03', 'acc-other')]);
+    expect(held.avgCost * held.quantity).toBe(900);
+    expect(marketValue).toBe(300);
   });
 });
 
