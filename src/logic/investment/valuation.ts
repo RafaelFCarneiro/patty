@@ -25,7 +25,7 @@ import type { ConversionResult } from '../../models/currency-rate.js';
 import type { CurrencyCode, DecimalsFor } from '../../models/money.js';
 import { convert } from '../currency-rate.js';
 import { roundToDecimals } from '../money.js';
-import { quoteSplitFactor } from './positions.js';
+import * as splits from './splits.js';
 import * as assetRules from './asset.js';
 
 const PERCENT = 100;
@@ -124,10 +124,10 @@ export const value = (facts: PositionFacts, context: ValuationContext): Position
 
 const adjustedQuote = (
   quote: AssetPrice | undefined,
-  splits: readonly InvestmentEvent[] = [],
+  assetSplits: readonly InvestmentEvent[] = [],
 ): AssetPrice | undefined => {
   if (quote === undefined) return quote;
-  const factor = quoteSplitFactor(splits, quote.asOf);
+  const factor = splits.quoteFactor(assetSplits, quote.asOf);
   return factor === 1 ? quote : { ...quote, price: quote.price * factor };
 };
 

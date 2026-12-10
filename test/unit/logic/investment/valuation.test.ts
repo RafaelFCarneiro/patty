@@ -14,7 +14,7 @@ import {
   rateOf,
   valuationContext,
 } from '../../fixtures/investment.js';
-import * as positions from '../../../../src/logic/investment/positions.js';
+import * as splits from '../../../../src/logic/investment/splits.js';
 import * as valuation from '../../../../src/logic/investment/valuation.js';
 import * as timestamp from '../../../../src/logic/timestamp.js';
 
@@ -216,14 +216,14 @@ describe('valuation.valueAll — splits after the quote', () => {
     ratioFrom: 1,
     ratioTo: 2,
   });
-  const valued = (asOf: string, splits = positions.splitsByAsset([split])) =>
+  const valued = (asOf: string, recorded = splits.byAsset([split])) =>
     valuation.valueAll(
       [position],
       [investmentAccount()],
       [nu],
       [priceOf(nu, 20, asOf)],
       valuationContext(),
-      splits,
+      recorded,
     )[0]!;
 
   it('prices the units after a split at the quote divided by the ratio', () => {
@@ -242,7 +242,7 @@ describe('valuation.valueAll — splits after the quote', () => {
       [nu],
       [priceOf(nu, 0.001, '2026-11-05T00:00:00.000Z')],
       valuationContext(),
-      positions.splitsByAsset([{ ...split, ratioTo: 3 }]),
+      splits.byAsset([{ ...split, ratioTo: 3 }]),
     );
     expect(valuedBig!.price).toBeCloseTo(0.001 / 3, 15);
     expect(valuedBig).toMatchObject({ marketValue: 1000 });
@@ -267,7 +267,7 @@ describe('valuation.valueAll — splits after the quote', () => {
       [nu],
       [],
       valuationContext(),
-      positions.splitsByAsset([split]),
+      splits.byAsset([split]),
     );
     expect(none).toMatchObject({ price: null, marketValue: null, noPrice: true });
   });

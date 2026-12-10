@@ -4,7 +4,7 @@ import { roundToDecimals } from '../money.js';
 import * as ratio from './ratio.js';
 
 const ratioOf = (identity: InvestmentEventIdentity): number[] =>
-  identity.type === InvestmentEventType.enum.split ? ratio.reduced(identity) : [];
+  identity.type === InvestmentEventType.enum.split ? [...ratio.reduced(identity)] : [];
 
 export const deriveKey = (identity: InvestmentEventIdentity, decimals: number, discriminator?: string): string =>
   keyOf([

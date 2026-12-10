@@ -14,6 +14,7 @@ import type { Deps } from '../deps.js';
 import { resolutionToResult } from '../resolve.js';
 import { loadValuationBasis } from '../valuation.js';
 import * as positions from '../../logic/investment/positions.js';
+import * as splits from '../../logic/investment/splits.js';
 import * as valuation from '../../logic/investment/valuation.js';
 
 export const valueHoldings = async (
@@ -32,7 +33,7 @@ export const valueHoldings = async (
     assets,
     prices,
     context,
-    positions.splitsByAsset(countedEvents),
+    splits.byAsset(countedEvents),
   );
 };
 

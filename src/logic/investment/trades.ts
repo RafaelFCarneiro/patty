@@ -39,8 +39,8 @@ import * as investmentEvents from './events.js';
 import * as idempotency from './idempotency.js';
 import * as positions from './positions.js';
 
-const SPLIT_QUANTITY = 1;
-const SPLIT_UNIT_COST = 0;
+const SPLIT_FILLER_QUANTITY = 1;
+const SPLIT_FILLER_UNIT_COST = 0;
 
 export const buildTrade = (type: TradeType, facts: TradeDraftFacts, input: TradeInput): InvestmentEvent => ({
   id: facts.id,
@@ -62,8 +62,8 @@ export const buildSplit = (facts: EventDraftFacts, input: RecordSplitInput): Inv
   assetId: facts.asset.id,
   type: InvestmentEventType.enum.split,
   date: input.date,
-  quantity: SPLIT_QUANTITY,
-  unitCost: SPLIT_UNIT_COST,
+  quantity: SPLIT_FILLER_QUANTITY,
+  unitCost: SPLIT_FILLER_UNIT_COST,
   ...NO_TRADE_FIELDS,
   ratioFrom: input.ratioFrom,
   ratioTo: input.ratioTo,

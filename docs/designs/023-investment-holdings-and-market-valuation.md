@@ -132,9 +132,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   precedes the buy that funds it and a split applies to the day's trades. A quote dated before a split is multiplied
   by `ratioFrom/ratioTo` at read time, unrounded, and reported unrounded (for each split of the asset that counts
   today and falls after the quote's UTC date, counted once across the user's accounts and as often as one account
-  records it), so the value is unchanged. Units fold unrounded
-  (a residue below 1e-9 of the quantities involved counts as zero). Any write whose timeline is negative at any date (create, update or delete)
-  is refused with that date and the shortfall.
+  records it), so the value is unchanged. Units fold unrounded (a residue below 1e-14 of the quantities involved, far
+  above floating-point noise and far below any real quantity, counts as zero). Any write whose timeline is negative at
+  any date (create, update or delete) is refused with that date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
   investment account). The cash account must be an owned account that is not a credit account, in the asset's
   currency; another user's account is "unknown", like any reference.

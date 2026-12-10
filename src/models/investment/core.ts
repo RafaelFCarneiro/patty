@@ -350,6 +350,9 @@ export type InvestmentError = NotFound<'investment_event'> | ValidationError;
 const NOT_AN_INVESTMENT_ACCOUNT = (account: string, type: string): string =>
   `account "${account}" is a ${type} account — positions live in investment accounts`;
 
+/** Plain decimal text, never exponent form, so a tiny quantity reads as typed. */
+const plainDecimal = (value: number): string => value.toFixed(20).replace(/\.?0+$/, '');
+
 export const investmentErrors = {
   notInvestmentAccount: (account: string, type: string): InvestmentError => ({
     code: 'validation',
@@ -377,7 +380,9 @@ export const investmentErrors = {
   }),
   negativePosition: (asset: string, shortfall: Shortfall): InvestmentError => ({
     code: 'validation',
-    issues: [`${asset} would be short by ${shortfall.quantity} unit(s) on ${shortfall.date} — more is sold than held`],
+    issues: [
+      `${asset} would be short by ${plainDecimal(shortfall.quantity)} unit(s) on ${shortfall.date} — more is sold than held`,
+    ],
   }),
   cashCurrencyMismatch: (
     cash: { name: string; currency: string },
@@ -426,13 +431,15 @@ export type Timeline = {
   precedesOpening: Precedence | null;
 };
 
+export type SplitRatioFields = Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
+
 export type InvestmentEventIdentity = Pick<
   InvestmentEvent,
   'accountId' | 'assetId' | 'type' | 'date' | 'quantity' | 'unitCost'
 > &
-  Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
+  SplitRatioFields;
 
-export type SplitRatio = [from: number, to: number];
+export type SplitRatio = readonly [from: number, to: number];
 
 export type OpeningFacts = {
   id: string;

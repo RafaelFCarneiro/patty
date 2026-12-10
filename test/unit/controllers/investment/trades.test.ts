@@ -183,7 +183,7 @@ describe('sellAsset', () => {
     const result = await sellAsset(investmentDeps({ ...world, events: [] }), { ...TRADE, quantity: 5e-10 });
     expect(result._unsafeUnwrapErr()).toEqual({
       code: 'validation',
-      issues: ['NYSE:NU would be short by 5e-10 unit(s) on 2026-03-01 — more is sold than held'],
+      issues: ['NYSE:NU would be short by 0.0000000005 unit(s) on 2026-03-01 — more is sold than held'],
     });
   });
 

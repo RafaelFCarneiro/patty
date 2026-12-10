@@ -24,7 +24,7 @@ import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
 import * as conversion from './conversion.js';
 import * as idempotency from './idempotency.js';
-import * as positions from './positions.js';
+import * as splits from './splits.js';
 import * as trades from './trades.js';
 
 const positionEvents = ({ account, assetEvents }: OpeningFacts): InvestmentEvent[] =>
@@ -41,9 +41,9 @@ const givenCost = ({ input }: OpeningFacts): CostResolution | undefined =>
 
 const openingDateOf = ({ input, today }: OpeningFacts): string => input.date ?? today;
 
-const splitAdjusted = (facts: OpeningFacts, quote: AssetPrice): CostQuote => {
-  const factor = positions.openingSplitFactor(
-    positions.splitsByAsset(facts.assetEvents)[facts.asset.id] ?? [],
+const adjustForSplits = (facts: OpeningFacts, quote: AssetPrice): CostQuote => {
+  const factor = splits.openingFactor(
+    splits.byAsset(facts.assetEvents)[facts.asset.id] ?? [],
     quote.asOf,
     openingDateOf(facts),
   );
@@ -51,19 +51,19 @@ const splitAdjusted = (facts: OpeningFacts, quote: AssetPrice): CostQuote => {
 };
 
 export const costQuote = (facts: OpeningFacts): CostQuote | undefined =>
-  facts.price && splitAdjusted(facts, facts.price);
+  facts.price && adjustForSplits(facts, facts.price);
+
+const roundedForDisplay = (quote: CostQuote): CostQuote => ({
+  ...quote,
+  price: roundToDecimals(quote.price, TRADE_PRECISION_DECIMALS),
+});
 
 const costFromLatestPrice = (facts: OpeningFacts): CostResolution | undefined => {
   const quote = costQuote(facts);
   return (
     quote && {
       unitCost: quote.price,
-      warnings: [
-        investmentWarnings.costFromPrice(assetRules.label(facts.asset), {
-          ...quote,
-          price: roundToDecimals(quote.price, TRADE_PRECISION_DECIMALS),
-        }),
-      ],
+      warnings: [investmentWarnings.costFromPrice(assetRules.label(facts.asset), roundedForDisplay(quote))],
     }
   );
 };

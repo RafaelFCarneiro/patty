@@ -13,6 +13,7 @@ import {
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
 import * as opening from '../../../../src/logic/investment/opening.js';
 import * as positions from '../../../../src/logic/investment/positions.js';
+import * as splits from '../../../../src/logic/investment/splits.js';
 import * as valuation from '../../../../src/logic/investment/valuation.js';
 
 describe('opening.plan', () => {
@@ -351,6 +352,17 @@ describe('opening.costQuote — the latest price in the opening’s units', () =
     expect(opening.costQuote({ ...facts([]), price: undefined })).toBeUndefined();
   });
 
+  it('keeps the stored cost unrounded and rounds only the price the warning shows', () => {
+    const quoted = {
+      ...facts([split('2026-11-10')], '2026-11-12'),
+      price: priceOf(nuAsset(), 10, '2026-11-05T12:00:00.000Z'),
+    };
+    const plan = opening.plan(quoted)._unsafeUnwrap();
+    expect(plan.event.unitCost).toBeCloseTo(10 / 3, 14);
+    expect(plan.event.unitCost).not.toBe(3.33333333);
+    expect(plan.warnings[0]).toContain('3.33333333 as of');
+  });
+
   it('sets the plan’s cost and warning from the adjusted quote', () => {
     const plan = opening.plan(facts([split('2026-11-10')], '2026-11-12'))._unsafeUnwrap();
     expect(plan.event.unitCost).toBe(10);
@@ -373,7 +385,7 @@ describe('the default cost and the valuation agree: cost basis equals market val
       ratioFrom: 1,
       ratioTo: 3,
     });
-  const valueOpened = (date: string, splits: ReturnType<typeof split>[]) => {
+  const valueOpened = (date: string, recorded: ReturnType<typeof split>[]) => {
     const facts: OpeningFacts = {
       id: 'event-new',
       today: '2026-11-18',
@@ -381,19 +393,19 @@ describe('the default cost and the valuation agree: cost basis equals market val
       account: investmentAccount(),
       asset: nuAsset(),
       price: priceOf(nuAsset(), 30, QUOTE_AS_OF),
-      assetEvents: splits,
+      assetEvents: recorded,
       decimals: 2,
       ...NO_ACTIVITY,
     };
     const planned = opening.plan(facts)._unsafeUnwrap().event;
-    const held = positions.fold([planned, ...splits.filter((event) => event.accountId === 'acc-inv')]);
+    const held = positions.fold([planned, ...recorded.filter((event) => event.accountId === 'acc-inv')]);
     const [valued] = valuation.valueAll(
       [{ accountId: 'acc-inv', assetId: 'asset-nu', ...held }],
       [investmentAccount()],
       [nuAsset()],
       [priceOf(nuAsset(), 30, QUOTE_AS_OF)],
       valuationContext(),
-      positions.splitsByAsset(splits),
+      splits.byAsset(recorded),
     );
     return { held, marketValue: valued!.marketValue! };
   };
@@ -404,8 +416,8 @@ describe('the default cost and the valuation agree: cost basis equals market val
     ['a split on the opening date', '2026-11-08', [split('2026-11-08', 'acc-inv')]],
     ['a split after the opening date', '2026-11-08', [split('2026-11-10', 'acc-inv')]],
     ['a backdated opening across a split', '2026-11-01', [split('2026-11-03', 'acc-inv')]],
-  ])('%s', (_name, date, splits) => {
-    const { held, marketValue } = valueOpened(date, splits);
+  ])('%s', (_name, date, recorded) => {
+    const { held, marketValue } = valueOpened(date, recorded);
     expect(Math.abs(held.avgCost * held.quantity - marketValue)).toBeLessThan(1e-9);
   });
 
