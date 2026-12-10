@@ -106,8 +106,13 @@ redemption a `sell` (realized P&L included). A valuation update is a price, so i
 ### 7. Moving existing accounts
 
 `open_position` converts an account: the agent gives asset and quantity (and average cost, defaulting to the current
-price when unknown, adjusted by the asset's splits dated after the quote and up to the opening's date, with a
-warning that P&L starts from there). `remainingCash` (default 0) is the account's cash
+price when unknown, with a warning that P&L starts from there). The default cost is in the opening's own units: the
+quote is divided by the ratio of each split of the asset dated after the quote's UTC date and before the opening's
+date (the fold places an opening before the splits of its own date, so those are not applied again), and, for a
+backdated opening, multiplied back across the splits dated from the opening's date through the quote's date. It is the
+same rule as valuation, bounded by the opening's date instead of today; the decision is
+`logic/investment/opening.ts`'s `costQuote`, over the asset's events the gather read, and the warning says the price is
+split-adjusted when it is. `remainingCash` (default 0) is the account's cash
 balance **after** the conversion: the account's `initialBalance` is set to `remainingCash` minus the net movement of
 the transactions the account already has (income − expenses ± transfers), **in the same batch**, so the computed
 balance equals `remainingCash` and the old static value and the new holdings are never counted together. Existing
@@ -125,8 +130,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   realizes `qty·price − fees − qty·avgCost`. A split multiplies the units by `ratioTo/ratioFrom` and divides the
   average cost by it. Within one date the order is opening, split, buy, sell, then by id, so a same-day sell never
   precedes the buy that funds it and a split applies to the day's trades. A quote dated before a split is multiplied
-  by `ratioFrom/ratioTo` at read time, unrounded (for each split of the asset, deduplicated across the user's
-  accounts, that counts today and falls after the quote's UTC date), so the value is unchanged. Units fold unrounded
+  by `ratioFrom/ratioTo` at read time, unrounded, and reported unrounded (for each split of the asset that counts
+  today and falls after the quote's UTC date, counted once across the user's accounts and as often as one account
+  records it), so the value is unchanged. Units fold unrounded
   (a residue below 1e-9 counts as zero). Any write whose timeline is negative at any date (create, update or delete)
   is refused with that date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
@@ -148,11 +154,14 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   its cash account, therefore conflict; the loser re-reads, and the fold or the references check refuses what no
   longer fits.
 - **Idempotency.** The key of a buy, sell or split hashes account, asset, type, date, quantity and price (the price
-  rounded to 8 decimals), the ratio for splits only, and the optional discriminator. Fees and the cash account are not
+  rounded to 8 decimals), the gcd-reduced ratio for splits only (2:4 after 1:2 on one day is a replay), and the
+  optional discriminator. Fees and the cash account are not
   part of the identity. A replay answers the stored event with `created: false`. An edit keeps the key the event was
   inserted with (the persistence contract carries a key on insert only), so after an edit a new write identical to the
   event's pre-edit identity is answered as that event with `created: false`. Known limit: pass a discriminator to
   record it as a new trade. An opening is looked up by its fields, not by a stored key.
+- **Known limits.** The same split recorded on different dates in two accounts applies twice. A same-UTC-day quote
+  counts as post-split. Stored prices are not rewritten; the adjustment is read-time only.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
   `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no

@@ -4,7 +4,6 @@ import type { Account } from '../../models/account.js';
 import type { Asset, AssetPrice } from '../../models/investment/asset.js';
 import {
   PositionExclusionReason,
-  TRADE_PRECISION_DECIMALS,
   type InvestmentEvent,
   type AllocationSlice,
   type AssetFigures,
@@ -76,7 +75,7 @@ const NO_PRICE: PriceReading = { price: null, priceAsOf: null, noPrice: true, pr
 const readPrice = ({ asset, price }: PositionFacts, context: ValuationContext): PriceReading =>
   price
     ? {
-        price: roundToDecimals(price.price, TRADE_PRECISION_DECIMALS),
+        price: price.price,
         priceAsOf: price.asOf,
         noPrice: false,
         priceStale: assetRules.isPriceStale(asset.pricing, price.asOf, context.now, context.priceThresholds),
@@ -123,7 +122,7 @@ export const value = (facts: PositionFacts, context: ValuationContext): Position
   };
 };
 
-export const adjustedQuote = (
+const adjustedQuote = (
   quote: AssetPrice | undefined,
   splits: readonly InvestmentEvent[] = [],
 ): AssetPrice | undefined => {

@@ -244,7 +244,20 @@ describe('valuation.valueAll — splits after the quote', () => {
       valuationContext(),
       positions.splitsByAsset([{ ...split, ratioTo: 3 }]),
     );
-    expect(valuedBig).toMatchObject({ price: 0.00033333, marketValue: 1000 });
+    expect(valuedBig!.price).toBeCloseTo(0.001 / 3, 15);
+    expect(valuedBig).toMatchObject({ marketValue: 1000 });
+  });
+
+  it.each([1.23456789, 1.234567891, 1e-9])('reports an unsplit price of %s as stored, never rounded to 0', (stored) => {
+    const [reported] = valuation.valueAll(
+      [position],
+      [investmentAccount()],
+      [nu],
+      [priceOf(nu, stored, '2026-11-05T00:00:00.000Z')],
+      valuationContext(),
+      {},
+    );
+    expect(reported).toMatchObject({ price: stored, noPrice: false });
   });
 
   it('keeps a missing quote missing', () => {

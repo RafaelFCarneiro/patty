@@ -402,8 +402,9 @@ export const investmentErrors = {
 };
 
 export const investmentWarnings = {
-  costFromPrice: (asset: string, price: number, asOf: string): string =>
-    `no avgCost given: P&L for ${asset} starts at the latest price (${price} as of ${asOf})`,
+  costFromPrice: (asset: string, { price, asOf, splitAdjusted }: CostQuote): string =>
+    `no avgCost given: P&L for ${asset} starts at the latest price${splitAdjusted ? ', split-adjusted' : ''} ` +
+    `(${price} as of ${asOf})`,
   existingActivity: (transactions: number, net: number): string =>
     `the account already has ${transactions} transaction(s), net ${net}: ` +
     'its cash was set so the balance equals remainingCash. ' +
@@ -438,12 +439,13 @@ export type OpeningFacts = {
   account: Pick<AccountEntity, 'id' | 'name' | 'type' | 'initialBalance' | 'cashBeforeHoldings'>;
   asset: Asset;
   price: AssetPrice | undefined;
-  existingOpening: InvestmentEvent | undefined;
-  events: readonly InvestmentEvent[];
+  assetEvents: readonly InvestmentEvent[];
   decimals: number;
   accountDecimals: number;
   activity: AccountActivity;
 };
+
+export type CostQuote = Pick<AssetPrice, 'price' | 'asOf'> & { splitAdjusted: boolean };
 
 export type AccountActivity = { transactions: number; movements: MovementParts };
 

@@ -117,7 +117,7 @@ const openPositionTool = defineTool({
     title: 'Open position',
     description:
       'Convert a static investment account into a holding: record the quantity of an asset held in an ' +
-      'investment account, at an average cost (default: the latest price, split-adjusted to the opening date, with a warning that P&L starts there; ' +
+      'investment account, at an average cost (default: the latest price, with a warning that P&L starts there; ' +
       'with no price either the call is refused — set a price or give avgCost). `remainingCash` (default 0) ' +
       "is the account's cash balance AFTER the conversion: the account's starting balance is set in the SAME " +
       'write so that balance equals it, whatever activity the account already has (existing transactions are ' +

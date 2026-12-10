@@ -382,6 +382,15 @@ describe('a quote before a split prices the units after it (Feature Design 023 Â
     expect(portfolio.positions.map((p) => p.price)).toEqual([10, 10]);
   });
 
+  it('keeps the value when one account folds the same split twice (a discriminator): units x4, quote /4', async () => {
+    const world = {
+      ...splitWorld,
+      events: [...splitWorld.events, { ...splitWorld.events[1]!, id: 'split-again' }],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 40, price: 5, marketValue: 200 });
+  });
+
   it('adds the same holdings to the net worth', async () => {
     const result = (await getAccountBalances(investmentDeps(splitWorld)))._unsafeUnwrap();
     expect(result.consolidatedNetWorth.holdings?.value).toBe(1000);

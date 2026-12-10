@@ -74,8 +74,8 @@ never depends on the aggregates). So confirm **cannot delegate** to `updateAccou
 bill-payment block) are not reachable from here. "Reuse the update flow passing status" is therefore realized as
 a **thin core flow scoped to what confirm actually edits — `amount`/`date` (+ `status`)** — not a re-dispatch. It
 does *not* route through `decideTransactionUpdate` (since renamed `resolveUpdateCategory`), whose work
-(account/category/type resolution) is entirely no-ops for confirm: confirm is for reconciling a pending estimate, not reclassifying (that stays `update_*`'s
-job).
+(account/category/type resolution) is entirely no-ops for confirm: confirm is for reconciling a pending estimate, not
+reclassifying (that stays `update_*`'s job).
 
 **Immutability without the aggregate guards.** The one thing confirm must protect is editing an immutable
 transaction. Transfers and bill-payment transactions are exactly `type === 'transfer'` (ADR-002) — a

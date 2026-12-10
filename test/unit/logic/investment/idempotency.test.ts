@@ -91,6 +91,9 @@ describe('idempotency.deriveKey — a split', () => {
   it('tells splits apart by their ratio, and an opening never carries one', () => {
     expect(idempotency.deriveKey(split, 8)).not.toBe(idempotency.deriveKey({ ...split, ratioTo: 3 }, 8));
     expect(idempotency.deriveKey(split, 8)).toBe(idempotency.deriveKey({ ...split }, 8));
+    expect(idempotency.deriveKey({ ...split, ratioFrom: 1, ratioTo: 2 }, 8)).toBe(
+      idempotency.deriveKey({ ...split, ratioFrom: 2, ratioTo: 4 }, 8),
+    );
     const opening = { ...split, type: InvestmentEventType.enum.opening };
     expect(idempotency.deriveKey(opening, 8)).toBe(idempotency.deriveKey({ ...opening, ratioTo: 9 }, 8));
   });

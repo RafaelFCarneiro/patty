@@ -239,6 +239,23 @@ describe('recordSplit', () => {
     expect(persist).toEqual([accountCheck(account())]);
     expect(response).toMatchObject({ created: false, position: { quantity: 20 } });
   });
+
+  it('answers 2:4 after 1:2 on the same day as a replay: one split identity', async () => {
+    const recorded = opening({
+      id: 'event-old',
+      type: InvestmentEventType.enum.split,
+      date: '2026-04-01',
+      quantity: 1,
+      unitCost: 0,
+      ratioFrom: 1,
+      ratioTo: 2,
+    });
+    const { persist, response } = await decided(
+      recordSplit(investmentDeps({ ...world, events: [opening(), recorded] }), { ...SPLIT, ratioFrom: 2, ratioTo: 4 }),
+    );
+    expect(persist).toEqual([accountCheck(account())]);
+    expect(response).toMatchObject({ created: false, event: { id: 'event-old' }, position: { quantity: 20 } });
+  });
 });
 
 describe('a trade decides from the snapshot it guards, not from the earlier list read', () => {

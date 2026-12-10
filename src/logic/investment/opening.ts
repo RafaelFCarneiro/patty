@@ -8,6 +8,7 @@ import {
   investmentWarnings,
   NO_SPLIT_FIELDS,
   NO_TRADE_FIELDS,
+  type CostQuote,
   type CostResolution,
   type InvestmentError,
   type InvestmentEvent,
@@ -22,7 +23,14 @@ import * as assetRules from './asset.js';
 import * as investmentEvents from './events.js';
 import * as conversion from './conversion.js';
 import * as idempotency from './idempotency.js';
+import * as positions from './positions.js';
 import * as trades from './trades.js';
+
+const positionEvents = ({ account, assetEvents }: OpeningFacts): InvestmentEvent[] =>
+  R.filter(assetEvents, (event) => event.accountId === account.id);
+
+const existingOpeningOf = (facts: OpeningFacts): InvestmentEvent | undefined =>
+  R.find(positionEvents(facts), investmentEvents.isOpening);
 
 const refuseOpeningExists = ({ account, asset }: OpeningFacts): InvestmentError =>
   investmentErrors.openingExists(account.name, assetRules.label(asset));
@@ -30,11 +38,25 @@ const refuseOpeningExists = ({ account, asset }: OpeningFacts): InvestmentError 
 const givenCost = ({ input }: OpeningFacts): CostResolution | undefined =>
   input.avgCost === undefined ? undefined : { unitCost: input.avgCost, warnings: [] };
 
-const costFromLatestPrice = ({ asset, price }: OpeningFacts): CostResolution | undefined =>
-  price && {
-    unitCost: price.price,
-    warnings: [investmentWarnings.costFromPrice(assetRules.label(asset), price.price, price.asOf)],
-  };
+const openingDateOf = ({ input, today }: OpeningFacts): string => input.date ?? today;
+
+export const costQuote = (facts: OpeningFacts): CostQuote | undefined => {
+  const { price, asset, assetEvents } = facts;
+  const factor = price
+    ? positions.quoteSplitFactor(positions.splitsByAsset(assetEvents)[asset.id] ?? [], price.asOf, openingDateOf(facts))
+    : 1;
+  return price && { price: price.price * factor, asOf: price.asOf, splitAdjusted: factor !== 1 };
+};
+
+const costFromLatestPrice = (facts: OpeningFacts): CostResolution | undefined => {
+  const quote = costQuote(facts);
+  return (
+    quote && {
+      unitCost: quote.price,
+      warnings: [investmentWarnings.costFromPrice(assetRules.label(facts.asset), quote)],
+    }
+  );
+};
 
 const resolveUnitCost = (facts: OpeningFacts): Result<CostResolution, InvestmentError> => {
   const resolution = givenCost(facts) ?? costFromLatestPrice(facts);
@@ -46,7 +68,7 @@ const openingEvent = (facts: OpeningFacts, unitCost: number): InvestmentEvent =>
   accountId: facts.account.id,
   assetId: facts.asset.id,
   type: InvestmentEventType.enum.opening,
-  date: facts.input.date ?? facts.today,
+  date: openingDateOf(facts),
   quantity: facts.input.quantity,
   unitCost,
   ...NO_TRADE_FIELDS,
@@ -56,16 +78,17 @@ const openingEvent = (facts: OpeningFacts, unitCost: number): InvestmentEvent =>
 
 const isRecordedAgain = (facts: OpeningFacts): boolean => {
   const cost = givenCost(facts) ?? costFromLatestPrice(facts);
+  const existing = existingOpeningOf(facts);
   return (
-    facts.existingOpening !== undefined &&
+    existing !== undefined &&
     cost !== undefined &&
     idempotency.deriveKey(openingEvent(facts, cost.unitCost), facts.decimals) ===
-      idempotency.deriveKey(facts.existingOpening, facts.decimals)
+      idempotency.deriveKey(existing, facts.decimals)
   );
 };
 
 const conflictsWithExistingOpening = (facts: OpeningFacts): boolean =>
-  facts.existingOpening !== undefined && !isRecordedAgain(facts);
+  existingOpeningOf(facts) !== undefined && !isRecordedAgain(facts);
 
 const RULES: readonly OpeningRule[] = [
   [trades.isNotInvestmentAccount, trades.refuseNotInvestmentAccount],
@@ -95,12 +118,14 @@ const buildOpeningPlan = (facts: OpeningFacts, { unitCost, warnings }: CostResol
     ),
     warnings: [...warnings, ...activityWarnings(facts)],
     existingActivity: existingActivity(facts),
-    recordedBefore: facts.existingOpening ?? null,
+    recordedBefore: existingOpeningOf(facts) ?? null,
   };
 };
 
 const guardPosition = (facts: OpeningFacts, plan: OpeningPlan): Result<OpeningPlan, InvestmentError> =>
-  facts.existingOpening ? ok(plan) : trades.guardTimeline([...facts.events, plan.event], facts.asset).map(() => plan);
+  existingOpeningOf(facts)
+    ? ok(plan)
+    : trades.guardTimeline([...positionEvents(facts), plan.event], facts.asset).map(() => plan);
 
 export const plan = (facts: OpeningFacts): Result<OpeningPlan, InvestmentError> => {
   const violated = R.find(RULES, ([isViolated]) => isViolated(facts));

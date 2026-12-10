@@ -13,8 +13,7 @@ describe('opening.plan', () => {
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
-    events: [],
-    existingOpening: undefined,
+    assetEvents: [],
     decimals: 2,
     ...NO_ACTIVITY,
     ...overrides,
@@ -22,7 +21,7 @@ describe('opening.plan', () => {
 
   it('refuses an opening dated after a trade already on the position', () => {
     const earlier = openingEvent({ id: 'b', type: 'buy', date: '2026-10-01', fees: 0, cashAccountId: 'acc-inv' });
-    const error = opening.plan(facts({ events: [earlier] }))._unsafeUnwrapErr();
+    const error = opening.plan(facts({ assetEvents: [earlier] }))._unsafeUnwrapErr();
     expect(error).toEqual(
       investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-10-01', openingDate: '2026-11-18' }),
     );
@@ -180,7 +179,7 @@ describe('opening.plan', () => {
 
   it('is refused for a second opening of the same account and asset', () => {
     expect(
-      opening.plan(facts({ existingOpening: openingEvent({ id: 'old', quantity: 99 }) }))._unsafeUnwrapErr(),
+      opening.plan(facts({ assetEvents: [openingEvent({ id: 'old', quantity: 99 })] }))._unsafeUnwrapErr(),
     ).toEqual(investmentErrors.openingExists('Nu Holdings (NYSE:NU)', 'NYSE:NU'));
   });
 
@@ -207,8 +206,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
-    events: [],
-    existingOpening: undefined,
+    assetEvents: [],
     decimals: 2,
     ...NO_ACTIVITY,
     ...overrides,
@@ -219,8 +217,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
       .plan(
         facts({
           account: investmentAccount({ type: AccountType.enum.savings }),
-          events: [],
-          existingOpening: openingEvent({ id: 'old', quantity: 99 }),
+          assetEvents: [openingEvent({ id: 'old', quantity: 99 })],
         }),
       )
       ._unsafeUnwrapErr();
@@ -229,7 +226,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
 
   it('an existing opening is refused once the account is fine', () => {
     expect(
-      opening.plan(facts({ existingOpening: openingEvent({ id: 'old', quantity: 99 }) }))._unsafeUnwrapErr(),
+      opening.plan(facts({ assetEvents: [openingEvent({ id: 'old', quantity: 99 })] }))._unsafeUnwrapErr(),
     ).toEqual(investmentErrors.openingExists('Nu Holdings (NYSE:NU)', 'NYSE:NU'));
   });
 
@@ -238,8 +235,7 @@ describe('opening rules — the first one violated refuses, in order', () => {
       .plan(
         facts({
           input: { account: 'x', asset: 'NU', quantity: 1 },
-          events: [],
-          existingOpening: openingEvent({ id: 'old', quantity: 99 }),
+          assetEvents: [openingEvent({ id: 'old', quantity: 99 })],
         }),
       )
       ._unsafeUnwrapErr();
@@ -255,8 +251,7 @@ describe('the unit cost — the given one, else the latest price, else refused',
     account: investmentAccount(),
     asset: nuAsset(),
     price,
-    events: [],
-    existingOpening: undefined,
+    assetEvents: [],
     decimals: 2,
     ...NO_ACTIVITY,
   });
@@ -276,13 +271,82 @@ describe('the unit cost — the given one, else the latest price, else refused',
   it('falls back to the latest price and warns that P&L starts there', () => {
     const plan = opening.plan(facts({ account: 'x', asset: 'NU', quantity: 1 }, quote))._unsafeUnwrap();
     expect(plan.event.unitCost).toBe(13.2);
-    expect(plan.warnings).toEqual([investmentWarnings.costFromPrice('NYSE:NU', 13.2, FRESH)]);
+    expect(plan.warnings).toEqual([
+      investmentWarnings.costFromPrice('NYSE:NU', { price: 13.2, asOf: FRESH, splitAdjusted: false }),
+    ]);
   });
 
   it('is refused with neither', () => {
     expect(opening.plan(facts({ account: 'x', asset: 'NU', quantity: 1 }))._unsafeUnwrapErr()).toEqual(
       investmentErrors.noPriceNoCost('NYSE:NU'),
     );
+  });
+});
+
+describe('opening.costQuote — the latest price in the opening’s units', () => {
+  const split = (date: string, overrides = {}) =>
+    openingEvent({
+      id: `split-${date}`,
+      accountId: 'acc-other',
+      type: 'split',
+      date,
+      ratioFrom: 1,
+      ratioTo: 3,
+      ...overrides,
+    });
+  const facts = (assetEvents: OpeningFacts['assetEvents'], date?: string): OpeningFacts => ({
+    id: 'event-new',
+    today: '2026-11-18',
+    input: { account: 'x', asset: 'NU', quantity: 1, date },
+    account: investmentAccount(),
+    asset: nuAsset(),
+    price: priceOf(nuAsset(), 30, '2026-11-05T12:00:00.000Z'),
+    assetEvents,
+    decimals: 2,
+    ...NO_ACTIVITY,
+  });
+
+  it('is the stored quote with no splits', () => {
+    expect(opening.costQuote(facts([]))).toEqual({ price: 30, asOf: '2026-11-05T12:00:00.000Z', splitAdjusted: false });
+  });
+
+  it('divides by a split between the quote and the opening and says it is adjusted', () => {
+    expect(opening.costQuote(facts([split('2026-11-10')], '2026-11-12'))).toMatchObject({
+      price: 10,
+      splitAdjusted: true,
+    });
+  });
+
+  it('leaves the quote alone for a split on the opening date', () => {
+    expect(opening.costQuote(facts([split('2026-11-12')], '2026-11-12'))).toMatchObject({
+      price: 30,
+      splitAdjusted: false,
+    });
+  });
+
+  it('multiplies back for a backdated opening across a split the quote already reflects', () => {
+    expect(opening.costQuote(facts([split('2026-11-03')], '2026-11-01'))).toMatchObject({
+      price: 90,
+      splitAdjusted: true,
+    });
+  });
+
+  it('counts a split once however many accounts recorded it, and ignores another asset’s', () => {
+    const twin = split('2026-11-10', { id: 'twin', accountId: 'acc-third' });
+    const other = split('2026-11-09', { id: 'other', assetId: 'asset-other' });
+    expect(opening.costQuote(facts([split('2026-11-10'), twin, other], '2026-11-12'))).toMatchObject({ price: 10 });
+  });
+
+  it('is undefined with no price', () => {
+    expect(opening.costQuote({ ...facts([]), price: undefined })).toBeUndefined();
+  });
+
+  it('sets the plan’s cost and warning from the adjusted quote', () => {
+    const plan = opening.plan(facts([split('2026-11-10')], '2026-11-12'))._unsafeUnwrap();
+    expect(plan.event.unitCost).toBe(10);
+    expect(plan.warnings).toEqual([
+      investmentWarnings.costFromPrice('NYSE:NU', { price: 10, asOf: '2026-11-05T12:00:00.000Z', splitAdjusted: true }),
+    ]);
   });
 });
 
@@ -296,8 +360,7 @@ describe('opening.resolveResponse — the response is built from what the write 
         account: investmentAccount(),
         asset: nuAsset(),
         price: undefined,
-        events: [],
-        existingOpening: undefined,
+        assetEvents: [],
         decimals: 2,
         ...NO_ACTIVITY,
       })
@@ -336,8 +399,7 @@ describe('opening.plan — the same opening recorded again is safe by design (AD
     account: investmentAccount(),
     asset: nuAsset(),
     price: undefined,
-    events: [],
-    existingOpening: existing,
+    assetEvents: [existing],
     decimals: 2,
     ...NO_ACTIVITY,
     ...overrides,
@@ -364,7 +426,7 @@ describe('opening.plan — the same opening recorded again is safe by design (AD
   });
 
   it('a first opening has nothing recorded before it and is created', () => {
-    const plan = opening.plan(again({}, { existingOpening: undefined }))._unsafeUnwrap();
+    const plan = opening.plan(again({}, { assetEvents: [] }))._unsafeUnwrap();
     expect(plan.recordedBefore).toBeNull();
     expect(opening.result(plan, investmentAccount(), nuAsset(), 2)).toMatchObject({ id: 'minted', created: true });
   });

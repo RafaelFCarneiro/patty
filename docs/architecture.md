@@ -486,9 +486,12 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
       `priceStale || rateStale`: a position, its account holdings and the portfolio totals say which input is old
       (`priceAsOf`/`rateAsOf` beside the flags on a position).
     - A missing price or rate is `null` and named in `excluded`, never 0; totals leave it out.
-    - A quote dated before a split is adjusted by the split ratio at read time: each split of the asset that counts today
-      (deduplicated across the user's accounts by date and ratio) and is dated after the quote's UTC date multiplies
-      it by `ratioFrom/ratioTo` (a quote on the split's own UTC date is taken as already post-split); quotes are shared per asset, so the asset's split history applies to every position.
+    - A quote dated before a split is adjusted at read time: each split of the asset that counts today and is dated
+      after the quote's UTC date multiplies it by `ratioFrom/ratioTo`. A split counts once across the user's accounts,
+      and as often as one account records it (a split is identified by date and gcd-reduced ratio: 1:2 and 2:4 are one,
+      in the idempotency key and in the count). A quote on the split's own UTC date is taken as already post-split.
+      Quotes are shared per asset, so the asset's split history applies to every position. An opening's default cost
+      uses the same rule, bounded by the opening's date instead of today.
     - Correlating events, assets, prices, rates and balances is controller work over each repo's own table (ADR-028);
       the fold, valuation and consolidation are pure (`controllers/investment/portfolio.ts`).
     - `open_position` and the deletion of an opening always update the account, in the same batch as the event, so the

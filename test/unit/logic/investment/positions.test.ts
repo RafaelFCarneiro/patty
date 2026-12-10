@@ -256,7 +256,40 @@ describe('positions.quoteSplitFactor — a quote taken before a split prices the
   });
 });
 
-describe('positions.splitsByAsset — each split of an asset, once across accounts', () => {
+describe('positions.quoteSplitFactor — bounded by an opening date', () => {
+  const split = (date: string, ratioFrom: number, ratioTo: number) =>
+    openingEvent({ id: `s-${date}`, type: InvestmentEventType.enum.split, date, ratioFrom, ratioTo });
+  const factor = (splits: ReturnType<typeof split>[], quoteDay: string, openingDate: string) =>
+    positions.quoteSplitFactor(splits, `${quoteDay}T12:00:00.000Z`, openingDate);
+
+  it('applies a split between the quote and the opening', () => {
+    expect(factor([split('2026-06-10', 1, 2)], '2026-06-01', '2026-06-20')).toBe(0.5);
+  });
+
+  it('leaves a quote alone when no split lies between it and the opening', () => {
+    expect(factor([], '2026-06-01', '2026-06-20')).toBe(1);
+    expect(factor([split('2026-05-01', 1, 2), split('2026-07-01', 1, 2)], '2026-06-01', '2026-06-20')).toBe(1);
+  });
+
+  it('does not apply a split dated on the opening date: the fold already puts the opening before it', () => {
+    expect(factor([split('2026-06-20', 1, 2)], '2026-06-19', '2026-06-20')).toBe(1);
+  });
+
+  it('multiplies a backdated opening’s quote back across a split that came after the opening', () => {
+    expect(factor([split('2026-06-10', 1, 2)], '2026-06-20', '2026-06-01')).toBe(2);
+    expect(factor([split('2026-06-10', 1, 2)], '2026-06-10', '2026-06-01')).toBe(2);
+  });
+
+  it('undoes a split on the opening date for a quote taken after it', () => {
+    expect(factor([split('2026-06-10', 1, 2)], '2026-06-20', '2026-06-10')).toBe(2);
+  });
+
+  it('ignores a split before a backdated opening and one after the quote', () => {
+    expect(factor([split('2026-05-01', 1, 2), split('2026-07-01', 1, 2)], '2026-06-20', '2026-06-01')).toBe(1);
+  });
+});
+
+describe('positions.splitsByAsset — once across accounts, as often as one account records it', () => {
   const split = (id: string, overrides = {}) =>
     openingEvent({
       id,
@@ -278,9 +311,27 @@ describe('positions.splitsByAsset — each split of an asset, once across accoun
     expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a']);
   });
 
-  it('counts equivalent ratios on one date once', () => {
-    const grouped = positions.splitsByAsset([split('a'), split('b', { ratioFrom: 2, ratioTo: 4 })]);
+  it('counts equivalent ratios on one date, in two accounts, once', () => {
+    const grouped = positions.splitsByAsset([
+      split('a'),
+      split('b', { accountId: 'acc-two', ratioFrom: 2, ratioTo: 4 }),
+    ]);
     expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a']);
+  });
+
+  it('keeps a split as often as one account records it', () => {
+    const grouped = positions.splitsByAsset([split('a'), split('b')]);
+    expect(grouped['asset-nu']!.map((event) => event.id)).toEqual(['a', 'b']);
+  });
+
+  it('keeps the largest count of any single account across accounts', () => {
+    const grouped = positions.splitsByAsset([
+      split('a'),
+      split('b'),
+      split('c', { accountId: 'acc-two' }),
+      split('d', { accountId: 'acc-three' }),
+    ]);
+    expect(grouped['asset-nu']).toHaveLength(2);
   });
 
   it('keeps the same ratio on another date, or another ratio on the same date', () => {
