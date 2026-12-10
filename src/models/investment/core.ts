@@ -351,7 +351,8 @@ const NOT_AN_INVESTMENT_ACCOUNT = (account: string, type: string): string =>
   `account "${account}" is a ${type} account — positions live in investment accounts`;
 
 /** Plain decimal text, never exponent form, so a tiny quantity reads as typed. */
-const plainDecimal = (value: number): string => value.toFixed(20).replace(/\.?0+$/, '');
+const plainDecimal = (value: number): string =>
+  value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 15, maximumFractionDigits: 100 });
 
 export const investmentErrors = {
   notInvestmentAccount: (account: string, type: string): InvestmentError => ({

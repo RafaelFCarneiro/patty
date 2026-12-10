@@ -178,6 +178,16 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.shortfall).toBeNull();
   });
 
+  it('keeps a remainder of 1e-4 on a 1e9 position instead of folding it to 0', () => {
+    const events = [
+      openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
+      trade(sell, 's', '2026-02-01', 1e9 - 1e-4, 1),
+    ];
+    const result = positions.timeline(events);
+    expect(result.state.quantity).toBeCloseTo(1e-4, 6);
+    expect(result.shortfall).toBeNull();
+  });
+
   it('still reports a shortfall of 1e-4 on a large position', () => {
     const events = [
       openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
@@ -185,7 +195,7 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     ];
     const shortfall = positions.timeline(events).shortfall;
     expect(shortfall?.date).toBe('2026-02-01');
-    expect(shortfall?.quantity).toBeCloseTo(1e-4, 6);
+    expect(shortfall?.quantity).toBeCloseTo(1e9 + 1e-4 - 1e9, 8);
   });
 
   it('is short when a sell is dated before the buy that covers it', () => {

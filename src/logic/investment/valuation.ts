@@ -137,7 +137,7 @@ export const valueAll = (
   assets: readonly Asset[],
   prices: readonly AssetPrice[],
   context: ValuationContext,
-  splitsByAsset: SplitsByAsset,
+  assetSplits: SplitsByAsset,
 ): PositionValuation[] => {
   const accountById = R.indexBy(accounts, (account) => account.id);
   const assetById = R.indexBy(assets, (asset) => asset.id);
@@ -147,7 +147,7 @@ export const valueAll = (
       position,
       account: accountById[position.accountId],
       asset: assetById[position.assetId],
-      price: adjustedQuote(assetRules.latestPrice(prices, position.assetId), splitsByAsset[position.assetId]),
+      price: adjustedQuote(assetRules.latestPrice(prices, position.assetId), assetSplits[position.assetId]),
     })),
     R.filter((facts): facts is PositionFacts => facts.account !== undefined && facts.asset !== undefined),
     R.map((facts) => value(facts, context)),

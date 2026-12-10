@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  investmentErrors,
   RecordDividendSchema,
   RecordSplitSchema,
   TradeSchema,
@@ -69,5 +70,21 @@ describe('UpdateInvestmentEventSchema', () => {
     ['a fractional ratio', { ratioFrom: 0.5 }],
   ])('refuses %s', (_label, patch) => {
     expect(UpdateInvestmentEventSchema.safeParse({ id: 'ev-1', ...patch }).success).toBe(false);
+  });
+});
+
+describe('investmentErrors.negativePosition — the shortfall reads as typed', () => {
+  it.each([
+    [0.1, '0.1'],
+    [2.5, '2.5'],
+    [2.000001, '2.000001'],
+    [5e-10, '0.0000000005'],
+    [1e-21, '0.000000000000000000001'],
+    [3, '3'],
+  ])('prints %s as %s', (quantity, text) => {
+    expect(investmentErrors.negativePosition('NYSE:NU', { date: '2026-03-01', quantity })).toEqual({
+      code: 'validation',
+      issues: [`NYSE:NU would be short by ${text} unit(s) on 2026-03-01 — more is sold than held`],
+    });
   });
 });

@@ -44,7 +44,7 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
     return ok({ account, asset, cash });
   });
 
-const storedSettlement = (
+const resolveStoredSettlement = (
   deps: Deps,
   settlement: DecidedSettlement,
   event: InvestmentEvent,
@@ -82,7 +82,7 @@ const gatherAndDecide = (
       asset,
       cash,
     });
-    return ok({ plan, decimals, settlement: yield* storedSettlement(deps, settlement, plan.event) });
+    return ok({ plan, decimals, settlement: yield* resolveStoredSettlement(deps, settlement, plan.event) });
   });
 
 const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planned: T): FlowOutcome<T> =>

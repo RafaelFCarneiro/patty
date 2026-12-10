@@ -16,8 +16,7 @@ import {
 } from '../../models/investment/core.js';
 import * as persistence from '../persistence.js';
 import * as assetRules from './asset.js';
-
-export const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.type === InvestmentEventType.enum.split;
+import * as splits from './splits.js';
 
 export const view = (
   event: InvestmentEvent,
@@ -25,7 +24,7 @@ export const view = (
   asset: Pick<Asset, 'symbol' | 'exchange'>,
   cash?: Pick<Account, 'name'>,
 ): InvestmentEventView => {
-  const split = isSplit(event);
+  const split = splits.isSplit(event);
   return {
     id: event.id,
     account: account.name,
