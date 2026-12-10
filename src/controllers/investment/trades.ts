@@ -33,7 +33,7 @@ const resolveSettlement = (deps: Deps, input: PositionRef): ResultAsync<Settleme
     return ok({ account, asset });
   });
 
-const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<TradeSettlement, AppError> =>
+const resolveCashSettlement = (deps: Deps, input: TradeInput): ResultAsync<TradeSettlement, AppError> =>
   safeTry(async function* () {
     const { account, asset } = yield* resolveSettlement(deps, input);
     const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;
@@ -101,19 +101,21 @@ const outcomeOf = <T extends TradeResult>({ plan, settlement }: Decision, planne
       }
     : { persist: investmentEvents.replayChecks(settlement.account), response: planned };
 
-const trade = (deps: Deps, type: TradeType, input: TradeInput): ResultAsync<Decision, AppError> =>
+const decideBuyOrSell = (deps: Deps, type: TradeType, input: TradeInput): ResultAsync<Decision, AppError> =>
   safeTry(async function* () {
-    const settlement = yield* resolveTradeSettlement(deps, input);
+    const settlement = yield* resolveCashSettlement(deps, input);
     const { account, asset, cash } = settlement;
-    const candidate = trades.buildTrade(type, { id: deps.newId(), account, asset, cash }, input);
+    const candidate = trades.build(type, { id: deps.newId(), account, asset, cash }, input);
     return ok(yield* gatherAndDecide(deps, settlement, candidate, input.discriminator));
   });
 
 export const buyAsset = (deps: Deps, input: TradeInput): ResultAsync<FlowOutcome<TradeResult>, AppError> =>
-  trade(deps, InvestmentEventType.enum.buy, input).map((decision) => outcomeOf(decision, trades.buildResult(decision)));
+  decideBuyOrSell(deps, InvestmentEventType.enum.buy, input).map((decision) =>
+    outcomeOf(decision, trades.buildResult(decision)),
+  );
 
 export const sellAsset = (deps: Deps, input: TradeInput): ResultAsync<FlowOutcome<SellResult>, AppError> =>
-  trade(deps, InvestmentEventType.enum.sell, input).map((decision) =>
+  decideBuyOrSell(deps, InvestmentEventType.enum.sell, input).map((decision) =>
     outcomeOf(decision, trades.buildSellResult(decision)),
   );
 

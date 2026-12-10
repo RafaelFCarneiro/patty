@@ -174,9 +174,7 @@ const interleaved = (between: () => Promise<unknown>): Deps => {
 };
 
 const remove = (deps: Deps, id: string) =>
-  scoped.runEffects(() =>
-    deleteInvestmentEvent(deps, { id }).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb),
-  );
+  scoped.runEffects(() => deleteInvestmentEvent(deps, { id }).map(investmentAdapters.outcomeToDb));
 
 const eventCount = async (accountId: string) => (await scoped.deps.investments.list({ accountId })).length;
 

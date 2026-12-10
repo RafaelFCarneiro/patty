@@ -161,7 +161,7 @@ export const updateInvestmentEvent = (
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
   persistence.remove({ entity: INVESTMENT_EVENT_ENTITY_TAG, id: event.id, version: event.version });
 
-const removeEvent = (
+const removeExisting = (
   deps: Deps,
   event: InvestmentEventEntity,
 ): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
@@ -190,5 +190,5 @@ export const deleteInvestmentEvent = (
   input: DeleteInvestmentEventInput,
 ): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
   ResultAsync.fromSafePromise(deps.investments.findById(input.id)).andThen((existing) =>
-    existing === null ? okAsync({ persist: [], response: { deleted: false } }) : removeEvent(deps, existing),
+    existing === null ? okAsync({ persist: [], response: { deleted: false } }) : removeExisting(deps, existing),
   );

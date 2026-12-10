@@ -169,7 +169,7 @@ export const importAccountStatement = async (
 
 const guardDividendMove = (deps: Deps, existing: TransactionView, target: Account): ResultAsync<void, AppError> =>
   safeTry(async function* () {
-    if (!dividends.isMovedDividend(existing, target)) return ok(undefined);
+    if (!dividends.isMoved(existing, target)) return ok(undefined);
     const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
     return guardCash(target, asset);
   });

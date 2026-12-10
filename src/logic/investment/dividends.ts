@@ -7,7 +7,7 @@ import {
 } from '../../models/investment/core.js';
 import * as assetRules from './asset.js';
 
-export const isMovedDividend = <T extends { assetId?: string; accountId?: string }>(
+export const isMoved = <T extends { assetId?: string; accountId?: string }>(
   existing: T,
   target: Pick<Account, 'id'>,
 ): existing is T & { assetId: string } => existing.assetId !== undefined && target.id !== existing.accountId;

@@ -5,9 +5,9 @@ import { legsNet } from '../balance.js';
 
 const feesOf = (event: InvestmentEvent): number => event.fees ?? 0;
 
-export const buyLeg = (event: InvestmentEvent): number => event.quantity * event.unitCost + feesOf(event);
+export const buy = (event: InvestmentEvent): number => event.quantity * event.unitCost + feesOf(event);
 
-export const sellLeg = (event: InvestmentEvent): number => event.quantity * event.unitCost - feesOf(event);
+export const sell = (event: InvestmentEvent): number => event.quantity * event.unitCost - feesOf(event);
 
 const isTradeOn =
   (type: TradeType, date: string) =>
@@ -22,8 +22,8 @@ const settled = (
 ): number => R.pipe(trades, R.filter(isTradeOn(type, date)), R.sumBy(leg));
 
 export const through = (trades: readonly InvestmentEvent[], date: string): TradeLegs => ({
-  buyLegs: settled(trades, InvestmentEventType.enum.buy, date, buyLeg),
-  sellLegs: settled(trades, InvestmentEventType.enum.sell, date, sellLeg),
+  buyLegs: settled(trades, InvestmentEventType.enum.buy, date, buy),
+  sellLegs: settled(trades, InvestmentEventType.enum.sell, date, sell),
 });
 
 export const ahead = (trades: readonly InvestmentEvent[], today: string, horizon: string): number =>

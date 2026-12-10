@@ -38,12 +38,11 @@ import * as conversion from './conversion.js';
 import * as investmentEvents from './events.js';
 import * as idempotency from './idempotency.js';
 import * as positions from './positions.js';
-import * as splits from './splits.js';
 
 const SPLIT_FILLER_QUANTITY = 1;
 const SPLIT_FILLER_UNIT_COST = 0;
 
-export const buildTrade = (type: TradeType, facts: TradeDraftFacts, input: TradeInput): InvestmentEvent => ({
+export const build = (type: TradeType, facts: TradeDraftFacts, input: TradeInput): InvestmentEvent => ({
   id: facts.id,
   accountId: facts.account.id,
   assetId: facts.asset.id,
@@ -81,7 +80,7 @@ export const refuseNotInvestmentAccount = ({ account }: Pick<RuleFacts, 'account
   investmentErrors.notInvestmentAccount(account.name, account.type);
 
 const isNoopSplit = ({ candidate }: RuleFacts): boolean =>
-  splits.isSplit(candidate) && candidate.ratioFrom === candidate.ratioTo;
+  investmentEvents.isSplit(candidate) && candidate.ratioFrom === candidate.ratioTo;
 
 const refuseNoopSplit = ({ asset }: RuleFacts): InvestmentError => investmentErrors.noopSplit(assetRules.label(asset));
 

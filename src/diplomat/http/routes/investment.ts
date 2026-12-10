@@ -110,7 +110,7 @@ const buyAssetRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(TradeSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => buyAsset(deps, input).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => buyAsset(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -127,7 +127,7 @@ const sellAssetRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(TradeSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => sellAsset(deps, input).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => sellAsset(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -144,7 +144,7 @@ const recordSplitRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(RecordSplitSchema, req.body, reply);
     if (!input) return reply;
-    const flow = () => recordSplit(deps, input).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => recordSplit(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
   },
 };
@@ -189,7 +189,7 @@ const updateInvestmentEventRoute: RouteDefinition = {
     const { deps, runEffects } = scope();
     const input = parse(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
     if (!input) return reply;
-    const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));
   },
 };
@@ -208,8 +208,7 @@ const deleteInvestmentEventRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const flow = () =>
-      deleteInvestmentEvent(deps, { id: pathParam(req, 'id') }).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => deleteInvestmentEvent(deps, { id: pathParam(req, 'id') }).map(investmentAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));
   },
 };

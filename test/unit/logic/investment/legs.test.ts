@@ -8,15 +8,15 @@ const buy = (overrides = {}) =>
 const sell = (overrides = {}) =>
   openingEvent({ id: 's', type: InvestmentEventType.enum.sell, quantity: 4, unitCost: 6, fees: 1, ...overrides });
 
-describe('buyLeg / sellLeg — the cash a trade moves', () => {
+describe('legs.buy / legs.sell — the cash a trade moves', () => {
   it('a buy takes quantity × price plus fees out, a sell puts quantity × price less fees in', () => {
-    expect(legs.buyLeg(buy())).toBe(52);
-    expect(legs.sellLeg(sell())).toBe(23);
+    expect(legs.buy(buy())).toBe(52);
+    expect(legs.sell(sell())).toBe(23);
   });
 
   it('no fees recorded is no fees', () => {
-    expect(legs.buyLeg(buy({ fees: null }))).toBe(50);
-    expect(legs.sellLeg(sell({ fees: null }))).toBe(24);
+    expect(legs.buy(buy({ fees: null }))).toBe(50);
+    expect(legs.sell(sell({ fees: null }))).toBe(24);
   });
 });
 

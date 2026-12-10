@@ -27,7 +27,9 @@ export const dbToEntity = (row: InvestmentEventRow): InvestmentEventEntity =>
 
 export const modelToDb = (entity: InvestmentEventEntity): InvestmentEventRow => entity;
 
-export const { persistableToDb, outcomeToDb } = persistence.entityDbAdapter(INVESTMENT_EVENT_ENTITY_TAG, modelToDb);
+const adapter = persistence.entityDbAdapter(INVESTMENT_EVENT_ENTITY_TAG, modelToDb);
 
-export const eventOutcomeToDb = <T>(outcome: FlowOutcome<T>): FlowOutcome<T> =>
-  outcomeToDb(accountAdapters.outcomeToDb(outcome));
+export const { persistableToDb } = adapter;
+
+export const outcomeToDb = <T>(outcome: FlowOutcome<T>): FlowOutcome<T> =>
+  adapter.outcomeToDb(accountAdapters.outcomeToDb(outcome));

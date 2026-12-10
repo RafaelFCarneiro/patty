@@ -1,9 +1,8 @@
 import * as R from 'remeda';
-import { InvestmentEventType, type InvestmentEvent, type SplitsByAsset } from '../../models/investment/core.js';
+import type { InvestmentEvent, SplitsByAsset } from '../../models/investment/core.js';
 import * as timestamp from '../timestamp.js';
+import * as investmentEvents from './events.js';
 import * as ratio from './ratio.js';
-
-export const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.type === InvestmentEventType.enum.split;
 
 const keyOf = (event: InvestmentEvent): string => JSON.stringify([event.assetId, event.date, ...ratio.reduced(event)]);
 
@@ -50,7 +49,7 @@ const oneAccountsRecordings = (recordings: readonly InvestmentEvent[]): Investme
 export const byAsset = (events: readonly InvestmentEvent[]): SplitsByAsset =>
   R.pipe(
     events,
-    R.filter(isSplit),
+    R.filter(investmentEvents.isSplit),
     R.groupBy(keyOf),
     R.values(),
     R.filter(R.isDefined),

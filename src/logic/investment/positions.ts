@@ -9,7 +9,7 @@ import {
   type Walk,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
-import { buyLeg, sellLeg } from './legs.js';
+import * as legs from './legs.js';
 import * as ratio from './ratio.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
@@ -46,7 +46,7 @@ const reportedShortfall = (quantity: number): number => {
 
 const bought = (state: PositionState, event: InvestmentEvent): PositionState => {
   const quantity = state.quantity + event.quantity;
-  const paid = state.quantity * state.avgCost + buyLeg(event);
+  const paid = state.quantity * state.avgCost + legs.buy(event);
   return { quantity, avgCost: paid / quantity };
 };
 
@@ -67,7 +67,7 @@ const applyEvent = (state: PositionState, event: InvestmentEvent): PositionState
   EVENT_STEPS[event.type](state, event);
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
-  event.type === InvestmentEventType.enum.sell ? { [event.id]: sellLeg(event) - event.quantity * state.avgCost } : {};
+  event.type === InvestmentEventType.enum.sell ? { [event.id]: legs.sell(event) - event.quantity * state.avgCost } : {};
 
 const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent): Walk['shortfall'] =>
   walk.shortfall ?? (state.quantity < 0 ? { date: event.date, quantity: reportedShortfall(-state.quantity) } : null);
@@ -96,7 +96,7 @@ export const timeline = (events: readonly InvestmentEvent[]): Timeline => {
 
 export const fold = (events: readonly InvestmentEvent[]): PositionState => timeline(events).state;
 
-const positionKeyOf = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
+const keyOf = (event: InvestmentEvent): string => JSON.stringify([event.accountId, event.assetId]);
 
 const toPosition = (events: readonly [InvestmentEvent, ...InvestmentEvent[]]): Position => ({
   accountId: events[0].accountId,
@@ -112,4 +112,4 @@ export const countsToday =
     event.type === InvestmentEventType.enum.opening || event.date <= today;
 
 export const foldAll = (events: readonly InvestmentEvent[]): Position[] =>
-  R.pipe(events, R.groupBy(positionKeyOf), R.values(), R.filter(R.isDefined), R.map(toPosition), R.filter(isHeld));
+  R.pipe(events, R.groupBy(keyOf), R.values(), R.filter(R.isDefined), R.map(toPosition), R.filter(isHeld));

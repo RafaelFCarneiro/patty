@@ -131,7 +131,7 @@ const openPositionTool = defineTool({
     inputSchema: OpenPositionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => openPosition(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => openPosition(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -164,7 +164,7 @@ const updateInvestmentEventTool = defineTool({
     inputSchema: UpdateInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => updateInvestmentEvent(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => updateInvestmentEvent(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -185,7 +185,7 @@ const deleteInvestmentEventTool = defineTool({
     inputSchema: DeleteInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteInvestmentEvent(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => deleteInvestmentEvent(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -211,7 +211,7 @@ const buyAssetTool = defineTool({
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => buyAsset(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => buyAsset(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -230,7 +230,7 @@ const sellAssetTool = defineTool({
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => sellAsset(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => sellAsset(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -251,7 +251,7 @@ const recordSplitTool = defineTool({
     inputSchema: RecordSplitSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => recordSplit(deps, args).map(investmentAdapters.eventOutcomeToDb);
+    const flow = () => recordSplit(deps, args).map(investmentAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

@@ -57,9 +57,7 @@ const open = (deps: Deps, account: string, remainingCash: number) =>
   );
 
 const remove = (deps: Deps, id: string) =>
-  scoped.runEffects(() =>
-    deleteInvestmentEvent(deps, { id }).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb),
-  );
+  scoped.runEffects(() => deleteInvestmentEvent(deps, { id }).map(investmentAdapters.outcomeToDb));
 
 describe('updateAccount reads the versioned account before it counts references (Feature Design 023 §7)', () => {
   it('an opening landing after the count conflicts with the update; the retry refuses the change', async () => {

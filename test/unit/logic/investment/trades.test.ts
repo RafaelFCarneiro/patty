@@ -27,9 +27,9 @@ const facts = (candidate: InvestmentEvent, overrides: Partial<EventFacts> = {}):
   ...overrides,
 });
 
-describe('trades.buildTrade / splitEvent', () => {
+describe('trades.build / splitEvent', () => {
   it('a trade stores its price as the unit cost, its fees (default 0) and the cash account', () => {
-    expect(trades.buildTrade(sell, DRAFT, INPUT)).toEqual({
+    expect(trades.build(sell, DRAFT, INPUT)).toEqual({
       id: 'event-new',
       accountId: 'acc-inv',
       assetId: 'asset-nu',
@@ -43,7 +43,7 @@ describe('trades.buildTrade / splitEvent', () => {
       ratioTo: null,
       note: null,
     });
-    expect(trades.buildTrade(buy, DRAFT, { ...INPUT, fees: undefined, note: 'n' })).toMatchObject({
+    expect(trades.build(buy, DRAFT, { ...INPUT, fees: undefined, note: 'n' })).toMatchObject({
       fees: 0,
       note: 'n',
     });
@@ -65,23 +65,23 @@ describe('trades.buildTrade / splitEvent', () => {
 });
 
 describe('trades.buildKey — fees and the cash account are not part of the identity', () => {
-  const sale = trades.buildTrade(sell, DRAFT, INPUT);
+  const sale = trades.build(sell, DRAFT, INPUT);
 
   it('is the same for other fees or another cash account, and differs by the discriminator', () => {
-    const other = trades.buildTrade(sell, { ...DRAFT, cash: { id: 'acc-cash' } }, { ...INPUT, fees: 9 });
+    const other = trades.build(sell, { ...DRAFT, cash: { id: 'acc-cash' } }, { ...INPUT, fees: 9 });
     expect(trades.buildKey(other)).toBe(trades.buildKey(sale));
     expect(trades.buildKey(sale, 'second')).not.toBe(trades.buildKey(sale));
   });
 
   it('keeps a quote finer than a cent apart', () => {
-    const fine = trades.buildTrade(sell, DRAFT, { ...INPUT, price: 12.0004 });
+    const fine = trades.build(sell, DRAFT, { ...INPUT, price: 12.0004 });
     expect(trades.buildKey(fine)).not.toBe(trades.buildKey(sale));
   });
 });
 
 describe('trades.decide', () => {
   it('plans a new sell: created, realized P&L on the timeline, the position after', () => {
-    const sale = trades.buildTrade(sell, DRAFT, INPUT);
+    const sale = trades.build(sell, DRAFT, INPUT);
     const plan = trades.decide(facts(sale))._unsafeUnwrap();
     expect(plan.created).toBe(true);
     expect(plan.timeline.state).toEqual({ quantity: 6, avgCost: 8 });
@@ -89,9 +89,9 @@ describe('trades.decide', () => {
   });
 
   it('answers a recorded event as it is stored, without counting it twice', () => {
-    const recorded = { ...trades.buildTrade(sell, { ...DRAFT, id: 'stored' }, INPUT) };
+    const recorded = { ...trades.build(sell, { ...DRAFT, id: 'stored' }, INPUT) };
     const plan = trades
-      .decide(facts(trades.buildTrade(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded] }))
+      .decide(facts(trades.build(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded] }))
       ._unsafeUnwrap();
     expect(plan.created).toBe(false);
     expect(plan.event.id).toBe('stored');
@@ -99,7 +99,7 @@ describe('trades.decide', () => {
   });
 
   it('refuses a sell beyond what is held, with the date and the shortfall', () => {
-    const sale = trades.buildTrade(sell, DRAFT, { ...INPUT, quantity: 13 });
+    const sale = trades.build(sell, DRAFT, { ...INPUT, quantity: 13 });
     expect(trades.decide(facts(sale))._unsafeUnwrapErr()).toEqual({
       code: 'validation',
       issues: ['NYSE:NU would be short by 3 unit(s) on 2026-03-01 — more is sold than held'],
@@ -107,31 +107,31 @@ describe('trades.decide', () => {
   });
 
   it('refuses a sell dated before the opening that holds the units', () => {
-    const early = trades.buildTrade(sell, DRAFT, { ...INPUT, quantity: 1, date: '2025-12-31' });
+    const early = trades.build(sell, DRAFT, { ...INPUT, quantity: 1, date: '2025-12-31' });
     expect(trades.decide(facts(early))._unsafeUnwrapErr()).toEqual(
       investmentErrors.precedesOpening('NYSE:NU', { type: 'sell', date: '2025-12-31', openingDate: '2026-01-01' }),
     );
   });
 
   it('refuses a sell of units never held, with the date and the shortfall', () => {
-    const sale = trades.buildTrade(sell, DRAFT, INPUT);
+    const sale = trades.build(sell, DRAFT, INPUT);
     expect(trades.decide(facts(sale, { events: [] }))._unsafeUnwrapErr()).toEqual(
       investmentErrors.negativePosition('NYSE:NU', { date: '2026-03-01', quantity: 4 }),
     );
   });
 
   it('answers a replay even when the rules would now refuse the cash account', () => {
-    const recorded = { ...trades.buildTrade(sell, { ...DRAFT, id: 'stored' }, INPUT) };
+    const recorded = { ...trades.build(sell, { ...DRAFT, id: 'stored' }, INPUT) };
     const brl = { ...investmentAccount({ id: 'acc-cash', name: 'Reais' }), currency: 'BRL' as const };
     const plan = trades
-      .decide(facts(trades.buildTrade(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded], cash: brl }))
+      .decide(facts(trades.build(sell, DRAFT, INPUT), { recorded, events: [OPENING, recorded], cash: brl }))
       ._unsafeUnwrap();
     expect(plan.created).toBe(false);
     expect(plan.event).toBe(recorded);
   });
 
   it('refuses an account that is not an investment account', () => {
-    const buyEvent = trades.buildTrade(buy, DRAFT, INPUT);
+    const buyEvent = trades.build(buy, DRAFT, INPUT);
     const checking = investmentAccount({ type: AccountType.enum.checking });
     expect(trades.decide(facts(buyEvent, { account: checking }))._unsafeUnwrapErr()).toMatchObject({
       issues: [expect.stringContaining('positions live in investment accounts')],
@@ -139,7 +139,7 @@ describe('trades.decide', () => {
   });
 
   it('refuses a cash account in another currency than the asset', () => {
-    const buyEvent = trades.buildTrade(buy, DRAFT, INPUT);
+    const buyEvent = trades.build(buy, DRAFT, INPUT);
     const brl = investmentAccount({ id: 'acc-brl', name: 'Reais', currency: 'BRL' });
     expect(trades.decide(facts(buyEvent, { cash: brl }))._unsafeUnwrapErr()).toEqual({
       code: 'validation',
@@ -148,7 +148,7 @@ describe('trades.decide', () => {
   });
 
   it('refuses a credit account as the cash account', () => {
-    const buyEvent = trades.buildTrade(buy, DRAFT, INPUT);
+    const buyEvent = trades.build(buy, DRAFT, INPUT);
     const card = investmentAccount({ id: 'acc-card', name: 'Card', type: AccountType.enum.credit });
     expect(trades.decide(facts(buyEvent, { cash: card }))._unsafeUnwrapErr()).toMatchObject({
       issues: [expect.stringContaining('cash settles on')],
@@ -179,7 +179,7 @@ describe('trades.decide', () => {
 
 describe('trades.guardTimeline — an edited or removed event must leave the position whole', () => {
   it('passes a whole timeline and refuses one that goes short, naming the asset', () => {
-    const sale = trades.buildTrade(sell, DRAFT, INPUT);
+    const sale = trades.build(sell, DRAFT, INPUT);
     expect(trades.guardTimeline([OPENING, sale], kncrAsset()).isOk()).toBe(true);
     expect(trades.guardTimeline([sale], kncrAsset())._unsafeUnwrapErr()).toMatchObject({
       issues: ['B3:KNCR11 would be short by 4 unit(s) on 2026-03-01 — more is sold than held'],
@@ -188,7 +188,7 @@ describe('trades.guardTimeline — an edited or removed event must leave the pos
 });
 
 describe('trades.buildResult / sellResult', () => {
-  const sale = trades.buildTrade(sell, DRAFT, INPUT);
+  const sale = trades.build(sell, DRAFT, INPUT);
   const plan = trades.decide(facts(sale))._unsafeUnwrap();
   const parts = {
     plan,
@@ -207,7 +207,7 @@ describe('trades.buildResult / sellResult', () => {
   it('adds the realized P&L of a sell, rounded to the currency decimals', () => {
     expect(trades.buildSellResult(parts).realizedPnl).toBe(15);
     const fractional = trades
-      .decide(facts(trades.buildTrade(sell, DRAFT, { ...INPUT, price: 12.3456, fees: 0 })))
+      .decide(facts(trades.build(sell, DRAFT, { ...INPUT, price: 12.3456, fees: 0 })))
       ._unsafeUnwrap();
     expect(trades.buildSellResult({ ...parts, plan: fractional }).realizedPnl).toBe(17.38);
   });
@@ -235,7 +235,7 @@ describe('trades.guardCash — the one rule for where cash lands, for trades and
 });
 
 describe('a trade dated before the position’s opening', () => {
-  const early = trades.buildTrade(buy, DRAFT, { ...INPUT, date: '2025-12-01' });
+  const early = trades.build(buy, DRAFT, { ...INPUT, date: '2025-12-01' });
 
   it('is refused on create, naming both dates', () => {
     expect(trades.decide(facts(early))._unsafeUnwrapErr()).toEqual(
@@ -251,7 +251,7 @@ describe('a trade dated before the position’s opening', () => {
 });
 
 describe('trades.decideEdit — an edit passes the rules of a new event and leaves the position whole', () => {
-  const stored = { ...trades.buildTrade(buy, DRAFT, INPUT), version: 2 };
+  const stored = { ...trades.build(buy, DRAFT, INPUT), version: 2 };
   const editFacts = (entity: typeof stored, events: InvestmentEvent[] = [OPENING, stored]) => ({
     entity,
     snapshot: { ...investmentAccount(), version: 1 },
@@ -266,7 +266,7 @@ describe('trades.decideEdit — an edit passes the rules of a new event and leav
   });
 
   it('refuses an edit that leaves a later sell short', () => {
-    const sale = trades.buildTrade(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
+    const sale = trades.build(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
     const result = trades.decideEdit(editFacts({ ...stored, quantity: 1 }, [OPENING, stored, sale]));
     expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('short by')] });
   });
@@ -278,8 +278,8 @@ describe('trades.decideEdit — an edit passes the rules of a new event and leav
 });
 
 describe('trades.decideDeletion — what the rest of the position and the account look like after', () => {
-  const stored = trades.buildTrade(buy, DRAFT, INPUT);
-  const sale = trades.buildTrade(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
+  const stored = trades.build(buy, DRAFT, INPUT);
+  const sale = trades.build(sell, { ...DRAFT, id: 'sale' }, { ...INPUT, quantity: 12, date: '2026-04-01' });
   const account = { initialBalance: 5, cashBeforeHoldings: 100 };
 
   it('refuses a deletion that leaves a later sell short', () => {
@@ -297,7 +297,7 @@ describe('trades.decideDeletion — what the rest of the position and the accoun
   });
 
   it('only guards the events of the deleted event’s asset', () => {
-    const otherSale = { ...trades.buildTrade(sell, { ...DRAFT, id: 'other' }, INPUT), assetId: 'asset-kncr' };
+    const otherSale = { ...trades.build(sell, { ...DRAFT, id: 'other' }, INPUT), assetId: 'asset-kncr' };
     const result = trades.decideDeletion({ event: stored, account, events: [stored, otherSale], asset: nuAsset() });
     expect(result.isOk()).toBe(true);
   });
@@ -305,7 +305,7 @@ describe('trades.decideDeletion — what the rest of the position and the accoun
 
 describe('trades.resolveResponse — the response once the insert is persisted', () => {
   const planned = trades.buildResult({
-    plan: trades.decide(facts(trades.buildTrade(buy, DRAFT, INPUT)))._unsafeUnwrap(),
+    plan: trades.decide(facts(trades.build(buy, DRAFT, INPUT)))._unsafeUnwrap(),
     decimals: 2,
     settlement: { account: investmentAccount(), asset: nuAsset(), cash: investmentAccount() },
   });

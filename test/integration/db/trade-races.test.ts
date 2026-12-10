@@ -51,10 +51,10 @@ const trade = (account: string, date: string, quantity: number, cashAccount?: st
 });
 
 const buy = (deps: Deps, input: TradeInput) =>
-  scoped.runEffects(() => buyAsset(deps, input).map(investmentAdapters.eventOutcomeToDb));
+  scoped.runEffects(() => buyAsset(deps, input).map(investmentAdapters.outcomeToDb));
 
 const sell = (deps: Deps, input: TradeInput) =>
-  scoped.runEffects(() => sellAsset(deps, input).map(investmentAdapters.eventOutcomeToDb));
+  scoped.runEffects(() => sellAsset(deps, input).map(investmentAdapters.outcomeToDb));
 
 /** `deps` that count how many times the flow read the position's events: a retried flow reads them again. */
 const counting = (): { deps: Deps; reads: () => number } => {
@@ -137,7 +137,7 @@ describe('two concurrent writers on one position (Feature Design 023 §7)', () =
     const [sold, deleted] = await Promise.all([
       sell(selling.deps, trade('Race Del', '2026-09-02', 7)),
       scoped.runEffects(() =>
-        deleteInvestmentEvent(deleting.deps, { id: bought.event.id }).map(investmentAdapters.eventOutcomeToDb),
+        deleteInvestmentEvent(deleting.deps, { id: bought.event.id }).map(investmentAdapters.outcomeToDb),
       ),
     ]);
 
@@ -158,9 +158,7 @@ describe('two concurrent writers on one position (Feature Design 023 §7)', () =
     const [sold, edited] = await Promise.all([
       sell(selling.deps, trade('Race Upd', '2026-09-02', 7)),
       scoped.runEffects(() =>
-        updateInvestmentEvent(editing.deps, { id: bought.event.id, quantity: 5 }).map(
-          investmentAdapters.eventOutcomeToDb,
-        ),
+        updateInvestmentEvent(editing.deps, { id: bought.event.id, quantity: 5 }).map(investmentAdapters.outcomeToDb),
       ),
     ]);
 
@@ -189,7 +187,7 @@ describe('two concurrent writers on one position (Feature Design 023 §7)', () =
           ratioFrom: 2,
           ratioTo: 1,
           date: '2026-09-02',
-        }).map(investmentAdapters.eventOutcomeToDb),
+        }).map(investmentAdapters.outcomeToDb),
       ),
     ]);
 
@@ -282,7 +280,7 @@ describe('a trade settling on another account guards that account too (Feature D
     (
       await scoped.runEffects(() =>
         updateInvestmentEvent(rival.deps, { id: bought.event.id, cashAccount: 'Race EX' }).map(
-          investmentAdapters.eventOutcomeToDb,
+          investmentAdapters.outcomeToDb,
         ),
       )
     )._unsafeUnwrap();
@@ -363,7 +361,7 @@ describe('a trade settling on another account guards that account too (Feature D
 
     (
       await scoped.runEffects(() =>
-        deleteInvestmentEvent(rival.deps, { id: bought.event.id }).map(investmentAdapters.eventOutcomeToDb),
+        deleteInvestmentEvent(rival.deps, { id: bought.event.id }).map(investmentAdapters.outcomeToDb),
       )
     )._unsafeUnwrap();
 
@@ -387,7 +385,7 @@ describe('a trade settling on another account guards that account too (Feature D
     (
       await scoped.runEffects(() =>
         updateInvestmentEvent(rival.deps, { id: bought.event.id, cashAccount: 'Race MVY' }).map(
-          investmentAdapters.eventOutcomeToDb,
+          investmentAdapters.outcomeToDb,
         ),
       )
     )._unsafeUnwrap();
@@ -418,9 +416,7 @@ describe('a replay answers from reads the account version still vouches for (Fea
     await createAccount('acc-race-open', 'Race Open', 'investment', 500);
     const opening = { account: 'Race Open', asset: 'RCE', quantity: 2, avgCost: 10, remainingCash: 100 };
     const open = (deps: Deps) =>
-      scoped.runEffects(() =>
-        openPosition(deps, opening).map(accountAdapters.outcomeToDb).map(investmentAdapters.outcomeToDb),
-      );
+      scoped.runEffects(() => openPosition(deps, opening).map(investmentAdapters.outcomeToDb));
     const rival = staleReadOf('acc-race-open', async () => {
       (await open(scoped.deps))._unsafeUnwrap();
     });
