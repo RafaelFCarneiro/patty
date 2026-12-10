@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toIsoDate } from '../../../../src/logic/period.js';
 import { PersistOp, type Persistable, type PersistOutcome } from '@rfc0/effect-runner';
 import {
   deleteInvestmentEvent,
@@ -337,7 +338,7 @@ describe('openPosition', () => {
   it('uses the given date, not today', async () => {
     const { persist } = await decided(openPosition(investmentDeps(world), { ...OPEN, date: '2026-10-05' }));
     expect(persist[1]).toMatchObject({ model: { date: '2026-10-05' } });
-    expect(NOW.toISOString().slice(0, 10)).toBe('2026-11-18');
+    expect(toIsoDate(NOW)).toBe('2026-11-18');
   });
 });
 

@@ -320,7 +320,8 @@ describe('updateAccount — functional core (ADR-021 phase 3a)', () => {
 });
 
 describe('getAccountBalances — valuation (ADR-026 Phase 3, controller-orchestrated per ADR-028)', () => {
-  const NOW = new Date('2026-08-12T12:00:00.000Z');
+  // Local noon: `toIsoDate` formats the local date, which must be 2026-08-12 in every time zone.
+  const NOW = new Date(2026, 7, 12, 12);
   const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
   const CURRENCIES: Currency[] = [
     { code: CurrencyCode.enum.BRL, symbol: 'R$', name: 'Real', decimals: 2 },

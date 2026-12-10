@@ -161,10 +161,12 @@ describe('getAccountBalances — holdings in balances and net worth (Feature Des
       cashAccountId: invested.id,
     });
     const before = (await getAccountBalances(investmentDeps(holdingsWorld)))._unsafeUnwrap();
-    const calls = [new Date('2026-11-18T23:59:59.999Z')];
+    const lastInstantOf18th = new Date(2026, 10, 18, 23, 59, 59, 999); // local time: toIsoDate formats the local date
+    const firstInstantOf19th = new Date(2026, 10, 19, 0, 0, 0, 0);
+    const calls = [lastInstantOf18th];
     const deps = {
       ...investmentDeps({ ...holdingsWorld, events: [event(), nextDayBuy] }),
-      clock: () => calls.shift() ?? new Date('2026-11-19T00:00:00.000Z'),
+      clock: () => calls.shift() ?? firstInstantOf19th,
     };
     const result = (await getAccountBalances(deps))._unsafeUnwrap();
     const nu = result.balances.find((b) => b.id === invested.id);

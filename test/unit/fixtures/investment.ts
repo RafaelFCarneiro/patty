@@ -10,7 +10,8 @@ import { CurrencyCode } from '../../../src/models/money.js';
 
 const { USD, BRL } = CurrencyCode.enum;
 
-export const NOW = new Date('2026-11-18T12:00:00.000Z');
+/** Local noon, so the local date `toIsoDate` formats is 2026-11-18 in every time zone. */
+export const NOW = new Date(2026, 10, 18, 12);
 
 export const nuAsset = (overrides: Partial<Asset> = {}): Asset => ({
   id: 'asset-nu',
@@ -100,7 +101,7 @@ export const THRESHOLDS = {
   priceThresholds: { marketHours: 24, manualDays: 31 },
 };
 
-export const FRESH = '2026-11-18T12:00:00.000Z';
+export const FRESH = NOW.toISOString();
 
 export const hoursBeforeNow = (hours: number): string => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 
