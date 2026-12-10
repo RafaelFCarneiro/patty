@@ -30,11 +30,14 @@ export const through = (trades: readonly InvestmentEvent[], date: string): Trade
 export const ahead = (trades: readonly InvestmentEvent[], today: string, horizon: string): number =>
   legsNet(through(trades, horizon)) - legsNet(through(trades, today));
 
-/** The cash accounts a write reads for the version it guards: each id once, never the investment account itself. */
+/** The cash account a write reads for the version it guards: absent, or the investment account itself, is none. */
+export const cashAccountId = (investmentAccountId: string, id: string | null | undefined): string | undefined =>
+  id === null || id === undefined || id === investmentAccountId ? undefined : id;
+
 export const cashAccountIds = (investmentAccountId: string, ids: ReadonlyArray<string | null | undefined>): string[] =>
   R.pipe(
     ids,
+    R.map((id) => cashAccountId(investmentAccountId, id)),
     R.filter(R.isNonNullish),
-    R.filter((id) => id !== investmentAccountId),
     R.unique(),
   );

@@ -130,10 +130,14 @@ describe('events: views and account writes', () => {
     expect(shown.map((v) => [v.id, v.cashAccount])).toEqual([['b', 'Cash']]);
   });
 
-  it('writes each account once, skipping the absent ones', () => {
+  it('writes each account once, the first occurrence winning, skipping the absent ones', () => {
     const snapshot = { ...investmentAccount(), version: 1 };
-    const writes = investmentEvents.accountWrites([snapshot, undefined, snapshot, { ...cash, version: 2 }]);
-    expect(writes).toHaveLength(2);
+    const staleCopy = { ...snapshot, version: 9 };
+    const writes = investmentEvents.accountWrites([snapshot, undefined, staleCopy, { ...cash, version: 2 }]);
+    expect(writes.map((write) => (write as { model: { id: string; version: number } }).model)).toEqual([
+      expect.objectContaining({ id: 'acc-inv', version: 1 }),
+      expect.objectContaining({ id: 'acc-cash', version: 2 }),
+    ]);
   });
 });
 

@@ -6,6 +6,7 @@ import { assertNonCreditType, guardTransferMutability, isAccountOwnedType } from
 import { resolveCurrency } from '../../logic/money.js';
 import { resolveMerchantCorrection, withMerchant, withMerchantLearning } from '../../logic/merchant.js';
 import * as persistence from '../../logic/persistence.js';
+import * as dividends from '../../logic/investment/dividends.js';
 import { guardCash } from '../../logic/investment/trades.js';
 import { toIsoDate } from '../../logic/period.js';
 import { overlayResolvedTags } from '../../logic/tag.js';
@@ -166,6 +167,17 @@ export const importAccountStatement = async (
   return { lines, flowFor };
 };
 
+const guardDividendMove = (
+  deps: Deps,
+  existing: TransactionView,
+  target: Account | null,
+): ResultAsync<void, AppError> =>
+  safeTry(async function* () {
+    if (target === null || !dividends.movesAccount(existing, target)) return ok(undefined);
+    const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
+    return guardCash(target, asset);
+  });
+
 export const updateAccountTransaction = (
   deps: Deps,
   input: UpdateAccountTransaction,
@@ -176,11 +188,9 @@ export const updateAccountTransaction = (
     yield* guard(isAccountOwned, transactionErrors.wrongOperation(Remedy.enum.update_card_transaction));
     yield* guardTransferMutability(existing, input);
 
+    const target = R.isNonNullish(input.account) ? yield* resolveAccountRef(deps, input.account) : null;
+    yield* guardDividendMove(deps, existing, target);
     const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
-    if (existing.assetId && account && account.id !== existing.accountId) {
-      const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
-      yield* guardCash(account, asset);
-    }
     const entity = mergePatch(existing, input, categorySelection, { account });
 
     const locale = await deps.locale();

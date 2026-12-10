@@ -428,7 +428,8 @@ describe('a replay answers from reads the account version still vouches for (Fea
     const replay = (await open(rival.deps))._unsafeUnwrap();
 
     expect(rival.reads()).toBe(2);
-    expect(replay.created).toBe(false);
+    const [stored] = await scoped.deps.investments.list({ accountId: 'acc-race-open' });
+    expect(replay).toMatchObject({ created: false, id: stored!.id, quantity: 2, avgCost: 10 });
     expect(await scoped.deps.investments.list({ accountId: 'acc-race-open' })).toHaveLength(1);
   });
 });

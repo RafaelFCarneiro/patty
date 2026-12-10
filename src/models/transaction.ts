@@ -8,7 +8,6 @@ import { withPersistenceMeta } from '@rfc0/effect-runner';
 import { validationWithRemedy, type ValidationError } from './error.js';
 import { Remedy } from './remedy.js';
 import type { LabelMap } from './locale.js';
-import type { Account } from './account.js';
 
 /** Whether the transaction has cleared or is still expected. Default is date-aware when omitted. */
 export const TransactionStatus = z.enum(['pending', 'effective']);
@@ -512,7 +511,7 @@ export type NewTransactionPlan = { entity: TransactionEntity; classification: Cl
 export type UpdateTransactionPatch = UpdateTransaction & { account?: string };
 
 export type TransactionUpdateDecision = {
-  account: Pick<Account, 'id' | 'name' | 'type' | 'currency'> | null;
+  account: { id: string; currency: CurrencyCode } | null;
   effectiveType: MovementType | undefined;
   categorySelection: CategorySelection | null;
 };

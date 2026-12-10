@@ -56,3 +56,12 @@ describe('cashAccountIds — the cash accounts a write reads for their version',
     expect(legs.cashAccountIds('inv', ['c1', null, undefined, 'inv', 'c1', 'c2'])).toEqual(['c1', 'c2']);
   });
 });
+
+describe('cashAccountId — the single cash account a write reads for its version', () => {
+  it('is the id given, and none for an absent id or the investment account itself', () => {
+    expect(legs.cashAccountId('inv', 'c1')).toBe('c1');
+    expect(legs.cashAccountId('inv', 'inv')).toBeUndefined();
+    expect(legs.cashAccountId('inv', null)).toBeUndefined();
+    expect(legs.cashAccountId('inv', undefined)).toBeUndefined();
+  });
+});

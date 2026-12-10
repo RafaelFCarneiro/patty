@@ -888,8 +888,30 @@ describe('updateAccountTransaction — a moved dividend keeps the cash-account r
 
   it('refuses a move to an account of another currency, persisting nothing', async () => {
     const result = await updateAccountTransaction(depsFor(), { id: 'tx-1', account: 'Cash BRL' });
-    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });
-    expect(result.isErr()).toBe(true);
+    expect(result._unsafeUnwrapErr()).toMatchObject({
+      code: 'validation',
+      issues: [expect.stringContaining('cash and asset must share a currency')],
+    });
+  });
+
+  it('refuses a move of a dividend whose asset is gone as an unknown asset', async () => {
+    const deps = depsFor();
+    deps.assets = { findById: async () => null } as unknown as Deps['assets'];
+    const result = await updateAccountTransaction(deps, { id: 'tx-1', account: 'Other USD' });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'unknown_asset' });
+  });
+
+  it('does not read the asset when the edit keeps the account', async () => {
+    const deps = depsFor();
+    let reads = 0;
+    deps.assets = {
+      findById: async () => {
+        reads += 1;
+        return null;
+      },
+    } as unknown as Deps['assets'];
+    (await updateAccountTransaction(deps, { id: 'tx-1', account: 'Cash USD' }))._unsafeUnwrap();
+    expect(reads).toBe(0);
   });
 
   it('accepts a move to another account in the asset currency and keeps the asset', async () => {

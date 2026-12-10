@@ -5,8 +5,8 @@ import type { AppError } from '../../common/errors.js';
 import { guard, okOr } from '../../common/result.js';
 import * as persistence from '../../logic/persistence.js';
 import { toIsoDate } from '../../logic/period.js';
-import { notFound } from '../../models/error.js';
 import type { Account, AccountEntity } from '../../models/account.js';
+import { notFound } from '../../models/error.js';
 import type { Asset } from '../../models/investment/asset.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
@@ -110,8 +110,10 @@ const cashSnapshotsOf = (
 ): ResultAsync<AccountEntity[], AppError> =>
   safeTry(async function* () {
     const ids = legs.cashAccountIds(accountId, cashAccountIds);
-    const rows = await Promise.all(R.map(ids, (id) => deps.accounts.findRawById(id)));
-    return Result.combine(R.map(ids, (id, index) => okOr(rows[index], notFound('account', id, []))));
+    const found = await Promise.all(
+      R.map(ids, async (id) => okOr(await deps.accounts.findRawById(id), notFound('account', id, []))),
+    );
+    return Result.combine(found);
   });
 
 const gatherEdit = (

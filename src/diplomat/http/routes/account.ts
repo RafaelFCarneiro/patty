@@ -17,6 +17,7 @@ import {
 } from '../../../controllers/account/transaction.js';
 import { buildBulkResult } from '../../../controllers/transaction/bulk.js';
 import { AccountBalancesResultSchema, AccountSchema } from '../../../models/account.js';
+import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { TransactionSource, TransactionViewSchema } from '../../../models/transaction.js';
 import * as wireInAccounts from '../../../wire/in/accounts.js';
 import { DeletedOut } from '../../../wire/out/common.js';
@@ -216,6 +217,7 @@ const updateAccountTransactionRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [ACCOUNTS_TAG],
   summary: 'Update an account transaction',
+  description: DIVIDEND_MOVE_NOTE,
   request: {
     params: idParam,
     body: jsonBody(wireInAccounts.UpdateAccountTransactionSchema.omit({ id: true })),

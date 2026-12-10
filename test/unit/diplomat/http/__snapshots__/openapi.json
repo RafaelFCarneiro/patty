@@ -4323,6 +4323,7 @@
           "Accounts"
         ],
         "summary": "Update an account transaction",
+        "description": "A dividend (it carries assetId) can only move to a non-credit account in the asset's currency.",
         "parameters": [
           {
             "schema": {

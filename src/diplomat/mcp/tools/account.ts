@@ -1,4 +1,5 @@
 import { ToolName } from '../tool-name.js';
+import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { z } from 'zod';
 import {
   createAccount,
@@ -111,7 +112,7 @@ const updateAccountTransactionDescription =
   `${ToolName.enum.update_card_transaction}. Only provided fields change. Setting category is a ` +
   'user correction (confidence 1, strengthens the merchant→category association). Changing account ' +
   'also updates currency to match it. Transfer transactions cannot have their type changed and ' +
-  'cannot receive a category/subCategory (both rejected with a validation error).';
+  `cannot receive a category/subCategory (both rejected with a validation error). ${DIVIDEND_MOVE_NOTE}`;
 
 const updateAccountTransactionTool = defineTool({
   name: ToolName.enum.update_account_transaction,

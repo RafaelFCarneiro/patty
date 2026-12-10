@@ -1,12 +1,12 @@
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
-import { okOr } from '../../common/result.js';
-import { notFound } from '../../models/error.js';
 import type { FlowOutcome, PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
+import { okOr } from '../../common/result.js';
 import * as persistence from '../../logic/persistence.js';
 import * as investmentEvents from '../../logic/investment/events.js';
 import * as legs from '../../logic/investment/legs.js';
 import * as trades from '../../logic/investment/trades.js';
+import { notFound } from '../../models/error.js';
 import {
   INVESTMENT_EVENT_ENTITY_TAG,
   InvestmentEventType,
@@ -37,7 +37,7 @@ const resolveTradeSettlement = (deps: Deps, input: TradeInput): ResultAsync<Trad
   safeTry(async function* () {
     const { account, asset } = yield* resolveSettlement(deps, input);
     const cashRef = input.cashAccount ? yield* resolveAccountRef(deps, input.cashAccount) : undefined;
-    const [cashId] = legs.cashAccountIds(account.id, [cashRef?.id]);
+    const cashId = legs.cashAccountId(account.id, cashRef?.id);
     const cash = cashId
       ? yield* okOr(await deps.accounts.findRawById(cashId), notFound('account', cashId, []))
       : account;
