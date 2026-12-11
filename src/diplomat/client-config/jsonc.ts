@@ -28,6 +28,8 @@ export const OPENCODE_V1_LAYOUT_MESSAGE =
 
 export const UNUSABLE_JSONC_MESSAGE = `${INVALID_ROOT_MESSAGE}, or is not valid JSON/JSONC${LEFT_UNCHANGED}`;
 
+export const DUPLICATE_KEY_MESSAGE = `repeats a key on the way to the entry, so it cannot be edited safely${LEFT_UNCHANGED}`;
+
 const OPENCODE_SERVERS_NOT_OBJECT_MESSAGE = `has an "mcp" or "mcp.servers" that is not an object${LEFT_UNCHANGED}`;
 
 export type JsoncDocument = { text: string; root: Record<string, unknown> };

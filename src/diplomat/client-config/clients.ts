@@ -33,6 +33,7 @@ import {
   detectLayout,
   layoutRefusal,
   UNUSABLE_JSONC_MESSAGE,
+  DUPLICATE_KEY_MESSAGE,
   parseDocument,
   withoutPathText,
   withoutServerText,
@@ -93,8 +94,6 @@ const writeJson = (path: string, data: unknown): Result<void, ClientConfigFailur
     clientConfigFailures.writeFailed(path, cause),
   );
 
-/** Reads an OpenCode config (JSON or JSONC) for editing: a missing or empty file is an empty document, and one that
- *  cannot be edited without damage — unparsable, a non-object root, a V1 layout — is refused, never replaced. */
 /** A JSON or JSONC file to edit in place; one that cannot be edited without damage is refused, never replaced. */
 const readEditableDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> =>
   (existsSync(path) ? readText(path) : ok(''))
@@ -203,16 +202,25 @@ const findEntry = (own: OwnEntry): readonly LeftoverFinding[] => {
   return state === null ? [] : [serverEntry(own.path, state)];
 };
 
+/** The text without PATTY's entry; refused when the edit would take out anything else, as a repeated key makes the
+ *  editor reach another entry than the one read. */
+const withoutOwnEntryText = ({ text, root }: JsoncDocument, own: OwnEntry): Result<string, ClientConfigFailure> => {
+  const edited = withoutPathText(text, [own.key, SERVER_NAME]);
+  return R.isDeepEqual(parseDocument(edited)?.root, withoutServer(root, own.key, SERVER_NAME))
+    ? ok(edited)
+    : err(clientConfigFailures.readFailed(own.path, DUPLICATE_KEY_MESSAGE));
+};
+
 /** Edited in place, so the person's comments and formatting stay. */
 const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure> => {
   if (!existsSync(own.path)) return ok(serverEntry(own.path, RemovalState.enum.absent));
-  return readEditableDocument(own.path).andThen(({ text, root }) => {
-    const state = entryState(root, own);
+  return readEditableDocument(own.path).andThen((document) => {
+    const state = entryState(document.root, own);
     if (state === null) return ok(serverEntry(own.path, RemovalState.enum.absent));
     if (state === FindingState.enum.not_own) return ok(serverEntry(own.path, RemovalState.enum.not_own));
-    return writeJsonc(own.path, withoutPathText(text, [own.key, SERVER_NAME])).map(() =>
-      serverEntry(own.path, RemovalState.enum.removed),
-    );
+    return withoutOwnEntryText(document, own)
+      .andThen((edited) => writeJsonc(own.path, edited))
+      .map(() => serverEntry(own.path, RemovalState.enum.removed));
   });
 };
 

@@ -458,6 +458,23 @@ describe('setup <plugin client> --remove-config', () => {
     expect(existsSync(path())).toBe(false);
   });
 
+  it.each([
+    [
+      'the entry',
+      `{ "servers": { "patty": { "type": "http", "url": "http://127.0.0.1:3001/mcp" }, "patty": ${JSON.stringify(VSCODE_ENTRY)} } }`,
+    ],
+    [
+      'the servers key',
+      `{ "servers": { "patty": { "type": "http", "url": "http://127.0.0.1:3001/mcp" } }, "servers": { "patty": ${JSON.stringify(VSCODE_ENTRY)} } }`,
+    ],
+  ])('refuses a file that repeats %s, leaving it as it was', async (_case, text) => {
+    const { command, err } = await loadSetup();
+    writeFile(vscodeConfig(), text);
+    expect(await command('vscode', '--remove-config')).toBe(EXIT_FAILURE);
+    expect(err).toEqual([expect.stringMatching(/^patty setup: failed to read .*mcp\.json: repeats a key/)]);
+    expect(readFileSync(vscodeConfig(), 'utf8')).toBe(text);
+  });
+
   it('refuses a file that is not a JSON object, leaving it as it was', async () => {
     const { command, err } = await loadSetup();
     writeFile(claudeConfig(), '[]');
