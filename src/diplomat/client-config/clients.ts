@@ -27,7 +27,7 @@ import { DEMO_SERVER_NAME } from '../../models/demo/core.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
 import { EnvKey, ServersKey } from '../../wire/out/client-config.js';
 import { readText, writeText } from './fs.js';
-import { CLAUDE_CODE_PLUGIN, CODEX_PLUGIN, COPILOT_PLUGIN, VSCODE_PLUGIN } from './plugin.js';
+import { CLAUDE_CLI, CLAUDE_CODE_PLUGIN, CODEX_PLUGIN, COPILOT_PLUGIN, VSCODE_PLUGIN } from './plugin.js';
 import { findOwnSkills, installSkills, removeSkills } from './skills.js';
 import {
   detectLayout,
@@ -47,6 +47,7 @@ import {
   OPENCODE_ENTRY,
   resolveConfigObject,
   STDIO_ENTRY,
+  COPILOT_ENTRY,
   VSCODE_ENTRY,
   withDemo,
   withoutServer,
@@ -177,8 +178,11 @@ const removeDemoEntry = (configPath: string, key: ServersKey, next: string): Con
 /** A client as each builder makes it; the registry adds the name `setup` reads it by. */
 type UnnamedClient = Omit<ClientConfig, 'name'>;
 
-const serverEntry = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> =>
-  leftover(LeftoverKind.enum.server_entry, path, state);
+const serverEntry = <State extends FindingState | RemovalState>(
+  path: string,
+  state: State,
+  removeCommand?: string,
+): Leftover<State> => leftover(LeftoverKind.enum.server_entry, path, state, removeCommand);
 
 type OwnEntry = { path: string; key: ServersKey; entry: Record<string, unknown> };
 
@@ -212,13 +216,24 @@ const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure
   });
 };
 
-const filePlugin = (install: PluginInstall, own: () => OwnEntry, skillsRoot?: () => string): ClientPlugin => ({
+/** Where else the client keeps a `patty` entry setup never wrote: reported, and left for the person. */
+type ForeignEntries = () => readonly LeftoverFinding[];
+
+const keptForeign = (foreign: ForeignEntries): readonly LeftoverRemoval[] =>
+  foreign().map(({ path, removeCommand }) => serverEntry(path, RemovalState.enum.not_own, removeCommand));
+
+const filePlugin = (
+  install: PluginInstall,
+  own: () => OwnEntry,
+  { skillsRoot, foreign = () => [] }: { skillsRoot?: () => string; foreign?: ForeignEntries },
+): ClientPlugin => ({
   install,
-  findLeftovers: () => [...findEntry(own()), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
+  findLeftovers: () => [...findEntry(own()), ...foreign(), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
   removeLeftovers: () =>
     removeEntry(own()).andThen((entry) =>
       (skillsRoot ? removeSkills(skillsRoot()) : ok<readonly LeftoverRemoval[]>([])).map((skills) => [
         entry,
+        ...keptForeign(foreign),
         ...skills,
       ]),
     ),
@@ -232,6 +247,7 @@ type FileClient = {
   next: string;
   skillsRoot?: () => string;
   plugin?: PluginInstall;
+  foreign?: ForeignEntries;
 };
 
 const MERGE_BY_KEY = {
@@ -239,7 +255,7 @@ const MERGE_BY_KEY = {
   [ServersKey.enum.servers]: mergeServersKey,
 } as const satisfies Record<ServersKey, typeof mergeMcpServersKey>;
 
-const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin }: FileClient): UnnamedClient => ({
+const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin, foreign }: FileClient): UnnamedClient => ({
   label,
   run: (profile) => writeEntry(path(), MERGE_BY_KEY[key], withProfile(entry, profile, EnvKey.enum.env), next),
   addDemo: (databasePath) =>
@@ -254,7 +270,7 @@ const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin }: FileC
   ...(skillsRoot && {
     skills: { install: () => installSkills(skillsRoot()), remove: () => removeSkills(skillsRoot()) },
   }),
-  ...(plugin && { plugin: filePlugin(plugin, () => ({ path: path(), key, entry }), skillsRoot) }),
+  ...(plugin && { plugin: filePlugin(plugin, () => ({ path: path(), key, entry }), { skillsRoot, foreign }) }),
 });
 
 type JsoncClient = {
@@ -351,14 +367,8 @@ const codexPlugin = foreignPlugin(CODEX_PLUGIN, codexConfigPath, (path) =>
   readText(path).map(hasCodexServer).unwrapOr(false),
 );
 
-/** Copilot CLI reads its own servers file, not the `.vscode/mcp.json` that `--config` writes. */
+/** Copilot CLI reads its own servers file, never `.vscode/mcp.json`. */
 const copilotConfigPath = (): string => join(process.env['COPILOT_HOME'] ?? join(home, '.copilot'), 'mcp-config.json');
-
-const copilotPlugin = foreignPlugin(COPILOT_PLUGIN, copilotConfigPath, (path) =>
-  readEditableDocument(path)
-    .map(({ root }) => resolveConfigObject(root[ServersKey.enum.mcpServers])?.[SERVER_NAME] !== undefined)
-    .unwrapOr(false),
-);
 
 const codex: UnnamedClient = {
   label: 'OpenAI Codex',
@@ -377,6 +387,35 @@ const codex: UnnamedClient = {
 // Client registry
 // ---------------------------------------------------------------------------
 
+const CLAUDE_MCP_REMOVE = `${CLAUDE_CLI} mcp remove ${SERVER_NAME}`;
+const CLAUDE_SERVERS_KEY = ServersKey.enum.mcpServers;
+
+const hasClaudeServer = (scope: Record<string, unknown> | null): boolean =>
+  resolveConfigObject(scope?.[CLAUDE_SERVERS_KEY])?.[SERVER_NAME] !== undefined;
+
+/** `claude mcp add` writes Claude Code's own `~/.claude.json`: the user scope at its top, the local scope under the
+ *  project's path. */
+const findClaudeMcpAddEntries = (): readonly LeftoverFinding[] => {
+  const path = join(home, '.claude.json');
+  const project = process.cwd();
+  if (!existsSync(path)) return [];
+  return readEditableDocument(path)
+    .map(({ root }) =>
+      R.pipe(
+        [
+          { where: path, scope: root },
+          {
+            where: `${path} (${project})`,
+            scope: resolveConfigObject(resolveConfigObject(root['projects'])?.[project]),
+          },
+        ],
+        R.filter(({ scope }) => hasClaudeServer(scope)),
+        R.map(({ where }) => serverEntry(where, FindingState.enum.not_own, CLAUDE_MCP_REMOVE)),
+      ),
+    )
+    .unwrapOr([]);
+};
+
 const claudeCode = fileClient({
   label: 'Claude Code (CLI)',
   path: () => join(home, '.claude', 'mcp.json'),
@@ -385,6 +424,7 @@ const claudeCode = fileClient({
   next: '  Verify with: claude mcp list',
   skillsRoot: () => join(home, '.claude', 'skills'),
   plugin: CLAUDE_CODE_PLUGIN,
+  foreign: findClaudeMcpAddEntries,
 });
 const claudeDesktop = fileClient({
   label: 'Claude Desktop',
@@ -394,19 +434,22 @@ const claudeDesktop = fileClient({
   next: '  Fully quit and reopen Claude Desktop to apply.',
 });
 
-/** Copilot and VS Code share the workspace's `.vscode/mcp.json` for `--config`; each installs its plugin its own
- *  way. */
-const VSCODE_CONFIG = {
+const copilot = fileClient({
+  label: 'GitHub Copilot CLI',
+  path: copilotConfigPath,
+  key: ServersKey.enum.mcpServers,
+  entry: COPILOT_ENTRY,
+  next: '  Start a new Copilot CLI session to load it.',
+  plugin: COPILOT_PLUGIN,
+});
+const vscode = fileClient({
+  label: 'VS Code',
   path: () => join(process.cwd(), '.vscode', 'mcp.json'),
   key: ServersKey.enum.servers,
   entry: VSCODE_ENTRY,
   next: '  Reload VS Code window (Cmd/Ctrl+Shift+P → "Developer: Reload Window") to apply.',
-} as const;
-const copilot: UnnamedClient = {
-  ...fileClient({ label: 'GitHub Copilot CLI', ...VSCODE_CONFIG }),
-  plugin: copilotPlugin,
-};
-const vscode = fileClient({ label: 'VS Code', ...VSCODE_CONFIG, plugin: VSCODE_PLUGIN });
+  plugin: VSCODE_PLUGIN,
+});
 const antigravity = fileClient({
   label: 'Google Antigravity',
   path: () => join(home, '.gemini', 'config', 'mcp_config.json'),

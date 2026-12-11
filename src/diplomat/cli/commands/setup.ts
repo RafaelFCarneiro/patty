@@ -52,31 +52,43 @@ const CONFIG_FAILURE_VERB: Readonly<Record<ClientConfigFailureCode, string>> = {
   [ClientConfigFailureCode.enum.write_failed]: 'write',
 };
 
-const PLUGIN_INTRO = {
-  [PluginInstallKind.enum.commands]: '  Run these commands in your terminal:',
-  [PluginInstallKind.enum.link]: '  Open this link; VS Code asks you to confirm:',
-} as const satisfies Record<PluginInstallKind, string>;
-
 const VSCODE_INSTALL_LINK = `vscode://chat-plugin/install?source=${encodeURIComponent(MARKETPLACE_REPOSITORY)}&plugin=${PLUGIN_NAME}`;
 
-const pluginSteps = (install: PluginInstall): readonly string[] =>
-  install.kind === PluginInstallKind.enum.link
-    ? [VSCODE_INSTALL_LINK]
-    : [
-        `${install.cli} plugin marketplace add ${MARKETPLACE_REPOSITORY}`,
-        `${install.cli} plugin ${install.installVerb} ${PLUGIN_ID}`,
-      ];
+const MENU_SEPARATOR = ' → ';
+
+const step = (line: string): string => `    ${line}`;
+
+const marketplaceAdd = (cli: string): string => step(`${cli} plugin marketplace add ${MARKETPLACE_REPOSITORY}`);
+
+const pluginLines = (install: PluginInstall): readonly string[] => {
+  if (install.kind === PluginInstallKind.enum.link)
+    return ['  Open this link; VS Code asks you to confirm:', step(VSCODE_INSTALL_LINK)];
+  if (install.kind === PluginInstallKind.enum.in_client)
+    return [
+      '  Run this command in your terminal:',
+      marketplaceAdd(install.cli),
+      `  Then, in ${install.app}: ${install.menu.join(MENU_SEPARATOR)}`,
+    ];
+  return [
+    '  Run these commands in your terminal:',
+    marketplaceAdd(install.cli),
+    step(`${install.cli} plugin install ${PLUGIN_ID}`),
+  ];
+};
 
 const LEFTOVER_NOUN = {
   [LeftoverKind.enum.server_entry]: `${SERVER_NAME} entry`,
   [LeftoverKind.enum.skill_pointer]: 'skill',
 } as const satisfies Record<LeftoverKind, string>;
 
+const removeHow = (removeCommand: string | undefined): string =>
+  removeCommand ? `remove it with \`${removeCommand}\`` : 'remove it yourself';
+
 const FINDING_LINES = {
   [FindingState.enum.own]: (noun: string, path: string) => `  ${PRODUCT_NAME}'s own ${noun} is still at ${path}`,
-  [FindingState.enum.not_own]: (noun: string, path: string) =>
-    `  A ${noun} that setup did not write is at ${path}: remove it yourself.`,
-} as const satisfies Record<FindingState, (noun: string, path: string) => string>;
+  [FindingState.enum.not_own]: (noun: string, path: string, removeCommand?: string) =>
+    `  A ${noun} that setup did not write is at ${path}: ${removeHow(removeCommand)}.`,
+} as const satisfies Record<FindingState, (noun: string, path: string, removeCommand?: string) => string>;
 
 type RemovalLine = (path: string) => string;
 
@@ -106,7 +118,7 @@ Usage: ${NPX_COMMAND} setup <tool> [--username <name>] [--${PASSWORD_STDIN_FLAG}
 
 Plugin clients (setup prints the commands that install ${PRODUCT_NAME}'s plugin, and writes nothing):
   claude-code      Claude Code CLI      (--${CONFIG_FLAG}: ~/.claude/mcp.json, and the skills in ~/.claude/skills)
-  copilot          GitHub Copilot CLI   (--${CONFIG_FLAG}: .vscode/mcp.json in current directory)
+  copilot          GitHub Copilot CLI   (--${CONFIG_FLAG}: ~/.copilot/mcp-config.json; honours COPILOT_HOME)
   vscode           VS Code              (--${CONFIG_FLAG}: .vscode/mcp.json in current directory)
   codex            OpenAI Codex         (--${CONFIG_FLAG}: prints the config snippet to paste)
 
@@ -148,12 +160,11 @@ Examples:
   noSkills: (label: string) => `  ${label} has no skills folder PATTY installs into.`,
   removingSkills: (label: string) => `Taking the ${PRODUCT_NAME} skills out of ${label}...`,
   installingPlugin: (label: string) => `Installing ${PRODUCT_NAME} in ${label} as a plugin...`,
-  pluginInstall: (install: PluginInstall): readonly string[] => [
-    PLUGIN_INTRO[install.kind],
-    ...pluginSteps(install).map((step) => `    ${step}`),
-  ],
+  pluginInstall: pluginLines,
   leftoversFound: (tool: string, label: string, findings: readonly LeftoverFinding[]): readonly string[] => [
-    ...findings.map(({ kind, path, state }) => FINDING_LINES[state](LEFTOVER_NOUN[kind], path)),
+    ...findings.map(({ kind, path, state, removeCommand }) =>
+      FINDING_LINES[state](LEFTOVER_NOUN[kind], path, removeCommand),
+    ),
     ...(findings.some(isOwn)
       ? [`  Take ${PRODUCT_NAME}'s own out with \`${setupCommand(tool, REMOVE_CONFIG_FLAG)}\`.`]
       : []),
@@ -166,7 +177,10 @@ Examples:
   removingConfig: (label: string) => `Taking ${PRODUCT_NAME}'s own config entry and skills out of ${label}...`,
   noPlugin: (label: string) =>
     `  ${label} runs ${PRODUCT_NAME} from its config file, with no plugin to replace it: nothing was removed.`,
-  removal: ({ kind, path, state }: LeftoverRemoval) => REMOVAL_LINES[kind][state](path),
+  removal: ({ kind, path, state, removeCommand }: LeftoverRemoval): readonly string[] => [
+    REMOVAL_LINES[kind][state](path),
+    ...(removeCommand ? [`  You can ${removeHow(removeCommand)}.`] : []),
+  ],
   demoNotCreated: `  Run \`${NPX_COMMAND} demo\` once to create the demo data.`,
   done: 'Done.',
   /** Said when a client's configuration file could not be used: the same words whichever file it was. */
@@ -329,7 +343,7 @@ export const runSkillsRemoval = (io: SetupIo, tool: string | undefined): number 
 const reportRemoval = (io: SetupIo, removal: RemovalResult): number =>
   removal.match(
     (removals) => {
-      removals.forEach((removed) => io.out(SETUP_MESSAGES.removal(removed)));
+      removals.flatMap(SETUP_MESSAGES.removal).forEach((line) => io.out(line));
       io.out(SETUP_MESSAGES.done);
       return EXIT_OK;
     },

@@ -13,4 +13,5 @@ The tour lives in PATTY itself, in the demo's language.
    whole tour, including the dashboard step).
 2. Follow the messages it returns, one step at a time, waiting for the person between steps.
 
-On a server that holds real data the tour only says how to start the demo; do not run it there.
+No `patty-demo` server yet? Call the `get_workflow` tool of the `patty` server with `{ "name": "tour" }`: on real data
+it returns only how to start the demo. Tell the person that, and run no tour step on `patty`.

@@ -23,6 +23,14 @@ export const OPENCODE_ENTRY = {
   command: ['npx', '-y', PACKAGE_SPEC],
 } as const;
 
+/** Copilot CLI's local server shape: `type: 'local'`, and the tools it may call. */
+export const COPILOT_ENTRY = {
+  type: 'local',
+  command: 'npx',
+  args: ['-y', PACKAGE_SPEC],
+  tools: ['*'],
+} as const;
+
 export const VSCODE_ENTRY = {
   type: 'stdio',
   command: 'npx',

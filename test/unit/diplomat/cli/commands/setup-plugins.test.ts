@@ -13,7 +13,12 @@ import { join } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../../../src/diplomat/cli/io.js';
-import { OPENCODE_ENTRY, STDIO_ENTRY, VSCODE_ENTRY } from '../../../../../src/diplomat/client-config/merge.js';
+import {
+  COPILOT_ENTRY,
+  OPENCODE_ENTRY,
+  STDIO_ENTRY,
+  VSCODE_ENTRY,
+} from '../../../../../src/diplomat/client-config/merge.js';
 import { leftUnchangedNotOwn, SKILL_POINTER_MARKER } from '../../../../../src/models/client-config.js';
 import { SetupOptionsSchema } from '../../../../../src/wire/in/cli.js';
 
@@ -68,6 +73,7 @@ const claudeConfig = () => join(homeDir, '.claude', 'mcp.json');
 const vscodeConfig = () => join(workDir, '.vscode', 'mcp.json');
 const codexConfig = () => join(homeDir, '.codex', 'config.toml');
 const copilotConfig = () => join(homeDir, '.copilot', 'mcp-config.json');
+const claudeJson = () => join(homeDir, '.claude.json');
 const skillFile = (directory: string) => join(homeDir, '.claude', 'skills', directory, 'SKILL.md');
 const readConfig = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 
@@ -83,6 +89,8 @@ const twice = (label: string) => `  Otherwise ${label} runs PATTY twice and show
 const takeOut = (tool: string) =>
   `  Take PATTY's own out with \`npx @rfc0/patty@latest setup ${tool} --remove-config\`.`;
 const notWritten = (path: string) => `  A patty entry that setup did not write is at ${path}: remove it yourself.`;
+const claudeMcpAdded = (where: string) =>
+  `  A patty entry that setup did not write is at ${where}: remove it with \`claude mcp remove patty\`.`;
 
 /** What the client still holds of PATTY, as `setup` reports it. */
 const findings = (out: readonly string[]) =>
@@ -119,9 +127,9 @@ const PLUGIN_CLIENTS = [
     'codex',
     'OpenAI Codex',
     [
-      '  Run these commands in your terminal:',
+      '  Run this command in your terminal:',
       '    codex plugin marketplace add RafaelFCarneiro/patty-marketplace',
-      '    codex plugin add patty@patty',
+      '  Then, in Codex: /plugins → PATTY → patty → Install plugin',
     ],
   ],
 ] as const;
@@ -164,10 +172,31 @@ describe('setup <plugin client> --config writes the config file as before', () =
     expect(out.join('\n')).not.toContain('plugin');
   });
 
-  it.each(['copilot', 'vscode'])('%s writes .vscode/mcp.json in the working directory', async (tool) => {
+  it('vscode writes .vscode/mcp.json in the working directory', async () => {
     const { command } = await loadSetup();
-    expect(await command(tool, '--config')).toBe(EXIT_OK);
+    expect(await command('vscode', '--config')).toBe(EXIT_OK);
     expect(readConfig(vscodeConfig())).toEqual({ servers: { patty: VSCODE_ENTRY } });
+  });
+
+  it('copilot writes Copilot CLI’s own servers file, keeping the other servers, and not the VS Code one', async () => {
+    const { command } = await loadSetup();
+    writeConfig(copilotConfig(), { mcpServers: { other: { command: 'x' } }, theme: 'dark' });
+    expect(await command('copilot', '--config')).toBe(EXIT_OK);
+    expect(readConfig(copilotConfig())).toEqual({
+      mcpServers: { other: { command: 'x' }, patty: COPILOT_ENTRY },
+      theme: 'dark',
+    });
+    expect(existsSync(vscodeConfig())).toBe(false);
+  });
+
+  it('copilot writes under COPILOT_HOME', async () => {
+    const { installWithConfig } = await loadSetup();
+    const copilotHome = join(homeDir, 'elsewhere');
+    vi.stubEnv('COPILOT_HOME', copilotHome);
+    expect(await installWithConfig('copilot', 'work')).toBe(EXIT_OK);
+    expect(readConfig(join(copilotHome, 'mcp-config.json'))).toEqual({
+      mcpServers: { patty: { ...COPILOT_ENTRY, env: { PATTY_PROFILE: 'work' } } },
+    });
   });
 
   it('codex prints the snippet to paste, and writes nothing', async () => {
@@ -225,12 +254,16 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     expect(findings(out)).toEqual([notWritten(vscodeConfig()), twice('VS Code')]);
   });
 
-  it('reads Copilot CLI’s own servers file, not the VS Code one; its entry is the person’s', async () => {
+  it('reads Copilot CLI’s own servers file, not the VS Code one', async () => {
     const { install, out } = await loadSetup();
     writeConfig(vscodeConfig(), { servers: { patty: VSCODE_ENTRY } });
-    writeConfig(copilotConfig(), { mcpServers: { patty: { type: 'local', command: 'npx', tools: ['*'] } } });
+    writeConfig(copilotConfig(), { mcpServers: { patty: COPILOT_ENTRY } });
     await install('copilot');
-    expect(findings(out)).toEqual([notWritten(copilotConfig()), twice('GitHub Copilot CLI')]);
+    expect(findings(out)).toEqual([
+      `  PATTY's own patty entry is still at ${copilotConfig()}`,
+      takeOut('copilot'),
+      twice('GitHub Copilot CLI'),
+    ]);
   });
 
   it('reads Copilot CLI’s servers file under COPILOT_HOME', async () => {
@@ -240,6 +273,30 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     writeConfig(join(copilotHome, 'mcp-config.json'), { mcpServers: { patty: { command: 'npx' } } });
     await install('copilot');
     expect(findings(out)).toEqual([notWritten(join(copilotHome, 'mcp-config.json')), twice('GitHub Copilot CLI')]);
+  });
+
+  it('reports a `claude mcp add` entry, user scope and this project’s, with the command that removes it', async () => {
+    const { install, out } = await loadSetup();
+    writeConfig(claudeJson(), {
+      mcpServers: { patty: STDIO_ENTRY },
+      projects: {
+        [process.cwd()]: { mcpServers: { patty: STDIO_ENTRY } },
+        '/elsewhere': { mcpServers: { patty: {} } },
+      },
+    });
+    await install('claude-code');
+    expect(findings(out)).toEqual([
+      claudeMcpAdded(claudeJson()),
+      claudeMcpAdded(`${claudeJson()} (${process.cwd()})`),
+      twice('Claude Code (CLI)'),
+    ]);
+  });
+
+  it('says nothing of a ~/.claude.json with no patty server', async () => {
+    const { install, out } = await loadSetup();
+    writeConfig(claudeJson(), { mcpServers: { other: {} }, projects: { [process.cwd()]: {} } });
+    await install('claude-code');
+    expect(findings(out)).toEqual([]);
   });
 
   it.each([
@@ -357,16 +414,38 @@ describe('setup <plugin client> --remove-config', () => {
     expect(out[1]).toBe(leftUnchangedNotOwn(codexConfig()));
   });
 
-  it('never edits Copilot CLI’s servers file, nor the VS Code connection', async () => {
+  it('removes only PATTY’s own entry from Copilot CLI’s servers file, never the VS Code connection', async () => {
     const { command, out } = await loadSetup();
     const vscodeText = JSON.stringify({ servers: { patty: VSCODE_ENTRY } });
-    const copilotText = JSON.stringify({ mcpServers: { patty: { command: 'npx' } } });
     writeFile(vscodeConfig(), vscodeText);
-    writeFile(copilotConfig(), copilotText);
+    writeConfig(copilotConfig(), { mcpServers: { patty: COPILOT_ENTRY, other: { command: 'x' } } });
     expect(await command('copilot', '--remove-config')).toBe(EXIT_OK);
     expect(readFileSync(vscodeConfig(), 'utf8')).toBe(vscodeText);
-    expect(readFileSync(copilotConfig(), 'utf8')).toBe(copilotText);
+    expect(readConfig(copilotConfig())).toEqual({ mcpServers: { other: { command: 'x' } } });
+    expect(out[1]).toBe(`  Removed patty from ${copilotConfig()}`);
+  });
+
+  it('leaves a Copilot CLI entry setup did not write', async () => {
+    const { command, out } = await loadSetup();
+    const mine = { mcpServers: { patty: { ...COPILOT_ENTRY, tools: ['list_accounts'] } } };
+    writeConfig(copilotConfig(), mine);
+    expect(await command('copilot', '--remove-config')).toBe(EXIT_OK);
+    expect(readConfig(copilotConfig())).toEqual(mine);
     expect(out[1]).toBe(leftUnchangedNotOwn(copilotConfig()));
+  });
+
+  it('leaves a `claude mcp add` entry in place and names the command that removes it', async () => {
+    const { command, out } = await loadSetup();
+    const claudeState = { mcpServers: { patty: STDIO_ENTRY }, numStartups: 3 };
+    writeConfig(claudeJson(), claudeState);
+    writeConfig(claudeConfig(), { mcpServers: { patty: STDIO_ENTRY } });
+    expect(await command('claude-code', '--remove-config')).toBe(EXIT_OK);
+    expect(readConfig(claudeJson())).toEqual(claudeState);
+    expect(out.slice(1, 4)).toEqual([
+      `  Removed patty from ${claudeConfig()}`,
+      leftUnchangedNotOwn(claudeJson()),
+      '  You can remove it with `claude mcp remove patty`.',
+    ]);
   });
 
   it.each([

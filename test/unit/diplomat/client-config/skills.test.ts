@@ -43,6 +43,14 @@ describe('the packaged skills are pointers', () => {
     expect(skill).toContain(SKILL_POINTER_MARKER);
   });
 
+  it('patty-tour, with no patty-demo server, asks the patty server only how to start the demo', () => {
+    const tour = packaged('patty-tour').replace(/\s+/g, ' ');
+    expect(tour).toContain(
+      'No `patty-demo` server yet? Call the `get_workflow` tool of the `patty` server with `{ "name": "tour" }`: ' +
+        'on real data it returns only how to start the demo. Tell the person that, and run no tour step on `patty`.',
+    );
+  });
+
   it('keeps no copy of the guide: the full text lives where get_dashboard_guide reads it', () => {
     expect(packaged('dashboard-building')).not.toContain('Hard rules');
     expect(readFileSync(join(SKILLS_ROOT, '..', 'ui', 'guides', 'dashboard-building.md'), 'utf8')).toContain(
@@ -97,14 +105,14 @@ describe('installing and removing the pointer skills', () => {
     expect(existsSync(join(root, 'patty-dashboard'))).toBe(false);
     expect(readFileSync(skillFile('patty-tour'), 'utf8')).toBe('edited by the person');
     expect(readFileSync(join(root, 'other-skill', 'SKILL.md'), 'utf8')).toBe('someone else');
-    expect(removals.map(SETUP_MESSAGES.removal)).toEqual([
+    expect(removals.flatMap(SETUP_MESSAGES.removal)).toEqual([
       `  Removed skill: ${skillFile('patty-dashboard')}`,
       leftUnchangedNotOwn(skillFile('patty-tour')),
     ]);
   });
 
   it('says there is nothing to remove when nothing was installed', () => {
-    expect(removeSkills(root)._unsafeUnwrap().map(SETUP_MESSAGES.removal)).toEqual([
+    expect(removeSkills(root)._unsafeUnwrap().flatMap(SETUP_MESSAGES.removal)).toEqual([
       `  No skill to remove: ${skillFile('patty-dashboard')} does not exist`,
       `  No skill to remove: ${skillFile('patty-tour')} does not exist`,
     ]);

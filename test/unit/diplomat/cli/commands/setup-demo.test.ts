@@ -70,12 +70,12 @@ describe('setup <client> --demo', () => {
     expect(openTerminal).not.toHaveBeenCalled();
   });
 
-  it('writes the VS Code shape for copilot, and is safe to repeat', async () => {
+  it('writes the VS Code shape for vscode, and is safe to repeat', async () => {
     const { run } = await loadSetup();
     const file = join(homeDir, '.vscode', 'mcp.json');
-    expect(await run('copilot', '--demo')).toBe(0);
+    expect(await run('vscode', '--demo')).toBe(0);
     const first = readFileSync(file, 'utf8');
-    expect(await run('copilot', '--demo')).toBe(0);
+    expect(await run('vscode', '--demo')).toBe(0);
     expect(readFileSync(file, 'utf8')).toBe(first);
     expect(readConfig(file).servers[DEMO_SERVER_NAME]).toMatchObject({ type: 'stdio', env: demoEnv() });
     expect(readConfig(file).servers).not.toHaveProperty('patty');
