@@ -58,9 +58,10 @@ isn't PATTY's own repository.
    - `copilot` and `vscode` are two clients. `copilot` prints Copilot CLI's commands; `vscode` prints VS Code's
      install link (`vscode://chat-plugin/install?source=…&plugin=patty`), since VS Code has no plugin command line.
      Both still share `.vscode/mcp.json` with `--config`. Codex installs with `codex plugin add patty@patty`.
-   - PATTY's own entry is the `patty` entry exactly as `setup` writes it, with no `env` or only `PATTY_PROFILE`. Any
-     other `patty` entry (an HTTP one, another command, any entry in Codex's `config.toml`, which `setup` never
-     writes) is reported and left for the person to remove.
+   - PATTY's own entry is the `patty` entry exactly as `setup` writes it, with no `env` or only a `PATTY_PROFILE`
+     that `--profile` accepts. Any other `patty` entry (an HTTP one, another command, any entry in Codex's
+     `config.toml` or Copilot CLI's `mcp-config.json`, which `setup` never writes) is reported and left for the
+     person to remove. Copilot CLI does not read `.vscode/mcp.json`, so `copilot --remove-config` never edits it.
    - `--profile` on a plugin client needs `--config`: a profile lives in the entry's `env`, which a plugin has none
      of. It is refused before the owner is claimed.
    - `--remove-config` is used alone, like `--remove-skills`; on a config-file client it removes nothing.

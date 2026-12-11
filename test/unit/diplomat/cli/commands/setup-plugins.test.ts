@@ -40,6 +40,7 @@ const loadSetup = async () => {
   originalCwd = process.cwd();
   process.chdir(workDir);
   vi.stubEnv('CODEX_HOME', undefined);
+  vi.stubEnv('COPILOT_HOME', undefined);
   vi.stubEnv('XDG_CONFIG_HOME', undefined);
   vi.resetModules();
   vi.doMock('node:os', () => ({ homedir: () => homeDir }));
@@ -66,6 +67,7 @@ const loadSetup = async () => {
 const claudeConfig = () => join(homeDir, '.claude', 'mcp.json');
 const vscodeConfig = () => join(workDir, '.vscode', 'mcp.json');
 const codexConfig = () => join(homeDir, '.codex', 'config.toml');
+const copilotConfig = () => join(homeDir, '.copilot', 'mcp-config.json');
 const skillFile = (directory: string) => join(homeDir, '.claude', 'skills', directory, 'SKILL.md');
 const readConfig = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 
@@ -219,8 +221,25 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
   it('asks the person to remove a patty entry setup did not write', async () => {
     const { install, out } = await loadSetup();
     writeConfig(vscodeConfig(), { servers: { patty: { type: 'http', url: 'http://127.0.0.1:3001/mcp' } } });
+    await install('vscode');
+    expect(findings(out)).toEqual([notWritten(vscodeConfig()), twice('VS Code')]);
+  });
+
+  it('reads Copilot CLI’s own servers file, not the VS Code one; its entry is the person’s', async () => {
+    const { install, out } = await loadSetup();
+    writeConfig(vscodeConfig(), { servers: { patty: VSCODE_ENTRY } });
+    writeConfig(copilotConfig(), { mcpServers: { patty: { type: 'local', command: 'npx', tools: ['*'] } } });
     await install('copilot');
-    expect(findings(out)).toEqual([notWritten(vscodeConfig()), twice('GitHub Copilot CLI')]);
+    expect(findings(out)).toEqual([notWritten(copilotConfig()), twice('GitHub Copilot CLI')]);
+  });
+
+  it('reads Copilot CLI’s servers file under COPILOT_HOME', async () => {
+    const { install, out } = await loadSetup();
+    const copilotHome = join(homeDir, 'elsewhere');
+    vi.stubEnv('COPILOT_HOME', copilotHome);
+    writeConfig(join(copilotHome, 'mcp-config.json'), { mcpServers: { patty: { command: 'npx' } } });
+    await install('copilot');
+    expect(findings(out)).toEqual([notWritten(join(copilotHome, 'mcp-config.json')), twice('GitHub Copilot CLI')]);
   });
 
   it.each([
@@ -299,10 +318,10 @@ describe('setup <plugin client> --remove-config', () => {
     ]);
   });
 
-  it.each(['copilot', 'vscode'])('removes only PATTY’s own entry from .vscode/mcp.json (%s)', async (tool) => {
+  it('removes only PATTY’s own entry from .vscode/mcp.json', async () => {
     const { command, out } = await loadSetup();
     writeConfig(vscodeConfig(), { servers: { patty: VSCODE_ENTRY, other: { command: 'x' } }, inputs: [] });
-    expect(await command(tool, '--remove-config')).toBe(EXIT_OK);
+    expect(await command('vscode', '--remove-config')).toBe(EXIT_OK);
     expect(readConfig(vscodeConfig())).toEqual({ servers: { other: { command: 'x' } }, inputs: [] });
     expect(out[1]).toBe(`  Removed patty from ${vscodeConfig()}`);
   });
@@ -338,11 +357,26 @@ describe('setup <plugin client> --remove-config', () => {
     expect(out[1]).toBe(leftUnchangedNotOwn(codexConfig()));
   });
 
-  it('says there is nothing to remove, and creates no file', async () => {
+  it('never edits Copilot CLI’s servers file, nor the VS Code connection', async () => {
     const { command, out } = await loadSetup();
+    const vscodeText = JSON.stringify({ servers: { patty: VSCODE_ENTRY } });
+    const copilotText = JSON.stringify({ mcpServers: { patty: { command: 'npx' } } });
+    writeFile(vscodeConfig(), vscodeText);
+    writeFile(copilotConfig(), copilotText);
     expect(await command('copilot', '--remove-config')).toBe(EXIT_OK);
-    expect(out[1]).toBe(`  No patty entry in ${vscodeConfig()}`);
-    expect(existsSync(vscodeConfig())).toBe(false);
+    expect(readFileSync(vscodeConfig(), 'utf8')).toBe(vscodeText);
+    expect(readFileSync(copilotConfig(), 'utf8')).toBe(copilotText);
+    expect(out[1]).toBe(leftUnchangedNotOwn(copilotConfig()));
+  });
+
+  it.each([
+    ['copilot', copilotConfig],
+    ['vscode', vscodeConfig],
+  ])('says there is nothing to remove, and creates no file (%s)', async (tool, path) => {
+    const { command, out } = await loadSetup();
+    expect(await command(tool, '--remove-config')).toBe(EXIT_OK);
+    expect(out[1]).toBe(`  No patty entry in ${path()}`);
+    expect(existsSync(path())).toBe(false);
   });
 
   it('refuses a file that is not a JSON object, leaving it as it was', async () => {
