@@ -263,22 +263,10 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
   const buysOf = (count: number, quantity: number) =>
     R.times(count, (index) => trade(buy, `b${String(index).padStart(4, '0')}`, '2026-01-02', quantity, 9));
 
-  const folded = (events: ReturnType<typeof trade>[]) => positions.fold(events).quantity;
-
-  it('a position emptied and reopened small gets its own bound: 1e9 sold, 1 bought, 1 + 1e-7 sold is short', () => {
-    const result = positions.timeline([
-      ...emptied,
-      trade(buy, 'b', '2026-03-01', 1, 1),
-      trade(sell, 's2', '2026-04-01', 1 + 1e-7, 1),
-    ]);
-    expect(result.shortfall?.date).toBe('2026-04-01');
-    expect(result.shortfall?.quantity).toBeCloseTo(1e-7, 12);
-  });
-
   it('scales the bound up with a split: 1000 buys of 0.001, split 1:1000, the folded units sold end at 0', () => {
     const bought = buysOf(1000, 0.001);
     const split = splitOf('split', '2026-01-03', 1, 1000);
-    const quantity = folded([...bought, split]);
+    const quantity = positions.fold([...bought, split]).quantity;
     const result = positions.timeline([...bought, split, trade(sell, 's', '2026-02-01', Math.round(quantity), 9)]);
     expect(result.state.quantity).toBe(0);
     expect(result.shortfall).toBeNull();
@@ -301,7 +289,7 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.shortfall).toBeNull();
   });
 
-  it('an awkward split ratio still ends at exactly 0: 5 bought, split 3:7, 11.666666666666666 sold', () => {
+  it('the clamp applies after a split: 5 bought, split 3:7, 11.666666666666666 sold', () => {
     const result = positions.timeline([
       trade(buy, 'b', '2026-01-02', 5, 9),
       splitOf('split', '2026-01-03', 3, 7),
@@ -329,6 +317,16 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     ]);
     expect(result.shortfall?.date).toBe('2026-04-01');
     expect(result.shortfall?.quantity).toBeCloseTo(4e-5, 10);
+  });
+
+  it('starts a fresh bound after the position is emptied: 1e9 sold, 1 bought, 1 + 1e-7 sold is short', () => {
+    const result = positions.timeline([
+      ...emptied,
+      trade(buy, 'b', '2026-03-01', 1, 1),
+      trade(sell, 's2', '2026-04-01', 1 + 1e-7, 1),
+    ]);
+    expect(result.shortfall?.date).toBe('2026-04-01');
+    expect(result.shortfall?.quantity).toBeCloseTo(1e-7, 12);
   });
 
   it('keeps a real remainder after a re-buy following a full sale', () => {

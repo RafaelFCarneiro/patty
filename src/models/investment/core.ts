@@ -427,11 +427,11 @@ export type Walk = {
   state: PositionState;
   realized: Record<string, number>;
   shortfall: Shortfall | null;
-  /** An upper bound on the absolute float error accumulated in `state.quantity`. */
+  /** Bounds the float error in `state.quantity`; 0 once the position is emptied. */
   errorBound: number;
 };
 
-/** How an event grows the rounding-error bound: the bound and state before, the event, the raw state after. */
+/** How an event updates the bound; `raw` is the state after the event, before residue is cleared. */
 export type BoundStep = (bound: number, before: PositionState, event: InvestmentEvent, raw: PositionState) => number;
 
 export type Timeline = Omit<Walk, 'errorBound'> & { precedesOpening: Precedence | null };

@@ -2,12 +2,12 @@ import * as R from 'remeda';
 import {
   InvestmentEventType,
   TRADE_PRECISION_DECIMALS,
+  type BoundStep,
   type InvestmentEvent,
   type Position,
   type PositionState,
   type Timeline,
   type Walk,
-  type BoundStep,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
 import * as legs from './legs.js';
@@ -44,18 +44,18 @@ const bought = (state: PositionState, event: InvestmentEvent): PositionState => 
   return { quantity, avgCost: paid / quantity };
 };
 
-const withRoundingStep = (bound: number, ...magnitudes: number[]): number =>
+const growBound = (bound: number, ...magnitudes: number[]): number =>
   bound + Number.EPSILON * Math.max(...R.map(magnitudes, Math.abs));
 
 const boundAfterTrade: BoundStep = (bound, before, event, raw) =>
-  withRoundingStep(bound, before.quantity, event.quantity, raw.quantity);
+  growBound(bound, before.quantity, event.quantity, raw.quantity);
 
 const BOUND_AFTER = {
-  [InvestmentEventType.enum.opening]: (_bound, _before, _event, raw) => withRoundingStep(0, raw.quantity),
+  [InvestmentEventType.enum.opening]: (_bound, _before, _event, raw) => growBound(0, raw.quantity),
   [InvestmentEventType.enum.buy]: boundAfterTrade,
   [InvestmentEventType.enum.sell]: boundAfterTrade,
   [InvestmentEventType.enum.split]: (bound, _before, event, raw) =>
-    withRoundingStep(bound * ratio.factor(event), raw.quantity),
+    growBound(bound * ratio.factor(event), raw.quantity),
 } as const satisfies Record<InvestmentEventType, BoundStep>;
 
 const withoutResidue = (raw: PositionState, bound: number): PositionState =>
