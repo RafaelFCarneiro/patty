@@ -428,10 +428,13 @@ export type Walk = {
   realized: Record<string, number>;
   shortfall: Shortfall | null;
   /** An upper bound on the absolute float error accumulated in `state.quantity`. */
-  error: number;
+  errorBound: number;
 };
 
-export type Timeline = Omit<Walk, 'error'> & { precedesOpening: Precedence | null };
+/** How an event grows the rounding-error bound: the bound and state before, the event, the raw state after. */
+export type BoundStep = (bound: number, before: PositionState, event: InvestmentEvent, raw: PositionState) => number;
+
+export type Timeline = Omit<Walk, 'errorBound'> & { precedesOpening: Precedence | null };
 
 export type SplitRatioFields = Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
 

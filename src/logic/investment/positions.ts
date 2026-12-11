@@ -7,6 +7,7 @@ import {
   type PositionState,
   type Timeline,
   type Walk,
+  type BoundStep,
 } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
 import * as legs from './legs.js';
@@ -14,7 +15,7 @@ import * as ratio from './ratio.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
-const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null, error: 0 };
+const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null, errorBound: 0 };
 
 /** The order of events that share a date: a same-day sell sees that day's buys, a same-day buy sees the split. */
 const SAME_DATE_ORDER = {
@@ -43,51 +44,35 @@ const bought = (state: PositionState, event: InvestmentEvent): PositionState => 
   return { quantity, avgCost: paid / quantity };
 };
 
-const grown = (error: number, ...magnitudes: number[]): number =>
-  error + Number.EPSILON * Math.max(...R.map(magnitudes, Math.abs));
+const withRoundingStep = (bound: number, ...magnitudes: number[]): number =>
+  bound + Number.EPSILON * Math.max(...R.map(magnitudes, Math.abs));
 
-const errorAfter = (error: number, before: PositionState, event: InvestmentEvent, after: PositionState): number =>
-  ERROR_AFTER[event.type](error, before, event, after);
+const boundAfterTrade: BoundStep = (bound, before, event, raw) =>
+  withRoundingStep(bound, before.quantity, event.quantity, raw.quantity);
 
-const ERROR_AFTER = {
-  [InvestmentEventType.enum.opening]: (_error, _before, _event, after) => grown(0, after.quantity),
-  [InvestmentEventType.enum.buy]: (error, before, event, after) =>
-    grown(error, before.quantity, event.quantity, after.quantity),
-  [InvestmentEventType.enum.sell]: (error, before, event, after) =>
-    grown(error, before.quantity, event.quantity, after.quantity),
-  [InvestmentEventType.enum.split]: (error, _before, event, after) =>
-    grown(error * ratio.factor(event), after.quantity),
-} as const satisfies Record<
-  InvestmentEventType,
-  (error: number, before: PositionState, event: InvestmentEvent, after: PositionState) => number
->;
+const BOUND_AFTER = {
+  [InvestmentEventType.enum.opening]: (_bound, _before, _event, raw) => withRoundingStep(0, raw.quantity),
+  [InvestmentEventType.enum.buy]: boundAfterTrade,
+  [InvestmentEventType.enum.sell]: boundAfterTrade,
+  [InvestmentEventType.enum.split]: (bound, _before, event, raw) =>
+    withRoundingStep(bound * ratio.factor(event), raw.quantity),
+} as const satisfies Record<InvestmentEventType, BoundStep>;
 
-const withoutResidue = (remaining: PositionState, bound: number): PositionState =>
-  Math.abs(remaining.quantity) <= bound ? { ...remaining, quantity: 0 } : remaining;
-
-const remainingAfter = (state: PositionState, event: InvestmentEvent): PositionState => ({
-  quantity: state.quantity - event.quantity,
-  avgCost: state.avgCost,
-});
-
-const sold = (state: PositionState, event: InvestmentEvent, error: number): PositionState =>
-  withoutResidue(remainingAfter(state, event), errorAfter(error, state, event, remainingAfter(state, event)));
+const withoutResidue = (raw: PositionState, bound: number): PositionState =>
+  Math.abs(raw.quantity) <= bound ? { ...raw, quantity: 0 } : raw;
 
 const EVENT_STEPS = {
   [InvestmentEventType.enum.opening]: (_state, event) => ({ quantity: event.quantity, avgCost: event.unitCost }),
   [InvestmentEventType.enum.buy]: bought,
-  [InvestmentEventType.enum.sell]: sold,
+  [InvestmentEventType.enum.sell]: (state, event) => ({
+    quantity: state.quantity - event.quantity,
+    avgCost: state.avgCost,
+  }),
   [InvestmentEventType.enum.split]: (state, event) => ({
     quantity: state.quantity * ratio.factor(event),
     avgCost: state.avgCost / ratio.factor(event),
   }),
-} as const satisfies Record<
-  InvestmentEventType,
-  (state: PositionState, event: InvestmentEvent, error: number) => PositionState
->;
-
-const applyEvent = (state: PositionState, event: InvestmentEvent, error: number): PositionState =>
-  EVENT_STEPS[event.type](state, event, error);
+} as const satisfies Record<InvestmentEventType, (state: PositionState, event: InvestmentEvent) => PositionState>;
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: legs.sell(event) - event.quantity * state.avgCost } : {};
@@ -96,12 +81,14 @@ const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent
   walk.shortfall ?? (state.quantity < 0 ? { date: event.date, quantity: reportedShortfall(-state.quantity) } : null);
 
 const advance = (walk: Walk, event: InvestmentEvent): Walk => {
-  const state = applyEvent(walk.state, event, walk.error);
+  const raw = EVENT_STEPS[event.type](walk.state, event);
+  const bound = BOUND_AFTER[event.type](walk.errorBound, walk.state, event, raw);
+  const state = withoutResidue(raw, bound);
   return {
     state,
     realized: { ...walk.realized, ...realizedBy(walk.state, event) },
     shortfall: firstShortfall(walk, state, event),
-    error: state.quantity === 0 ? 0 : errorAfter(walk.error, walk.state, event, state),
+    errorBound: state.quantity === 0 ? 0 : bound,
   };
 };
 

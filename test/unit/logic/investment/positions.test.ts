@@ -149,7 +149,7 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(positions.timeline(events).shortfall).toEqual({ date: '2026-02-01', quantity: 2 });
   });
 
-  it('counts a sale below the old absolute residue from an empty position as a shortfall, reported unrounded', () => {
+  it('counts a sale of 5e-10 from an empty position as a shortfall, reported unrounded', () => {
     const events = [trade(sell, 's', '2026-02-01', 5e-10, 9)];
     expect(positions.timeline(events).shortfall).toEqual({ date: '2026-02-01', quantity: 5e-10 });
   });
@@ -258,6 +258,57 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     ]);
     expect(result.shortfall?.date).toBe('2026-02-01');
     expect(result.shortfall?.quantity).toBeCloseTo(0.01, 8);
+  });
+
+  const buysOf = (count: number, quantity: number) =>
+    R.times(count, (index) => trade(buy, `b${String(index).padStart(4, '0')}`, '2026-01-02', quantity, 9));
+
+  const folded = (events: ReturnType<typeof trade>[]) => positions.fold(events).quantity;
+
+  it('a position emptied and reopened small gets its own bound: 1e9 sold, 1 bought, 1 + 1e-7 sold is short', () => {
+    const result = positions.timeline([
+      ...emptied,
+      trade(buy, 'b', '2026-03-01', 1, 1),
+      trade(sell, 's2', '2026-04-01', 1 + 1e-7, 1),
+    ]);
+    expect(result.shortfall?.date).toBe('2026-04-01');
+    expect(result.shortfall?.quantity).toBeCloseTo(1e-7, 12);
+  });
+
+  it('scales the bound up with a split: 1000 buys of 0.001, split 1:1000, the folded units sold end at 0', () => {
+    const bought = buysOf(1000, 0.001);
+    const split = splitOf('split', '2026-01-03', 1, 1000);
+    const quantity = folded([...bought, split]);
+    const result = positions.timeline([...bought, split, trade(sell, 's', '2026-02-01', Math.round(quantity), 9)]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('scales the bound down with a split: 1000 buys of 0.001, split 10:1, a real 5e-13 remainder is kept', () => {
+    const bought = buysOf(1000, 0.001);
+    const split = splitOf('split', '2026-01-03', 10, 1);
+    const result = positions.timeline([...bought, split, trade(sell, 's', '2026-02-01', 0.1 - 5e-13, 9)]);
+    expect(result.shortfall).toBeNull();
+    expect(result.state.quantity).toBeCloseTo(5e-13, 15);
+  });
+
+  it.each([
+    ['3 buys of 0.1 sold as 0.3', 3, 0.1, 0.3],
+    ['1000 buys of 0.001 sold as 1', 1000, 0.001, 1],
+  ])('sells accumulated buys whole to exactly 0: %s', (_name, count, quantity, sold) => {
+    const result = positions.timeline([...buysOf(count, quantity), trade(sell, 's', '2026-02-01', sold, 9)]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
+  });
+
+  it('an awkward split ratio still ends at exactly 0: 5 bought, split 3:7, 11.666666666666666 sold', () => {
+    const result = positions.timeline([
+      trade(buy, 'b', '2026-01-02', 5, 9),
+      splitOf('split', '2026-01-03', 3, 7),
+      trade(sell, 's', '2026-02-01', 11.666666666666666, 9),
+    ]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
   });
 
   const emptied = [
