@@ -170,6 +170,7 @@ describe('the setup launcher', () => {
   it.runIf(IS_POSIX)('refuses a folder that is a link planted in its place, and opens nothing', async () => {
     const parent = tempParent();
     const elsewhere = mkdtempSync(join(tmpdir(), 'patty-launcher-elsewhere-'));
+    made.push(elsewhere);
     const directory = join(parent, 'private');
     symlinkSync(elsewhere, directory);
     const { spawn, calls } = fakeSpawn();
