@@ -11,19 +11,24 @@ const LAYERS = ['src/logic', 'src/controllers', 'src/adapters'];
 const BASELINE_PATH = 'test/unit/architecture/exported-names.baseline.json';
 const baseline = z.array(z.string()).parse(JSON.parse(readFileSync(join(ROOT, BASELINE_PATH), 'utf8')));
 
+const INVESTMENT_ACCOUNT_TYPE = '"investment" names the account type a trade requires, not the investment module';
+
 const ALLOWED_TERMS: Record<string, string> = {
-  'src/logic/investment/trades.ts#isNotInvestmentAccount':
-    '"investment" names the account type a trade requires, not the investment module',
-  'src/logic/investment/trades.ts#refuseNotInvestmentAccount':
-    '"investment" names the account type a trade requires, not the investment module',
+  'src/logic/investment/trades.ts#isNotInvestmentAccount': INVESTMENT_ACCOUNT_TYPE,
+  'src/logic/investment/trades.ts#refuseNotInvestmentAccount': INVESTMENT_ACCOUNT_TYPE,
 };
 
-const singular = (word: string): string =>
-  word.endsWith('ies')
-    ? `${word.slice(0, -3)}y`
-    : word.endsWith('s') && !word.endsWith('ss')
-      ? word.slice(0, -1)
-      : word;
+const inflections = (word: string): string[] => [
+  word,
+  `${word}s`,
+  `${word}es`,
+  ...(word.endsWith('ies') ? [`${word.slice(0, -3)}y`] : []),
+  ...(word.endsWith('y') ? [`${word.slice(0, -1)}ies`] : []),
+  ...(word.endsWith('es') ? [word.slice(0, -2)] : []),
+  ...(word.endsWith('s') ? [word.slice(0, -1)] : []),
+];
+
+const isSameWord = (a: string, b: string): boolean => inflections(a).includes(b) || inflections(b).includes(a);
 
 const splitWords = (name: string): string[] =>
   name
@@ -31,7 +36,7 @@ const splitWords = (name: string): string[] =>
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .split(/[\s_-]+/)
     .filter(Boolean)
-    .map((word) => singular(word.toLowerCase()));
+    .map((word) => word.toLowerCase());
 
 const sourceFilesUnder = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -55,20 +60,22 @@ const exportedNames = (source: ts.SourceFile): string[] =>
     return ts.isFunctionDeclaration(statement) && statement.name ? [statement.name.text] : [];
   });
 
-const contextWords = (relativePath: string): Set<string> => {
-  const [, , ...inLayer] = relativePath.split(sep);
+const toPosix = (path: string): string => path.split(sep).join('/');
+
+const contextWords = (relativePath: string): string[] => {
+  const [, , ...inLayer] = relativePath.split('/');
   const folder = inLayer.length > 1 ? inLayer[0] : '';
-  return new Set(splitWords(`${folder}-${basename(relativePath, '.ts')}`));
+  return splitWords(`${folder}-${basename(relativePath, '.ts')}`);
 };
 
 const repeatsContext = (relativePath: string, name: string): boolean => {
   const context = contextWords(relativePath);
-  return splitWords(name).some((word) => context.has(word));
+  return splitWords(name).some((word) => context.some((contextWord) => isSameWord(word, contextWord)));
 };
 
 const collectRepeats = (): string[] =>
   LAYERS.flatMap((layer) => sourceFilesUnder(join(ROOT, layer)))
-    .map((path) => relative(ROOT, path).split(sep).join('/'))
+    .map((path) => toPosix(relative(ROOT, path)))
     .flatMap((path) => {
       const source = ts.createSourceFile(path, readFileSync(join(ROOT, path), 'utf8'), ts.ScriptTarget.Latest);
       return exportedNames(source)
@@ -114,5 +121,16 @@ describe('exported names', () => {
     expect(repeatsContext('src/logic/investment/events.ts', 'isInvestmentAccount')).toBe(true);
     expect(repeatsContext('src/logic/investment/events.ts', 'eventually')).toBe(false);
     expect(repeatsContext('src/adapters/transactions.ts', 'modelToDb')).toBe(false);
+  });
+
+  it('matches status and statuses in either direction', () => {
+    expect(repeatsContext('src/controllers/status.ts', 'getStatuses')).toBe(true);
+    expect(repeatsContext('src/controllers/statuses.ts', 'getStatus')).toBe(true);
+    expect(repeatsContext('src/logic/category.ts', 'listCategories')).toBe(true);
+  });
+
+  it('reads the domain folder from a posix path', () => {
+    expect(contextWords('src/controllers/demo/seed.ts')).toEqual(['demo', 'seed']);
+    expect(repeatsContext('src/controllers/demo/seed.ts', 'markDemoInstance')).toBe(true);
   });
 });
