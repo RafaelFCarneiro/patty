@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EnvKey } from '../../../../src/wire/out/client-config.js';
 import { DEMO_ENV_ON, DEMO_ENV_VAR, DEMO_PORT, DEMO_SERVER_NAME } from '../../../../src/models/demo/core.js';
 import {
+  isPattyOwnEntry,
   mergeMcpServersKey,
   mergeServersKey,
   OPENCODE_ENTRY,
@@ -181,5 +182,31 @@ describe('the environment key', () => {
     expect(withDemo(OPENCODE_ENTRY, '/d.db', EnvKey.enum.environment)).toMatchObject({
       environment: { DB_PATH: '/d.db', PORT: String(DEMO_PORT), [DEMO_ENV_VAR]: DEMO_ENV_ON },
     });
+  });
+});
+
+describe('isPattyOwnEntry', () => {
+  it('is the entry setup writes, with no env or only the profile', () => {
+    expect(isPattyOwnEntry(STDIO_ENTRY, STDIO_ENTRY, EnvKey.enum.env)).toBe(true);
+    expect(isPattyOwnEntry({ ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work' } }, STDIO_ENTRY, EnvKey.enum.env)).toBe(
+      true,
+    );
+    expect(isPattyOwnEntry(VSCODE_ENTRY, VSCODE_ENTRY, EnvKey.enum.env)).toBe(true);
+  });
+
+  it.each([
+    ['a token in env', { ...STDIO_ENTRY, env: { PATTY_TOKEN: 'ptk_x' } }, STDIO_ENTRY],
+    ['more than the profile in env', { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work', PORT: '1' } }, STDIO_ENTRY],
+    ['an env that is not an object', { ...STDIO_ENTRY, env: 'work' }, STDIO_ENTRY],
+    ['a profile setup cannot write', { ...STDIO_ENTRY, env: { PATTY_PROFILE: '${input:profile}' } }, STDIO_ENTRY],
+    ['a profile that is not a string', { ...STDIO_ENTRY, env: { PATTY_PROFILE: 1 } }, STDIO_ENTRY],
+    ['a profile setup would trim', { ...STDIO_ENTRY, env: { PATTY_PROFILE: ' work' } }, STDIO_ENTRY],
+    ['another version', { ...STDIO_ENTRY, args: ['-y', '@rfc0/patty@1.0.0'] }, STDIO_ENTRY],
+    ['an HTTP entry', { type: 'http', url: 'http://127.0.0.1:3001/mcp' }, STDIO_ENTRY],
+    ['the Claude shape where the VS Code one is expected', STDIO_ENTRY, VSCODE_ENTRY],
+    ['a string', 'patty', STDIO_ENTRY],
+    ['null', null, STDIO_ENTRY],
+  ] as const)('is not an entry the person changed or wrote: %s', (_case, value, expected) => {
+    expect(isPattyOwnEntry(value, expected, EnvKey.enum.env)).toBe(false);
   });
 });

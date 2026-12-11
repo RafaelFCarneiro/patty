@@ -50,6 +50,8 @@ export type ResetOptions = z.infer<typeof ResetOptionsSchema>;
 export const DEMO_FLAG = 'demo';
 export const REMOVE_DEMO_FLAG = 'remove-demo';
 export const REMOVE_SKILLS_FLAG = 'remove-skills';
+export const CONFIG_FLAG = 'config';
+export const REMOVE_CONFIG_FLAG = 'remove-config';
 
 export const DemoEntryChange = z.enum(['add', 'remove']);
 export type DemoEntryChange = z.infer<typeof DemoEntryChange>;
@@ -57,6 +59,12 @@ export type DemoEntryChange = z.infer<typeof DemoEntryChange>;
 const DEMO_EXCLUSIVE_MESSAGE = `--${DEMO_FLAG} and --${REMOVE_DEMO_FLAG} only edit the client's demo entry: use them alone`;
 
 const REMOVE_SKILLS_EXCLUSIVE_MESSAGE = `--${REMOVE_SKILLS_FLAG} only takes out the skills setup installed: use it alone`;
+
+const REMOVE_CONFIG_EXCLUSIVE_MESSAGE = `--${REMOVE_CONFIG_FLAG} only takes out PATTY's own config entry and skills: use it alone`;
+
+const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
+  !flags[flag] ||
+  Object.entries(flags).every(([name, value]) => name === flag || value === undefined || value === false);
 
 export const SetupOptionsSchema = z
   .object({
@@ -66,28 +74,21 @@ export const SetupOptionsSchema = z
     [DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_SKILLS_FLAG]: z.boolean().default(false),
+    [CONFIG_FLAG]: z.boolean().default(false),
+    [REMOVE_CONFIG_FLAG]: z.boolean().default(false),
   })
   .refine(
     (flags) =>
       !(flags[DEMO_FLAG] || flags[REMOVE_DEMO_FLAG]) ||
       (flags[DEMO_FLAG] !== flags[REMOVE_DEMO_FLAG] &&
         !flags[PASSWORD_STDIN_FLAG] &&
+        !flags[CONFIG_FLAG] &&
         flags.username === undefined &&
         flags.profile === undefined),
     { error: DEMO_EXCLUSIVE_MESSAGE },
   )
-  .refine(
-    (flags) =>
-      !flags[REMOVE_SKILLS_FLAG] ||
-      !(
-        flags[DEMO_FLAG] ||
-        flags[REMOVE_DEMO_FLAG] ||
-        flags[PASSWORD_STDIN_FLAG] ||
-        flags.username !== undefined ||
-        flags.profile !== undefined
-      ),
-    { error: REMOVE_SKILLS_EXCLUSIVE_MESSAGE },
-  )
+  .refine((flags) => isUsedAlone(flags, REMOVE_SKILLS_FLAG), { error: REMOVE_SKILLS_EXCLUSIVE_MESSAGE })
+  .refine((flags) => isUsedAlone(flags, REMOVE_CONFIG_FLAG), { error: REMOVE_CONFIG_EXCLUSIVE_MESSAGE })
   .transform((flags) => ({
     passwordStdin: flags[PASSWORD_STDIN_FLAG],
     username: flags.username,
@@ -95,6 +96,8 @@ export const SetupOptionsSchema = z
     demo: flags[DEMO_FLAG],
     removeDemo: flags[REMOVE_DEMO_FLAG],
     removeSkills: flags[REMOVE_SKILLS_FLAG],
+    config: flags[CONFIG_FLAG],
+    removeConfig: flags[REMOVE_CONFIG_FLAG],
   }));
 export type SetupOptions = z.infer<typeof SetupOptionsSchema>;
 

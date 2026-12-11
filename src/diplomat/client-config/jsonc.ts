@@ -26,7 +26,9 @@ export const OPENCODE_V1_LAYOUT_MESSAGE =
   'is in OpenCode\'s V1 layout (servers directly under "mcp") — migrate it first (see "Migrate from V1" at ' +
   `https://opencode.ai/docs/mcp-servers), then run setup again${LEFT_UNCHANGED}`;
 
-export const OPENCODE_UNUSABLE_MESSAGE = `${INVALID_ROOT_MESSAGE}, or is not valid JSON/JSONC${LEFT_UNCHANGED}`;
+export const UNUSABLE_JSONC_MESSAGE = `${INVALID_ROOT_MESSAGE}, or is not valid JSON/JSONC${LEFT_UNCHANGED}`;
+
+export const DUPLICATE_KEY_MESSAGE = `repeats a key on the way to the entry, so it cannot be edited safely${LEFT_UNCHANGED}`;
 
 const OPENCODE_SERVERS_NOT_OBJECT_MESSAGE = `has an "mcp" or "mcp.servers" that is not an object${LEFT_UNCHANGED}`;
 
@@ -73,13 +75,18 @@ const LAYOUT_REFUSALS = {
 /** Why a layout cannot be edited; `null` when it can. */
 export const layoutRefusal = (layout: McpLayout): string | null => LAYOUT_REFUSALS[layout];
 
-const editAt = (text: string, name: string, value: unknown): string =>
+const editPath = (text: string, path: readonly string[], value: unknown): string =>
   applyEdits(
     text,
-    modify(text, [...SERVERS_PATH, name], value, {
+    modify(text, [...path], value, {
       formattingOptions: { insertSpaces: true, tabSize: 2, eol: lineEnding(text) },
     }),
   );
+
+const editAt = (text: string, name: string, value: unknown): string => editPath(text, [...SERVERS_PATH, name], value);
+
+/** The document without the value at `path`; comments, other keys and formatting stay as they were. */
+export const withoutPathText = (text: string, path: readonly string[]): string => editPath(text, path, undefined);
 
 /** The document with `mcp.servers.<name>` set to `entry`; comments, other keys and formatting stay as they were. */
 export const withServerText = (text: string, name: string, entry: Record<string, unknown>): string =>

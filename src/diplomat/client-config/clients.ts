@@ -3,36 +3,52 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { err, ok, Result } from 'neverthrow';
 import * as R from 'remeda';
-import type { ClientConfig, ClientConfigs, ClientSetupReport } from '../../controllers/deps.js';
+import { parse as parseTomlText } from 'smol-toml';
+import type { ClientConfig, ClientConfigs, ClientPlugin, ClientSetupReport } from '../../controllers/deps.js';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../models/auth/sign-in.js';
 import {
   clientConfigFailures,
   INVALID_ROOT_MESSAGE,
   LEFT_UNCHANGED,
+  FindingState,
+  leftover,
+  LeftoverKind,
+  RemovalState,
+  SERVER_NAME,
+  serverEntryLines,
+  SETUP_ERROR_PREFIX,
   type ClientConfigFailure,
+  type Leftover,
+  type LeftoverFinding,
+  type LeftoverRemoval,
+  type PluginInstall,
 } from '../../models/client-config.js';
 import { DEMO_SERVER_NAME } from '../../models/demo/core.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
 import { EnvKey, ServersKey } from '../../wire/out/client-config.js';
 import { readText, writeText } from './fs.js';
-import { installSkills, removeSkills } from './skills.js';
+import { CLAUDE_CLI, CLAUDE_CODE_PLUGIN, CODEX_PLUGIN, COPILOT_PLUGIN, VSCODE_PLUGIN } from './plugin.js';
+import { findOwnSkills, installSkills, removeSkills } from './skills.js';
 import {
   detectLayout,
   layoutRefusal,
-  OPENCODE_UNUSABLE_MESSAGE,
+  UNUSABLE_JSONC_MESSAGE,
+  DUPLICATE_KEY_MESSAGE,
   parseDocument,
+  withoutPathText,
   withoutServerText,
   withFinalNewline,
   withServerText,
   type JsoncDocument,
 } from './jsonc.js';
 import {
+  isPattyOwnEntry,
   mergeMcpServersKey,
   mergeServersKey,
   OPENCODE_ENTRY,
   resolveConfigObject,
-  SERVER_NAME,
   STDIO_ENTRY,
+  COPILOT_ENTRY,
   VSCODE_ENTRY,
   withDemo,
   withoutServer,
@@ -44,7 +60,7 @@ import {
 // ---------------------------------------------------------------------------
 
 const invalidConfigWarning = (path: string): string =>
-  `patty setup: ${path} ${INVALID_ROOT_MESSAGE} — replacing it during setup.`;
+  `${SETUP_ERROR_PREFIX} ${path} ${INVALID_ROOT_MESSAGE} — replacing it during setup.`;
 
 const parseJson = Result.fromThrowable((text: string): unknown => JSON.parse(text), R.identity());
 
@@ -78,20 +94,20 @@ const writeJson = (path: string, data: unknown): Result<void, ClientConfigFailur
     clientConfigFailures.writeFailed(path, cause),
   );
 
-/** Reads an OpenCode config (JSON or JSONC) for editing: a missing or empty file is an empty document, and one that
- *  cannot be edited without damage — unparsable, a non-object root, a V1 layout — is refused, never replaced. */
-const readJsoncDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> => {
-  const refuse = (reason: string) => err(clientConfigFailures.readFailed(path, reason));
-  const content = existsSync(path) ? readText(path) : ok('');
-  return content
+/** A JSON or JSONC file to edit in place; one that cannot be edited without damage is refused, never replaced. */
+const readEditableDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> =>
+  (existsSync(path) ? readText(path) : ok(''))
     .mapErr((cause) => clientConfigFailures.readFailed(path, cause))
     .andThen((text) => {
       const document = parseDocument(text);
-      if (document === null) return refuse(OPENCODE_UNUSABLE_MESSAGE);
-      const refusal = layoutRefusal(detectLayout(document.root));
-      return refusal === null ? ok(document) : refuse(refusal);
+      return document === null ? err(clientConfigFailures.readFailed(path, UNUSABLE_JSONC_MESSAGE)) : ok(document);
     });
-};
+
+const readJsoncDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> =>
+  readEditableDocument(path).andThen((document) => {
+    const refusal = layoutRefusal(detectLayout(document.root));
+    return refusal === null ? ok(document) : err(clientConfigFailures.readFailed(path, refusal));
+  });
 
 const writeJsonc = (path: string, text: string): Result<void, ClientConfigFailure> =>
   writeText(path, withFinalNewline(text)).mapErr((cause) => clientConfigFailures.writeFailed(path, cause));
@@ -139,10 +155,11 @@ const nothingToRemove = (reason: string): ConfigReport => ok({ warnings: [], lin
 const demoRemoval = {
   noFile: (configPath: string): ConfigReport =>
     nothingToRemove(`No demo entry to remove: ${configPath} does not exist`),
-  noEntry: (configPath: string): ConfigReport => nothingToRemove(`No ${DEMO_SERVER_NAME} entry in ${configPath}`),
+  noEntry: (configPath: string): ConfigReport =>
+    ok({ warnings: [], lines: [serverEntryLines.absent(DEMO_SERVER_NAME, configPath)] }),
   removed: (configPath: string, next: string): ClientSetupReport => ({
     warnings: [],
-    lines: [`  Removed ${DEMO_SERVER_NAME} from ${configPath}`, next],
+    lines: [serverEntryLines.removed(DEMO_SERVER_NAME, configPath), next],
   }),
 };
 
@@ -157,6 +174,79 @@ const removeDemoEntry = (configPath: string, key: ServersKey, next: string): Con
   });
 };
 
+/** A client as each builder makes it; the registry adds the name `setup` reads it by. */
+type UnnamedClient = Omit<ClientConfig, 'name'>;
+
+const serverEntry = <State extends FindingState | RemovalState>(
+  path: string,
+  state: State,
+  removeCommand?: string,
+): Leftover<State> => leftover(LeftoverKind.enum.server_entry, path, state, removeCommand);
+
+type OwnEntry = { path: string; key: ServersKey; entry: Record<string, unknown> };
+
+/** `null` when the file holds no PATTY entry. */
+const entryState = (config: Record<string, unknown>, { key, entry }: OwnEntry): FindingState | null => {
+  const servers = resolveConfigObject(config[key]);
+  if (servers === null || !(SERVER_NAME in servers)) return null;
+  return isPattyOwnEntry(servers[SERVER_NAME], entry, EnvKey.enum.env)
+    ? FindingState.enum.own
+    : FindingState.enum.not_own;
+};
+
+/** Read as JSONC: VS Code's file may hold comments and trailing commas. */
+const findEntry = (own: OwnEntry): readonly LeftoverFinding[] => {
+  const state = readEditableDocument(own.path)
+    .map(({ root }) => entryState(root, own))
+    .unwrapOr(null);
+  return state === null ? [] : [serverEntry(own.path, state)];
+};
+
+/** The text without PATTY's entry; refused when the edit would take out anything else, as a repeated key makes the
+ *  editor reach another entry than the one read. */
+const withoutOwnEntryText = ({ text, root }: JsoncDocument, own: OwnEntry): Result<string, ClientConfigFailure> => {
+  const edited = withoutPathText(text, [own.key, SERVER_NAME]);
+  return R.isDeepEqual(parseDocument(edited)?.root, withoutServer(root, own.key, SERVER_NAME))
+    ? ok(edited)
+    : err(clientConfigFailures.readFailed(own.path, DUPLICATE_KEY_MESSAGE));
+};
+
+/** Edited in place, so the person's comments and formatting stay. */
+const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure> => {
+  if (!existsSync(own.path)) return ok(serverEntry(own.path, RemovalState.enum.absent));
+  return readEditableDocument(own.path).andThen((document) => {
+    const state = entryState(document.root, own);
+    if (state === null) return ok(serverEntry(own.path, RemovalState.enum.absent));
+    if (state === FindingState.enum.not_own) return ok(serverEntry(own.path, RemovalState.enum.not_own));
+    return withoutOwnEntryText(document, own)
+      .andThen((edited) => writeJsonc(own.path, edited))
+      .map(() => serverEntry(own.path, RemovalState.enum.removed));
+  });
+};
+
+/** Where else the client keeps a `patty` entry setup never wrote: reported, and left for the person. */
+type ForeignEntries = () => readonly LeftoverFinding[];
+
+const keptForeign = (foreign: ForeignEntries): readonly LeftoverRemoval[] =>
+  foreign().map(({ path, removeCommand }) => serverEntry(path, RemovalState.enum.not_own, removeCommand));
+
+const filePlugin = (
+  install: PluginInstall,
+  own: () => OwnEntry,
+  { skillsRoot, foreign = () => [] }: { skillsRoot?: () => string; foreign?: ForeignEntries },
+): ClientPlugin => ({
+  install,
+  findLeftovers: () => [...findEntry(own()), ...foreign(), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
+  removeLeftovers: () =>
+    removeEntry(own()).andThen((entry) =>
+      (skillsRoot ? removeSkills(skillsRoot()) : ok<readonly LeftoverRemoval[]>([])).map((skills) => [
+        entry,
+        ...keptForeign(foreign),
+        ...skills,
+      ]),
+    ),
+});
+
 type FileClient = {
   label: string;
   path: () => string;
@@ -164,6 +254,8 @@ type FileClient = {
   entry: Record<string, unknown>;
   next: string;
   skillsRoot?: () => string;
+  plugin?: PluginInstall;
+  foreign?: ForeignEntries;
 };
 
 const MERGE_BY_KEY = {
@@ -171,7 +263,7 @@ const MERGE_BY_KEY = {
   [ServersKey.enum.servers]: mergeServersKey,
 } as const satisfies Record<ServersKey, typeof mergeMcpServersKey>;
 
-const fileClient = ({ label, path, key, entry, next, skillsRoot }: FileClient): ClientConfig => ({
+const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin, foreign }: FileClient): UnnamedClient => ({
   label,
   run: (profile) => writeEntry(path(), MERGE_BY_KEY[key], withProfile(entry, profile, EnvKey.enum.env), next),
   addDemo: (databasePath) =>
@@ -186,6 +278,7 @@ const fileClient = ({ label, path, key, entry, next, skillsRoot }: FileClient): 
   ...(skillsRoot && {
     skills: { install: () => installSkills(skillsRoot()), remove: () => removeSkills(skillsRoot()) },
   }),
+  ...(plugin && { plugin: filePlugin(plugin, () => ({ path: path(), key, entry }), { skillsRoot, foreign }) }),
 });
 
 type JsoncClient = {
@@ -196,7 +289,7 @@ type JsoncClient = {
 };
 
 /** A client whose file is JSON with comments: edited in place, so what the person wrote survives. */
-const jsoncClient = ({ label, path, entry, next }: JsoncClient): ClientConfig => {
+const jsoncClient = ({ label, path, entry, next }: JsoncClient): UnnamedClient => {
   const setEntry = (name: string, withEnv: Record<string, unknown>): ConfigReport => {
     const configPath = path();
     return readJsoncDocument(configPath).andThen(({ text }) =>
@@ -252,8 +345,42 @@ const setupCodex = (profile: string): ConfigReport =>
     lines: [codexSnippet(SERVER_NAME, profile === DEFAULT_PROFILE ? null : { [PROFILE_ENV_VAR]: profile })],
   });
 
-const codex: ClientConfig = {
+/** Codex keeps its servers in TOML, which setup never writes. */
+const CODEX_SERVERS_KEY = 'mcp_servers';
+
+const codexConfigPath = (): string => join(process.env['CODEX_HOME'] ?? join(home, '.codex'), 'config.toml');
+
+const parseToml = Result.fromThrowable((text: string): unknown => parseTomlText(text), R.identity());
+
+const hasCodexServer = (text: string): boolean =>
+  parseToml(text)
+    .map(
+      (document) =>
+        resolveConfigObject(resolveConfigObject(document)?.[CODEX_SERVERS_KEY])?.[SERVER_NAME] !== undefined,
+    )
+    .unwrapOr(false);
+
+/** A file setup never writes: a PATTY entry there is the person's, reported and never removed. */
+const foreignPlugin = (install: PluginInstall, path: () => string, hasServer: (path: string) => boolean) => {
+  const isPresent = (at: string): boolean => existsSync(at) && hasServer(at);
+  return {
+    install,
+    findLeftovers: () => (isPresent(path()) ? [serverEntry(path(), FindingState.enum.not_own)] : []),
+    removeLeftovers: () =>
+      ok([serverEntry(path(), isPresent(path()) ? RemovalState.enum.not_own : RemovalState.enum.absent)]),
+  } satisfies ClientPlugin;
+};
+
+const codexPlugin = foreignPlugin(CODEX_PLUGIN, codexConfigPath, (path) =>
+  readText(path).map(hasCodexServer).unwrapOr(false),
+);
+
+/** Copilot CLI reads its own servers file, never `.vscode/mcp.json`. */
+const copilotConfigPath = (): string => join(process.env['COPILOT_HOME'] ?? join(home, '.copilot'), 'mcp-config.json');
+
+const codex: UnnamedClient = {
   label: 'OpenAI Codex',
+  plugin: codexPlugin,
   run: setupCodex,
   addDemo: (databasePath) =>
     ok({
@@ -268,6 +395,35 @@ const codex: ClientConfig = {
 // Client registry
 // ---------------------------------------------------------------------------
 
+const CLAUDE_MCP_REMOVE = `${CLAUDE_CLI} mcp remove ${SERVER_NAME}`;
+const CLAUDE_SERVERS_KEY = ServersKey.enum.mcpServers;
+
+const hasClaudeServer = (scope: Record<string, unknown> | null): boolean =>
+  resolveConfigObject(scope?.[CLAUDE_SERVERS_KEY])?.[SERVER_NAME] !== undefined;
+
+/** `claude mcp add` writes Claude Code's own `~/.claude.json`: the user scope at its top, the local scope under the
+ *  project's path. */
+const findClaudeMcpAddEntries = (): readonly LeftoverFinding[] => {
+  const path = join(home, '.claude.json');
+  const project = process.cwd();
+  if (!existsSync(path)) return [];
+  return readEditableDocument(path)
+    .map(({ root }) =>
+      R.pipe(
+        [
+          { where: path, scope: root },
+          {
+            where: `${path} (${project})`,
+            scope: resolveConfigObject(resolveConfigObject(root['projects'])?.[project]),
+          },
+        ],
+        R.filter(({ scope }) => hasClaudeServer(scope)),
+        R.map(({ where }) => serverEntry(where, FindingState.enum.not_own, CLAUDE_MCP_REMOVE)),
+      ),
+    )
+    .unwrapOr([]);
+};
+
 const claudeCode = fileClient({
   label: 'Claude Code (CLI)',
   path: () => join(home, '.claude', 'mcp.json'),
@@ -275,6 +431,8 @@ const claudeCode = fileClient({
   entry: STDIO_ENTRY,
   next: '  Verify with: claude mcp list',
   skillsRoot: () => join(home, '.claude', 'skills'),
+  plugin: CLAUDE_CODE_PLUGIN,
+  foreign: findClaudeMcpAddEntries,
 });
 const claudeDesktop = fileClient({
   label: 'Claude Desktop',
@@ -283,12 +441,22 @@ const claudeDesktop = fileClient({
   entry: STDIO_ENTRY,
   next: '  Fully quit and reopen Claude Desktop to apply.',
 });
+
 const copilot = fileClient({
-  label: 'VS Code / GitHub Copilot',
+  label: 'GitHub Copilot CLI',
+  path: copilotConfigPath,
+  key: ServersKey.enum.mcpServers,
+  entry: COPILOT_ENTRY,
+  next: '  Start a new Copilot CLI session to load it.',
+  plugin: COPILOT_PLUGIN,
+});
+const vscode = fileClient({
+  label: 'VS Code',
   path: () => join(process.cwd(), '.vscode', 'mcp.json'),
   key: ServersKey.enum.servers,
   entry: VSCODE_ENTRY,
   next: '  Reload VS Code window (Cmd/Ctrl+Shift+P → "Developer: Reload Window") to apply.',
+  plugin: VSCODE_PLUGIN,
 });
 const antigravity = fileClient({
   label: 'Google Antigravity',
@@ -317,15 +485,18 @@ const openCode = jsoncClient({
   next: '  Verify with: opencode mcp list   (or /mcps inside OpenCode)',
 });
 
-const TOOLS: Readonly<Record<string, ClientConfig>> = {
-  'claude-code': claudeCode,
-  'claude-desktop': claudeDesktop,
-  copilot,
-  vscode: copilot,
-  antigravity,
-  codex,
-  opencode: openCode,
-};
+const TOOLS: Readonly<Record<string, ClientConfig>> = R.mapValues(
+  {
+    'claude-code': claudeCode,
+    'claude-desktop': claudeDesktop,
+    copilot,
+    vscode,
+    antigravity,
+    codex,
+    opencode: openCode,
+  } satisfies Record<string, UnnamedClient>,
+  (client, name): ClientConfig => ({ ...client, name }),
+);
 
 const findClient = (tool: string): ClientConfig | undefined => TOOLS[tool.trim().toLowerCase()];
 

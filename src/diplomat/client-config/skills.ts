@@ -7,6 +7,14 @@ import type { ClientSetupReport, ClientSetupResult } from '../../controllers/dep
 import {
   clientConfigFailures,
   leftUnchangedNotOwn,
+  FindingState,
+  leftover,
+  LeftoverKind,
+  RemovalState,
+  type Leftover,
+  type LeftoverFinding,
+  type LeftoverRemoval,
+  type RemovalResult,
   SKILL_POINTER_MARKER,
   SKILL_POINTERS,
   type ClientConfigFailure,
@@ -49,24 +57,37 @@ const removeFile = Result.fromThrowable((target: string, directory: string) => {
   }
 }, R.identity());
 
-const removeOne = (root: string, pointer: SkillPointer): SkillOutcome => {
+const skillPointer = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> =>
+  leftover(LeftoverKind.enum.skill_pointer, path, state);
+
+const removeOne = (root: string, pointer: SkillPointer): Result<LeftoverRemoval, ClientConfigFailure> => {
   const target = fileOf(root, pointer);
-  if (!existsSync(target)) return ok(`  No skill to remove: ${target} does not exist`);
+  if (!existsSync(target)) return ok(skillPointer(target, RemovalState.enum.absent));
   return readText(target)
     .mapErr((cause) => clientConfigFailures.readFailed(target, cause))
-    .andThen((current): SkillOutcome => {
-      if (!isPattyOwn(current)) return ok(leftUnchangedNotOwn(target));
+    .andThen((current) => {
+      if (!isPattyOwn(current)) return ok(skillPointer(target, RemovalState.enum.not_own));
       return removeFile(target, join(root, pointer.installDirectory))
         .mapErr((cause) => clientConfigFailures.writeFailed(target, cause))
-        .map(() => `  Removed skill: ${target}`);
+        .map(() => skillPointer(target, RemovalState.enum.removed));
     });
 };
 
-const report = (outcomes: Result<string[], ClientConfigFailure>): ClientSetupResult =>
-  outcomes.map((lines): ClientSetupReport => ({ warnings: [], lines }));
+/** A pointer that cannot be read is not reported: only a readable file can be told to be PATTY's own. */
+const isOwnPointerAt = (target: string): boolean =>
+  existsSync(target) && readText(target).map(isPattyOwn).unwrapOr(false);
 
 export const installSkills = (root: string): ClientSetupResult =>
-  report(Result.combine(SKILL_POINTERS.map((pointer) => installOne(root, pointer))));
+  Result.combine(SKILL_POINTERS.map((pointer) => installOne(root, pointer))).map((lines): ClientSetupReport => ({
+    warnings: [],
+    lines,
+  }));
 
-export const removeSkills = (root: string): ClientSetupResult =>
-  report(Result.combine(SKILL_POINTERS.map((pointer) => removeOne(root, pointer))));
+export const removeSkills = (root: string): RemovalResult =>
+  Result.combine(SKILL_POINTERS.map((pointer) => removeOne(root, pointer)));
+
+/** PATTY's own pointers still installed; a file of the person's own is theirs, so it is not reported. */
+export const findOwnSkills = (root: string): readonly LeftoverFinding[] =>
+  SKILL_POINTERS.map((pointer) => fileOf(root, pointer))
+    .filter(isOwnPointerAt)
+    .map((path) => skillPointer(path, FindingState.enum.own));

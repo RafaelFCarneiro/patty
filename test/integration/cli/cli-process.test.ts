@@ -13,6 +13,8 @@ import { STDIO_ENTRY } from '../../../src/diplomat/client-config/merge.js';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { MIGRATIONS_TABLE } from '../../../src/diplomat/db/migration-barrier.js';
 import { LOGIN_MESSAGES } from '../../../src/diplomat/cli/commands/login.js';
+import { SETUP_MESSAGES } from '../../../src/diplomat/cli/commands/setup.js';
+import { CLAUDE_CODE_PLUGIN } from '../../../src/diplomat/client-config/plugin.js';
 import { USAGE } from '../../../src/diplomat/cli/commands.js';
 import { databaseAheadMessage } from '../../../src/models/database.js';
 import { DEMO_DB_KEY, DEMO_ENV_ON, DEMO_ENV_VAR, demoNotReady } from '../../../src/models/demo/core.js';
@@ -99,7 +101,7 @@ describe('patty auth setup (the binary)', () => {
 
 describe('patty setup <client> (the binary)', () => {
   it('on a fresh database claims the owner, then writes the client config', async () => {
-    const result = patty(['setup', 'claude-code', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    const result = patty(['setup', 'claude-code', '--config', '--username', 'rafael', '--password-stdin'], PASSWORD);
 
     expect(result.exit).toBe(0);
     expect(result.stdout).toContain(CLI_MESSAGES.ownerClaimed('rafael'));
@@ -107,8 +109,16 @@ describe('patty setup <client> (the binary)', () => {
     expect((await owner()).rows[0]?.username).toBe('rafael');
   });
 
+  it('without --config prints the plugin install commands and writes no config', () => {
+    const result = patty(['setup', 'claude-code', '--username', 'rafael', '--password-stdin'], PASSWORD);
+
+    expect(result.exit).toBe(0);
+    SETUP_MESSAGES.pluginInstall(CLAUDE_CODE_PLUGIN).forEach((line) => expect(result.stdout).toContain(line));
+    expect(existsSync(claudeCodeConfig())).toBe(false);
+  });
+
   it('with no TTY and no --password-stdin exits non-zero BEFORE writing any config', async () => {
-    const result = patty(['setup', 'claude-code']);
+    const result = patty(['setup', 'claude-code', '--config']);
 
     expect(result.exit).toBe(1);
     expect(result.stderr).toContain(PROMPT_MESSAGES.noTerminal);
@@ -121,9 +131,9 @@ describe('patty setup <client> (the binary)', () => {
     mkdirSync(join(home, '.claude'), { recursive: true });
     writeFileSync(claudeCodeConfig(), JSON.stringify({ mcpServers: { other: { command: 'x' } }, theme: 'dark' }));
 
-    const first = patty(['setup', 'claude-code']);
+    const first = patty(['setup', 'claude-code', '--config']);
     const written = readFileSync(claudeCodeConfig(), 'utf8');
-    const second = patty(['setup', 'claude-code']);
+    const second = patty(['setup', 'claude-code', '--config']);
 
     expect([first.exit, second.exit]).toEqual([0, 0]);
     expect(first.stdout).toContain(CLI_MESSAGES.alreadyClaimed('rafael'));
@@ -174,7 +184,7 @@ describe('patty setup <client> — the sign-in step (the binary)', () => {
 
   it('with --profile writes PATTY_PROFILE into the client entry and names that profile in the hint', () => {
     const result = patty(
-      ['setup', 'claude-code', '--username', 'rafael', '--password-stdin', '--profile', 'work'],
+      ['setup', 'claude-code', '--config', '--username', 'rafael', '--password-stdin', '--profile', 'work'],
       PASSWORD,
     );
     expect(result.exit).toBe(0);

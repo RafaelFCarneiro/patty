@@ -1,17 +1,36 @@
 import { ok } from 'neverthrow';
-import type { ClientConfig, ClientSetupReport, ClientSetupResult } from '../../../controllers/deps.js';
-import { ClientConfigFailureCode, type ClientConfigFailure, type ClientLookup } from '../../../models/client-config.js';
+import type { ClientConfig, ClientPlugin, ClientSetupReport, ClientSetupResult } from '../../../controllers/deps.js';
+import {
+  ClientConfigFailureCode,
+  FindingState,
+  LeftoverKind,
+  leftUnchangedNotOwn,
+  PluginInstallKind,
+  RemovalState,
+  SERVER_NAME,
+  serverEntryLines,
+  SETUP_ERROR_PREFIX,
+  type ClientConfigFailure,
+  type ClientLookup,
+  type LeftoverFinding,
+  type LeftoverRemoval,
+  type PluginInstall,
+  type RemovalResult,
+} from '../../../models/client-config.js';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../../models/auth/sign-in.js';
 import { DEMO_SERVER_NAME } from '../../../models/demo/core.js';
-import { NPX_COMMAND, PRODUCT_NAME } from '../../../models/package.js';
+import { MARKETPLACE_REPOSITORY, NPX_COMMAND, PLUGIN_ID, PLUGIN_NAME, PRODUCT_NAME } from '../../../models/package.js';
 import {
+  CONFIG_FLAG,
   DEMO_FLAG,
   DemoEntryChange,
   PASSWORD_STDIN_FLAG,
+  REMOVE_CONFIG_FLAG,
   REMOVE_DEMO_FLAG,
   REMOVE_SKILLS_FLAG,
   SETUP_POSITIONALS,
   SetupOptionsSchema,
+  type SetupOptions,
 } from '../../../wire/in/cli.js';
 import { EXIT_FAILURE, EXIT_OK, exitCodeOf, fail, parseFlags, type CliIo } from '../io.js';
 import { ensureOwnerClaimed } from './auth.js';
@@ -24,6 +43,8 @@ const SETUP_FLAGS = {
   [DEMO_FLAG]: { type: 'boolean' },
   [REMOVE_DEMO_FLAG]: { type: 'boolean' },
   [REMOVE_SKILLS_FLAG]: { type: 'boolean' },
+  [CONFIG_FLAG]: { type: 'boolean' },
+  [REMOVE_CONFIG_FLAG]: { type: 'boolean' },
 } as const;
 
 const CONFIG_FAILURE_VERB: Readonly<Record<ClientConfigFailureCode, string>> = {
@@ -31,53 +52,140 @@ const CONFIG_FAILURE_VERB: Readonly<Record<ClientConfigFailureCode, string>> = {
   [ClientConfigFailureCode.enum.write_failed]: 'write',
 };
 
+const VSCODE_INSTALL_LINK = `vscode://chat-plugin/install?source=${encodeURIComponent(MARKETPLACE_REPOSITORY)}&plugin=${PLUGIN_NAME}`;
+
+const MENU_SEPARATOR = ' → ';
+
+const step = (line: string): string => `    ${line}`;
+
+const marketplaceAdd = (cli: string): string => step(`${cli} plugin marketplace add ${MARKETPLACE_REPOSITORY}`);
+
+const pluginLines = (install: PluginInstall): readonly string[] => {
+  if (install.kind === PluginInstallKind.enum.link)
+    return ['  Open this link; VS Code asks you to confirm:', step(VSCODE_INSTALL_LINK)];
+  if (install.kind === PluginInstallKind.enum.in_client)
+    return [
+      '  Run this command in your terminal:',
+      marketplaceAdd(install.cli),
+      `  Then, in ${install.app}: ${install.menu.join(MENU_SEPARATOR)}`,
+    ];
+  return [
+    '  Run these commands in your terminal:',
+    marketplaceAdd(install.cli),
+    step(`${install.cli} plugin install ${PLUGIN_ID}`),
+  ];
+};
+
+const LEFTOVER_NOUN = {
+  [LeftoverKind.enum.server_entry]: `${SERVER_NAME} entry`,
+  [LeftoverKind.enum.skill_pointer]: 'skill',
+} as const satisfies Record<LeftoverKind, string>;
+
+const removeHow = (removeCommand: string | undefined): string =>
+  removeCommand ? `remove it with \`${removeCommand}\`` : 'remove it yourself';
+
+const FINDING_LINES = {
+  [FindingState.enum.own]: (noun: string, path: string) => `  ${PRODUCT_NAME}'s own ${noun} is still at ${path}`,
+  [FindingState.enum.not_own]: (noun: string, path: string, removeCommand?: string) =>
+    `  A ${noun} that setup did not write is at ${path}: ${removeHow(removeCommand)}.`,
+} as const satisfies Record<FindingState, (noun: string, path: string, removeCommand?: string) => string>;
+
+type RemovalLine = (path: string) => string;
+
+const REMOVAL_LINES = {
+  [LeftoverKind.enum.server_entry]: {
+    [RemovalState.enum.removed]: (path) => serverEntryLines.removed(SERVER_NAME, path),
+    [RemovalState.enum.absent]: (path) => serverEntryLines.absent(SERVER_NAME, path),
+    [RemovalState.enum.not_own]: leftUnchangedNotOwn,
+  },
+  [LeftoverKind.enum.skill_pointer]: {
+    [RemovalState.enum.removed]: (path) => `  Removed skill: ${path}`,
+    [RemovalState.enum.absent]: (path) => `  No skill to remove: ${path} does not exist`,
+    [RemovalState.enum.not_own]: leftUnchangedNotOwn,
+  },
+} as const satisfies Record<LeftoverKind, Record<RemovalState, RemovalLine>>;
+
+const isOwn = (finding: LeftoverFinding): boolean => finding.state === FindingState.enum.own;
+
+const setupCommand = (tool: string, flag: string): string => `${NPX_COMMAND} setup ${tool} --${flag}`;
+
 /** What `setup` says. The help text is also printed for `patty setup` with no tool. */
 export const SETUP_MESSAGES = {
   help: `
 Usage: ${NPX_COMMAND} setup <tool> [--username <name>] [--${PASSWORD_STDIN_FLAG}] [--profile <name>]
        ${NPX_COMMAND} setup <tool> --${DEMO_FLAG} | --${REMOVE_DEMO_FLAG}
-       ${NPX_COMMAND} setup <tool> --${REMOVE_SKILLS_FLAG}
+       ${NPX_COMMAND} setup <tool> --${REMOVE_SKILLS_FLAG} | --${REMOVE_CONFIG_FLAG}
 
-Available tools:
-  claude-code      Claude Code CLI      (~/.claude/mcp.json, and the skills in ~/.claude/skills)
+Plugin clients (setup prints the commands that install ${PRODUCT_NAME}'s plugin, and writes nothing):
+  claude-code      Claude Code CLI      (--${CONFIG_FLAG}: ~/.claude/mcp.json, and the skills in ~/.claude/skills)
+  copilot          GitHub Copilot CLI   (--${CONFIG_FLAG}: ~/.copilot/mcp-config.json; honours COPILOT_HOME)
+  vscode           VS Code              (--${CONFIG_FLAG}: .vscode/mcp.json in current directory)
+  codex            OpenAI Codex         (--${CONFIG_FLAG}: prints the config snippet to paste)
+
+Config-file clients (setup writes the client's config file):
   claude-desktop   Claude Desktop       (OS-specific config path)
-  copilot          VS Code / GitHub Copilot    (.vscode/mcp.json in current directory)
-  vscode           VS Code / GitHub Copilot    (alias for copilot)
   antigravity      Google Antigravity   (~/.gemini/config/mcp_config.json)
-  codex            OpenAI Codex         (prints the config snippet to paste)
   opencode         OpenCode             (~/.config/opencode/opencode.jsonc or opencode.json; honours XDG_CONFIG_HOME)
 
 ${PRODUCT_NAME} requires a login. The first time, setup asks you to choose the owner's username and password
-(typed twice, never echoed), writes the client's config, then offers to sign that client in. Re-running it is safe: an
-owner that already has a login is left alone.
+(typed twice, never echoed), installs or configures the client, then offers to sign that client in. Re-running it is
+safe: an owner that already has a login is left alone.
 
 Options:
   --username <name>  the owner's username (required with --${PASSWORD_STDIN_FLAG})
   --${PASSWORD_STDIN_FLAG}   read the password from stdin instead of asking — for scripted installs
-  --profile <name>   sign this client in as a separate profile (adds ${PROFILE_ENV_VAR} to its config); default: ${DEFAULT_PROFILE}
+  --profile <name>   sign this client in as a separate profile (adds ${PROFILE_ENV_VAR} to its config); default: ${DEFAULT_PROFILE}.
+                     A plugin client needs --${CONFIG_FLAG} for it
+  --${CONFIG_FLAG}           a plugin client: write its config file instead, where plugins are turned off
   --${DEMO_FLAG}           add a second MCP entry, ${DEMO_SERVER_NAME}, that runs on the demo database (see: ${NPX_COMMAND} demo);
                      the patty entry is never touched, and no login is needed
   --${REMOVE_DEMO_FLAG}    remove only the ${DEMO_SERVER_NAME} entry
   --${REMOVE_SKILLS_FLAG}  take out the skills setup installed (only PATTY's own files; the MCP entry stays)
+  --${REMOVE_CONFIG_FLAG}  a plugin client: take out the entry and skills setup wrote (only PATTY's own), so the
+                     plugin is the only copy
 
 Examples:
   ${NPX_COMMAND} setup claude-code
-  ${NPX_COMMAND} setup copilot
+  ${NPX_COMMAND} setup claude-code --${REMOVE_CONFIG_FLAG}
+  ${NPX_COMMAND} setup copilot --${CONFIG_FLAG}
   ${NPX_COMMAND} setup vscode
   ${NPX_COMMAND} setup antigravity
   ${NPX_COMMAND} setup opencode
 `.trimStart(),
-  unknownTool: (tool: string) => `patty setup: unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
+  unknownTool: (tool: string) =>
+    `${SETUP_ERROR_PREFIX} unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
   settingUp: (label: string) => `Setting up ${PRODUCT_NAME} MCP for ${label}...`,
   settingUpDemo: (change: DemoEntryChange, label: string) =>
     `${change === DemoEntryChange.enum.add ? 'Adding' : 'Removing'} the ${DEMO_SERVER_NAME} MCP entry for ${label}...`,
   noSkills: (label: string) => `  ${label} has no skills folder PATTY installs into.`,
   removingSkills: (label: string) => `Taking the ${PRODUCT_NAME} skills out of ${label}...`,
+  installingPlugin: (label: string) => `Installing ${PRODUCT_NAME} in ${label} as a plugin...`,
+  pluginInstall: pluginLines,
+  leftoversFound: (tool: string, label: string, findings: readonly LeftoverFinding[]): readonly string[] => [
+    ...findings.map(({ kind, path, state, removeCommand }) =>
+      FINDING_LINES[state](LEFTOVER_NOUN[kind], path, removeCommand),
+    ),
+    ...(findings.some(isOwn)
+      ? [`  Take ${PRODUCT_NAME}'s own out with \`${setupCommand(tool, REMOVE_CONFIG_FLAG)}\`.`]
+      : []),
+    ...(findings.length > 0 ? [`  Otherwise ${label} runs ${PRODUCT_NAME} twice and shows every tool twice.`] : []),
+  ],
+  configInstead: (tool: string) =>
+    `  Plugins turned off? \`${setupCommand(tool, CONFIG_FLAG)}\` writes the config file instead.`,
+  profileNeedsConfig: (tool: string) =>
+    `${SETUP_ERROR_PREFIX} --profile is written into the config file, and the plugin has none: run \`${setupCommand(tool, CONFIG_FLAG)} --profile <name>\``,
+  removingConfig: (label: string) => `Taking ${PRODUCT_NAME}'s own config entry and skills out of ${label}...`,
+  noPlugin: (label: string) =>
+    `  ${label} runs ${PRODUCT_NAME} from its config file, with no plugin to replace it: nothing was removed.`,
+  removal: ({ kind, path, state, removeCommand }: LeftoverRemoval): readonly string[] => [
+    REMOVAL_LINES[kind][state](path),
+    ...(removeCommand ? [`  You can ${removeHow(removeCommand)}.`] : []),
+  ],
   demoNotCreated: `  Run \`${NPX_COMMAND} demo\` once to create the demo data.`,
   done: 'Done.',
   /** Said when a client's configuration file could not be used: the same words whichever file it was. */
   configFailure: (failure: ClientConfigFailure) =>
-    `patty setup: failed to ${CONFIG_FAILURE_VERB[failure.code]} ${failure.path}: ${failure.reason}`,
+    `${SETUP_ERROR_PREFIX} failed to ${CONFIG_FAILURE_VERB[failure.code]} ${failure.path}: ${failure.reason}`,
 } as const;
 
 /** What `setup` needs of the I/O: where to print, and the client config files. */
@@ -107,13 +215,48 @@ const lookupClient = (
   return { exit: EXIT_FAILURE };
 };
 
-/** Writes the client's configuration and answers the exit code: help is `EXIT_OK`, an unknown tool or a configuration
- *  file that cannot be read or written is reported on stderr and is `EXIT_FAILURE`. */
-export const runSetup = (io: SetupIo, tool: string | undefined, profile: string = DEFAULT_PROFILE): number => {
+const pluginToInstall = (client: ClientConfig, writeConfig: boolean): ClientPlugin | undefined =>
+  writeConfig ? undefined : client.plugin;
+
+/** A profile lives in the config file's `env`: a plugin install cannot carry one. */
+const refuseProfileForPlugin = (
+  io: SetupIo,
+  client: ClientConfig,
+  profile: string,
+  writeConfig: boolean,
+): number | undefined => {
+  if (!pluginToInstall(client, writeConfig) || profile === DEFAULT_PROFILE) return undefined;
+  io.err(SETUP_MESSAGES.profileNeedsConfig(client.name));
+  return EXIT_FAILURE;
+};
+
+const printPlugin = (io: SetupIo, client: ClientConfig, plugin: ClientPlugin): number => {
+  io.out(SETUP_MESSAGES.installingPlugin(client.label));
+  SETUP_MESSAGES.pluginInstall(plugin.install).forEach((line) => io.out(line));
+  SETUP_MESSAGES.leftoversFound(client.name, client.label, plugin.findLeftovers()).forEach((line) => io.out(line));
+  io.out(SETUP_MESSAGES.configInstead(client.name));
+  io.out(SETUP_MESSAGES.done);
+  return EXIT_OK;
+};
+
+/** Installs PATTY in the client and answers the exit code: a plugin client gets the plugin's commands printed (its
+ *  config file only with `writeConfig`), any other client its configuration written. Help is `EXIT_OK`; an unknown
+ *  tool, or a configuration file that cannot be read or written, is reported on stderr and is `EXIT_FAILURE`. */
+export const runSetup = (
+  io: SetupIo,
+  tool: string | undefined,
+  profile: string = DEFAULT_PROFILE,
+  writeConfig = false,
+): number => {
   const found = lookupClient(io, tool);
   if (found.exit !== undefined) return found.exit;
   const { client } = found;
+  const plugin = pluginToInstall(client, writeConfig);
+  if (plugin) return refuseProfileForPlugin(io, client, profile, writeConfig) ?? printPlugin(io, client, plugin);
+  return writeClientConfig(io, client, profile);
+};
 
+const writeClientConfig = (io: SetupIo, client: ClientConfig, profile: string): number => {
   io.out(SETUP_MESSAGES.settingUp(client.label));
   return client
     .run(profile)
@@ -133,20 +276,33 @@ export const runSetup = (io: SetupIo, tool: string | undefined, profile: string 
     );
 };
 
-/** Claims the owner first, writes the client config only if that succeeded, then offers to sign the client in
- *  (ADR-034 §5.3). Help and an unknown tool never claim. `claimOwner` and `signIn` answer the exit code to end with
- *  (`EXIT_OK` to go on). */
+const endBeforeClaim = (
+  io: SetupIo,
+  tool: string | undefined,
+  profile: string,
+  writeConfig: boolean,
+): number | undefined => {
+  const client = tool ? io.clients.find(tool) : undefined;
+  if (!tool || client === undefined) return runSetup(io, tool, profile);
+  return refuseProfileForPlugin(io, client, profile, writeConfig);
+};
+
+/** Claims the owner first, installs PATTY in the client (`runSetup`) only if that succeeded, then offers to sign the
+ *  client in (ADR-034 §5.3). Help, an unknown tool and a refused profile never claim. `claimOwner` and `signIn`
+ *  answer the exit code to end with (`EXIT_OK` to go on). */
 export const runGuidedSetup = async (
   io: SetupIo,
   tool: string | undefined,
   claimOwner: () => Promise<number>,
   signIn: (profile: string) => Promise<number | undefined> = async () => undefined,
   profile: string = DEFAULT_PROFILE,
+  writeConfig = false,
 ): Promise<number> => {
-  if (!tool || io.clients.find(tool) === undefined) return runSetup(io, tool, profile);
+  const ended = endBeforeClaim(io, tool, profile, writeConfig);
+  if (ended !== undefined) return ended;
   const claimed = await claimOwner();
   if (claimed !== EXIT_OK) return claimed;
-  const written = runSetup(io, tool, profile);
+  const written = runSetup(io, tool, profile, writeConfig);
   if (written !== EXIT_OK) return written;
   return (await signIn(profile)) ?? EXIT_OK;
 };
@@ -181,9 +337,13 @@ export const runSkillsRemoval = (io: SetupIo, tool: string | undefined): number 
     return EXIT_OK;
   }
   io.out(SETUP_MESSAGES.removingSkills(client.label));
-  return client.skills.remove().match(
-    (report) => {
-      report.lines.forEach((line) => io.out(line));
+  return reportRemoval(io, client.skills.remove());
+};
+
+const reportRemoval = (io: SetupIo, removal: RemovalResult): number =>
+  removal.match(
+    (removals) => {
+      removals.flatMap(SETUP_MESSAGES.removal).forEach((line) => io.out(line));
       io.out(SETUP_MESSAGES.done);
       return EXIT_OK;
     },
@@ -192,20 +352,39 @@ export const runSkillsRemoval = (io: SetupIo, tool: string | undefined): number 
       return EXIT_FAILURE;
     },
   );
+
+export const runConfigRemoval = (io: SetupIo, tool: string | undefined): number => {
+  const found = lookupClient(io, tool);
+  if (found.exit !== undefined) return found.exit;
+  const { client } = found;
+  if (!client.plugin) {
+    io.out(SETUP_MESSAGES.noPlugin(client.label));
+    return EXIT_OK;
+  }
+  io.out(SETUP_MESSAGES.removingConfig(client.label));
+  return reportRemoval(io, client.plugin.removeLeftovers());
+};
+
+const runPartialEdit = (io: CliIo, client: string | undefined, options: SetupOptions): number | undefined => {
+  if (options.removeSkills) return runSkillsRemoval(io, client);
+  if (options.removeConfig) return runConfigRemoval(io, client);
+  if (options.demo) return runDemoEntry(io, client, DemoEntryChange.enum.add);
+  if (options.removeDemo) return runDemoEntry(io, client, DemoEntryChange.enum.remove);
+  return undefined;
 };
 
 export const runSetupCommand = async (args: readonly string[], io: CliIo): Promise<number> => {
   const parsed = parseFlags(args, SETUP_FLAGS, SetupOptionsSchema, SETUP_POSITIONALS);
   if ('error' in parsed) return exitCodeOf(fail(io, parsed.error));
   const [client] = parsed.positionals;
-  if (parsed.options.removeSkills) return runSkillsRemoval(io, client);
-  if (parsed.options.demo) return runDemoEntry(io, client, DemoEntryChange.enum.add);
-  if (parsed.options.removeDemo) return runDemoEntry(io, client, DemoEntryChange.enum.remove);
+  const edited = runPartialEdit(io, client, parsed.options);
+  if (edited !== undefined) return edited;
   return runGuidedSetup(
     io,
     client,
     () => ensureOwnerClaimed(io, parsed.options),
     (profile) => offerSignIn(io, profile),
     parsed.options.profile,
+    parsed.options.config,
   );
 };

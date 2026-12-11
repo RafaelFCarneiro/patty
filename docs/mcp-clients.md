@@ -6,9 +6,43 @@ Alongside that, the **HTTP sidecar** (`/api` + `/ui` dashboards) starts automati
 
 ---
 
-## One-command setup
+## Install as a plugin
 
-The `setup` subcommand writes the correct config for your agent automatically. It merges idempotently — safe to re-run, existing keys are preserved.
+Claude Code, GitHub Copilot CLI, VS Code and Codex install PATTY as a **plugin** from the PATTY marketplace,
+[`RafaelFCarneiro/patty-marketplace`](https://github.com/RafaelFCarneiro/patty-marketplace) (marketplace `patty`,
+plugin `patty`, install id `patty@patty`). The plugin carries the `patty` MCP server (`npx -y @rfc0/patty@latest`, so
+sign-in, key and data are the same as a config entry's) and the two pointer skills. The client installs, updates and
+removes it. `setup` prints the commands for your client and writes nothing:
+
+```bash
+npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex>
+```
+
+| Client | Commands |
+|---|---|
+| Claude Code | `claude plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `claude plugin install patty@patty` |
+| GitHub Copilot CLI | `copilot plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `copilot plugin install patty@patty` |
+| VS Code | open `vscode://chat-plugin/install?source=RafaelFCarneiro%2Fpatty-marketplace&plugin=patty` (it asks to confirm) |
+| OpenAI Codex | `codex plugin marketplace add RafaelFCarneiro/patty-marketplace`, then in Codex: `/plugins` → **PATTY** → `patty` → **Install plugin** |
+
+In Claude Code a plugin's server and skills are namespaced under the plugin, so a tool permission rule written for the
+old `patty` config entry needs the plugin's name.
+
+**One copy only.** If the client still has PATTY's own config entry or skill pointers from an earlier `setup`, the
+output says so: the client would run PATTY twice and show every tool twice. `setup <client> --remove-config` takes out
+only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`, or only a valid `PATTY_PROFILE`) and
+the pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
+command, any entry in Codex's `config.toml`) is reported and left for you to remove. In Claude Code that includes an
+entry `claude mcp add` wrote to `~/.claude.json` (user scope, or this project's): `setup` names
+`claude mcp remove patty` for it.
+
+**Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
+`--profile` needs `--config`, since a profile lives in the entry's `env`.
+
+## Config files
+
+`setup` writes or merges the client's config file for the clients without a plugin, and for a plugin client with
+`--config`. It merges idempotently: safe to re-run, existing keys are preserved.
 
 ```bash
 npx @rfc0/patty@latest setup <tool>
@@ -16,18 +50,37 @@ npx @rfc0/patty@latest setup <tool>
 
 | Tool argument | Client | Config file written |
 |---|---|---|
-| `claude-code` | Claude Code CLI | `~/.claude/mcp.json` |
 | `claude-desktop` | Claude Desktop | OS-specific path (see below) |
-| `copilot` or `vscode` | VS Code / GitHub Copilot | `.vscode/mcp.json` in current directory |
 | `antigravity` | Google Antigravity (2.0, CLI, IDE) | `~/.gemini/config/mcp_config.json` |
-| `codex` | OpenAI Codex | prints the snippet to paste manually |
 | `opencode` | OpenCode | `~/.config/opencode/opencode.jsonc` (under `$XDG_CONFIG_HOME` when set to an absolute path) if it exists, else `opencode.json` (created if neither does) |
+| `claude-code --config` | Claude Code CLI | `~/.claude/mcp.json`, and the skill pointers in `~/.claude/skills` |
+| `copilot --config` | GitHub Copilot CLI | `~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set) |
+| `vscode --config` | VS Code | `.vscode/mcp.json` in current directory |
+| `codex --config` | OpenAI Codex | prints the snippet to paste manually |
+
+Claude Desktop's chat doesn't run a plugin's local MCP server, OpenCode has no plugin format, and Antigravity's
+marketplace command takes only its official catalog, so those three stay on config files.
 
 Run without arguments for usage and paths:
 
 ```bash
 npx @rfc0/patty@latest setup
 ```
+
+The first time, `setup` asks you to choose the owner's username and password (the password twice, never echoed; 12+
+characters) before it writes the config; afterwards it says who the owner is and carries on. Then it offers to
+**sign that client in now** (a browser approval). It is safe to re-run: it skips the login step once the owner is
+claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it
+stops with instructions *before* writing any config. Scripted installs:
+`printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --config --username me --password-stdin`.
+
+If the target config file exists but is empty/invalid (or has a non-object JSON root), `setup` recovers automatically
+by replacing that root with a valid object.
+
+> **Always use `@latest`.** `npx` with no version prefers an *installed* copy over the registry's, so a stale global
+> install can run an old build. Every command here is pinned; check for a stale global copy with
+> `npm ls -g @rfc0/patty`. An older build also refuses to run against a database a newer one has migrated, and says
+> how to update.
 
 ---
 
@@ -37,15 +90,32 @@ The client spawns PATTY directly. No server to start separately; no port conflic
 
 ### What you see on the first call (signing in)
 
-PATTY requires a login, and a stdio session signs in too. Right after `setup` (which offers to do it) or after you restart the client,
-the first tool call answers with an ordinary error that holds a link and a code:
+PATTY requires a login, and a stdio session signs in too. Tool, resource and prompt **lists** work before you sign in,
+so the client can show the server.
+
+**The first time** (no login yet), the first tool call opens a page in your browser and answers:
+
+> PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then ask me
+> again.
+
+On the page, choose a username and a password (twice), keep "Connect Claude Desktop (code ABCD-EFGH)" (your client's name) ticked, choose
+read-only or read-and-write and **how long**, and click **Create login and connect**. Ask again: the call goes through.
+
+**Later**, when no sign-in is saved for this client, the first tool call answers with an ordinary error that holds a
+link and a code:
 
 > PATTY: not signed in. Open http://127.0.0.1:51737/ui/connect?code=ABCD-EFGH and confirm the code ABCD-EFGH.
 
-Open the link (log in first if asked), check the code matches, choose read-only or read-and-write and **how long** — this session only (worded after the client, e.g. "This Claude Desktop session only"),
-24 hours (the default), 7 days or 30 days — and approve. Claude's next call goes through, and a restart of the client needs no new approval while a **saved** sign-in (24 hours, 7 days, 30 days) is
-still valid and not revoked (`/ui/access/tokens`); "this session only" lives in memory, ends with the process, and asks again on the next start. Tool, resource and prompt **lists** work before you sign in, so the client can show the server.
-The same flow from a terminal: `npx @rfc0/patty@latest login` / `logout`. Details: [`auth.md`](auth.md#signing-in-claude-stdio).
+Open the link (log in first if asked), check the code matches, choose read-only or read-and-write and **how long** —
+this session only (worded after the client, e.g. "This Claude Desktop session only"), 24 hours (the default), 7 days or
+30 days — and approve. Claude's next call goes through, and a restart of the client needs no new approval while a
+**saved** sign-in (24 hours, 7 days, 30 days) is still valid and not revoked (`/ui/access/tokens`); "this session
+only" lives in memory, ends with the process, and asks again on the next start.
+
+**From a terminal** (the fallback when no page can be opened: no display, `PATTY_HTTP=false` or `PUBLIC_URL` set, in
+which case the answer says which command to run): `npx @rfc0/patty@latest auth setup` creates the login, and
+`npx @rfc0/patty@latest login` / `logout` sign a client in and out; `setup <client>` (config-file clients) does both.
+Details: [`auth.md`](auth.md#signing-in-claude-stdio).
 
 PATTY takes **no arguments** when a client runs it as a server: the `args` of a client config are only `-y` and the package spec (`@rfc0/patty@latest`). Any argument after that is treated as a CLI command (`setup`, `auth`, `login`, `logout`, `help`), and an unknown one prints the usage and exits non-zero instead of starting a server.
 
@@ -83,7 +153,10 @@ In `~/Library/Application Support/Claude/claude_desktop_config.json`, add a top-
 
 Fully quit (Cmd+Q) and reopen after editing. New tools require a new chat (tool list is cached per conversation).
 
-### VS Code / GitHub Copilot ✅
+### VS Code ✅
+
+This is the config-file route (`setup vscode --config` writes it); the plugin is above.
+`setup copilot` is GitHub Copilot CLI, which does not read `.vscode/mcp.json`.
 
 Commit `.vscode/mcp.json` at the repo root (note the root key is `servers`, not `mcpServers`):
 
@@ -101,17 +174,39 @@ Commit `.vscode/mcp.json` at the repo root (note the root key is `servers`, not 
 
 MCP tools only appear in **Agent** mode (not Ask/Edit). After config changes: command palette → `MCP: List Servers` → restart patty.
 
+### GitHub Copilot CLI ✅
+
+This is the config-file route (`setup copilot --config`); the plugin is above. It writes Copilot CLI's own
+`~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set), and `setup copilot --remove-config` takes out only that
+entry:
+
+```json
+{
+  "mcpServers": {
+    "patty": { "type": "local", "command": "npx", "args": ["-y", "@rfc0/patty@latest"], "tools": ["*"] }
+  }
+}
+```
+
+Start a new Copilot CLI session to load it.
+
 ### Claude Code (CLI) ✅
+
+This is the config-file route (`setup claude-code --config` writes `~/.claude/mcp.json` with the same
+`command`/`args` shape as VS Code above); the plugin is above.
+
+By hand, Claude Code's own command works too; it writes `~/.claude.json`, not `~/.claude/mcp.json`:
 
 ```bash
 claude mcp add patty -- npx -y @rfc0/patty@latest
 ```
 
-Or edit `~/.claude/mcp.json` directly with the same `command`/`args` shape as VS Code above.
+`setup` never edits `~/.claude.json`: once the plugin is in, take that entry out with `claude mcp remove patty`.
 
-`npx @rfc0/patty@latest setup claude-code` also installs two short skills, `~/.claude/skills/patty-dashboard/` and
-`~/.claude/skills/patty-tour/`. Each is a pointer: it tells Claude to call `get_dashboard_guide` or
-`get_workflow({ name: "tour" })`, so the guide always matches the server. A file is written only when absent or when it
+`npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
+`~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a
+pointer: it tells Claude to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always matches
+the server. A file is written only when absent or when it
 is PATTY's own earlier copy (it carries a `patty:skill-pointer` marker); one of yours is left alone.
 `npx @rfc0/patty@latest setup claude-code --remove-skills` takes out only PATTY's own files and leaves the MCP entry.
 
@@ -328,7 +423,8 @@ configuration entirely.
 If a client cannot send a custom header at all, connect it over stdio instead (the npm sections above): stdio signs in through
 the browser (or with `PATTY_TOKEN`) rather than with a header.
 
-The `npx @rfc0/patty@latest setup <tool>` command writes stdio configs only; for the container, edit the config by hand as above.
+The `npx @rfc0/patty@latest setup <tool>` command installs the stdio plugin or writes stdio configs only; for the
+container, edit the config by hand as above.
 
 ---
 
