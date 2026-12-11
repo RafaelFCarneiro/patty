@@ -8,6 +8,7 @@ import {
   clientConfigFailures,
   leftUnchangedNotOwn,
   FindingState,
+  leftover,
   LeftoverKind,
   RemovalState,
   type Leftover,
@@ -56,11 +57,8 @@ const removeFile = Result.fromThrowable((target: string, directory: string) => {
   }
 }, R.identity());
 
-const skillPointer = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> => ({
-  kind: LeftoverKind.enum.skill_pointer,
-  path,
-  state,
-});
+const skillPointer = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> =>
+  leftover(LeftoverKind.enum.skill_pointer, path, state);
 
 const removeOne = (root: string, pointer: SkillPointer): Result<LeftoverRemoval, ClientConfigFailure> => {
   const target = fileOf(root, pointer);

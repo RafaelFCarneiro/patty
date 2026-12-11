@@ -7,7 +7,9 @@ import {
   leftUnchangedNotOwn,
   PluginInstallKind,
   RemovalState,
+  SERVER_NAME,
   serverEntryLines,
+  SETUP_ERROR_PREFIX,
   type ClientConfigFailure,
   type ClientLookup,
   type LeftoverFinding,
@@ -17,8 +19,7 @@ import {
 } from '../../../models/client-config.js';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../../models/auth/sign-in.js';
 import { DEMO_SERVER_NAME } from '../../../models/demo/core.js';
-import { NPX_COMMAND, PRODUCT_NAME } from '../../../models/package.js';
-import { SERVER_NAME } from '../../client-config/merge.js';
+import { MARKETPLACE_REPOSITORY, NPX_COMMAND, PLUGIN_ID, PLUGIN_NAME, PRODUCT_NAME } from '../../../models/package.js';
 import {
   CONFIG_FLAG,
   DEMO_FLAG,
@@ -52,22 +53,30 @@ const CONFIG_FAILURE_VERB: Readonly<Record<ClientConfigFailureCode, string>> = {
 };
 
 const PLUGIN_INTRO = {
-  [PluginInstallKind.enum.commands]: '  Run these two commands in your terminal:',
+  [PluginInstallKind.enum.commands]: '  Run these commands in your terminal:',
   [PluginInstallKind.enum.link]: '  Open this link; VS Code asks you to confirm:',
 } as const satisfies Record<PluginInstallKind, string>;
+
+const VSCODE_INSTALL_LINK = `vscode://chat-plugin/install?source=${encodeURIComponent(MARKETPLACE_REPOSITORY)}&plugin=${PLUGIN_NAME}`;
+
+const pluginSteps = (install: PluginInstall): readonly string[] =>
+  install.kind === PluginInstallKind.enum.link
+    ? [VSCODE_INSTALL_LINK]
+    : [
+        `${install.cli} plugin marketplace add ${MARKETPLACE_REPOSITORY}`,
+        `${install.cli} plugin ${install.installVerb} ${PLUGIN_ID}`,
+      ];
 
 const LEFTOVER_NOUN = {
   [LeftoverKind.enum.server_entry]: `${SERVER_NAME} entry`,
   [LeftoverKind.enum.skill_pointer]: 'skill',
 } as const satisfies Record<LeftoverKind, string>;
 
-const runsTwice = (label: string): string => `, or ${label} runs ${PRODUCT_NAME} twice and shows every tool twice.`;
-
 const FINDING_LINES = {
   [FindingState.enum.own]: (noun: string, path: string) => `  ${PRODUCT_NAME}'s own ${noun} is still at ${path}`,
-  [FindingState.enum.not_own]: (noun: string, path: string, label: string) =>
-    `  A ${noun} that setup did not write is at ${path}: remove it yourself${runsTwice(label)}`,
-} as const satisfies Record<FindingState, (noun: string, path: string, label: string) => string>;
+  [FindingState.enum.not_own]: (noun: string, path: string) =>
+    `  A ${noun} that setup did not write is at ${path}: remove it yourself.`,
+} as const satisfies Record<FindingState, (noun: string, path: string) => string>;
 
 type RemovalLine = (path: string) => string;
 
@@ -85,9 +94,6 @@ const REMOVAL_LINES = {
 } as const satisfies Record<LeftoverKind, Record<RemovalState, RemovalLine>>;
 
 const isOwn = (finding: LeftoverFinding): boolean => finding.state === FindingState.enum.own;
-
-/** The start of every line `setup` writes to stderr. */
-const ERROR_PREFIX = 'patty setup:';
 
 const setupCommand = (tool: string, flag: string): string => `${NPX_COMMAND} setup ${tool} --${flag}`;
 
@@ -135,27 +141,28 @@ Examples:
   ${NPX_COMMAND} setup opencode
 `.trimStart(),
   unknownTool: (tool: string) =>
-    `${ERROR_PREFIX} unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
+    `${SETUP_ERROR_PREFIX} unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
   settingUp: (label: string) => `Setting up ${PRODUCT_NAME} MCP for ${label}...`,
   settingUpDemo: (change: DemoEntryChange, label: string) =>
     `${change === DemoEntryChange.enum.add ? 'Adding' : 'Removing'} the ${DEMO_SERVER_NAME} MCP entry for ${label}...`,
   noSkills: (label: string) => `  ${label} has no skills folder PATTY installs into.`,
   removingSkills: (label: string) => `Taking the ${PRODUCT_NAME} skills out of ${label}...`,
   installingPlugin: (label: string) => `Installing ${PRODUCT_NAME} in ${label} as a plugin...`,
-  pluginInstall: ({ kind, steps }: PluginInstall): readonly string[] => [
-    PLUGIN_INTRO[kind],
-    ...steps.map((step) => `    ${step}`),
+  pluginInstall: (install: PluginInstall): readonly string[] => [
+    PLUGIN_INTRO[install.kind],
+    ...pluginSteps(install).map((step) => `    ${step}`),
   ],
   leftoversFound: (tool: string, label: string, findings: readonly LeftoverFinding[]): readonly string[] => [
-    ...findings.map(({ kind, path, state }) => FINDING_LINES[state](LEFTOVER_NOUN[kind], path, label)),
+    ...findings.map(({ kind, path, state }) => FINDING_LINES[state](LEFTOVER_NOUN[kind], path)),
     ...(findings.some(isOwn)
-      ? [`  Take them out with \`${setupCommand(tool, REMOVE_CONFIG_FLAG)}\`${runsTwice(label)}`]
+      ? [`  Take ${PRODUCT_NAME}'s own out with \`${setupCommand(tool, REMOVE_CONFIG_FLAG)}\`.`]
       : []),
+    ...(findings.length > 0 ? [`  Otherwise ${label} runs ${PRODUCT_NAME} twice and shows every tool twice.`] : []),
   ],
   configInstead: (tool: string) =>
     `  Plugins turned off? \`${setupCommand(tool, CONFIG_FLAG)}\` writes the config file instead.`,
   profileNeedsConfig: (tool: string) =>
-    `${ERROR_PREFIX} --profile is written into the config file, and the plugin has none: run \`${setupCommand(tool, CONFIG_FLAG)} --profile <name>\``,
+    `${SETUP_ERROR_PREFIX} --profile is written into the config file, and the plugin has none: run \`${setupCommand(tool, CONFIG_FLAG)} --profile <name>\``,
   removingConfig: (label: string) => `Taking ${PRODUCT_NAME}'s own config entry and skills out of ${label}...`,
   noPlugin: (label: string) =>
     `  ${label} runs ${PRODUCT_NAME} from its config file, with no plugin to replace it: nothing was removed.`,
@@ -164,7 +171,7 @@ Examples:
   done: 'Done.',
   /** Said when a client's configuration file could not be used: the same words whichever file it was. */
   configFailure: (failure: ClientConfigFailure) =>
-    `${ERROR_PREFIX} failed to ${CONFIG_FAILURE_VERB[failure.code]} ${failure.path}: ${failure.reason}`,
+    `${SETUP_ERROR_PREFIX} failed to ${CONFIG_FAILURE_VERB[failure.code]} ${failure.path}: ${failure.reason}`,
 } as const;
 
 /** What `setup` needs of the I/O: where to print, and the client config files. */
@@ -194,30 +201,26 @@ const lookupClient = (
   return { exit: EXIT_FAILURE };
 };
 
-/** The client's own name, as `setup` reads it, for the commands it prints. */
-const toolName = (tool: string): string => tool.trim().toLowerCase();
-
-/** Whether this run prints the plugin's commands rather than writing the config file. */
-const pluginOf = (client: ClientConfig, writeConfig: boolean): ClientPlugin | undefined =>
+const pluginToInstall = (client: ClientConfig, writeConfig: boolean): ClientPlugin | undefined =>
   writeConfig ? undefined : client.plugin;
 
 /** A profile lives in the config file's `env`: a plugin install cannot carry one. */
 const refuseProfileForPlugin = (
   io: SetupIo,
-  tool: string,
+  client: ClientConfig,
   profile: string,
-  plugin: ClientPlugin | undefined,
+  writeConfig: boolean,
 ): number | undefined => {
-  if (!plugin || profile === DEFAULT_PROFILE) return undefined;
-  io.err(SETUP_MESSAGES.profileNeedsConfig(toolName(tool)));
+  if (!pluginToInstall(client, writeConfig) || profile === DEFAULT_PROFILE) return undefined;
+  io.err(SETUP_MESSAGES.profileNeedsConfig(client.name));
   return EXIT_FAILURE;
 };
 
-const printPlugin = (io: SetupIo, tool: string, label: string, plugin: ClientPlugin): number => {
-  io.out(SETUP_MESSAGES.installingPlugin(label));
+const printPlugin = (io: SetupIo, client: ClientConfig, plugin: ClientPlugin): number => {
+  io.out(SETUP_MESSAGES.installingPlugin(client.label));
   SETUP_MESSAGES.pluginInstall(plugin.install).forEach((line) => io.out(line));
-  SETUP_MESSAGES.leftoversFound(toolName(tool), label, plugin.findLeftovers()).forEach((line) => io.out(line));
-  io.out(SETUP_MESSAGES.configInstead(toolName(tool)));
+  SETUP_MESSAGES.leftoversFound(client.name, client.label, plugin.findLeftovers()).forEach((line) => io.out(line));
+  io.out(SETUP_MESSAGES.configInstead(client.name));
   io.out(SETUP_MESSAGES.done);
   return EXIT_OK;
 };
@@ -234,9 +237,8 @@ export const runSetup = (
   const found = lookupClient(io, tool);
   if (found.exit !== undefined) return found.exit;
   const { client } = found;
-  const plugin = pluginOf(client, writeConfig);
-  if (plugin && tool)
-    return refuseProfileForPlugin(io, tool, profile, plugin) ?? printPlugin(io, tool, client.label, plugin);
+  const plugin = pluginToInstall(client, writeConfig);
+  if (plugin) return refuseProfileForPlugin(io, client, profile, writeConfig) ?? printPlugin(io, client, plugin);
   return writeClientConfig(io, client, profile);
 };
 
@@ -260,7 +262,6 @@ const writeClientConfig = (io: SetupIo, client: ClientConfig, profile: string): 
     );
 };
 
-/** What ends setup before the owner is claimed: help, an unknown tool, or a profile a plugin cannot carry. */
 const endBeforeClaim = (
   io: SetupIo,
   tool: string | undefined,
@@ -269,7 +270,7 @@ const endBeforeClaim = (
 ): number | undefined => {
   const client = tool ? io.clients.find(tool) : undefined;
   if (!tool || client === undefined) return runSetup(io, tool, profile);
-  return refuseProfileForPlugin(io, tool, profile, pluginOf(client, writeConfig));
+  return refuseProfileForPlugin(io, client, profile, writeConfig);
 };
 
 /** Claims the owner first, installs PATTY in the client (`runSetup`) only if that succeeded, then offers to sign the
@@ -338,7 +339,6 @@ const reportRemoval = (io: SetupIo, removal: RemovalResult): number =>
     },
   );
 
-/** Takes PATTY's own config entry and skill pointers out of a plugin client, so the plugin is its only copy. */
 export const runConfigRemoval = (io: SetupIo, tool: string | undefined): number => {
   const found = lookupClient(io, tool);
   if (found.exit !== undefined) return found.exit;
@@ -351,7 +351,6 @@ export const runConfigRemoval = (io: SetupIo, tool: string | undefined): number 
   return reportRemoval(io, client.plugin.removeLeftovers());
 };
 
-/** The flags that edit one part of a client — its skills, its own entries, its demo entry — instead of installing. */
 const runPartialEdit = (io: CliIo, client: string | undefined, options: SetupOptions): number | undefined => {
   if (options.removeSkills) return runSkillsRemoval(io, client);
   if (options.removeConfig) return runConfigRemoval(io, client);

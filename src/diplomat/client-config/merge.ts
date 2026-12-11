@@ -1,6 +1,7 @@
 import * as R from 'remeda';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../models/auth/sign-in.js';
 import { DEMO_ENV_ON, DEMO_ENV_VAR, DEMO_PORT } from '../../models/demo/core.js';
+import { SERVER_NAME } from '../../models/client-config.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
 import { ServersKey, type EnvKey } from '../../wire/out/client-config.js';
 
@@ -57,8 +58,6 @@ export const withDemo = <E extends Record<string, unknown>, K extends EnvKey>(
 // ---------------------------------------------------------------------------
 // Pure config merge helpers (testable without FS)
 // ---------------------------------------------------------------------------
-
-export const SERVER_NAME = 'patty';
 
 const mergeServer = (
   key: ServersKey,

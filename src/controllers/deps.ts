@@ -106,6 +106,8 @@ export type ClientSetupReport = {
 export type ClientSetupResult = Result<ClientSetupReport, ClientConfigFailure>;
 
 export type ClientConfig = {
+  /** The client's argument to `setup`, as the commands it prints spell it. */
+  name: string;
   label: string;
   run: (profile: string) => ClientSetupResult;
   addDemo: (databasePath: string) => ClientSetupResult;

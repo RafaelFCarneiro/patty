@@ -6,6 +6,11 @@ import { reasonOf } from './error.js';
 export const ClientConfigFailureCode = z.enum(['read_failed', 'write_failed']);
 export type ClientConfigFailureCode = z.infer<typeof ClientConfigFailureCode>;
 
+/** The name of PATTY's MCP server entry in every client's configuration. */
+export const SERVER_NAME = 'patty';
+
+export const SETUP_ERROR_PREFIX = 'patty setup:';
+
 /** What every refusal of an unusable client file says first, and last. */
 export const INVALID_ROOT_MESSAGE = 'does not contain a JSON object at the root';
 export const LEFT_UNCHANGED = ' — left unchanged';
@@ -49,8 +54,6 @@ export const serverEntryLines = {
   absent: (name: string, path: string): string => `  No ${name} entry in ${path}`,
 };
 
-/** Something of PATTY's that a client's plugin would duplicate: the server entry in its config file, or a skill
- *  pointer. */
 export const LeftoverKind = z.enum(['server_entry', 'skill_pointer']);
 export type LeftoverKind = z.infer<typeof LeftoverKind>;
 
@@ -64,15 +67,23 @@ export type RemovalState = z.infer<typeof RemovalState>;
 
 export type Leftover<State extends FindingState | RemovalState> = { kind: LeftoverKind; path: string; state: State };
 export type LeftoverFinding = Leftover<FindingState>;
+
+export const leftover = <State extends FindingState | RemovalState>(
+  kind: LeftoverKind,
+  path: string,
+  state: State,
+): Leftover<State> => ({ kind, path, state });
 export type LeftoverRemoval = Leftover<RemovalState>;
 
 export type RemovalResult = Result<readonly LeftoverRemoval[], ClientConfigFailure>;
 
-/** How a client installs a plugin: commands to run in a terminal, or a link the client opens. */
+/** How a client installs a plugin: its CLI's commands in a terminal, or a link the client opens. */
 export const PluginInstallKind = z.enum(['commands', 'link']);
 export type PluginInstallKind = z.infer<typeof PluginInstallKind>;
 
-export type PluginInstall = { kind: PluginInstallKind; steps: readonly string[] };
+export type PluginInstall =
+  | { kind: typeof PluginInstallKind.enum.commands; cli: string; installVerb: string }
+  | { kind: typeof PluginInstallKind.enum.link };
 
 export const SKILL_POINTER_MARKER = '<!-- patty:skill-pointer -->';
 
