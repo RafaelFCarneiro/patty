@@ -427,11 +427,11 @@ export type Walk = {
   state: PositionState;
   realized: Record<string, number>;
   shortfall: Shortfall | null;
-  /** The most units the position has held so far, which the float error of its sells is relative to. */
-  peak: number;
+  /** An upper bound on the absolute float error accumulated in `state.quantity`. */
+  error: number;
 };
 
-export type Timeline = Omit<Walk, 'peak'> & { precedesOpening: Precedence | null };
+export type Timeline = Omit<Walk, 'error'> & { precedesOpening: Precedence | null };
 
 export type SplitRatioFields = Partial<Pick<InvestmentEvent, 'ratioFrom' | 'ratioTo'>>;
 

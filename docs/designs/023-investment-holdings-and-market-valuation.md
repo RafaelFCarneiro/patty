@@ -132,10 +132,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   precedes the buy that funds it and a split applies to the day's trades. A quote dated before a split is multiplied
   by `ratioFrom/ratioTo` at read time, unrounded, and reported unrounded (for each split of the asset that counts
   today and falls after the quote's UTC date, counted once across the user's accounts and as often as one account
-  records it), so the value is unchanged. Units fold unrounded (a remainder below 1e-13 of the largest number of units
-  the position has held since it was last empty, far above floating-point noise and far below any real quantity, counts
-  as zero; thousands of equal sells on one position could still drift past it, and a holding still open but far below
-  its peak keeps that peak's tolerance). Any write whose timeline is negative at any date (create, update or delete) is
+  records it), so the value is unchanged. Units fold unrounded (a sell's remainder within the fold's tracked
+  rounding-error bound counts as zero; the bound grows with each event, scales with splits and resets when the position
+  is emptied). Any write whose timeline is negative at any date (create, update or delete) is
   refused with that date and the shortfall.
 - **Fees and cash account.** A trade stores `fees` (asset currency, default 0) and `cash_account_id` (default the
   investment account). The cash account must be an owned account that is not a credit account, in the asset's

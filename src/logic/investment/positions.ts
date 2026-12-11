@@ -14,10 +14,7 @@ import * as ratio from './ratio.js';
 
 const NO_POSITION: PositionState = { quantity: 0, avgCost: 0 };
 
-const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null, peak: 0 };
-
-/** Float error builds up over a position's sells; thousands of equal sells could still drift past this. */
-const RELATIVE_QUANTITY_EPSILON = 1e-13;
+const EMPTY_WALK: Walk = { state: NO_POSITION, realized: {}, shortfall: null, error: 0 };
 
 /** The order of events that share a date: a same-day sell sees that day's buys, a same-day buy sees the split. */
 const SAME_DATE_ORDER = {
@@ -35,13 +32,6 @@ export const ordered = (events: readonly InvestmentEvent[]): InvestmentEvent[] =
     (event) => event.id,
   );
 
-const withoutResidue = (held: number, sold: number, peak: number): number => {
-  const remaining = held - sold;
-  return Math.abs(remaining) < RELATIVE_QUANTITY_EPSILON * Math.max(peak, Math.abs(held), Math.abs(sold))
-    ? 0
-    : remaining;
-};
-
 const reportedShortfall = (quantity: number): number => {
   const rounded = roundToDecimals(quantity, TRADE_PRECISION_DECIMALS);
   return rounded === 0 ? quantity : rounded;
@@ -53,31 +43,51 @@ const bought = (state: PositionState, event: InvestmentEvent): PositionState => 
   return { quantity, avgCost: paid / quantity };
 };
 
+const grown = (error: number, ...magnitudes: number[]): number =>
+  error + Number.EPSILON * Math.max(...R.map(magnitudes, Math.abs));
+
+const errorAfter = (error: number, before: PositionState, event: InvestmentEvent, after: PositionState): number =>
+  ERROR_AFTER[event.type](error, before, event, after);
+
+const ERROR_AFTER = {
+  [InvestmentEventType.enum.opening]: (_error, _before, _event, after) => grown(0, after.quantity),
+  [InvestmentEventType.enum.buy]: (error, before, event, after) =>
+    grown(error, before.quantity, event.quantity, after.quantity),
+  [InvestmentEventType.enum.sell]: (error, before, event, after) =>
+    grown(error, before.quantity, event.quantity, after.quantity),
+  [InvestmentEventType.enum.split]: (error, _before, event, after) =>
+    grown(error * ratio.factor(event), after.quantity),
+} as const satisfies Record<
+  InvestmentEventType,
+  (error: number, before: PositionState, event: InvestmentEvent, after: PositionState) => number
+>;
+
+const withoutResidue = (remaining: PositionState, bound: number): PositionState =>
+  Math.abs(remaining.quantity) <= bound ? { ...remaining, quantity: 0 } : remaining;
+
+const remainingAfter = (state: PositionState, event: InvestmentEvent): PositionState => ({
+  quantity: state.quantity - event.quantity,
+  avgCost: state.avgCost,
+});
+
+const sold = (state: PositionState, event: InvestmentEvent, error: number): PositionState =>
+  withoutResidue(remainingAfter(state, event), errorAfter(error, state, event, remainingAfter(state, event)));
+
 const EVENT_STEPS = {
   [InvestmentEventType.enum.opening]: (_state, event) => ({ quantity: event.quantity, avgCost: event.unitCost }),
   [InvestmentEventType.enum.buy]: bought,
-  [InvestmentEventType.enum.sell]: (state, event, peak) => ({
-    quantity: withoutResidue(state.quantity, event.quantity, peak),
-    avgCost: state.avgCost,
-  }),
+  [InvestmentEventType.enum.sell]: sold,
   [InvestmentEventType.enum.split]: (state, event) => ({
     quantity: state.quantity * ratio.factor(event),
     avgCost: state.avgCost / ratio.factor(event),
   }),
 } as const satisfies Record<
   InvestmentEventType,
-  (state: PositionState, event: InvestmentEvent, peak: number) => PositionState
+  (state: PositionState, event: InvestmentEvent, error: number) => PositionState
 >;
 
-const applyEvent = (state: PositionState, event: InvestmentEvent, peak: number): PositionState =>
-  EVENT_STEPS[event.type](state, event, peak);
-
-const peakAfter = (peak: number, state: PositionState, event: InvestmentEvent): number => {
-  if (state.quantity === 0) return 0;
-  return event.type === InvestmentEventType.enum.split
-    ? peak * ratio.factor(event)
-    : Math.max(peak, Math.abs(state.quantity));
-};
+const applyEvent = (state: PositionState, event: InvestmentEvent, error: number): PositionState =>
+  EVENT_STEPS[event.type](state, event, error);
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: legs.sell(event) - event.quantity * state.avgCost } : {};
@@ -86,12 +96,12 @@ const firstShortfall = (walk: Walk, state: PositionState, event: InvestmentEvent
   walk.shortfall ?? (state.quantity < 0 ? { date: event.date, quantity: reportedShortfall(-state.quantity) } : null);
 
 const advance = (walk: Walk, event: InvestmentEvent): Walk => {
-  const state = applyEvent(walk.state, event, walk.peak);
+  const state = applyEvent(walk.state, event, walk.error);
   return {
     state,
     realized: { ...walk.realized, ...realizedBy(walk.state, event) },
     shortfall: firstShortfall(walk, state, event),
-    peak: peakAfter(walk.peak, state, event),
+    error: state.quantity === 0 ? 0 : errorAfter(walk.error, walk.state, event, state),
   };
 };
 

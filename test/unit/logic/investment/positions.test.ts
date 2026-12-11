@@ -179,24 +179,50 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.shortfall).toBeNull();
   });
 
-  it('keeps a remainder of 1e-3 on a 1e9 position instead of folding it to 0', () => {
+  it('keeps a remainder of 1e-4 on a 1e9 position instead of folding it to 0', () => {
     const events = [
       openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
-      trade(sell, 's', '2026-02-01', 1e9 - 1e-3, 1),
+      trade(sell, 's', '2026-02-01', 1e9 - 1e-4, 1),
     ];
     const result = positions.timeline(events);
-    expect(result.state.quantity).toBeCloseTo(1e-3, 6);
+    expect(result.state.quantity).toBeCloseTo(1e-4, 7);
     expect(result.shortfall).toBeNull();
   });
 
-  it('still reports a shortfall of 1e-3 on a large position', () => {
+  it('still reports a shortfall of 1e-4 on a large position', () => {
     const events = [
       openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
-      trade(sell, 's', '2026-02-01', 1e9 + 1e-3, 1),
+      trade(sell, 's', '2026-02-01', 1e9 + 1e-4, 1),
     ];
     const shortfall = positions.timeline(events).shortfall;
     expect(shortfall?.date).toBe('2026-02-01');
-    expect(shortfall?.quantity).toBeCloseTo(1e9 + 1e-3 - 1e9, 8);
+    expect(shortfall?.quantity).toBeCloseTo(1e-4, 7);
+  });
+
+  const nearlyAllSold = [
+    openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
+    trade(sell, 's1', '2026-02-01', 999999999, 1),
+  ];
+
+  it('judges a small oversell by the position left, not by its past size: 1e9, sell 999999999, sell 1.00005', () => {
+    const result = positions.timeline([...nearlyAllSold, trade(sell, 's2', '2026-02-02', 1.00005, 1)]);
+    expect(result.shortfall?.date).toBe('2026-02-02');
+    expect(result.shortfall?.quantity).toBeCloseTo(5e-5, 9);
+  });
+
+  it('keeps a small real holding left after a big sale: 1e9, sell 999999999, sell 0.99995', () => {
+    const result = positions.timeline([...nearlyAllSold, trade(sell, 's2', '2026-02-02', 0.99995, 1)]);
+    expect(result.shortfall).toBeNull();
+    expect(result.state.quantity).toBeCloseTo(5e-5, 9);
+  });
+
+  it('sells 1 held off in 1000 pieces of 0.001 to exactly 0', () => {
+    const result = positions.timeline([
+      openingEvent({ quantity: 1, unitCost: 8, date: '2026-01-01' }),
+      ...R.times(1000, (index) => trade(sell, `s${String(index).padStart(4, '0')}`, '2026-02-01', 0.001, 9)),
+    ]);
+    expect(result.state.quantity).toBe(0);
+    expect(result.shortfall).toBeNull();
   });
 
   const smallSells = (count: number, quantity: number) =>
