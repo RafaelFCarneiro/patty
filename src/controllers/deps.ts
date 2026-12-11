@@ -99,7 +99,7 @@ export type SignInStore = {
 
 export type SignInServer = { origin: string; close: () => Promise<void> };
 
-/** The OS side of opening the owner-setup page (ADR-039): a private launcher file holding the page's address, opened
+/** The OS side of opening the owner-setup page: a private launcher file holding the page's address, opened
  *  with the OS opener given only the file's path. `open` answers whether the opener started. */
 export type BrowserLauncher = {
   canOpen: boolean;

@@ -1,9 +1,18 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSetupLauncher,
   launcherPage,
@@ -30,10 +39,36 @@ const fakeSpawn = (event: 'spawn' | 'error' = 'spawn') => {
   return { spawn, calls };
 };
 
-const freshDirectory = () => join(mkdtempSync(join(tmpdir(), 'patty-launcher-test-')), 'private');
+const made: string[] = [];
+const tempParent = () => {
+  const parent = mkdtempSync(join(tmpdir(), 'patty-launcher-test-'));
+  made.push(parent);
+  return parent;
+};
+const freshDirectory = () => join(tempParent(), 'private');
+
+afterEach(() => {
+  made.splice(0).forEach((parent) => rmSync(parent, { recursive: true, force: true }));
+});
 const launchersIn = (directory: string) => readdirSync(directory).filter((name) => name.endsWith('.html'));
 
-describe('the setup launcher (ADR-039 §2)', () => {
+describe('the setup launcher', () => {
+  it('discards nothing safely when it holds no file', async () => {
+    await expect(
+      createSetupLauncher({ canOpen: true, directory: freshDirectory() }).discard(),
+    ).resolves.toBeUndefined();
+  });
+
+  it('answers false, never a throw, when the opener cannot even be spawned', async () => {
+    const throwing = (() => {
+      throw new Error('spawn EACCES');
+    }) as unknown as Spawn;
+    const directory = freshDirectory();
+    const launcher = createSetupLauncher({ canOpen: true, directory, spawn: throwing });
+    await expect(launcher.open(PAGE_URL)).resolves.toBe(false);
+    expect(launchersIn(directory)).toEqual([]);
+  });
+
   it('spawns the OS opener with the launcher file as its only argument — never the address or the code', async () => {
     const { spawn, calls } = fakeSpawn();
     const directory = freshDirectory();
@@ -133,7 +168,7 @@ describe('the setup launcher (ADR-039 §2)', () => {
   });
 
   it.runIf(IS_POSIX)('refuses a folder that is a link planted in its place, and opens nothing', async () => {
-    const parent = mkdtempSync(join(tmpdir(), 'patty-launcher-test-'));
+    const parent = tempParent();
     const elsewhere = mkdtempSync(join(tmpdir(), 'patty-launcher-elsewhere-'));
     const directory = join(parent, 'private');
     symlinkSync(elsewhere, directory);

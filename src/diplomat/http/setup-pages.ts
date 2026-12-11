@@ -16,16 +16,18 @@ const SETUP_TEMPLATE_PATH = `${UI_ROOT}/setup.html`;
 const CONNECT_TEMPLATE_PATH = `${UI_ROOT}/setup-connect.html`;
 const DONE_TEMPLATE_PATH = `${UI_ROOT}/setup-done.html`;
 
-const ACCESS_KEY: Readonly<Record<TokenAccess, SetupTextKey>> = { read: 'accessRead', write: 'accessWrite' };
+const ACCESS_KEY: Readonly<Record<TokenAccess, SetupTextKey>> = {
+  [TokenAccess.enum.read]: 'accessRead',
+  [TokenAccess.enum.write]: 'accessWrite',
+};
 const DURATION_KEY: Readonly<Record<SignInDuration, SetupTextKey>> = {
-  session: 'durationSession',
-  '24h': 'duration24h',
-  '7d': 'duration7d',
-  '30d': 'duration30d',
+  [SignInDuration.enum.session]: 'durationSession',
+  [SignInDuration.enum['24h']]: 'duration24h',
+  [SignInDuration.enum['7d']]: 'duration7d',
+  [SignInDuration.enum['30d']]: 'duration30d',
 };
 
-/** The page a stdio process opened: the code it carries, and the request it may approve. */
-export type OpenedView = { code: string; consent: Consent | null };
+type OpenedView = { code: string; consent: Consent | null };
 export type SetupView = { locale: Locale; error?: string; opened?: OpenedView };
 
 /** A message of the setup page's table, as plain text (an error block escapes it). */
@@ -37,14 +39,12 @@ export const setupMessage = (locale: Locale, key: SetupTextKey): string =>
     usernameMax: USERNAME_MAX_LENGTH,
   });
 
-/** Escaped text of the setup page's table. */
 const textFor =
   (locale: Locale) =>
   (key: SetupTextKey, values: Readonly<Record<string, string | number>> = {}): string =>
     escapeHtml(setupText(locale, key, { product: PRODUCT_NAME, ...values }));
 
-/** What a page says the client is called: what it reported, or the table's words for a client that said nothing. */
-export const clientLabel = (locale: Locale, clientName: string): string =>
+const clientLabel = (locale: Locale, clientName: string): string =>
   clientName === UNKNOWN_CLIENT_NAME ? setupText(locale, 'unknownClient') : clientName;
 
 const durationText = (locale: Locale, duration: SignInDuration, clientName: string): string =>

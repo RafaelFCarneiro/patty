@@ -3,7 +3,7 @@ import { SETUP_REOPEN_INTERVAL_MS, type BrowserFacts } from '../../models/auth/s
 
 const LINUX_PLATFORM = 'linux';
 
-/** The setup page with both codes in its fragment, which the browser never sends to the server (ADR-039 §2). */
+/** The setup page with both codes in its fragment, which the browser never sends to the server. */
 export const pageUrl = (origin: string, setupCode: string, userCode: string): string =>
   `${origin}${SETUP_PATH}#${new URLSearchParams([
     [SetupFragmentParam.enum.code, setupCode],

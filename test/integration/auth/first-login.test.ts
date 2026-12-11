@@ -1,8 +1,15 @@
 import { sql } from 'drizzle-orm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { okAsync } from 'neverthrow';
+import { describe, expect, it, vi } from 'vitest';
 import { createSetupPage } from '../../../src/composition/sign-in/setup-page.js';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
+import { httpStatus } from '../../../src/common/errors.js';
+import { claimFromSetup } from '../../../src/controllers/auth/first-login.js';
 import type { BrowserLauncher } from '../../../src/controllers/deps.js';
+import { MAX_CODE_LOOKUP_FAILURES_PER_IP } from '../../../src/diplomat/http/rate-limiter.js';
+import { authErrors } from '../../../src/models/auth/errors.js';
+import { SignInDuration } from '../../../src/models/auth/grant.js';
+import { TokenAccess } from '../../../src/models/auth/token.js';
 import { STDIO_MESSAGES } from '../../../src/models/auth/message.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { SETUP_REOPEN_INTERVAL_MS } from '../../../src/models/auth/setup-launch.js';
@@ -26,8 +33,6 @@ import {
 
 const createApp = useAuthApp();
 type Ctx = Awaited<ReturnType<typeof createApp>>;
-
-afterEach(() => vi.useRealTimers());
 
 /** A launcher that opens nothing: it keeps the addresses it was asked to open. */
 const fakeLauncher = (options: { canOpen?: boolean; opens?: boolean } = {}) => {
@@ -82,7 +87,7 @@ const pendingRequest = async (ctx: Ctx) => {
   return { session, userCode: userCodeIn(await session.resolve()) };
 };
 
-describe('the stdio path while the owner is unclaimed (ADR-039 §1, §5)', () => {
+describe('the stdio path while the owner is unclaimed', () => {
   it('opens the setup page once, codes in its fragment, and says so with no code and no link', async () => {
     const ctx = await createApp();
     const { launcher, urls } = fakeLauncher();
@@ -136,6 +141,8 @@ describe('the stdio path while the owner is unclaimed (ADR-039 §1, §5)', () =>
     expect(JSON.stringify(outcome)).toContain(`Owner not set up yet? Run \`${NPX_COMMAND} auth setup\`.`);
     expect(JSON.stringify(outcome)).toContain(`/ui/connect?code=${userCodeIn(outcome)}`);
     expect(urls).toHaveLength(options.canOpen === false ? 0 : 1);
+    await session.resolve();
+    expect(urls).toHaveLength(options.canOpen === false ? 0 : 2);
   });
 
   it('signs the session in once the page claimed and approved, and lets the launcher go', async () => {
@@ -155,7 +162,7 @@ describe('the stdio path while the owner is unclaimed (ADR-039 §1, §5)', () =>
   });
 });
 
-describe('POST /ui/setup — the page a stdio process opened (ADR-039 §3)', () => {
+describe('POST /ui/setup — the page a stdio process opened', () => {
   it('answers the fragment codes with the form, the code hidden, and that request’s consent', async () => {
     const ctx = await createApp();
     const { userCode } = await pendingRequest(ctx);
@@ -180,12 +187,26 @@ describe('POST /ui/setup — the page a stdio process opened (ADR-039 §3)', () 
     }
   });
 
-  it('answers a replaced or unknown code with "a newer page", and counts it as a miss', async () => {
+  it('answers a replaced or unknown code with "a newer page"', async () => {
     const ctx = await createApp();
     const page = await launch(ctx, 'AAAA-BBBB-CCCC-DDDD-EEEE');
     expect(page.statusCode).toBe(403);
     expect(page.body).toContain('A newer setup page was opened');
     expect(page.body).not.toContain('AAAA-BBBB-CCCC-DDDD-EEEE');
+  });
+
+  it('throttles a run of unknown codes from one address, and does not count a code that opens a page', async () => {
+    const ctx = await createApp();
+    const real = codeFrom(ctx.announced);
+    for (let miss = 0; miss < MAX_CODE_LOOKUP_FAILURES_PER_IP - 1; miss += 1) {
+      expect((await launch(ctx, 'AAAA-BBBB-CCCC-DDDD-EEEE')).statusCode).toBe(403);
+    }
+    expect((await launch(ctx, real)).statusCode).toBe(200);
+    expect((await launch(ctx, 'AAAA-BBBB-CCCC-DDDD-EEEE')).statusCode).toBe(403);
+
+    const blocked = await launch(ctx, real);
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.body).not.toContain(`value="${real}"`);
   });
 
   it('claims the owner and approves the request in one run, with the access and duration chosen', async () => {
@@ -244,6 +265,61 @@ describe('POST /ui/setup — the page a stdio process opened (ADR-039 §3)', () 
     expect((await launch(ctx, codeFrom(ctx.announced))).statusCode).toBe(200);
   });
 
+  it('re-runs and writes nothing when the request is answered between the read and the write', async () => {
+    const ctx = await createApp();
+    const { userCode } = await pendingRequest(ctx);
+    const deps = authDepsOf(ctx);
+    const run = bindAuthRunEffects(ctx.authRunEffects);
+    const input = {
+      code: codeFrom(ctx.announced),
+      username: USERNAME,
+      password: PASSWORD,
+      approval: { userCode, access: TokenAccess.enum.write, duration: SignInDuration.enum['7d'] },
+    };
+    const stale = (await claimFromSetup(deps, input))._unsafeUnwrap(); // read the pending request at version v…
+    await ctx.db.run(sql`UPDATE client_grants SET status = 'denied', version = version + 1`); // …answered elsewhere
+    let attempts = 0;
+
+    const result = await run(() => (attempts++ === 0 ? okAsync(stale) : claimFromSetup(deps, input)));
+
+    expect(attempts).toBe(2);
+    expect(result._unsafeUnwrapErr().code).toBe('invalid_grant');
+    expect(await owner(ctx)).toEqual({ username: null });
+    expect(await ctx.db.all(sql`SELECT 1 FROM sessions`)).toEqual([]);
+  });
+
+  it('lets one of two submits of the same page win, the other refused, one owner and one approval', async () => {
+    const ctx = await createApp();
+    const { userCode } = await pendingRequest(ctx);
+    const submit = (username: string) =>
+      postSetup(ctx, { intent: 'opened', code: codeFrom(ctx.announced), ...login, username, ...consentTo(userCode) });
+
+    const statuses = (await Promise.all([submit('rafael'), submit('someone')])).map((res) => res.statusCode).sort();
+
+    expect(statuses[0]).toBe(200);
+    expect([403, 404, 409]).toContain(statuses[1]);
+    expect(await ctx.db.all(sql`SELECT 1 FROM users WHERE username IS NOT NULL`)).toHaveLength(1);
+    expect((await grants(ctx)).map((grant) => grant.status)).toEqual(['approved']);
+  });
+
+  it('refuses a duration the request cannot have and writes nothing', async () => {
+    const ctx = await createApp();
+    const { userCode } = await pendingRequest(ctx);
+    await ctx.db.run(sql`UPDATE client_grants SET channel = 'cli'`);
+
+    const refused = await postSetup(ctx, {
+      intent: 'opened',
+      code: codeFrom(ctx.announced),
+      ...login,
+      ...consentTo(userCode),
+      duration: SignInDuration.enum.session,
+    });
+
+    expect(refused.statusCode).toBe(httpStatus(authErrors.sessionDurationRefused));
+    expect(await owner(ctx)).toEqual({ username: null });
+    expect((await grants(ctx)).map((grant) => grant.status)).toEqual(['pending']);
+  });
+
   it('refuses two passwords that differ and shows the opened page again, code kept', async () => {
     const ctx = await createApp();
     const { userCode } = await pendingRequest(ctx);
@@ -287,15 +363,26 @@ describe('POST /ui/setup — the page a stdio process opened (ADR-039 §3)', () 
     expect((await launch(ctx, code)).headers.location).toBe('/ui/login');
   });
 
-  it('speaks the browser’s language', async () => {
+  it.each([
+    ['pt-BR,pt;q=0.9', 'pt', 'Criar login e conectar', 'Conectar Claude Desktop (código'],
+    ['es-AR,es;q=0.9', 'es', 'Crear acceso y conectar', 'Conectar Claude Desktop (código'],
+  ])('speaks the browser’s language (%s)', async (acceptLanguage, lang, submit, legend) => {
     const ctx = await createApp();
     const { userCode } = await pendingRequest(ctx);
+    const headers = { 'accept-language': acceptLanguage };
 
-    const page = await launch(ctx, codeFrom(ctx.announced), userCode, { 'accept-language': 'pt-BR,pt;q=0.9' });
+    const page = await launch(ctx, codeFrom(ctx.announced), userCode, headers);
+    expect(page.body).toContain(`<html lang="${lang}">`);
+    expect(page.body).toContain(`${legend} ${userCode})`);
+    expect(page.body).toContain(submit);
 
-    expect(page.body).toContain('<html lang="pt">');
-    expect(page.body).toContain(`Conectar Claude Desktop (código ${userCode})`);
-    expect(page.body).toContain('Criar login e conectar');
+    const done = await postSetup(
+      ctx,
+      { intent: 'opened', code: codeFrom(ctx.announced), ...login, ...consentTo(userCode) },
+      headers,
+    );
+    expect(done.body).toContain(`<html lang="${lang}">`);
+    expect(done.body).not.toContain('Go back to Claude and ask again.');
   });
 });
 

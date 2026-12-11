@@ -252,7 +252,7 @@ const instructionsOf = (origin: string | null, userCode: string | null, ownerUnc
   ownerUnclaimed,
 });
 
-// While the owner is unclaimed and there is a page and a request to name, the page is opened for the person (ADR-039);
+// While the owner is unclaimed and there is a page and a request to name, the page is opened for the person;
 // once claimed, the opened page has served its purpose.
 const instructionsFor = (state: SignInState, observation: Observed<typeof O.owner_checked>): SignInStep => {
   const { origin, unclaimed } = observation;

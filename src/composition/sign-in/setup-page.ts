@@ -22,9 +22,9 @@ export const browserFactsOf = (
 });
 
 /**
- * The owner-setup page a stdio process opens while the owner is unclaimed (ADR-039): a fresh setup code each time it
+ * The owner-setup page a stdio process opens while the owner is unclaimed: a fresh setup code each time it
  * opens, at most once a minute per process (calls in between say it is open), through the launcher. Anything that
- * keeps it from opening is `cannot_open`, and the person reads ADR-034's terminal instructions instead.
+ * keeps it from opening is `cannot_open`, and the person reads the terminal instructions instead.
  */
 export const createSetupPage = (world: {
   deps: AuthDeps;

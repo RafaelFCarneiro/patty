@@ -50,6 +50,7 @@ import type { InstanceSettingsEntity } from '../../models/auth/users.js';
 import { type Principal, PrincipalVia } from '../../models/auth/principal.js';
 import { conflict } from '../../models/error.js';
 import type { AuthDeps } from '../deps.js';
+import { readSignInCap, requireAnswerable } from './pending-grant.js';
 import { confirmedUser } from './step-up.js';
 
 const plainResult = (kind: Exclude<RedeemKind, typeof RedeemKind.enum.signed_in>): RedeemResult => ({ kind });
@@ -77,8 +78,6 @@ export const startGrant = (deps: AuthDeps, input: StartGrantInput): ResultAsync<
     });
   });
 
-export const readSignInCap = async (deps: AuthDeps) => signInCapOf(await deps.instanceSettings.get());
-
 const settingsCheck = (current: InstanceSettingsEntity): Persistable =>
   persistence.check({ entity: INSTANCE_SETTINGS_ENTITY_TAG, id: current.id, version: current.version });
 
@@ -93,12 +92,6 @@ export const findConsent = async (deps: AuthDeps, userId: string, rawUserCode: s
     durations: offeredDurations(grant.channel, cap),
   };
 };
-
-export const requireAnswerable = (deps: AuthDeps, rawUserCode: string) =>
-  safeTry(async function* () {
-    const grant = await deps.clientGrants.findPendingByUserCode(normalizeUserCode(rawUserCode));
-    return ok(yield* okOr(isAnswerable(grant, deps.clock()) ? grant : null, authErrors.invalidGrant));
-  });
 
 export const approveGrant = (
   deps: AuthDeps,

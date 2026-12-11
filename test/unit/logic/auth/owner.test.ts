@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  setupRefusalOf,
   claimRaceWinner,
   claimedOwner,
   formatSetupCode,
@@ -13,6 +14,7 @@ import {
   spentSetupCode,
 } from '../../../../src/logic/auth/owner.js';
 import { authErrors } from '../../../../src/models/auth/errors.js';
+import { SetupRefusal } from '../../../../src/models/auth/first-login.js';
 import { AuthMode } from '../../../../src/models/auth/mode.js';
 import { OWNER_USER_ID, UserRole, type SetupCodeEntity, type UserEntity } from '../../../../src/models/auth/owner.js';
 
@@ -154,5 +156,18 @@ describe('planOwnerClaim and claimRaceWinner', () => {
     expect(claimRaceWinner(authErrors.setupUnavailable, { username: 'rafael' })).toEqual({ username: 'rafael' });
     expect(claimRaceWinner(authErrors.setupUnavailable, null)).toBeNull();
     expect(claimRaceWinner(authErrors.invalidCredentials, { username: 'rafael' })).toBeNull();
+  });
+});
+
+describe('setupRefusalOf — how a refused setup claim is shown', () => {
+  it.each([
+    ['a spent or replaced code, typed in', authErrors.invalidSetupCode, false, SetupRefusal.enum.final],
+    ['a spent or replaced code, on an opened page', authErrors.invalidSetupCode, true, SetupRefusal.enum.newer_page],
+    ['an owner already claimed', authErrors.setupUnavailable, true, SetupRefusal.enum.final],
+    ['a taken username', authErrors.usernameTaken('rafael'), true, SetupRefusal.enum.retry],
+    ['a request already answered', authErrors.invalidGrant, true, SetupRefusal.enum.retry],
+    ['a throttled attempt', authErrors.rateLimited, false, SetupRefusal.enum.retry],
+  ])('%s → %s', (_case, error, isOpenedPage, expected) => {
+    expect(setupRefusalOf(error, isOpenedPage)).toBe(expected);
   });
 });

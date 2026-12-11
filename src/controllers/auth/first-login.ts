@@ -7,17 +7,14 @@ import { isSetupCodeUsable, normalizeSetupCode } from '../../logic/auth/owner.js
 import * as persistence from '../../logic/persistence.js';
 import { CLIENT_GRANT_ENTITY_TAG } from '../../models/auth/entity.js';
 import { authErrors } from '../../models/auth/errors.js';
+import type { ClaimFromSetupInput, OpenedSetup, SetupApproval } from '../../models/auth/first-login.js';
 import { OWNER_USER_ID } from '../../models/auth/owner.js';
-import type { ClaimAndApproveInput, OpenedSetup } from '../../models/auth/password.js';
+import type { ClaimOwnerInput } from '../../models/auth/password.js';
 import type { StartedSession } from '../../models/auth/session.js';
 import type { AuthDeps } from '../deps.js';
-import { findConsent, readSignInCap, requireAnswerable } from './grants.js';
+import { findConsent } from './grants.js';
 import { claimOwner } from './owner.js';
-
-/**
- * The first login created in the browser (ADR-039): the page a stdio process opened claims the owner and, in the same
- * effect run, approves that process's sign-in for the new owner. The password chosen in the request is the step-up.
- */
+import { readSignInCap, requireAnswerable } from './pending-grant.js';
 
 /** The page for a setup code still usable, with the request `userCode` names while it is answerable; else null. */
 export const findOpenedSetup = async (
@@ -30,15 +27,17 @@ export const findOpenedSetup = async (
   return { consent: userCode === undefined ? null : await findConsent(deps, OWNER_USER_ID, userCode) };
 };
 
-export const claimAndApprove = (
+// The password chosen in this request is the approval's step-up: the claim and the approval are one effect run.
+const claimAndApprove = (
   deps: AuthDeps,
-  input: ClaimAndApproveInput,
+  input: ClaimOwnerInput,
+  approval: SetupApproval,
 ): ResultAsync<FlowOutcome<StartedSession>, AppError> =>
   safeTry(async function* () {
     const claimed = yield* claimOwner(deps, input);
-    const grant = yield* requireAnswerable(deps, input.approval.userCode);
+    const grant = yield* requireAnswerable(deps, approval.userCode);
     const approved = yield* okOr(
-      approvalOf(grant, { ...input.approval, userId: OWNER_USER_ID }, await readSignInCap(deps), deps.clock()),
+      approvalOf(grant, { ...approval, userId: OWNER_USER_ID }, await readSignInCap(deps), deps.clock()),
       authErrors.sessionDurationRefused,
     );
     return ok({
@@ -46,3 +45,9 @@ export const claimAndApprove = (
       response: claimed.response,
     });
   });
+
+export const claimFromSetup = (
+  deps: AuthDeps,
+  { approval, ...claim }: ClaimFromSetupInput,
+): ResultAsync<FlowOutcome<StartedSession>, AppError> =>
+  approval === null ? claimOwner(deps, claim) : claimAndApprove(deps, claim, approval);

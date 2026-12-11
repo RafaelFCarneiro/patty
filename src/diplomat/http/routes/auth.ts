@@ -74,7 +74,7 @@ const submitLogout = (ctx: AuthRoutesContext) => async (req: FastifyRequest, rep
 };
 
 /**
- * `/ui/login`, `/ui/logout` (ADR-033 §2; `/ui/setup` is `routes/setup.ts`). Browser-facing HTML, not part of the
+ * `/ui/login`, `/ui/logout` (`/ui/setup` is `routes/setup.ts`). Browser-facing HTML, not part of the
  * `/api` JSON contract, so — like `routes/ui.ts` — these are not `RouteDefinition`s. Thin: parse the form, throttle,
  * run the `controllers/auth/session.ts` flow, translate to a cookie + redirect or a page.
  */

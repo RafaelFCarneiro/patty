@@ -22,7 +22,7 @@ export const createSignInFor = (
     origin: () => string | null;
     /** Whether a temporary page may be served when `origin()` names none. */
     canServePage: boolean;
-    /** The owner-setup page a stdio process opens while the owner is unclaimed (ADR-039). */
+    /** The owner-setup page a stdio process opens while the owner is unclaimed. */
     setupPage?: SetupPage;
   },
 ): SignInInterpreter => {

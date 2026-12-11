@@ -33,7 +33,7 @@ export const userActionUrl = (userId: string, action: UserAction): string =>
 export const LOGIN_PATH = `${UI_ROOT_PATH}/login`;
 export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
-/** The setup page's one script: it moves the code from the fragment into the form (ADR-039). */
+/** The setup page's one script: it moves the code from the fragment into the form. */
 export const UI_SETUP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/setup.js`;
 
 /** After a form POST (login, setup, logout) the browser is sent on with a GET. */

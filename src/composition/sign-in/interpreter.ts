@@ -32,7 +32,7 @@ export type SignInInterpreterOptions = {
   store: SignInStore;
   origin: () => string | null;
   startPage?: (() => Promise<SignInServer>) | undefined;
-  /** The owner-setup page a stdio process may open (ADR-039); without one, nothing is ever opened. */
+  /** The owner-setup page a stdio process may open; without one, nothing is ever opened. */
   setupPage?: SetupPage | undefined;
 };
 

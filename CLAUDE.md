@@ -84,7 +84,7 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 ### Security
 
 - SQL goes through Drizzle's parameterized API or the `sql` tag; user input is never interpolated.
-- Secrets (the database key, passwords, tokens, setup and invite codes) are never logged, printed beyond the one time a flow shows them, written beside the data, or put in a URL or a tool result. The one exception is the single-use invite link (`/ui/access/invite?code=…`): its `code` parameter is redacted from logs and the page sends `Referrer-Policy: strict-origin`. The setup code's one other place (ADR-039): the private launcher file and the `/ui/setup` URL fragment that a stdio process opens while the owner is unclaimed, never a query, a process argument, a log or a tool result.
+- Secrets (the database key, passwords, tokens, setup and invite codes) are never logged, printed beyond the one time a flow shows them, written beside the data, or put in a URL or a tool result. The one exception is the single-use invite link (`/ui/access/invite?code=…`): its `code` parameter is redacted from logs and the page sends `Referrer-Policy: strict-origin`. The setup code's one other place: the private launcher file and the `/ui/setup` URL fragment that a stdio process opens while the owner is unclaimed, never a query, a process argument, a log or a tool result.
 - User and token management is session-only: never an MCP tool, never an `/api` route, never reachable with a bearer token.
 
 ## Data conventions

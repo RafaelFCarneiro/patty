@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Consent, GrantChoice } from './grant.js';
 
 export const PASSWORD_MIN_LENGTH = 12;
 // Argon2 caps nothing, but an unbounded body is a CPU/memory lever for anyone who can reach /ui/login.
@@ -34,13 +33,8 @@ export const UsernameSchema = z
 export type LoginInput = { username: string; password: string };
 export type ClaimOwnerLocallyInput = { username: string; password: string };
 export type ClaimOwnerInput = ClaimOwnerLocallyInput & { code: string };
-/** The setup page opened by a stdio process (ADR-039): the claim, and the approval of that process's request. */
-export type ClaimAndApproveInput = ClaimOwnerInput & { approval: GrantChoice & { userCode: string } };
 
 /** `username` absent means the owner. */
 export type ResetPasswordInput = { username?: string; password: string };
 
 export type PasswordReset = { username: string; sessionsEnded: number; tokensRevoked: number };
-
-/** What the setup page opened by a stdio process shows: the request to approve, when it is still pending. */
-export type OpenedSetup = { consent: Consent | null };

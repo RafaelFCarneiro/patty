@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SETUP_CODE_TTL_MS } from './owner.js';
 import { MINUTE_MS } from './time.js';
 
-/** A stdio process opens the owner-setup page at most this often; calls in between say it is open (ADR-039 §5). */
+/** A stdio process opens the owner-setup page at most this often; calls in between say it is open. */
 export const SETUP_REOPEN_INTERVAL_MS = MINUTE_MS;
 
 /** A launcher file outlives its code by nothing: older than the code's lifetime, it is removed at start. */

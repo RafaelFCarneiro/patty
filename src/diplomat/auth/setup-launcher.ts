@@ -5,10 +5,11 @@ import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserLauncher } from '../../controllers/deps.js';
 import { LAUNCHER_STALE_AFTER_MS } from '../../models/auth/setup-launch.js';
+import { FILE_EXISTS_CODE } from '../../models/export.js';
 import { LOG_PREFIX, PRODUCT_NAME } from '../../models/package.js';
 
 /**
- * The OS side of opening the owner-setup page (ADR-039 §2). The page's address holds the setup code in its fragment,
+ * The OS side of opening the owner-setup page. The page's address holds the setup code in its fragment,
  * so it never goes to the opener or the browser as an argument: it is written into a small launcher page in a folder
  * only this OS user can read, and the OS opener is spawned without a shell with that file's path as its one argument.
  */
@@ -19,7 +20,6 @@ const LAUNCHER_PREFIX = 'setup-';
 const LAUNCHER_SUFFIX = '.html';
 const DEFAULT_OPENER = 'xdg-open';
 const OPENER_BY_PLATFORM: Readonly<Partial<Record<NodeJS.Platform, string>>> = { darwin: 'open', win32: 'explorer' };
-const ALREADY_EXISTS = 'EEXIST';
 const NOT_FOUND = 'ENOENT';
 const UNSAFE_NAME_CHARACTERS = /[^A-Za-z0-9._-]/g;
 
@@ -40,8 +40,8 @@ export const openerFor = (platform: NodeJS.Platform): string => OPENER_BY_PLATFO
 
 const ownerId = (): string => String(process.getuid?.() ?? userInfo().username).replace(UNSAFE_NAME_CHARACTERS, '_');
 
-/** One folder per OS user, so two users of one machine never share it. */
-export const defaultDirectory = (): string => join(tmpdir(), `patty-${ownerId()}`);
+// One folder per OS user, so two users of one machine never share it.
+const defaultDirectory = (): string => join(tmpdir(), `patty-${ownerId()}`);
 
 // `<` is escaped so no address can close the script element early.
 export const launcherPage = (pageUrl: string): string =>
@@ -55,7 +55,7 @@ const hasCode = (error: unknown, code: string): boolean =>
 // A folder another user created first (shared /tmp), or a link planted in its place, is refused, not reused.
 const ensurePrivateDirectory = async (directory: string): Promise<void> => {
   await mkdir(directory, { mode: PRIVATE_DIRECTORY_MODE }).catch((error: unknown) => {
-    if (!hasCode(error, ALREADY_EXISTS)) throw error;
+    if (!hasCode(error, FILE_EXISTS_CODE)) throw error;
   });
   const found = await lstat(directory);
   const uid = process.getuid?.();

@@ -18,7 +18,7 @@ export const CONNECT_PATH = `${UI_ROOT_PATH}/connect`;
 export const CONNECT_CODE_PARAM = 'code';
 export const CONNECT_PASSWORD_PARAM = 'password';
 
-/** The owner-setup page. The stdio process opens it with the setup code and the user code in the fragment (ADR-039),
+/** The owner-setup page. The stdio process opens it with the setup code and the user code in the fragment,
  *  which a browser never sends to the server. */
 export const SETUP_PATH = `${UI_ROOT_PATH}/setup`;
 export const SetupFragmentParam = z.enum(['code', 'connect']);

@@ -205,7 +205,7 @@ export type SignInEffect =
   | { kind: typeof E.start_grant; input: StartGrantInput; origin: string }
   | { kind: typeof E.redeem_grant; deviceCode: string; then: Continuation }
   | { kind: typeof E.check_owner; purpose: OwnerPurpose; origin: string | null }
-  /** Open the owner-setup page in the person's browser, for the pending request `userCode` (ADR-039). */
+  /** Open the owner-setup page in the person's browser, for the pending request `userCode`. */
   | { kind: typeof E.open_setup; origin: string; userCode: string }
   | { kind: typeof E.close_page }
   /** The setup page's launcher has served its purpose: the owner is claimed or this process is ending. */

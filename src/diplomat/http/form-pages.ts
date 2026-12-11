@@ -36,7 +36,7 @@ const PAGE_HEADERS = {
  */
 export const SECRET_URL_HEADERS = { 'referrer-policy': 'strict-origin' } as const;
 
-/** The setup page runs one script of this origin (ADR-039: it reads the fragment); nothing else changes. */
+/** The setup page runs one script of this origin (it reads the fragment); nothing else changes. */
 export const SCRIPTED_PAGE_HEADERS = { [CSP_HEADER]: `${PAGE_CSP}; script-src 'self'` } as const;
 
 export const page = (

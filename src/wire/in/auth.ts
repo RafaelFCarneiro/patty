@@ -54,7 +54,7 @@ export const LoginFormSchema = z.object({
 export type LoginForm = z.infer<typeof LoginFormSchema>;
 
 /** Which setup form was posted: the typed-code page (none), the page's script handing over the codes it found in the
- *  fragment (`launch`), or the page that handover produced (`opened`) — ADR-039. */
+ *  fragment (`launch`), or the page that handover produced (`opened`) */
 export const SetupIntent = z.enum(['launch', 'opened']);
 export type SetupIntent = z.infer<typeof SetupIntent>;
 
@@ -71,7 +71,6 @@ export const SetupOpenedFieldsSchema = z.object({
   code: SetupCodeSchema,
   [SetupFragmentParam.enum.connect]: UserCodeInputSchema.optional().catch(undefined),
 });
-export type SetupOpenedFields = z.infer<typeof SetupOpenedFieldsSchema>;
 
 export const SetupFormSchema = z
   .object({
@@ -87,7 +86,7 @@ export const SetupFormSchema = z
   })
   .refine((form) => form.password === form.passwordConfirm, {
     path: ['passwordConfirm'],
-    message: 'the two passwords differ',
+    error: 'the two passwords differ',
   });
 export type SetupForm = z.infer<typeof SetupFormSchema>;
 
