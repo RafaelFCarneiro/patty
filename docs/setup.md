@@ -39,7 +39,9 @@ npx tsx src/main.ts auth setup
 or run `PATTY_AUTH=disabled npm run dev` (loopback only; a startup error on an exposed instance). Stdio clients sign in
 with `PATTY_TOKEN` or a saved sign-in, otherwise every call answers "not signed in" with a link to approve. Terminal
 equivalents (`login`, `logout`, `setup <client>`, `auth reset-password`, `users …`, `key …`, `db …`) and the exact
-behaviour of each are in [`auth.md`](auth.md). Every printed or documented command is `npx @rfc0/patty@latest …`
+behaviour of each are in [`auth.md`](auth.md). `setup <client>` installs the published package (the `patty` plugin, or
+with `--config` a config entry that runs `npx @rfc0/patty@latest`), never this checkout: to point a client at a source
+build, edit its config by hand ([`mcp-clients.md`](mcp-clients.md)). Every printed or documented command is `npx @rfc0/patty@latest …`
 (`NPX_COMMAND` in `src/models/package.ts`): an unpinned `npx` prefers a stale installed copy, and an older build refuses
 a database a newer one migrated. A fresh instance prints a one-time setup code to stderr; the banner and `/ui/setup`
 also show the terminal route (`TERMINAL_SETUP_HINT`, `src/models/auth/message.ts`).

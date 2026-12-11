@@ -44,26 +44,31 @@ If needed, install from [nodejs.org](https://nodejs.org/) (recommended) or via y
 
 ### 1 — Connect your AI client
 
-Run the setup command for your agent — it downloads PATTY, writes the correct config, and exits. No server to start separately; the client manages that automatically from this point on.
+Run the setup command for your agent. For Claude Code, GitHub Copilot CLI, VS Code and Codex it prints the two commands that install PATTY as a plugin from the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace) (the server and its two skills) and writes nothing; for the other clients it writes the client's config file. No server to start separately; the client manages that automatically from this point on.
 
 PATTY requires a login, even on your own machine. **The first time, `setup` asks you to choose the owner's username and password** (the password twice, never echoed; 12+ characters) before it writes the config. Afterwards it just says who the owner is and carries on. Log in to the dashboard (`/ui`) with them. Upgrading from an earlier version? Run `setup` (or `auth setup`) once: it claims your existing data's owner, and nothing is copied or lost. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Scripted installs: `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --username me --password-stdin`. Details: [`docs/auth.md`](docs/auth.md#first-setup).
 
 ```bash
-npx @rfc0/patty@latest setup claude-code      # Claude Code CLI
-npx @rfc0/patty@latest setup claude-desktop   # Claude Desktop
-npx @rfc0/patty@latest setup copilot          # VS Code / GitHub Copilot
-npx @rfc0/patty@latest setup antigravity      # Google Antigravity
-npx @rfc0/patty@latest setup codex            # OpenAI Codex (prints snippet)
-npx @rfc0/patty@latest setup opencode         # OpenCode (JSONC-safe)
+npx @rfc0/patty@latest setup claude-code      # Claude Code CLI (plugin)
+npx @rfc0/patty@latest setup copilot          # GitHub Copilot CLI (plugin)
+npx @rfc0/patty@latest setup vscode           # VS Code (plugin, through a link)
+npx @rfc0/patty@latest setup codex            # OpenAI Codex (plugin)
+npx @rfc0/patty@latest setup claude-desktop   # Claude Desktop (config file)
+npx @rfc0/patty@latest setup antigravity      # Google Antigravity (config file)
+npx @rfc0/patty@latest setup opencode         # OpenCode (config file, JSONC-safe)
 ```
 
-Run without a tool name to list all options and the config file each one writes:
+Plugins turned off where you work? Add `--config` to a plugin client and it writes the config file instead. Moving an
+earlier install to the plugin: `setup <client> --remove-config` takes out only what `setup` wrote, so the client runs
+PATTY once.
+
+Run without a tool name to list all options and what each one does:
 
 ```bash
 npx @rfc0/patty@latest setup
 ```
 
-After writing the config, `setup` offers to **sign that client in now** (a browser approval — see step 3). The setup command is safe to re-run — it skips the login step once the owner is claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it stops with instructions *before* writing any config.
+After installing or configuring the client, `setup` offers to **sign that client in now** (a browser approval — see step 3). The setup command is safe to re-run — it skips the login step once the owner is claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it stops with instructions *before* writing any config.
 
 > **Always use `@latest`.** `npx` with no version prefers an *installed* copy over the registry's, so a stale global install can run an old build. Every command here is pinned; check for a stale global copy with `npm ls -g @rfc0/patty`. An older build also refuses to run against a database a newer one has migrated, and says how to update.
 If the target config file exists but is empty/invalid (or has a non-object JSON root), setup recovers automatically by replacing that root with a valid object.
@@ -72,7 +77,7 @@ If the target config file exists but is empty/invalid (or has a non-object JSON 
 
 Restart the AI client (or reload the window for VS Code). **The install flow ends with a sign-in:** a stdio session acts as nobody until you approve it. If you did not sign in during `setup`, Claude's first request shows a link and a code (`PATTY: not signed in. Open …/ui/connect?code=ABCD-EFGH …`): open it, log in, check the code, choose read-only or read-and-write and how long it lasts (this session only, 24 hours, 7 days or 30 days), enter your password, and approve. From then on a restart of the client is silently signed in until it expires (24 hours, 7 days or 30 days — a "this session only" sign-in ends with the session, so the next start asks again); you can list and revoke sign-ins at `/ui/access/tokens`. From a terminal: `npx @rfc0/patty@latest login` / `logout`; for headless clients set `PATTY_TOKEN`. Details: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio). Then talk to your finances naturally. See [Sample usage](#sample-usage) below.
 
-> **Updating:** re-run the same setup command. `npx` with `@latest` always fetches the newest published version.
+> **Updating:** the plugin and the config entries run `@rfc0/patty@latest`, so a restart of the client fetches the newest published version.
 
 ---
 

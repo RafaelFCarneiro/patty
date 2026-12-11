@@ -89,7 +89,7 @@ Every database starts with an unclaimed owner, so every new local install claims
 command you already run to connect a client:
 
 ```bash
-npx @rfc0/patty@latest setup claude-code     # or claude-desktop, copilot, antigravity, codex
+npx @rfc0/patty@latest setup claude-code     # or copilot, vscode, codex, claude-desktop, antigravity, opencode
 ```
 
 In order, it:
@@ -97,11 +97,14 @@ In order, it:
 1. **Claims the owner**, if nobody holds its login yet. It asks for a **username**, then a **password** twice, with no
    echo (a bad answer is asked again, three tries at most; the rules are the ones `/ui/setup` applies — a password of at
    least 12 characters, no other rules). If the owner is already claimed it says so in one line and skips the step.
-2. **Writes the client's config entry** exactly as before: an idempotent merge that keeps your other keys. With
-   `--profile work` the entry also gets `"env": { "PATTY_PROFILE": "work" }` (nothing is added for the default profile).
+2. **Installs PATTY in the client.** A plugin client (`claude-code`, `copilot`, `vscode`, `codex`) gets the commands that
+   install the `patty@patty` plugin printed, and nothing is written ([`mcp-clients.md`](mcp-clients.md#install-as-a-plugin)).
+   Any other client, or a plugin client with `--config`, gets its config entry written: an idempotent merge that keeps
+   your other keys. With `--profile work` (which a plugin client takes only with `--config`) the entry also gets
+   `"env": { "PATTY_PROFILE": "work" }`; nothing is added for the default profile.
 3. **Offers to sign that client in now** — "Sign in this client now? [Y/n]" — by running [`login`](#login-and-logout) for the
    client's profile. Declining, or having no terminal, skips it with a one-line hint; the client's first tool call will show a
-   sign-in link anyway. A denied or cancelled sign-in never fails the setup that wrote the config.
+   sign-in link anyway. A denied or cancelled sign-in never fails the setup.
 
 `patty auth setup` is just step 1, for when the client is already configured (an upgrade, a second machine's
 config…). Run either as often as you like.

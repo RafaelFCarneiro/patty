@@ -43,6 +43,37 @@ export const SKILL_POINTERS: readonly SkillPointer[] = [
 
 export const leftUnchangedNotOwn = (path: string): string => `  Left unchanged (not PATTY's own): ${path}`;
 
+/** What a removal says of a named server entry, whichever entry it is. */
+export const serverEntryLines = {
+  removed: (name: string, path: string): string => `  Removed ${name} from ${path}`,
+  absent: (name: string, path: string): string => `  No ${name} entry in ${path}`,
+};
+
+/** Something of PATTY's that a client's plugin would duplicate: the server entry in its config file, or a skill
+ *  pointer. */
+export const LeftoverKind = z.enum(['server_entry', 'skill_pointer']);
+export type LeftoverKind = z.infer<typeof LeftoverKind>;
+
+/** What a look finds: PATTY's own, or one of the same name that setup did not write. */
+export const FindingState = z.enum(['own', 'not_own']);
+export type FindingState = z.infer<typeof FindingState>;
+
+/** What a removal did: only PATTY's own is ever removed. */
+export const RemovalState = z.enum(['removed', 'not_own', 'absent']);
+export type RemovalState = z.infer<typeof RemovalState>;
+
+export type Leftover<State extends FindingState | RemovalState> = { kind: LeftoverKind; path: string; state: State };
+export type LeftoverFinding = Leftover<FindingState>;
+export type LeftoverRemoval = Leftover<RemovalState>;
+
+export type RemovalResult = Result<readonly LeftoverRemoval[], ClientConfigFailure>;
+
+/** How a client installs a plugin: commands to run in a terminal, or a link the client opens. */
+export const PluginInstallKind = z.enum(['commands', 'link']);
+export type PluginInstallKind = z.infer<typeof PluginInstallKind>;
+
+export type PluginInstall = { kind: PluginInstallKind; steps: readonly string[] };
+
 export const SKILL_POINTER_MARKER = '<!-- patty:skill-pointer -->';
 
 export type SkillOutcome = Result<string, ClientConfigFailure>;

@@ -131,6 +131,7 @@ sequenceDiagram
 
     Op->>Cli: npx @rfc0/patty@latest setup claude-code
     Cli->>Cli: unknown client or no client? help or error, nothing else happens
+    Cli->>Cli: --profile for a plugin client without --config? error, nothing else happens
     Cli->>DB: open + bootstrap (migrations, so the owner row exists)
     Cli->>DB: owner already claimed?
     alt claimed
@@ -151,8 +152,12 @@ sequenceDiagram
         Cli-->>Op: Owner claimed (never the password)
     end
     opt setup <client> only
-        Cli->>Cfg: merge the patty entry (idempotent, other keys kept, PATTY_PROFILE in env only for a non-default --profile)
-        Cli-->>Op: restart your client
+        alt plugin client (claude-code, copilot, vscode, codex) without --config
+            Cli-->>Op: the commands that install patty@patty, and PATTY's own entry or skills still present. Nothing written
+        else config-file client, or --config
+            Cli->>Cfg: merge the patty entry (idempotent, other keys kept, PATTY_PROFILE in env only for a non-default --profile)
+            Cli-->>Op: restart your client
+        end
         Cli->>Op: Sign in this client now? [Y/n]  (no terminal: a one-line hint, skipped)
         Note over Cli,Op: yes runs the login flow of diagram 10 for the client's profile — a failure never fails the setup
     end

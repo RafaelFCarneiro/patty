@@ -31,12 +31,21 @@ const importSetup = async () => {
     out,
     err,
     runSetup: (tool: string | undefined, profile?: string): number => run(io, tool, profile),
+    runSetupWithConfig: (tool: string): number => run(io, tool, undefined, true),
+    /** `setup <tool>`: a plugin client gets the plugin's commands. */
     runGuidedSetup: (
       tool: string | undefined,
       claimOwner: () => Promise<number>,
       signIn?: (profile: string) => Promise<number | undefined>,
       profile?: string,
     ) => runGuided(io, tool, claimOwner, signIn, profile),
+    /** `setup <tool> --config`: every client writes its config file. */
+    runGuidedConfigSetup: (
+      tool: string | undefined,
+      claimOwner: () => Promise<number>,
+      signIn?: (profile: string) => Promise<number | undefined>,
+      profile?: string,
+    ) => runGuided(io, tool, claimOwner, signIn, profile, true),
   };
 };
 
@@ -52,13 +61,24 @@ describe('runSetup', () => {
     vi.resetModules();
   });
 
-  it('documents the vscode alias in help output', () => {
-    const vscodeAliasHelp = 'vscode           VS Code / GitHub Copilot    (alias for copilot)';
+  it('lists the plugin clients apart from the config-file clients in the help', () => {
     const { exit, out, err } = runSetup(undefined);
 
     expect(exit).toBe(0);
-    expect(out).toEqual([expect.stringContaining(vscodeAliasHelp)]);
-    expect(out[0]).toContain('setup vscode');
+    const [help = ''] = out;
+    const pluginClients = help.indexOf('Plugin clients');
+    const configClients = help.indexOf('Config-file clients');
+    expect(pluginClients).toBeGreaterThan(-1);
+    expect(configClients).toBeGreaterThan(pluginClients);
+    ['claude-code', 'copilot', 'vscode', 'codex'].forEach((tool) => {
+      expect(help.indexOf(`  ${tool} `)).toBeGreaterThan(pluginClients);
+      expect(help.indexOf(`  ${tool} `)).toBeLessThan(configClients);
+    });
+    ['claude-desktop', 'antigravity', 'opencode'].forEach((tool) =>
+      expect(help.indexOf(`  ${tool} `)).toBeGreaterThan(configClients),
+    );
+    expect(help).toContain('--config');
+    expect(help).toContain('--remove-config');
     expect(err).toEqual([]);
   });
 
@@ -79,7 +99,7 @@ describe('runSetup', () => {
   });
 });
 
-describe('runGuidedSetup (claim the owner, then write the config)', () => {
+describe('runGuidedSetup --config (claim the owner, then write the config)', () => {
   let originalCwd = '';
   let homeDir = '';
 
@@ -103,33 +123,33 @@ describe('runGuidedSetup (claim the owner, then write the config)', () => {
   const claudeCodeConfig = () => join(homeDir, '.claude', 'mcp.json');
 
   it('claims first and then writes the client config', async () => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     const order: string[] = [];
     const claim = vi.fn(async () => {
       order.push(existsSync(claudeCodeConfig()) ? 'config-first' : 'claim');
       return EXIT_OK;
     });
 
-    expect(await runGuidedSetup('claude-code', claim)).toBe(0);
+    expect(await runGuidedConfigSetup('claude-code', claim)).toBe(0);
 
     expect(order).toEqual(['claim']);
     expect(JSON.parse(readFileSync(claudeCodeConfig(), 'utf8'))).toEqual({ mcpServers: { patty: STDIO_ENTRY } });
   });
 
   it('writes no config at all when the claim fails (no terminal, bad input…)', async () => {
-    const { runGuidedSetup } = await loadWithHome();
-    expect(await runGuidedSetup('claude-code', async () => EXIT_FAILURE)).toBe(1);
+    const { runGuidedConfigSetup } = await loadWithHome();
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_FAILURE)).toBe(1);
     expect(existsSync(claudeCodeConfig())).toBe(false);
   });
 
   it('is safe to re-run: the claim step may skip, and the config merges idempotently', async () => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     mkdirSync(join(homeDir, '.claude'), { recursive: true });
     writeFileSync(claudeCodeConfig(), JSON.stringify({ mcpServers: { other: { command: 'x' } }, theme: 'dark' }));
 
-    await runGuidedSetup('claude-code', async () => EXIT_OK);
+    await runGuidedConfigSetup('claude-code', async () => EXIT_OK);
     const once = readFileSync(claudeCodeConfig(), 'utf8');
-    await runGuidedSetup('claude-code', async () => EXIT_OK);
+    await runGuidedConfigSetup('claude-code', async () => EXIT_OK);
 
     expect(readFileSync(claudeCodeConfig(), 'utf8')).toBe(once);
     expect(JSON.parse(once)).toEqual({
@@ -142,10 +162,10 @@ describe('runGuidedSetup (claim the owner, then write the config)', () => {
     [undefined, 0],
     ['no-such-tool', 1],
   ] as const)('never claims for help or an unknown tool (%s)', async (tool, exitCode) => {
-    const { runGuidedSetup, err } = await loadWithHome();
+    const { runGuidedConfigSetup, err } = await loadWithHome();
     const claim = vi.fn(async () => EXIT_OK);
 
-    expect(await runGuidedSetup(tool, claim)).toBe(exitCode);
+    expect(await runGuidedConfigSetup(tool, claim)).toBe(exitCode);
     expect(claim).not.toHaveBeenCalled();
     expect(existsSync(claudeCodeConfig())).toBe(false);
     expect(err.length > 0).toBe(exitCode === 1);
@@ -159,7 +179,7 @@ describe('runGuidedSetup (claim the owner, then write the config)', () => {
   });
 });
 
-describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
+describe('runGuidedSetup --config — the sign-in step (ADR-034 §5.3)', () => {
   let originalCwd = '';
   let homeDir = '';
 
@@ -183,7 +203,7 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
   const claudeCodeConfig = () => join(homeDir, '.claude', 'mcp.json');
 
   it('offers to sign in after the claim and the config, with the client’s profile', async () => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     const order: string[] = [];
     const claim = async () => {
       order.push('claim');
@@ -194,16 +214,16 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
       return undefined;
     });
 
-    expect(await runGuidedSetup('claude-code', claim, signIn)).toBe(0);
+    expect(await runGuidedConfigSetup('claude-code', claim, signIn)).toBe(0);
 
     expect(order).toEqual(['claim', 'sign-in:default']);
   });
 
   it('writes PATTY_PROFILE into the entry and signs in as that profile when one is chosen', async () => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     const signIn = vi.fn(async () => undefined);
 
-    await runGuidedSetup('claude-code', async () => EXIT_OK, signIn, 'work');
+    await runGuidedConfigSetup('claude-code', async () => EXIT_OK, signIn, 'work');
 
     expect(JSON.parse(readFileSync(claudeCodeConfig(), 'utf8'))).toEqual({
       mcpServers: { patty: { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work' } } },
@@ -212,9 +232,9 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
   });
 
   it('puts the profile in the VS Code entry and in the Codex snippet too', async () => {
-    const { runGuidedSetup, out } = await loadWithHome();
+    const { runGuidedConfigSetup, out } = await loadWithHome();
 
-    await runGuidedSetup(
+    await runGuidedConfigSetup(
       'copilot',
       async () => EXIT_OK,
       async () => undefined,
@@ -224,7 +244,7 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
       servers: { patty: { ...VSCODE_ENTRY, env: { PATTY_PROFILE: 'work' } } },
     });
 
-    await runGuidedSetup(
+    await runGuidedConfigSetup(
       'codex',
       async () => EXIT_OK,
       async () => undefined,
@@ -234,8 +254,8 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
   });
 
   it('writes no env at all for the default profile', async () => {
-    const { runGuidedSetup } = await loadWithHome();
-    await runGuidedSetup(
+    const { runGuidedConfigSetup } = await loadWithHome();
+    await runGuidedConfigSetup(
       'claude-code',
       async () => EXIT_OK,
       async () => undefined,
@@ -244,9 +264,9 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
   });
 
   it('does not offer a sign-in when the claim failed', async () => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     const signIn = vi.fn(async () => undefined);
-    expect(await runGuidedSetup('claude-code', async () => EXIT_FAILURE, signIn)).toBe(1);
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_FAILURE, signIn)).toBe(1);
     expect(signIn).not.toHaveBeenCalled();
   });
 
@@ -254,9 +274,9 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
     [undefined, 0],
     ['no-such-tool', 1],
   ] as const)('does not offer a sign-in for help or an unknown tool (%s)', async (tool, exitCode) => {
-    const { runGuidedSetup } = await loadWithHome();
+    const { runGuidedConfigSetup } = await loadWithHome();
     const signIn = vi.fn(async () => undefined);
-    expect(await runGuidedSetup(tool, async () => EXIT_OK, signIn)).toBe(exitCode);
+    expect(await runGuidedConfigSetup(tool, async () => EXIT_OK, signIn)).toBe(exitCode);
     expect(signIn).not.toHaveBeenCalled();
   });
 
@@ -268,7 +288,7 @@ describe('runGuidedSetup — the sign-in step (ADR-034 §5.3)', () => {
   });
 });
 
-describe('runGuidedSetup — a client config that cannot be read or written', () => {
+describe('runGuidedSetup --config — a client config that cannot be read or written', () => {
   let originalCwd = '';
   let homeDir = '';
 
@@ -289,10 +309,10 @@ describe('runGuidedSetup — a client config that cannot be read or written', ()
     const exit = vi.spyOn(process, 'exit');
     const configPath = join(homeDir, '.claude', 'mcp.json');
     mkdirSync(configPath, { recursive: true }); // a directory where the file should be: reading it fails (EISDIR)
-    const { runGuidedSetup, out, err } = await importSetup();
+    const { runGuidedConfigSetup, out, err } = await importSetup();
     const signIn = vi.fn(async () => undefined);
 
-    expect(await runGuidedSetup('claude-code', async () => EXIT_OK, signIn)).toBe(1);
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_OK, signIn)).toBe(1);
 
     expect(err).toHaveLength(1);
     expect(err[0]).toMatch(/^patty setup: failed to read .*mcp\.json: EISDIR:/);
@@ -324,7 +344,7 @@ describe('runSetup — help and an unknown tool', () => {
   });
 });
 
-describe('runGuidedSetup — everything a successful setup prints, in order', () => {
+describe('runGuidedSetup --config — everything a successful setup prints, in order', () => {
   let originalCwd = '';
   let homeDir = '';
 
@@ -343,9 +363,9 @@ describe('runGuidedSetup — everything a successful setup prints, in order', ()
     vi.resetModules();
     vi.doMock('node:os', () => ({ homedir: () => homeDir }));
     const log = vi.spyOn(console, 'log');
-    const { runGuidedSetup, out, err } = await importSetup();
+    const { runGuidedConfigSetup, out, err } = await importSetup();
 
-    expect(await runGuidedSetup('claude-code', async () => EXIT_OK)).toBe(0);
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_OK)).toBe(0);
 
     expect(out).toEqual([
       'Setting up PATTY MCP for Claude Code (CLI)...',
@@ -367,9 +387,9 @@ describe('runGuidedSetup — everything a successful setup prints, in order', ()
     vi.doMock('node:os', () => ({ homedir: () => homeDir }));
     mkdirSync(join(homeDir, '.claude'), { recursive: true });
     writeFileSync(join(homeDir, '.claude', 'mcp.json'), '[]', 'utf8');
-    const { runGuidedSetup, out, err } = await importSetup();
+    const { runGuidedConfigSetup, out, err } = await importSetup();
 
-    expect(await runGuidedSetup('claude-code', async () => EXIT_OK)).toBe(0);
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_OK)).toBe(0);
 
     expect(err).toEqual([expect.stringMatching(/mcp\.json does not contain a JSON object at the root/)]);
     expect(out).toHaveLength(6);
@@ -383,9 +403,9 @@ describe('runGuidedSetup — everything a successful setup prints, in order', ()
     mkdirSync(join(homeDir, '.claude'), { recursive: true });
     writeFileSync(join(homeDir, '.claude', 'mcp.json'), '[]', 'utf8');
     mkdirSync(join(homeDir, '.claude', 'skills', 'patty-dashboard', 'SKILL.md'), { recursive: true });
-    const { runGuidedSetup, out, err } = await importSetup();
+    const { runGuidedConfigSetup, out, err } = await importSetup();
 
-    expect(await runGuidedSetup('claude-code', async () => EXIT_OK)).toBe(EXIT_FAILURE);
+    expect(await runGuidedConfigSetup('claude-code', async () => EXIT_OK)).toBe(EXIT_FAILURE);
 
     expect(err[0]).toMatch(/mcp\.json does not contain a JSON object at the root/);
     expect(err[1]).toMatch(/failed to read .*SKILL\.md/);
