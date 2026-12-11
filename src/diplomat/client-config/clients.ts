@@ -3,19 +3,29 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { err, ok, Result } from 'neverthrow';
 import * as R from 'remeda';
-import type { ClientConfig, ClientConfigs, ClientSetupReport } from '../../controllers/deps.js';
+import type { ClientConfig, ClientConfigs, ClientPlugin, ClientSetupReport } from '../../controllers/deps.js';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../models/auth/sign-in.js';
 import {
   clientConfigFailures,
   INVALID_ROOT_MESSAGE,
   LEFT_UNCHANGED,
+  FindingState,
+  LeftoverKind,
+  RemovalState,
+  serverEntryLines,
   type ClientConfigFailure,
+  type Leftover,
+  type LeftoverFinding,
+  type LeftoverRemoval,
+  type PluginInstall,
+  type RemovalResult,
 } from '../../models/client-config.js';
 import { DEMO_SERVER_NAME } from '../../models/demo/core.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
 import { EnvKey, ServersKey } from '../../wire/out/client-config.js';
 import { readText, writeText } from './fs.js';
-import { installSkills, removeSkills } from './skills.js';
+import { CLAUDE_CODE_PLUGIN, CODEX_PLUGIN, COPILOT_PLUGIN, VSCODE_PLUGIN } from './plugin.js';
+import { findOwnSkills, installSkills, removeSkills } from './skills.js';
 import {
   detectLayout,
   layoutRefusal,
@@ -27,6 +37,7 @@ import {
   type JsoncDocument,
 } from './jsonc.js';
 import {
+  isPattyOwnEntry,
   mergeMcpServersKey,
   mergeServersKey,
   OPENCODE_ENTRY,
@@ -139,10 +150,11 @@ const nothingToRemove = (reason: string): ConfigReport => ok({ warnings: [], lin
 const demoRemoval = {
   noFile: (configPath: string): ConfigReport =>
     nothingToRemove(`No demo entry to remove: ${configPath} does not exist`),
-  noEntry: (configPath: string): ConfigReport => nothingToRemove(`No ${DEMO_SERVER_NAME} entry in ${configPath}`),
+  noEntry: (configPath: string): ConfigReport =>
+    ok({ warnings: [], lines: [serverEntryLines.absent(DEMO_SERVER_NAME, configPath)] }),
   removed: (configPath: string, next: string): ClientSetupReport => ({
     warnings: [],
-    lines: [`  Removed ${DEMO_SERVER_NAME} from ${configPath}`, next],
+    lines: [serverEntryLines.removed(DEMO_SERVER_NAME, configPath), next],
   }),
 };
 
@@ -157,6 +169,59 @@ const removeDemoEntry = (configPath: string, key: ServersKey, next: string): Con
   });
 };
 
+// ---------------------------------------------------------------------------
+// What a plugin would duplicate: PATTY's own entry and skill pointers
+// ---------------------------------------------------------------------------
+
+const serverEntry = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> => ({
+  kind: LeftoverKind.enum.server_entry,
+  path,
+  state,
+});
+
+type OwnEntry = { path: string; key: ServersKey; entry: Record<string, unknown> };
+
+/** `null` when the file holds no PATTY entry. */
+const entryState = (config: Record<string, unknown>, { key, entry }: OwnEntry): FindingState | null => {
+  const servers = resolveConfigObject(config[key]);
+  if (servers === null || !(SERVER_NAME in servers)) return null;
+  return isPattyOwnEntry(servers[SERVER_NAME], entry, EnvKey.enum.env)
+    ? FindingState.enum.own
+    : FindingState.enum.not_own;
+};
+
+const ignoreUnusable: WhenUnusable = () => ok({ config: {}, warnings: [] });
+
+const findEntry = (own: OwnEntry): readonly LeftoverFinding[] => {
+  const state = readJsonOrEmpty(own.path, ignoreUnusable)
+    .map(({ config }) => entryState(config, own))
+    .unwrapOr(null);
+  return state === null ? [] : [serverEntry(own.path, state)];
+};
+
+const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure> => {
+  if (!existsSync(own.path)) return ok(serverEntry(own.path, RemovalState.enum.absent));
+  return readJsonOrEmpty(own.path, refuseUnusable).andThen(({ config }) => {
+    const state = entryState(config, own);
+    if (state === null) return ok(serverEntry(own.path, RemovalState.enum.absent));
+    if (state === FindingState.enum.not_own) return ok(serverEntry(own.path, RemovalState.enum.not_own));
+    return writeJson(own.path, withoutServer(config, own.key, SERVER_NAME) ?? config).map(() =>
+      serverEntry(own.path, RemovalState.enum.removed),
+    );
+  });
+};
+
+const noSkills = (): RemovalResult => ok([]);
+
+const filePlugin = (install: PluginInstall, own: () => OwnEntry, skillsRoot?: () => string): ClientPlugin => ({
+  install,
+  findLeftovers: () => [...findEntry(own()), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
+  removeLeftovers: () =>
+    removeEntry(own()).andThen((entry) =>
+      (skillsRoot ? removeSkills(skillsRoot()) : noSkills()).map((skills) => [entry, ...skills]),
+    ),
+});
+
 type FileClient = {
   label: string;
   path: () => string;
@@ -164,6 +229,7 @@ type FileClient = {
   entry: Record<string, unknown>;
   next: string;
   skillsRoot?: () => string;
+  plugin?: PluginInstall;
 };
 
 const MERGE_BY_KEY = {
@@ -171,7 +237,7 @@ const MERGE_BY_KEY = {
   [ServersKey.enum.servers]: mergeServersKey,
 } as const satisfies Record<ServersKey, typeof mergeMcpServersKey>;
 
-const fileClient = ({ label, path, key, entry, next, skillsRoot }: FileClient): ClientConfig => ({
+const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin }: FileClient): ClientConfig => ({
   label,
   run: (profile) => writeEntry(path(), MERGE_BY_KEY[key], withProfile(entry, profile, EnvKey.enum.env), next),
   addDemo: (databasePath) =>
@@ -186,6 +252,7 @@ const fileClient = ({ label, path, key, entry, next, skillsRoot }: FileClient): 
   ...(skillsRoot && {
     skills: { install: () => installSkills(skillsRoot()), remove: () => removeSkills(skillsRoot()) },
   }),
+  ...(plugin && { plugin: filePlugin(plugin, () => ({ path: path(), key, entry }), skillsRoot) }),
 });
 
 type JsoncClient = {
@@ -252,8 +319,35 @@ const setupCodex = (profile: string): ConfigReport =>
     lines: [codexSnippet(SERVER_NAME, profile === DEFAULT_PROFILE ? null : { [PROFILE_ENV_VAR]: profile })],
   });
 
+/** Codex keeps its servers in TOML, which setup never writes: an entry found there is the person's, never removed. */
+const codexConfigPath = (): string => join(process.env['CODEX_HOME'] ?? join(home, '.codex'), 'config.toml');
+
+const CODEX_SERVER_TABLE = `[mcp_servers.${SERVER_NAME}]`;
+
+const hasCodexEntry = (path: string): boolean =>
+  existsSync(path) &&
+  readText(path)
+    .map((text) => text.split(/\r?\n/).some((line) => line.trim() === CODEX_SERVER_TABLE))
+    .unwrapOr(false);
+
+const codexEntryState = (path: string): RemovalState =>
+  hasCodexEntry(path) ? RemovalState.enum.not_own : RemovalState.enum.absent;
+
+const codexPlugin: ClientPlugin = {
+  install: CODEX_PLUGIN,
+  findLeftovers: () => {
+    const path = codexConfigPath();
+    return hasCodexEntry(path) ? [serverEntry(path, FindingState.enum.not_own)] : [];
+  },
+  removeLeftovers: () => {
+    const path = codexConfigPath();
+    return ok([serverEntry(path, codexEntryState(path))]);
+  },
+};
+
 const codex: ClientConfig = {
   label: 'OpenAI Codex',
+  plugin: codexPlugin,
   run: setupCodex,
   addDemo: (databasePath) =>
     ok({
@@ -275,6 +369,7 @@ const claudeCode = fileClient({
   entry: STDIO_ENTRY,
   next: '  Verify with: claude mcp list',
   skillsRoot: () => join(home, '.claude', 'skills'),
+  plugin: CLAUDE_CODE_PLUGIN,
 });
 const claudeDesktop = fileClient({
   label: 'Claude Desktop',
@@ -283,13 +378,17 @@ const claudeDesktop = fileClient({
   entry: STDIO_ENTRY,
   next: '  Fully quit and reopen Claude Desktop to apply.',
 });
-const copilot = fileClient({
-  label: 'VS Code / GitHub Copilot',
+
+/** Copilot and VS Code share the workspace's `.vscode/mcp.json` for `--config`; each installs its plugin its own
+ *  way. */
+const VSCODE_CONFIG = {
   path: () => join(process.cwd(), '.vscode', 'mcp.json'),
   key: ServersKey.enum.servers,
   entry: VSCODE_ENTRY,
   next: '  Reload VS Code window (Cmd/Ctrl+Shift+P → "Developer: Reload Window") to apply.',
-});
+} as const;
+const copilot = fileClient({ label: 'GitHub Copilot CLI', ...VSCODE_CONFIG, plugin: COPILOT_PLUGIN });
+const vscode = fileClient({ label: 'VS Code', ...VSCODE_CONFIG, plugin: VSCODE_PLUGIN });
 const antigravity = fileClient({
   label: 'Google Antigravity',
   path: () => join(home, '.gemini', 'config', 'mcp_config.json'),
@@ -321,7 +420,7 @@ const TOOLS: Readonly<Record<string, ClientConfig>> = {
   'claude-code': claudeCode,
   'claude-desktop': claudeDesktop,
   copilot,
-  vscode: copilot,
+  vscode,
   antigravity,
   codex,
   opencode: openCode,

@@ -2,10 +2,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { installSkills, removeSkills, SKILLS_ROOT } from '../../../../src/diplomat/client-config/skills.js';
-import { runSkillsRemoval } from '../../../../src/diplomat/cli/commands/setup.js';
+import {
+  findOwnSkills,
+  installSkills,
+  removeSkills,
+  SKILLS_ROOT,
+} from '../../../../src/diplomat/client-config/skills.js';
+import { runSkillsRemoval, SETUP_MESSAGES } from '../../../../src/diplomat/cli/commands/setup.js';
 import { clientConfigs } from '../../../../src/diplomat/client-config/clients.js';
-import { leftUnchangedNotOwn, SKILL_POINTER_MARKER } from '../../../../src/models/client-config.js';
+import {
+  FindingState,
+  LeftoverKind,
+  leftUnchangedNotOwn,
+  SKILL_POINTER_MARKER,
+} from '../../../../src/models/client-config.js';
 import { SetupOptionsSchema } from '../../../../src/wire/in/cli.js';
 
 const packaged = (name: string) => readFileSync(join(SKILLS_ROOT, name, 'SKILL.md'), 'utf8');
@@ -81,23 +91,37 @@ describe('installing and removing the pointer skills', () => {
     installSkills(root)._unsafeUnwrap();
     writeFileSync(skillFile('patty-tour'), 'edited by the person');
 
-    const report = removeSkills(root)._unsafeUnwrap();
+    const removals = removeSkills(root)._unsafeUnwrap();
 
     expect(existsSync(skillFile('patty-dashboard'))).toBe(false);
     expect(existsSync(join(root, 'patty-dashboard'))).toBe(false);
     expect(readFileSync(skillFile('patty-tour'), 'utf8')).toBe('edited by the person');
     expect(readFileSync(join(root, 'other-skill', 'SKILL.md'), 'utf8')).toBe('someone else');
-    expect(report.lines).toEqual([
+    expect(removals.map(SETUP_MESSAGES.removal)).toEqual([
       `  Removed skill: ${skillFile('patty-dashboard')}`,
       leftUnchangedNotOwn(skillFile('patty-tour')),
     ]);
   });
 
   it('says there is nothing to remove when nothing was installed', () => {
-    expect(removeSkills(root)._unsafeUnwrap().lines).toEqual([
+    expect(removeSkills(root)._unsafeUnwrap().map(SETUP_MESSAGES.removal)).toEqual([
       `  No skill to remove: ${skillFile('patty-dashboard')} does not exist`,
       `  No skill to remove: ${skillFile('patty-tour')} does not exist`,
     ]);
+  });
+
+  it('finds only PATTY’s own pointers still installed, never a person’s file', () => {
+    expect(findOwnSkills(root)).toEqual([]);
+    installSkills(root)._unsafeUnwrap();
+    writeFileSync(skillFile('patty-tour'), 'edited by the person');
+    expect(findOwnSkills(root)).toEqual([
+      { kind: LeftoverKind.enum.skill_pointer, path: skillFile('patty-dashboard'), state: FindingState.enum.own },
+    ]);
+  });
+
+  it('does not report a pointer it cannot read', () => {
+    mkdirSync(skillFile('patty-dashboard'), { recursive: true });
+    expect(findOwnSkills(root)).toEqual([]);
   });
 
   it('keeps a folder that holds something else of the person’s', () => {
@@ -146,5 +170,7 @@ describe('setup --remove-skills', () => {
     expect(SetupOptionsSchema.parse({ 'remove-skills': true }).removeSkills).toBe(true);
     expect(SetupOptionsSchema.safeParse({ 'remove-skills': true, 'remove-demo': true }).success).toBe(false);
     expect(SetupOptionsSchema.safeParse({ 'remove-skills': true, username: 'ana' }).success).toBe(false);
+    expect(SetupOptionsSchema.safeParse({ 'remove-skills': true, 'remove-config': true }).success).toBe(false);
+    expect(SetupOptionsSchema.safeParse({ 'remove-skills': true, config: true }).success).toBe(false);
   });
 });

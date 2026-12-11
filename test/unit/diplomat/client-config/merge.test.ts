@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EnvKey } from '../../../../src/wire/out/client-config.js';
 import { DEMO_ENV_ON, DEMO_ENV_VAR, DEMO_PORT, DEMO_SERVER_NAME } from '../../../../src/models/demo/core.js';
 import {
+  isPattyOwnEntry,
   mergeMcpServersKey,
   mergeServersKey,
   OPENCODE_ENTRY,
@@ -181,5 +182,31 @@ describe('the environment key', () => {
     expect(withDemo(OPENCODE_ENTRY, '/d.db', EnvKey.enum.environment)).toMatchObject({
       environment: { DB_PATH: '/d.db', PORT: String(DEMO_PORT), [DEMO_ENV_VAR]: DEMO_ENV_ON },
     });
+  });
+});
+
+describe('isPattyOwnEntry', () => {
+  it('is the entry setup writes, with no env or only the profile', () => {
+    expect(isPattyOwnEntry(STDIO_ENTRY, STDIO_ENTRY, EnvKey.enum.env)).toBe(true);
+    expect(isPattyOwnEntry({ ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work' } }, STDIO_ENTRY, EnvKey.enum.env)).toBe(
+      true,
+    );
+    expect(isPattyOwnEntry(VSCODE_ENTRY, VSCODE_ENTRY, EnvKey.enum.env)).toBe(true);
+  });
+
+  it('is not an entry the person changed or wrote', () => {
+    const notOwn = [
+      { ...STDIO_ENTRY, env: { PATTY_TOKEN: 'ptk_x' } },
+      { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work', PORT: '1' } },
+      { ...STDIO_ENTRY, env: 'work' },
+      { ...STDIO_ENTRY, args: ['-y', '@rfc0/patty@1.0.0'] },
+      { type: 'http', url: 'http://127.0.0.1:3001/mcp' },
+      STDIO_ENTRY, // the Claude shape where VS Code's is expected
+      'patty',
+      null,
+    ];
+    notOwn.forEach((entry) =>
+      expect(isPattyOwnEntry(entry, entry === STDIO_ENTRY ? VSCODE_ENTRY : STDIO_ENTRY, EnvKey.enum.env)).toBe(false),
+    );
   });
 });

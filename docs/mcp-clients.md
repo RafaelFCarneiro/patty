@@ -6,9 +6,41 @@ Alongside that, the **HTTP sidecar** (`/api` + `/ui` dashboards) starts automati
 
 ---
 
-## One-command setup
+## Install as a plugin
 
-The `setup` subcommand writes the correct config for your agent automatically. It merges idempotently — safe to re-run, existing keys are preserved.
+Claude Code, GitHub Copilot CLI, VS Code and Codex install PATTY as a **plugin** from the PATTY marketplace,
+[`RafaelFCarneiro/patty-marketplace`](https://github.com/RafaelFCarneiro/patty-marketplace) (marketplace `patty`,
+plugin `patty`, install id `patty@patty`). The plugin carries the `patty` MCP server (`npx -y @rfc0/patty@latest`, so
+sign-in, key and data are the same as a config entry's) and the two pointer skills. The client installs, updates and
+removes it. `setup` prints the commands for your client and writes nothing:
+
+```bash
+npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex>
+```
+
+| Client | Commands |
+|---|---|
+| Claude Code | `claude plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `claude plugin install patty@patty` |
+| GitHub Copilot CLI | `copilot plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `copilot plugin install patty@patty` |
+| VS Code | open `vscode://chat-plugin/install?source=RafaelFCarneiro%2Fpatty-marketplace&plugin=patty` (it asks to confirm) |
+| OpenAI Codex | `codex plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `codex plugin add patty@patty` |
+
+In Claude Code a plugin's server and skills are namespaced under the plugin, so a tool permission rule written for the
+old `patty` config entry needs the plugin's name.
+
+**One copy only.** If the client still has PATTY's own config entry or skill pointers from an earlier `setup`, the
+output says so: the client would run PATTY twice and show every tool twice. `setup <client> --remove-config` takes out
+only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`, or only `PATTY_PROFILE`) and the
+pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
+command, Codex's `config.toml`) is reported and left for you to remove.
+
+**Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
+`--profile` needs `--config`, since a profile lives in the entry's `env`.
+
+## Config files
+
+`setup` writes or merges the client's config file for the clients without a plugin, and for a plugin client with
+`--config`. It merges idempotently: safe to re-run, existing keys are preserved.
 
 ```bash
 npx @rfc0/patty@latest setup <tool>
@@ -16,12 +48,15 @@ npx @rfc0/patty@latest setup <tool>
 
 | Tool argument | Client | Config file written |
 |---|---|---|
-| `claude-code` | Claude Code CLI | `~/.claude/mcp.json` |
 | `claude-desktop` | Claude Desktop | OS-specific path (see below) |
-| `copilot` or `vscode` | VS Code / GitHub Copilot | `.vscode/mcp.json` in current directory |
 | `antigravity` | Google Antigravity (2.0, CLI, IDE) | `~/.gemini/config/mcp_config.json` |
-| `codex` | OpenAI Codex | prints the snippet to paste manually |
 | `opencode` | OpenCode | `~/.config/opencode/opencode.jsonc` (under `$XDG_CONFIG_HOME` when set to an absolute path) if it exists, else `opencode.json` (created if neither does) |
+| `claude-code --config` | Claude Code CLI | `~/.claude/mcp.json`, and the skill pointers in `~/.claude/skills` |
+| `copilot --config`, `vscode --config` | GitHub Copilot CLI, VS Code | `.vscode/mcp.json` in current directory |
+| `codex --config` | OpenAI Codex | prints the snippet to paste manually |
+
+Claude Desktop's chat doesn't run a plugin's local MCP server, OpenCode has no plugin format, and Antigravity's
+marketplace command takes only its official catalog, so those three stay on config files.
 
 Run without arguments for usage and paths:
 
@@ -109,8 +144,8 @@ claude mcp add patty -- npx -y @rfc0/patty@latest
 
 Or edit `~/.claude/mcp.json` directly with the same `command`/`args` shape as VS Code above.
 
-`npx @rfc0/patty@latest setup claude-code` also installs two short skills, `~/.claude/skills/patty-dashboard/` and
-`~/.claude/skills/patty-tour/`. Each is a pointer: it tells Claude to call `get_dashboard_guide` or
+`npx @rfc0/patty@latest setup claude-code --config` also installs two short skills, `~/.claude/skills/patty-dashboard/`
+and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a pointer: it tells Claude to call `get_dashboard_guide` or
 `get_workflow({ name: "tour" })`, so the guide always matches the server. A file is written only when absent or when it
 is PATTY's own earlier copy (it carries a `patty:skill-pointer` marker); one of yours is left alone.
 `npx @rfc0/patty@latest setup claude-code --remove-skills` takes out only PATTY's own files and leaves the MCP entry.
@@ -328,7 +363,7 @@ configuration entirely.
 If a client cannot send a custom header at all, connect it over stdio instead (the npm sections above): stdio signs in through
 the browser (or with `PATTY_TOKEN`) rather than with a header.
 
-The `npx @rfc0/patty@latest setup <tool>` command writes stdio configs only; for the container, edit the config by hand as above.
+The `npx @rfc0/patty@latest setup <tool>` command installs the stdio plugin or writes stdio configs only; for the container, edit the config by hand as above.
 
 ---
 
