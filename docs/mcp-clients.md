@@ -30,9 +30,10 @@ old `patty` config entry needs the plugin's name.
 
 **One copy only.** If the client still has PATTY's own config entry or skill pointers from an earlier `setup`, the
 output says so: the client would run PATTY twice and show every tool twice. `setup <client> --remove-config` takes out
-only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`, or only `PATTY_PROFILE`) and the
-pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
-command, Codex's `config.toml`) is reported and left for you to remove.
+only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`, or only a valid `PATTY_PROFILE`) and
+the pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
+command, any entry in Codex's `config.toml` or Copilot CLI's `~/.copilot/mcp-config.json`) is reported and left for
+you to remove.
 
 **Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
 `--profile` needs `--config`, since a profile lives in the entry's `env`.

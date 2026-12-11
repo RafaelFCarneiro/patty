@@ -1,5 +1,5 @@
 import * as R from 'remeda';
-import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../models/auth/sign-in.js';
+import { DEFAULT_PROFILE, PROFILE_ENV_VAR, ProfileSchema } from '../../models/auth/sign-in.js';
 import { DEMO_ENV_ON, DEMO_ENV_VAR, DEMO_PORT } from '../../models/demo/core.js';
 import { SERVER_NAME } from '../../models/client-config.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
@@ -92,11 +92,17 @@ export const withoutServer = (
   return { ...existing, [key]: rest };
 };
 
-/** An environment setup could have written: none, or only the profile (`--profile`). */
+const isSetupProfile = (value: unknown): boolean => ProfileSchema.safeParse(value).data === value;
+
+/** An environment setup could have written: none, or only a profile `--profile` accepts. */
 const isSetupEnvironment = (env: unknown): boolean => {
   if (env === undefined) return true;
   const variables = resolveConfigObject(env);
-  return variables !== null && R.isDeepEqual(Object.keys(variables), [PROFILE_ENV_VAR]);
+  return (
+    variables !== null &&
+    R.isDeepEqual(Object.keys(variables), [PROFILE_ENV_VAR]) &&
+    isSetupProfile(variables[PROFILE_ENV_VAR])
+  );
 };
 
 /** Whether a server entry is the one setup writes for this client — PATTY's own, so a removal may take it out. */

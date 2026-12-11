@@ -321,7 +321,7 @@ const setupCodex = (profile: string): ConfigReport =>
     lines: [codexSnippet(SERVER_NAME, profile === DEFAULT_PROFILE ? null : { [PROFILE_ENV_VAR]: profile })],
   });
 
-/** Codex keeps its servers in TOML, which setup never writes: an entry found there is the person's, never removed. */
+/** Codex keeps its servers in TOML, which setup never writes. */
 const CODEX_SERVERS_KEY = 'mcp_servers';
 
 const codexConfigPath = (): string => join(process.env['CODEX_HOME'] ?? join(home, '.codex'), 'config.toml');
@@ -336,24 +336,29 @@ const hasCodexServer = (text: string): boolean =>
     )
     .unwrapOr(false);
 
-const findCodexEntry = (): readonly LeftoverFinding[] => {
-  const path = codexConfigPath();
-  const isPresent = existsSync(path) && readText(path).map(hasCodexServer).unwrapOr(false);
-  return isPresent ? [serverEntry(path, FindingState.enum.not_own)] : [];
+/** A file setup never writes: a PATTY entry there is the person's, reported and never removed. */
+const foreignPlugin = (install: PluginInstall, path: () => string, hasServer: (path: string) => boolean) => {
+  const isPresent = (at: string): boolean => existsSync(at) && hasServer(at);
+  return {
+    install,
+    findLeftovers: () => (isPresent(path()) ? [serverEntry(path(), FindingState.enum.not_own)] : []),
+    removeLeftovers: () =>
+      ok([serverEntry(path(), isPresent(path()) ? RemovalState.enum.not_own : RemovalState.enum.absent)]),
+  } satisfies ClientPlugin;
 };
 
-const codexPlugin: ClientPlugin = {
-  install: CODEX_PLUGIN,
-  findLeftovers: findCodexEntry,
-  removeLeftovers: () => {
-    const [found] = findCodexEntry();
-    return ok([
-      found
-        ? serverEntry(found.path, RemovalState.enum.not_own)
-        : serverEntry(codexConfigPath(), RemovalState.enum.absent),
-    ]);
-  },
-};
+const codexPlugin = foreignPlugin(CODEX_PLUGIN, codexConfigPath, (path) =>
+  readText(path).map(hasCodexServer).unwrapOr(false),
+);
+
+/** Copilot CLI reads its own servers file, not the `.vscode/mcp.json` that `--config` writes. */
+const copilotConfigPath = (): string => join(process.env['COPILOT_HOME'] ?? join(home, '.copilot'), 'mcp-config.json');
+
+const copilotPlugin = foreignPlugin(COPILOT_PLUGIN, copilotConfigPath, (path) =>
+  readEditableDocument(path)
+    .map(({ root }) => resolveConfigObject(root[ServersKey.enum.mcpServers])?.[SERVER_NAME] !== undefined)
+    .unwrapOr(false),
+);
 
 const codex: UnnamedClient = {
   label: 'OpenAI Codex',
@@ -397,7 +402,10 @@ const VSCODE_CONFIG = {
   entry: VSCODE_ENTRY,
   next: '  Reload VS Code window (Cmd/Ctrl+Shift+P → "Developer: Reload Window") to apply.',
 } as const;
-const copilot = fileClient({ label: 'GitHub Copilot CLI', ...VSCODE_CONFIG, plugin: COPILOT_PLUGIN });
+const copilot: UnnamedClient = {
+  ...fileClient({ label: 'GitHub Copilot CLI', ...VSCODE_CONFIG }),
+  plugin: copilotPlugin,
+};
 const vscode = fileClient({ label: 'VS Code', ...VSCODE_CONFIG, plugin: VSCODE_PLUGIN });
 const antigravity = fileClient({
   label: 'Google Antigravity',
