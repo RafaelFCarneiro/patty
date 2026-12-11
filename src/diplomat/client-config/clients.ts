@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { err, ok, Result } from 'neverthrow';
 import * as R from 'remeda';
+import { parse as parseTomlText } from 'smol-toml';
 import type { ClientConfig, ClientConfigs, ClientPlugin, ClientSetupReport } from '../../controllers/deps.js';
 import { DEFAULT_PROFILE, PROFILE_ENV_VAR } from '../../models/auth/sign-in.js';
 import {
@@ -31,8 +32,9 @@ import { findOwnSkills, installSkills, removeSkills } from './skills.js';
 import {
   detectLayout,
   layoutRefusal,
-  OPENCODE_UNUSABLE_MESSAGE,
+  UNUSABLE_JSONC_MESSAGE,
   parseDocument,
+  withoutPathText,
   withoutServerText,
   withFinalNewline,
   withServerText,
@@ -92,18 +94,20 @@ const writeJson = (path: string, data: unknown): Result<void, ClientConfigFailur
 
 /** Reads an OpenCode config (JSON or JSONC) for editing: a missing or empty file is an empty document, and one that
  *  cannot be edited without damage — unparsable, a non-object root, a V1 layout — is refused, never replaced. */
-const readJsoncDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> => {
-  const refuse = (reason: string) => err(clientConfigFailures.readFailed(path, reason));
-  const content = existsSync(path) ? readText(path) : ok('');
-  return content
+/** A JSON or JSONC file to edit in place; one that cannot be edited without damage is refused, never replaced. */
+const readEditableDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> =>
+  (existsSync(path) ? readText(path) : ok(''))
     .mapErr((cause) => clientConfigFailures.readFailed(path, cause))
     .andThen((text) => {
       const document = parseDocument(text);
-      if (document === null) return refuse(OPENCODE_UNUSABLE_MESSAGE);
-      const refusal = layoutRefusal(detectLayout(document.root));
-      return refusal === null ? ok(document) : refuse(refusal);
+      return document === null ? err(clientConfigFailures.readFailed(path, UNUSABLE_JSONC_MESSAGE)) : ok(document);
     });
-};
+
+const readJsoncDocument = (path: string): Result<JsoncDocument, ClientConfigFailure> =>
+  readEditableDocument(path).andThen((document) => {
+    const refusal = layoutRefusal(detectLayout(document.root));
+    return refusal === null ? ok(document) : err(clientConfigFailures.readFailed(path, refusal));
+  });
 
 const writeJsonc = (path: string, text: string): Result<void, ClientConfigFailure> =>
   writeText(path, withFinalNewline(text)).mapErr((cause) => clientConfigFailures.writeFailed(path, cause));
@@ -187,22 +191,22 @@ const entryState = (config: Record<string, unknown>, { key, entry }: OwnEntry): 
     : FindingState.enum.not_own;
 };
 
-const ignoreUnusable: WhenUnusable = () => ok({ config: {}, warnings: [] });
-
+/** Read as JSONC: VS Code's file may hold comments and trailing commas. */
 const findEntry = (own: OwnEntry): readonly LeftoverFinding[] => {
-  const state = readJsonOrEmpty(own.path, ignoreUnusable)
-    .map(({ config }) => entryState(config, own))
+  const state = readEditableDocument(own.path)
+    .map(({ root }) => entryState(root, own))
     .unwrapOr(null);
   return state === null ? [] : [serverEntry(own.path, state)];
 };
 
+/** Edited in place, so the person's comments and formatting stay. */
 const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure> => {
   if (!existsSync(own.path)) return ok(serverEntry(own.path, RemovalState.enum.absent));
-  return readJsonOrEmpty(own.path, refuseUnusable).andThen(({ config }) => {
-    const state = entryState(config, own);
+  return readEditableDocument(own.path).andThen(({ text, root }) => {
+    const state = entryState(root, own);
     if (state === null) return ok(serverEntry(own.path, RemovalState.enum.absent));
     if (state === FindingState.enum.not_own) return ok(serverEntry(own.path, RemovalState.enum.not_own));
-    return writeJson(own.path, withoutServer(config, own.key, SERVER_NAME) ?? config).map(() =>
+    return writeJsonc(own.path, withoutPathText(text, [own.key, SERVER_NAME])).map(() =>
       serverEntry(own.path, RemovalState.enum.removed),
     );
   });
@@ -318,21 +322,23 @@ const setupCodex = (profile: string): ConfigReport =>
   });
 
 /** Codex keeps its servers in TOML, which setup never writes: an entry found there is the person's, never removed. */
+const CODEX_SERVERS_KEY = 'mcp_servers';
+
 const codexConfigPath = (): string => join(process.env['CODEX_HOME'] ?? join(home, '.codex'), 'config.toml');
 
-/** The server's table or one of its sub-tables (`.env`), bare or quoted, with an optional trailing comment. */
-const CODEX_SERVER_TABLE = new RegExp(
-  `^\\s*\\[\\s*mcp_servers\\.(${SERVER_NAME}|"${SERVER_NAME}")(\\.[^\\]]*)?\\s*\\]\\s*(#.*)?$`,
-  'm',
-);
+const parseToml = Result.fromThrowable((text: string): unknown => parseTomlText(text), R.identity());
+
+const hasCodexServer = (text: string): boolean =>
+  parseToml(text)
+    .map(
+      (document) =>
+        resolveConfigObject(resolveConfigObject(document)?.[CODEX_SERVERS_KEY])?.[SERVER_NAME] !== undefined,
+    )
+    .unwrapOr(false);
 
 const findCodexEntry = (): readonly LeftoverFinding[] => {
   const path = codexConfigPath();
-  const isPresent =
-    existsSync(path) &&
-    readText(path)
-      .map((text) => CODEX_SERVER_TABLE.test(text))
-      .unwrapOr(false);
+  const isPresent = existsSync(path) && readText(path).map(hasCodexServer).unwrapOr(false);
   return isPresent ? [serverEntry(path, FindingState.enum.not_own)] : [];
 };
 
