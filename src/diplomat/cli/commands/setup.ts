@@ -134,7 +134,8 @@ Examples:
   ${NPX_COMMAND} setup antigravity
   ${NPX_COMMAND} setup opencode
 `.trimStart(),
-  unknownTool: (tool: string) => `${ERROR_PREFIX} unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
+  unknownTool: (tool: string) =>
+    `${ERROR_PREFIX} unknown tool "${tool}"\n\nRun without arguments to see available tools.`,
   settingUp: (label: string) => `Setting up ${PRODUCT_NAME} MCP for ${label}...`,
   settingUpDemo: (change: DemoEntryChange, label: string) =>
     `${change === DemoEntryChange.enum.add ? 'Adding' : 'Removing'} the ${DEMO_SERVER_NAME} MCP entry for ${label}...`,
