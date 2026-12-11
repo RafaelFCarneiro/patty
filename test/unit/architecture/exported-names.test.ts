@@ -52,13 +52,32 @@ const bindingNames = (name: ts.BindingName): string[] =>
 const isExported = (node: ts.Node): boolean =>
   ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 
-const exportedNames = (source: ts.SourceFile): string[] =>
-  source.statements.filter(isExported).flatMap((statement) => {
-    if (ts.isVariableStatement(statement)) {
-      return statement.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name));
-    }
-    return ts.isFunctionDeclaration(statement) && statement.name ? [statement.name.text] : [];
-  });
+const declaredNames = (statement: ts.Statement): string[] =>
+  ts.isVariableStatement(statement)
+    ? statement.declarationList.declarations.flatMap((declaration) => bindingNames(declaration.name))
+    : ts.isFunctionDeclaration(statement) && statement.name
+      ? [statement.name.text]
+      : [];
+
+const listedNames = (statement: ts.Statement, declared: Set<string>): string[] =>
+  ts.isExportDeclaration(statement) &&
+  !statement.isTypeOnly &&
+  !statement.moduleSpecifier &&
+  statement.exportClause &&
+  ts.isNamedExports(statement.exportClause)
+    ? statement.exportClause.elements
+        .filter((element) => !element.isTypeOnly && declared.has((element.propertyName ?? element.name).text))
+        .map((element) => element.name.text)
+    : [];
+
+const exportedNames = (source: ts.SourceFile): string[] => {
+  const declared = new Set(source.statements.flatMap(declaredNames));
+  return source.statements.flatMap((statement) =>
+    isExported(statement) ? declaredNames(statement) : listedNames(statement, declared),
+  );
+};
+
+const extract = (code: string): string[] => exportedNames(ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest));
 
 const toPosix = (path: string): string => path.split(sep).join('/');
 
@@ -127,6 +146,20 @@ describe('exported names', () => {
     expect(repeatsContext('src/controllers/status.ts', 'getStatuses')).toBe(true);
     expect(repeatsContext('src/controllers/statuses.ts', 'getStatus')).toBe(true);
     expect(repeatsContext('src/logic/category.ts', 'listCategories')).toBe(true);
+  });
+
+  it('collects declarations exported inline, destructured, or through an export list', () => {
+    expect(extract('export const a = 1; export function b() {}; export const { c, d: e } = f;')).toEqual([
+      'a',
+      'b',
+      'c',
+      'e',
+    ]);
+    expect(extract('const getStatuses = () => []; function g() {}; export { getStatuses, g as h };')).toEqual([
+      'getStatuses',
+      'h',
+    ]);
+    expect(extract("type T = 1; export type { T }; export { x } from './x'; const y = 1;")).toEqual([]);
   });
 
   it('reads the domain folder from a posix path', () => {
