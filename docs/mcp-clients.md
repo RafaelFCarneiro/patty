@@ -67,6 +67,21 @@ Run without arguments for usage and paths:
 npx @rfc0/patty@latest setup
 ```
 
+The first time, `setup` asks you to choose the owner's username and password (the password twice, never echoed; 12+
+characters) before it writes the config; afterwards it says who the owner is and carries on. Then it offers to
+**sign that client in now** (a browser approval). It is safe to re-run: it skips the login step once the owner is
+claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it
+stops with instructions *before* writing any config. Scripted installs:
+`printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --config --username me --password-stdin`.
+
+If the target config file exists but is empty/invalid (or has a non-object JSON root), `setup` recovers automatically
+by replacing that root with a valid object.
+
+> **Always use `@latest`.** `npx` with no version prefers an *installed* copy over the registry's, so a stale global
+> install can run an old build. Every command here is pinned; check for a stale global copy with
+> `npm ls -g @rfc0/patty`. An older build also refuses to run against a database a newer one has migrated, and says
+> how to update.
+
 ---
 
 ## Direct stdio (recommended — default)
