@@ -22,7 +22,9 @@ The operator guide is [`auth.md`](auth.md); the decision record is
 | SignInStore | `src/diplomat/auth/sign-in-store.ts` | The OS keychain entry `signin:<profile>:<dbId>` of a saved sign-in |
 | AuthHook | `src/diplomat/http/hooks/auth.ts` — `registerAuthHook` (decisions in `src/logic/auth/{origin,bearer,scope,token}.ts`) | The `onRequest` hook: the loopback Host/Origin guard (auth disabled), the public allowlist, credential precedence (bearer vs. cookie), session/token resolution, the CSRF check, the route-scope check, challenges and redirects |
 | Bearer | `src/diplomat/http/bearer.ts` | Builds the `WWW-Authenticate` response (`logic/auth/bearer.ts`'s `bearerChallenge`; only the origin is resolved at the edge) — shared by the hook and the MCP route |
-| AuthRoutes | `src/diplomat/http/routes/auth.ts` | `/ui/setup`, `/ui/login`, `/ui/logout`: form parsing, rate limiting, cookies |
+| AuthRoutes | `src/diplomat/http/routes/auth.ts` | `/ui/login`, `/ui/logout`: form parsing, rate limiting, cookies |
+| SetupRoutes | `src/diplomat/http/routes/setup.ts` (pages: `setup-pages.ts`, text: `setup-text.ts`, script: `ui/setup.js`) | `/ui/setup`: the typed-code form and the page the stdio process opens (diagram 2c); form parsing, rate limiting, cookies |
+| SetupPage | `src/composition/sign-in/setup-page.ts`, `src/diplomat/auth/setup-launcher.ts` (rules: `src/logic/auth/setup-launch.ts`) | While the owner is unclaimed: issues a setup code, writes the private launcher file and spawns the OS opener on its path, at most once a minute; deletes the file when the owner is claimed, replaced or the session closes |
 | UserRoutes | `src/diplomat/http/routes/users.ts` (pages: `user-pages.ts`) | `/ui/access/users` and its form posts: the admin-only, session-only user management; `requireAdmin` answers a non-admin with the framework's own not-found reply |
 | InviteRoutes | `src/diplomat/http/routes/invite.ts` | `/ui/access/invite`: where an invited person claims an invite - public like `/ui/setup`, `Referrer-Policy: strict-origin`, rate-limited per address and per code |
 | TokenRoutes | `src/diplomat/http/routes/tokens.ts` | `/ui/access/tokens`, `/ui/access/tokens/:id/revoke`: session-only token pages (personal access tokens and stdio sign-ins) |
@@ -93,10 +95,10 @@ sequenceDiagram
     Op->>Hook: GET /ui/setup (public)
     Hook->>Routes: pass
     Routes-->>Op: setup form (CSP locked, no-store)
-    Op->>Hook: POST /ui/setup {code, username, password}
+    Op->>Hook: POST /ui/setup {code, username, password, passwordConfirm}
     Hook->>Hook: public route — if the browser declared an Origin, it must be ours (forced-login defence)
     Hook->>Routes: pass
-    Routes->>Routes: zod: normalize the username (NFKC, lowercase), password ≥ 12
+    Routes->>Routes: zod: normalize the username (NFKC, lowercase), password ≥ 12, both passwords equal
     Routes->>Routes: rate limiter: reserve a strike (per IP and per username)
     Routes->>Run: runEffects(claimOwner)
     Run->>Ctl: run the flow
@@ -184,6 +186,49 @@ sequenceDiagram
     Note over DB: other users' rows are never read into the batch
 ```
 
+## 2c. First login in the browser (ADR-039)
+
+A stdio client's first call while the owner is unclaimed. The codes travel only through the launcher file and the URL
+fragment: never a tool result, a URL query, a process argument or a log.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You as You (browser)
+    participant Claude as Claude (stdio client)
+    participant Sess as StdioSession
+    participant Flow as SignInFlow
+    participant Page as SetupPage
+    participant OS as OS opener
+    participant Routes as SetupRoutes
+    participant Ctl as Controller
+    participant Run as Runner
+
+    Claude->>Sess: tools/call (not signed in)
+    Sess->>Flow: observation: request started (user code), owner unclaimed
+    Flow-->>Sess: effect open_setup {origin, userCode}
+    Sess->>Page: open
+    Page->>Page: not within a minute of the last page? (else already_open)
+    Page->>Run: issueSetupCode (replaces any earlier code)
+    Page->>Page: write setup-<uuid>.html (0600, per-user 0700 folder) → location.replace(/ui/setup#code=…&connect=…)
+    Page->>OS: spawn open / explorer / xdg-open [file path] (no shell)
+    Page-->>Sess: opened (cannot_open → the sign-in instructions with the terminal hint)
+    Sess-->>Claude: "PATTY: let's create your login. A page opened in your browser…" (no code, no link)
+    OS->>You: GET /ui/setup (fragment stays in the browser)
+    You->>You: setup.js reads the fragment, removes it from the address bar and history
+    You->>Routes: POST /ui/setup {intent: launch, code, connect}
+    Routes->>Ctl: findOpenedSetup (setup code usable? the consent for the sign-in code)
+    Routes-->>You: the form + the consent block (client, profile, code; approve ticked), or "a newer page" (403)
+    You->>Routes: POST /ui/setup {intent: opened, code, connect, username, passwords, approve, access, duration}
+    Routes->>Run: runEffects(claimAndApprove)
+    Run->>Ctl: claimOwner + the grant still answerable + approvalOf (pure, logic/auth/grant.ts)
+    Ctl-->>Run: persist: owner, setup code, session, approved grant — one transaction (any refusal writes nothing)
+    Routes-->>You: "Your login is ready" + Set-Cookie patty_session
+    Sess->>Flow: poll: grant approved → redeem; effect discard_setup
+    Flow-->>Sess: signed in; Page deletes the launcher file
+    Claude->>Sess: tools/call → answered
+```
+
 ## 3. Login
 
 ```mermaid
@@ -225,7 +270,7 @@ flowchart TD
     B -- disabled --> L{"Host loopback?<br/>AND (no Origin<br/>OR loopback Origin)"}
     L -- no --> FL["403 forbidden_origin<br/>DNS-rebound or cross-site page<br/>hint: set PUBLIC_URL"]
     L -- yes --> C["principal = OWNER (every scope)<br/>the Authorization header is ignored"] --> Z[Handler]
-    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css<br/>· the two /.well-known/oauth-protected-resource routes}
+    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css · setup.js<br/>· the two /.well-known/oauth-protected-resource routes}
     D -- yes --> E{Unsafe method AND<br/>Origin/Referer declared?}
     E -- "yes, not ours" --> F[403 forbidden_origin]
     E -- otherwise --> Z

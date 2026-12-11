@@ -284,7 +284,7 @@ every guide class against `ui/app.css`):
 - **`GET /ui/events`** — the SSE live-update stream (see below).
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`) and `/ui/assets/app.css` are public; `POST /ui/logout` is an
+  (`GET`/`POST /ui/login` and `/ui/setup`) and `/ui/assets/app.css` and `/ui/assets/setup.js` are public; `POST /ui/logout` is an
   authenticated route like the rest. All three live in `diplomat/http/routes/auth.ts`; the pages render the standalone
   templates `ui/login.html` / `ui/setup.html` (shell palette via `app.css`, no scripts, no third-party loads,
   `Content-Security-Policy` locked down). `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`

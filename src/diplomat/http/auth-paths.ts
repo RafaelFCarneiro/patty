@@ -43,8 +43,8 @@ const GET_METHODS = ['GET', 'HEAD'] as const;
 const FORM_METHODS = ['GET', 'HEAD', 'POST'] as const;
 
 /**
- * The ENTIRE unauthenticated surface: liveness, the three pages that create a session, and
- * the one static asset those pages use. Matched against the route's registered pattern + method, never
+ * The ENTIRE unauthenticated surface: liveness, the three pages that create a session, the stylesheet
+ * those pages use and the setup page's script. Matched against the route's registered pattern + method, never
  * the raw URL, so path tricks cannot reach it; anything absent here — including a path no route
  * matches — needs a credential. The Protected Resource Metadata (RFC 9728) is public by definition: a client
  * reads it from the 401 challenge, before it holds any token. `/oauth/*` joins in Phase 3.
