@@ -642,7 +642,7 @@ only reads the headers and translates; the decisions are pure functions in `logi
 `preSessionCsrfVerdict`, `allowedOrigins`, `isLoopbackRequest`; `bearer.ts`: `credentialOf`, `bearerChallenge`; `scope.ts`: `hasScope`; `token.ts`: `evaluateToken`).
 
 **Flows** (`controllers/auth/`, rules in `logic/auth/`, all through `runEffects`):
-`issueSetupCode` (startup, and a stdio process opening the setup page), `claimOwner` (`POST /ui/setup`), `controllers/auth/first-login.ts`'s `claimAndApprove` (the setup page a stdio process opened: `claimOwner`'s batch plus the grant's approval for the owner, one run) and `findOpenedSetup` (that page's data: a usable code, the pending request), `claimOwnerLocally` and `resetPassword` (the CLI, below), `login`, `logout`, `authenticate` (every request;
+`issueSetupCode` (startup, and a stdio process opening the setup page), `claimOwner` (`POST /ui/setup`), `controllers/auth/first-login.ts`'s `claimFromSetup` (`POST /ui/setup`: `claimOwner`, or — on the page a stdio process opened, consent ticked — `claimOwner`'s batch plus the grant's approval for the owner, one run) and `findOpenedSetup` (that page's data: a usable code, the pending request), `claimOwnerLocally` and `resetPassword` (the CLI, below), `login`, `logout`, `authenticate` (every request;
 writes nothing unless the session is stale, `SESSION_TOUCH_INTERVAL_MS`), `pruneExpiredSessions` (startup), `controllers/auth/access-tokens.ts`'s `createToken`/`revokeToken`/`revokeSignInByHash`/`authenticateToken` (above),
 `controllers/auth/grants.ts`'s stdio sign-in flows (next section) and `controllers/auth/users.ts`'s user-management flows (§ User management).
 `login`, `claimOwner` and `claimInvite` each stamp `users.last_login_at` in the batch that starts the session.
@@ -727,7 +727,7 @@ holds a credential — except under an explicit `PATTY_AUTH=disabled`, where it 
   code's lifetime are removed when a stdio process starts. `/ui/setup` (`diplomat/http/routes/setup.ts`, `setup-pages.ts`, `setup-text.ts`,
   `ui/setup*.html`, `ui/setup.js`): the page's one script (the policy adds `script-src 'self'`) moves the fragment into a form, clears the address bar and
   posts it (`intent=launch`); the answer is the form with the code hidden and, for a pending request (`findConsent` for the owner), the consent block,
-  ticked; the submit runs `claimAndApprove` (ticked) or `claimOwner`. A replaced code reads "a newer setup page was opened"; lookups by code are throttled
+  ticked; the submit runs `claimFromSetup` (`adapters/auth.ts`'s `setupFormToModel` keeps the approval only when ticked and whole; `logic/auth/owner.ts`'s `setupRefusalOf` decides how a refusal reads). A replaced code reads "a newer setup page was opened"; lookups by code are throttled
   per IP like the connect page's. Every word of the page is in `setup-text.ts`'s table (en, pt, es), picked by `Accept-Language` (`logic/locale.ts`'s
   `fromAcceptLanguage`).
 - *The page* (`diplomat/http/routes/connect.ts`, `connect-pages.ts`, `ui/connect.html`): `GET|POST /ui/connect`, behind the session and the CSRF check

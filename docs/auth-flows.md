@@ -220,7 +220,7 @@ sequenceDiagram
     Routes->>Ctl: findOpenedSetup (setup code usable? the consent for the sign-in code)
     Routes-->>You: the form + the consent block (client, profile, code; approve ticked), or "a newer page" (403)
     You->>Routes: POST /ui/setup {intent: opened, code, connect, username, passwords, approve, access, duration}
-    Routes->>Run: runEffects(claimAndApprove)
+    Routes->>Run: runEffects(claimFromSetup) — the form adapted to a claim with its approval
     Run->>Ctl: claimOwner + the grant still answerable + approvalOf (pure, logic/auth/grant.ts)
     Ctl-->>Run: persist: owner, setup code, session, approved grant — one transaction (any refusal writes nothing)
     Routes-->>You: "Your login is ready" + Set-Cookie patty_session
