@@ -90,15 +90,32 @@ The client spawns PATTY directly. No server to start separately; no port conflic
 
 ### What you see on the first call (signing in)
 
-PATTY requires a login, and a stdio session signs in too. Right after `setup` (which offers to do it) or after you restart the client,
-the first tool call answers with an ordinary error that holds a link and a code:
+PATTY requires a login, and a stdio session signs in too. Tool, resource and prompt **lists** work before you sign in,
+so the client can show the server.
+
+**The first time** (no login yet), the first tool call opens a page in your browser and answers:
+
+> PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then ask me
+> again.
+
+On the page, choose a username and a password (twice), keep "Connect Claude Desktop (code ABCD-EFGH)" (your client's name) ticked, choose
+read-only or read-and-write and **how long**, and click **Create login and connect**. Ask again: the call goes through.
+
+**Later**, when no sign-in is saved for this client, the first tool call answers with an ordinary error that holds a
+link and a code:
 
 > PATTY: not signed in. Open http://127.0.0.1:51737/ui/connect?code=ABCD-EFGH and confirm the code ABCD-EFGH.
 
-Open the link (log in first if asked), check the code matches, choose read-only or read-and-write and **how long** — this session only (worded after the client, e.g. "This Claude Desktop session only"),
-24 hours (the default), 7 days or 30 days — and approve. Claude's next call goes through, and a restart of the client needs no new approval while a **saved** sign-in (24 hours, 7 days, 30 days) is
-still valid and not revoked (`/ui/access/tokens`); "this session only" lives in memory, ends with the process, and asks again on the next start. Tool, resource and prompt **lists** work before you sign in, so the client can show the server.
-The same flow from a terminal: `npx @rfc0/patty@latest login` / `logout`. Details: [`auth.md`](auth.md#signing-in-claude-stdio).
+Open the link (log in first if asked), check the code matches, choose read-only or read-and-write and **how long** —
+this session only (worded after the client, e.g. "This Claude Desktop session only"), 24 hours (the default), 7 days or
+30 days — and approve. Claude's next call goes through, and a restart of the client needs no new approval while a
+**saved** sign-in (24 hours, 7 days, 30 days) is still valid and not revoked (`/ui/access/tokens`); "this session
+only" lives in memory, ends with the process, and asks again on the next start.
+
+**From a terminal** (the fallback when no page can be opened: no display, `PATTY_HTTP=false` or `PUBLIC_URL` set, in
+which case the answer says which command to run): `npx @rfc0/patty@latest auth setup` creates the login, and
+`npx @rfc0/patty@latest login` / `logout` sign a client in and out; `setup <client>` (config-file clients) does both.
+Details: [`auth.md`](auth.md#signing-in-claude-stdio).
 
 PATTY takes **no arguments** when a client runs it as a server: the `args` of a client config are only `-y` and the package spec (`@rfc0/patty@latest`). Any argument after that is treated as a CLI command (`setup`, `auth`, `login`, `logout`, `help`), and an unknown one prints the usage and exits non-zero instead of starting a server.
 

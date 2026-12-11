@@ -30,20 +30,16 @@ server and its two skills):
 
 ## First start
 
-On a brand-new install, creating the owner still takes one command for now: `npx @rfc0/patty@latest auth setup`
-(choose a username and a 12+ character password, typed twice, never echoed; log in to the dashboard `/ui` with them).
-Upgrading from an earlier version? Run it once too: it claims your existing data's owner, and nothing is copied or
-lost. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Details:
-[`docs/auth.md`](docs/auth.md#first-setup).
+Restart the client and ask anything about your money. The first time, PATTY opens a page in your browser and the
+answer says: *"PATTY: let's create your login. A page opened in your browser: choose a username and a password there,
+then ask me again."* On that page choose a username and a password (12+ characters, twice), keep "Connect" ticked (it names your client), pick read-only or read-and-write and how long (this session only, 24 hours, 7 days or 30 days), and
+click **Create login and connect**. Then ask again: the call goes through. Log in to the dashboard (`/ui`) with the
+same username and password.
 
-Then restart the client (or reload the window for VS Code) and ask anything. The first request shows a sign-in link and a code
-(`PATTY: not signed in. Open …/ui/connect?code=ABCD-EFGH …`): open it, log in, check the code, choose read-only or
-read-and-write and how long it lasts (this session only, 24 hours, 7 days or 30 days), enter your password, and
-approve. From then on a restart of the client is silently signed in until it expires (a "this session only" sign-in
-ends with the session); list and revoke sign-ins at `/ui/access/tokens`. From a terminal:
-`npx @rfc0/patty@latest login` / `logout`; for headless clients set `PATTY_TOKEN`. Details:
-[`docs/auth.md`](docs/auth.md#signing-in-claude-stdio). Then talk to your finances naturally: see
-[Sample usage](#sample-usage).
+A restart of the client signs in silently until the chosen duration ends (a "this session only" sign-in ends with the
+session); list and revoke sign-ins at `/ui/access/tokens`. When a sign-in has ended, the answer holds a link and a
+code: open it, log in, check the code and approve. Details: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio).
+Then talk to your finances naturally: see [Sample usage](#sample-usage).
 
 > **Updating:** the plugin and the config entries run `@rfc0/patty@latest`, so a restart of the client fetches the newest published version.
 
@@ -78,7 +74,13 @@ npx @rfc0/patty@latest setup                  # every option
 ```
 
 Moving from an older `setup` to the plugin: `npx @rfc0/patty@latest setup <client> --remove-config` takes out only
-what `setup` wrote, so the client runs PATTY once. Scripted installs, paths per client and the details:
+what `setup` wrote, so the client runs PATTY once.
+
+**From a terminal** (no browser on the machine, or you prefer it): `npx @rfc0/patty@latest auth setup` creates the
+owner's login (the password twice, never echoed); on an upgrade from an earlier version it claims your existing data's
+owner, and nothing is copied or lost. `npx @rfc0/patty@latest login` / `logout` sign a client in and out; for headless
+clients set `PATTY_TOKEN`. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Details:
+[`docs/auth.md`](docs/auth.md#first-setup). Scripted installs, paths per client and the details:
 [`docs/mcp-clients.md`](docs/mcp-clients.md#config-files).
 
 ---
