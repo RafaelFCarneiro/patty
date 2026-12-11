@@ -992,6 +992,7 @@ How this repository binds the agnostic principles in `docs/canonical/` (`code-qu
 location, a lint rule or a limit — not the principle behind it.
 
 - No file or folder in `src/controllers`, `src/logic` or `src/models` is named shared, helpers, utils, common or misc; `test/unit/architecture/domain-module-names.test.ts` fails on each.
+- An exported const or function in `src/logic`, `src/controllers` or `src/adapters` repeats no word of its file's name or its domain folder's name (kebab-case words, singular and plural alike, camelCase and `SCREAMING_CASE` split); `test/unit/architecture/exported-names.test.ts` fails on a new violation. Today's violations are the baseline `exported-names.baseline.json`: a rename removes its entry, the test fails on an entry that no longer violates, so the list only shrinks. A domain term that is not the module's context goes in the test's `ALLOWED_TERMS` with a reason.
 
 ### Libraries per concern
 
