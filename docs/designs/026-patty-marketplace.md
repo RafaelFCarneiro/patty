@@ -57,11 +57,17 @@ isn't PATTY's own repository.
    **As built** (decided while building, not above):
    - `copilot` and `vscode` are two clients. `copilot` prints Copilot CLI's commands; `vscode` prints VS Code's
      install link (`vscode://chat-plugin/install?source=…&plugin=patty`), since VS Code has no plugin command line.
-     Both still share `.vscode/mcp.json` with `--config`. Codex installs with `codex plugin add patty@patty`.
+     `setup copilot` used to write VS Code's `.vscode/mcp.json`; Copilot CLI never reads that file, so
+     `copilot --config` now writes Copilot CLI's own `~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set),
+     and `vscode --config` keeps `.vscode/mcp.json`.
+   - Codex has no documented install command: `setup codex` prints `codex plugin marketplace add …`, then the
+     in-app step (in Codex, `/plugins` → PATTY → `patty` → Install plugin).
    - PATTY's own entry is the `patty` entry exactly as `setup` writes it, with no `env` or only a `PATTY_PROFILE`
      that `--profile` accepts. Any other `patty` entry (an HTTP one, another command, any entry in Codex's
-     `config.toml` or Copilot CLI's `mcp-config.json`, which `setup` never writes) is reported and left for the
-     person to remove. Copilot CLI does not read `.vscode/mcp.json`, so `copilot --remove-config` never edits it.
+     `config.toml`, which `setup` never writes) is reported and left for the person to remove.
+   - Claude Code's `claude mcp add` writes `~/.claude.json` (user scope at the top, local scope under the project's
+     path). A `patty` entry there is reported as not `setup`'s own, with `claude mcp remove patty` to run, and never
+     edited.
    - `--profile` on a plugin client needs `--config`: a profile lives in the entry's `env`, which a plugin has none
      of. It is refused before the owner is claimed.
    - `--remove-config` is used alone, like `--remove-skills`; on a config-file client it removes nothing.

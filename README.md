@@ -44,7 +44,7 @@ If needed, install from [nodejs.org](https://nodejs.org/) (recommended) or via y
 
 ### 1 — Connect your AI client
 
-Run the setup command for your agent. For Claude Code, GitHub Copilot CLI, VS Code and Codex it prints the two commands that install PATTY as a plugin from the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace) (the server and its two skills) and writes nothing; for the other clients it writes the client's config file. No server to start separately; the client manages that automatically from this point on.
+Run the setup command for your agent. For Claude Code, GitHub Copilot CLI, VS Code and Codex it prints how to install PATTY as a plugin from the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace) (the server and its two skills) and writes nothing; for the other clients it writes the client's config file. No server to start separately; the client manages that automatically from this point on.
 
 PATTY requires a login, even on your own machine. **The first time, `setup` asks you to choose the owner's username and password** (the password twice, never echoed; 12+ characters) before it writes the config. Afterwards it just says who the owner is and carries on. Log in to the dashboard (`/ui`) with them. Upgrading from an earlier version? Run `setup` (or `auth setup`) once: it claims your existing data's owner, and nothing is copied or lost. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Scripted installs: `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --username me --password-stdin`. Details: [`docs/auth.md`](docs/auth.md#first-setup).
 

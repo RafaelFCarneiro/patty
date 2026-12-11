@@ -23,7 +23,7 @@ npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex>
 | Claude Code | `claude plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `claude plugin install patty@patty` |
 | GitHub Copilot CLI | `copilot plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `copilot plugin install patty@patty` |
 | VS Code | open `vscode://chat-plugin/install?source=RafaelFCarneiro%2Fpatty-marketplace&plugin=patty` (it asks to confirm) |
-| OpenAI Codex | `codex plugin marketplace add RafaelFCarneiro/patty-marketplace`, then `codex plugin add patty@patty` |
+| OpenAI Codex | `codex plugin marketplace add RafaelFCarneiro/patty-marketplace`, then in Codex: `/plugins` → **PATTY** → `patty` → **Install plugin** |
 
 In Claude Code a plugin's server and skills are namespaced under the plugin, so a tool permission rule written for the
 old `patty` config entry needs the plugin's name.
@@ -32,8 +32,9 @@ old `patty` config entry needs the plugin's name.
 output says so: the client would run PATTY twice and show every tool twice. `setup <client> --remove-config` takes out
 only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`, or only a valid `PATTY_PROFILE`) and
 the pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
-command, any entry in Codex's `config.toml` or Copilot CLI's `~/.copilot/mcp-config.json`) is reported and left for
-you to remove.
+command, any entry in Codex's `config.toml`) is reported and left for you to remove. In Claude Code that includes an
+entry `claude mcp add` wrote to `~/.claude.json` (user scope, or this project's): `setup` names
+`claude mcp remove patty` for it.
 
 **Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
 `--profile` needs `--config`, since a profile lives in the entry's `env`.
@@ -53,7 +54,8 @@ npx @rfc0/patty@latest setup <tool>
 | `antigravity` | Google Antigravity (2.0, CLI, IDE) | `~/.gemini/config/mcp_config.json` |
 | `opencode` | OpenCode | `~/.config/opencode/opencode.jsonc` (under `$XDG_CONFIG_HOME` when set to an absolute path) if it exists, else `opencode.json` (created if neither does) |
 | `claude-code --config` | Claude Code CLI | `~/.claude/mcp.json`, and the skill pointers in `~/.claude/skills` |
-| `copilot --config`, `vscode --config` | GitHub Copilot CLI, VS Code | `.vscode/mcp.json` in current directory |
+| `copilot --config` | GitHub Copilot CLI | `~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set) |
+| `vscode --config` | VS Code | `.vscode/mcp.json` in current directory |
 | `codex --config` | OpenAI Codex | prints the snippet to paste manually |
 
 Claude Desktop's chat doesn't run a plugin's local MCP server, OpenCode has no plugin format, and Antigravity's
@@ -119,9 +121,10 @@ In `~/Library/Application Support/Claude/claude_desktop_config.json`, add a top-
 
 Fully quit (Cmd+Q) and reopen after editing. New tools require a new chat (tool list is cached per conversation).
 
-### VS Code / GitHub Copilot ✅
+### VS Code ✅
 
-This is the config-file route (`setup copilot --config` or `setup vscode --config` writes it); the plugin is above.
+This is the config-file route (`setup vscode --config` writes it); the plugin is above.
+`setup copilot` is GitHub Copilot CLI, which does not read `.vscode/mcp.json`.
 
 Commit `.vscode/mcp.json` at the repo root (note the root key is `servers`, not `mcpServers`):
 
@@ -139,15 +142,34 @@ Commit `.vscode/mcp.json` at the repo root (note the root key is `servers`, not 
 
 MCP tools only appear in **Agent** mode (not Ask/Edit). After config changes: command palette → `MCP: List Servers` → restart patty.
 
+### GitHub Copilot CLI ✅
+
+This is the config-file route (`setup copilot --config`); the plugin is above. It writes Copilot CLI's own
+`~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set), and `setup copilot --remove-config` takes out only that
+entry:
+
+```json
+{
+  "mcpServers": {
+    "patty": { "type": "local", "command": "npx", "args": ["-y", "@rfc0/patty@latest"], "tools": ["*"] }
+  }
+}
+```
+
+Start a new Copilot CLI session to load it.
+
 ### Claude Code (CLI) ✅
 
-This is the config-file route (`setup claude-code --config`); the plugin is above.
+This is the config-file route (`setup claude-code --config` writes `~/.claude/mcp.json` with the same
+`command`/`args` shape as VS Code above); the plugin is above.
+
+By hand, Claude Code's own command works too; it writes `~/.claude.json`, not `~/.claude/mcp.json`:
 
 ```bash
 claude mcp add patty -- npx -y @rfc0/patty@latest
 ```
 
-Or edit `~/.claude/mcp.json` directly with the same `command`/`args` shape as VS Code above.
+`setup` never edits `~/.claude.json`: once the plugin is in, take that entry out with `claude mcp remove patty`.
 
 `npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
 `~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a

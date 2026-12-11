@@ -235,7 +235,7 @@ describe('runGuidedSetup --config — the sign-in step (ADR-034 §5.3)', () => {
     const { runGuidedConfigSetup, out } = await loadWithHome();
 
     await runGuidedConfigSetup(
-      'copilot',
+      'vscode',
       async () => EXIT_OK,
       async () => undefined,
       'work',

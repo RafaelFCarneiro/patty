@@ -65,24 +65,33 @@ export type FindingState = z.infer<typeof FindingState>;
 export const RemovalState = z.enum(['removed', 'not_own', 'absent']);
 export type RemovalState = z.infer<typeof RemovalState>;
 
-export type Leftover<State extends FindingState | RemovalState> = { kind: LeftoverKind; path: string; state: State };
+/** `removeCommand`: the client's own command that takes out an entry setup did not write. */
+export type Leftover<State extends FindingState | RemovalState> = {
+  kind: LeftoverKind;
+  path: string;
+  state: State;
+  removeCommand?: string;
+};
 export type LeftoverFinding = Leftover<FindingState>;
 
 export const leftover = <State extends FindingState | RemovalState>(
   kind: LeftoverKind,
   path: string,
   state: State,
-): Leftover<State> => ({ kind, path, state });
+  removeCommand?: string,
+): Leftover<State> => ({ kind, path, state, ...(removeCommand && { removeCommand }) });
 export type LeftoverRemoval = Leftover<RemovalState>;
 
 export type RemovalResult = Result<readonly LeftoverRemoval[], ClientConfigFailure>;
 
-/** How a client installs a plugin: its CLI's commands in a terminal, or a link the client opens. */
-export const PluginInstallKind = z.enum(['commands', 'link']);
+/** How a client installs a plugin: its CLI's commands in a terminal; its CLI adds the marketplace and the client's
+ *  own menu installs; or a link the client opens. */
+export const PluginInstallKind = z.enum(['commands', 'in_client', 'link']);
 export type PluginInstallKind = z.infer<typeof PluginInstallKind>;
 
 export type PluginInstall =
-  | { kind: typeof PluginInstallKind.enum.commands; cli: string; installVerb: string }
+  | { kind: typeof PluginInstallKind.enum.commands; cli: string }
+  | { kind: typeof PluginInstallKind.enum.in_client; cli: string; app: string; menu: readonly string[] }
   | { kind: typeof PluginInstallKind.enum.link };
 
 export const SKILL_POINTER_MARKER = '<!-- patty:skill-pointer -->';
