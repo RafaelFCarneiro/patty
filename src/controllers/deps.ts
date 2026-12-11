@@ -3,6 +3,7 @@ import type { AppError } from '../common/errors.js';
 import type { FlowOutcome } from '@rfc0/effect-runner';
 import type { UserEntity } from '../models/auth/owner.js';
 import type { Principal } from '../models/auth/principal.js';
+import type { SetupOpenOutcome } from '../models/auth/setup-launch.js';
 import type { Presentation, SignInConfig, SignInObservation, SignInState } from '../models/auth/sign-in-flow.js';
 import type { ClientConfigFailure } from '../models/client-config.js';
 import type { KeychainFailure } from '../models/auth/sign-in.js';
@@ -97,6 +98,21 @@ export type SignInStore = {
 };
 
 export type SignInServer = { origin: string; close: () => Promise<void> };
+
+/** The OS side of opening the owner-setup page (ADR-039): a private launcher file holding the page's address, opened
+ *  with the OS opener given only the file's path. `open` answers whether the opener started. */
+export type BrowserLauncher = {
+  canOpen: boolean;
+  open: (pageUrl: string) => Promise<boolean>;
+  discard: () => Promise<void>;
+  removeStale: (now: Date) => Promise<void>;
+};
+
+/** What the sign-in protocol asks of the setup page: open it for a pending request, or let it go. */
+export type SetupPage = {
+  open: (origin: string, userCode: string) => Promise<SetupOpenOutcome>;
+  discard: () => Promise<void>;
+};
 
 export type ClientSetupReport = {
   warnings: readonly string[];

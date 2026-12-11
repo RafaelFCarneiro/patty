@@ -54,6 +54,10 @@ export const STDIO_MESSAGES = {
     `${SIGN_IN_PREFIX} not signed in. The browser sign-in needs the HTTP dashboard (${HTTP_ENV_VAR}=false here): run ` +
     `\`${NPX_COMMAND} login\` in a terminal, or set ${TOKEN_ENV_VAR} in this client's environment.`,
   ownerUnclaimedHint: ` Owner not set up yet? Run \`${NPX_COMMAND} auth setup\`.`,
+  // ADR-039: the page holds the setup code; these words never name it, nor link to the page.
+  setupOpened:
+    `${SIGN_IN_PREFIX} let's create your login. A page opened in your browser: choose a username and a password ` +
+    'there, then ask me again.',
   invalidEnvToken:
     `${SIGN_IN_PREFIX} ${TOKEN_ENV_VAR} is not a valid access token (malformed, expired or revoked). Create a new one on ` +
     `the Access page of the dashboard, or remove ${TOKEN_ENV_VAR} from this client's environment to sign in with ` +

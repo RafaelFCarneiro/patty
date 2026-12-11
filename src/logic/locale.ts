@@ -1,3 +1,4 @@
+import * as R from 'remeda';
 import { CurrencyCode } from '../models/money.js';
 import { Locale, LocaleSource, type SetLocaleSource } from '../models/locale.js';
 
@@ -13,3 +14,11 @@ export const localeToBaseCurrency = (locale: Locale): CurrencyCode =>
 
 export const resolveBaseCurrency = (stored: CurrencyCode | null | undefined, locale: Locale): CurrencyCode =>
   stored ?? localeToBaseCurrency(locale);
+
+const isLocale = (tag: string): tag is Locale => Locale.safeParse(tag).success;
+const primaryLanguage = (range: string): string =>
+  (range.split(';')[0] ?? '').trim().split('-')[0]?.toLowerCase() ?? '';
+
+/** The first language of an `Accept-Language` list that the UI speaks, or English; the list is taken in its order. */
+export const fromAcceptLanguage = (acceptLanguage: string | undefined): Locale =>
+  R.pipe((acceptLanguage ?? '').split(','), R.map(primaryLanguage), R.find(isLocale)) ?? Locale.enum.en;

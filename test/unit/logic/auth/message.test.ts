@@ -57,3 +57,31 @@ describe('notSignedInMessage', () => {
     for (const [command] of wording.matchAll(/npx [^\s`]+/g)) expect(command).toBe('npx @rfc0/patty@latest');
   });
 });
+
+// ADR-039 §2: the setup code never enters the conversation. No stdio message takes it, and none has room for one.
+describe('STDIO_MESSAGES never carry a setup code', () => {
+  const SETUP_CODE_SHAPE = /[0-9A-Z]{4}(-[0-9A-Z]{4}){4}/;
+  const rendered = Object.entries(STDIO_MESSAGES).map(([name, message]) => [
+    name,
+    typeof message === 'function' ? message('http://127.0.0.1:51737/ui/connect?code=WXYZ-1234', 'WXYZ-1234') : message,
+  ]);
+
+  it.each(rendered)('%s', (_name, text) => {
+    expect(text).not.toMatch(SETUP_CODE_SHAPE);
+    expect(text).not.toContain('/ui/setup');
+  });
+
+  it('takes nothing but a link and a user code, whatever the message', () => {
+    Object.values(STDIO_MESSAGES)
+      .filter((message) => typeof message === 'function')
+      .forEach((message) => expect(message.length).toBeLessThanOrEqual(2));
+  });
+
+  it('says the page opened, with neither a link nor a code in it', () => {
+    expect(STDIO_MESSAGES.setupOpened).toBe(
+      "PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then " +
+        'ask me again.',
+    );
+    expect(STDIO_MESSAGES.setupOpened).not.toMatch(/https?:|code/i);
+  });
+});

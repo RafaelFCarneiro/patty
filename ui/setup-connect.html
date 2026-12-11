@@ -1,0 +1,15 @@
+<fieldset class="setup-connect">
+  <legend>{{legend}}</legend>
+  <p class="auth-hint">{{facts}}</p>
+  <label class="setup-approve"><input type="checkbox" name="approve" value="on" checked />{{approveLabel}}</label>
+  <fieldset>
+    <legend>{{accessLegend}}</legend>
+    {{accessOptions}}
+  </fieldset>
+  <fieldset>
+    <legend>{{durationLegend}}</legend>
+    {{durationOptions}}
+  </fieldset>
+  <p class="auth-warning" role="note">{{warning}}</p>
+  <input type="hidden" name="connect" value="{{userCode}}" />
+</fieldset>

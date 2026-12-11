@@ -1,5 +1,5 @@
 import type { AuthConfig } from '../auth.js';
-import type { AuthDeps, RunEffects, SignInInterpreter } from '../../controllers/deps.js';
+import type { AuthDeps, RunEffects, SetupPage, SignInInterpreter } from '../../controllers/deps.js';
 import { keychainSignInStore } from '../../diplomat/auth/sign-in-store.js';
 import type { Db } from '../../diplomat/db/driver.js';
 import { dbIdOf, keychainAccount } from '../../logic/auth/keychain.js';
@@ -22,6 +22,8 @@ export const createSignInFor = (
     origin: () => string | null;
     /** Whether a temporary page may be served when `origin()` names none. */
     canServePage: boolean;
+    /** The owner-setup page a stdio process opens while the owner is unclaimed (ADR-039). */
+    setupPage?: SetupPage;
   },
 ): SignInInterpreter => {
   const { config, db, deps, run } = world;
@@ -33,5 +35,6 @@ export const createSignInFor = (
     startPage: options.canServePage
       ? async () => (await loadSignInServerModule()).startSignInServer(config, db)
       : undefined,
+    setupPage: options.setupPage,
   });
 };

@@ -28,9 +28,11 @@ import {
   type SignInStep,
   type Observed,
   CLOSE_PAGE,
+  DISCARD_SETUP,
   type ObservationHandlers,
   type ObservationHandler,
 } from '../../models/auth/sign-in-flow.js';
+import { SetupOpenOutcome } from '../../models/auth/setup-launch.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { persistsToKeychain } from './grant.js';
 import { connectUrl } from './origin.js';
@@ -243,19 +245,35 @@ const onGrantFailed = (state: SignInState, observation: Observed<typeof O.grant_
     ? step(state, CLOSE_PAGE, present({ kind: P.cannot_verify }))
     : ended(S.failed, failedWith(observation.error));
 
+const instructionsOf = (origin: string | null, userCode: string | null, ownerUnclaimed: boolean): Presentation => ({
+  kind: P.instructions,
+  origin,
+  userCode,
+  ownerUnclaimed,
+});
+
+// While the owner is unclaimed and there is a page and a request to name, the page is opened for the person (ADR-039);
+// once claimed, the opened page has served its purpose.
+const instructionsFor = (state: SignInState, observation: Observed<typeof O.owner_checked>): SignInStep => {
+  const { origin, unclaimed } = observation;
+  const userCode = origin === null ? null : (pendingOf(state)?.userCode ?? null);
+  if (unclaimed && origin !== null && userCode !== null) return ask(state, { kind: E.open_setup, origin, userCode });
+  const told = present(instructionsOf(origin, userCode, unclaimed));
+  return unclaimed ? step(state, told) : step(state, DISCARD_SETUP, told);
+};
+
+const onSetupOpened = (state: SignInState, observation: Observed<typeof O.setup_opened>): SignInStep =>
+  observation.outcome === SetupOpenOutcome.enum.cannot_open
+    ? tell(state, instructionsOf(observation.origin, pendingOf(state)?.userCode ?? null, true))
+    : tell(state, { kind: P.setup_opened });
+
 const onOwnerChecked = (state: SignInState, observation: Observed<typeof O.owner_checked>) => {
   if (observation.purpose === OwnerPurpose.enum.login) {
     return observation.unclaimed
       ? step({ kind: S.failed }, present({ kind: P.owner_unclaimed }))
       : ask(state, { kind: E.name_page, purpose: PagePurpose.enum.login });
   }
-  const { origin } = observation;
-  return tell(state, {
-    kind: P.instructions,
-    origin,
-    userCode: origin === null ? null : (pendingOf(state)?.userCode ?? null),
-    ownerUnclaimed: observation.unclaimed,
-  });
+  return instructionsFor(state, observation);
 };
 
 const gone = (state: SignInState, then: Continuation): SignInStep => {
@@ -286,8 +304,8 @@ const adopted = (signedIn: SignedIn, ephemeral: boolean, then: Continuation, con
     );
   }
   return then === Continuation.enum.ask
-    ? step(next, CLOSE_PAGE, present({ kind: P.granted, principal: signedIn.principal }))
-    : step(next, CLOSE_PAGE);
+    ? step(next, CLOSE_PAGE, DISCARD_SETUP, present({ kind: P.granted, principal: signedIn.principal }))
+    : step(next, CLOSE_PAGE, DISCARD_SETUP);
 };
 
 const keepSignIn = (state: SignInState, signedIn: SignedIn, then: Continuation, config: SignInConfig): SignInStep =>
@@ -360,13 +378,13 @@ const onInterrupted = (state: SignInState): SignInStep =>
 const onClosed = (state: SignInState): SignInStep => {
   const base = withoutPending(state);
   if (base.kind === S.signed_in && base.held.ephemeral) {
-    return step(IDLE, CLOSE_PAGE, {
+    return step(IDLE, CLOSE_PAGE, DISCARD_SETUP, {
       kind: E.revoke_credential,
       token: base.held.token,
       reason: RevokeReason.enum.close,
     });
   }
-  return step(base, CLOSE_PAGE);
+  return step(base, CLOSE_PAGE, DISCARD_SETUP);
 };
 
 const OBSERVATION_HANDLERS = {
@@ -389,6 +407,7 @@ const OBSERVATION_HANDLERS = {
   [O.redeemed]: onRedeemed,
   [O.saved]: onSaved,
   [O.revoked]: onRevoked,
+  [O.setup_opened]: onSetupOpened,
 } satisfies ObservationHandlers;
 
 export const nextStep = (state: SignInState, observation: SignInObservation, config: SignInConfig): SignInStep =>

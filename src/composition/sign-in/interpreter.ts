@@ -6,6 +6,7 @@ import { ownerNeedsSetup } from '../../controllers/auth/owner.js';
 import type {
   AuthDeps,
   RunEffects,
+  SetupPage,
   SignInHooks,
   SignInInterpreter,
   SignInServer,
@@ -23,6 +24,7 @@ import {
 } from '../../models/auth/sign-in-flow.js';
 import { nextStep } from '../../logic/auth/sign-in-flow.js';
 import { PrincipalVia } from '../../models/auth/principal.js';
+import { SetupOpenOutcome } from '../../models/auth/setup-launch.js';
 
 export type SignInInterpreterOptions = {
   deps: AuthDeps;
@@ -30,6 +32,13 @@ export type SignInInterpreterOptions = {
   store: SignInStore;
   origin: () => string | null;
   startPage?: (() => Promise<SignInServer>) | undefined;
+  /** The owner-setup page a stdio process may open (ADR-039); without one, nothing is ever opened. */
+  setupPage?: SetupPage | undefined;
+};
+
+const NO_SETUP_PAGE: SetupPage = {
+  open: async () => SetupOpenOutcome.enum.cannot_open,
+  discard: async () => undefined,
 };
 
 const E = EffectKind.enum;
@@ -47,7 +56,10 @@ type TemporaryPage = {
   canServe: boolean;
 };
 
-type PerformerContext = Pick<SignInInterpreterOptions, 'deps' | 'run' | 'store'> & { page: TemporaryPage };
+type PerformerContext = Pick<SignInInterpreterOptions, 'deps' | 'run' | 'store'> & {
+  page: TemporaryPage;
+  setup: SetupPage;
+};
 
 const temporaryPage = (options: Pick<SignInInterpreterOptions, 'origin' | 'startPage'>): TemporaryPage => {
   let temporary: SignInServer | null = null;
@@ -194,6 +206,21 @@ const performClosePage =
     return undefined;
   };
 
+const performOpenSetup =
+  ({ setup }: PerformerContext): Performer<typeof E.open_setup> =>
+  async (effect) => ({
+    kind: O.setup_opened,
+    outcome: await setup.open(effect.origin, effect.userCode),
+    origin: effect.origin,
+  });
+
+const performDiscardSetup =
+  ({ setup }: PerformerContext): Performer<typeof E.discard_setup> =>
+  async () => {
+    await setup.discard().catch(() => undefined);
+    return undefined;
+  };
+
 const performWait: Performer<typeof E.wait> = async (effect, hooks) => {
   await hooks.wait(effect.ms);
   return undefined;
@@ -216,14 +243,22 @@ const performersFor = (ctx: PerformerContext) =>
     [E.start_grant]: performStartGrant(ctx),
     [E.redeem_grant]: performRedeemGrant(ctx),
     [E.check_owner]: performCheckOwner(ctx),
+    [E.open_setup]: performOpenSetup(ctx),
     [E.close_page]: performClosePage(ctx),
+    [E.discard_setup]: performDiscardSetup(ctx),
     [E.wait]: performWait,
     [E.present]: performPresent,
   }) satisfies { [K in EffectKind]: Performer<K> };
 
 export const createSignInInterpreter = (options: SignInInterpreterOptions): SignInInterpreter => {
   const page = temporaryPage(options);
-  const performers = performersFor({ deps: options.deps, run: options.run, store: options.store, page });
+  const performers = performersFor({
+    deps: options.deps,
+    run: options.run,
+    store: options.store,
+    page,
+    setup: options.setupPage ?? NO_SETUP_PAGE,
+  });
 
   const perform = (effect: SignInEffect, hooks: SignInHooks): Promise<SignInObservation | undefined> =>
     (performers[effect.kind] as Performer<EffectKind>)(effect, hooks);

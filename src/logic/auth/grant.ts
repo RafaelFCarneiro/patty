@@ -23,6 +23,7 @@ import { type Scope, WRITE_SCOPE } from '../../models/auth/scope.js';
 import { SESSION_ONLY_LABEL, UNKNOWN_CLIENT_NAME } from '../../models/auth/sign-in.js';
 import {
   AccessTokenKind,
+  TOKEN_ACCESS_SCOPES,
   TOKEN_NAME_MAX_LENGTH,
   TokenAccess,
   type AccessTokenEntity,
@@ -102,6 +103,26 @@ export const approvedGrant = (
   duration: fields.duration,
   approvedAt: now.toISOString(),
 });
+
+/** The grant as approved by `userId` with their choice, its duration held to the cap; null when the asker may not
+ *  have that duration. */
+export const approvalOf = (
+  grant: ClientGrantEntity,
+  approval: GrantChoice & { userId: string },
+  cap: SignInCap,
+  now: Date,
+): ClientGrantEntity | null =>
+  durationAllowedFor(grant.channel, approval.duration)
+    ? approvedGrant(
+        grant,
+        {
+          userId: approval.userId,
+          scopes: TOKEN_ACCESS_SCOPES[approval.access],
+          duration: clampToCap(approval.duration, cap),
+        },
+        now,
+      )
+    : null;
 
 export const deniedGrant = (grant: ClientGrantEntity): ClientGrantEntity => ({
   ...grant,

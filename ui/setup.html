@@ -1,29 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PATTY — set up</title>
+    <title>{{title}}</title>
     <link rel="stylesheet" href="{{stylesheet}}" />
+    <script src="{{script}}" defer></script>
   </head>
   <body>
     <main class="auth-card">
-      <h1>Set up PATTY</h1>
-      <p class="auth-lede">
-        Enter the one-time setup code from the PATTY log, then choose your login, {{terminalHint}}.
-      </p>
+      <h1>{{heading}}</h1>
+      <p class="auth-lede">{{lede}}</p>
       {{error}}
       <form class="auth-form" method="post" action="{{action}}">
+        {{codeField}}
         <label
-          >Setup code
-          <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus />
-        </label>
-        <label
-          >Username
+          >{{usernameLabel}}
           <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
         </label>
         <label
-          >Password
+          >{{passwordLabel}}
           <input
             name="password"
             type="password"
@@ -32,10 +28,24 @@
             required
           />
         </label>
-        <p class="auth-hint">
-          At least {{passwordMinLength}} characters. There are no other rules — a long passphrase is best.
-        </p>
-        <button type="submit">Create login</button>
+        <label
+          >{{passwordConfirmLabel}}
+          <input
+            name="passwordConfirm"
+            type="password"
+            autocomplete="new-password"
+            minlength="{{passwordMinLength}}"
+            required
+          />
+        </label>
+        <p class="auth-hint">{{passwordHint}}</p>
+        {{consent}}
+        <button type="submit">{{submit}}</button>
+      </form>
+      <form id="setup-launch" method="post" action="{{action}}" hidden>
+        <input type="hidden" name="intent" value="{{openIntent}}" />
+        <input type="hidden" name="code" />
+        <input type="hidden" name="connect" />
       </form>
     </main>
   </body>

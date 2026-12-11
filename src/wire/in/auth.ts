@@ -6,6 +6,7 @@ import {
   DEFAULT_LANDING_PATH,
   INVITE_CODE_PARAM,
   isUiPath,
+  SetupFragmentParam,
 } from '../../models/auth/origin.js';
 import { UserRole } from '../../models/auth/owner.js';
 import { SignInCap } from '../../models/auth/users.js';
@@ -22,6 +23,8 @@ import { TOKEN_NAME_MAX_LENGTH, TokenAccess, TokenExpiry } from '../../models/au
 // input); only the length is bounded so a body cannot be used to make argon2 chew on megabytes.
 const LOGIN_FIELD_MAX_LENGTH = 256;
 const SETUP_CODE_MAX_LENGTH = 64;
+// The code a person types or follows: lookups normalize it, so only its length is bounded here.
+const USER_CODE_INPUT_MAX_LENGTH = 32;
 const MAX_NEXT_LENGTH = 2048;
 const SAME_ORIGIN_PROBE = 'http://same-origin.invalid';
 const UNSAFE_NEXT_CHARACTERS = /[\\\u0000-\u001f\u007f]/;
@@ -50,11 +53,42 @@ export const LoginFormSchema = z.object({
 });
 export type LoginForm = z.infer<typeof LoginFormSchema>;
 
-export const SetupFormSchema = z.object({
-  code: z.string().min(1).max(SETUP_CODE_MAX_LENGTH),
-  username: UsernameSchema,
-  password: PasswordSchema,
+/** Which setup form was posted: the typed-code page (none), the page's script handing over the codes it found in the
+ *  fragment (`launch`), or the page that handover produced (`opened`) — ADR-039. */
+export const SetupIntent = z.enum(['launch', 'opened']);
+export type SetupIntent = z.infer<typeof SetupIntent>;
+
+/** The value a ticked checkbox posts. */
+export const CHECKBOX_ON = 'on';
+
+const SetupCodeSchema = z.string().min(1).max(SETUP_CODE_MAX_LENGTH);
+const UserCodeInputSchema = z.string().min(1).max(USER_CODE_INPUT_MAX_LENGTH);
+
+export const SetupIntentSchema = z.object({ intent: SetupIntent.optional().catch(undefined) });
+
+/** The codes an opened page carries: the setup code, and the sign-in request it may approve. */
+export const SetupOpenedFieldsSchema = z.object({
+  code: SetupCodeSchema,
+  [SetupFragmentParam.enum.connect]: UserCodeInputSchema.optional().catch(undefined),
 });
+export type SetupOpenedFields = z.infer<typeof SetupOpenedFieldsSchema>;
+
+export const SetupFormSchema = z
+  .object({
+    code: SetupCodeSchema,
+    username: UsernameSchema,
+    password: PasswordSchema,
+    passwordConfirm: z.string().max(PASSWORD_MAX_LENGTH),
+    intent: z.literal(SetupIntent.enum.opened).optional(),
+    [SetupFragmentParam.enum.connect]: UserCodeInputSchema.optional(),
+    approve: z.literal(CHECKBOX_ON).optional(),
+    access: TokenAccess.optional(),
+    duration: SignInDuration.optional(),
+  })
+  .refine((form) => form.password === form.passwordConfirm, {
+    path: ['passwordConfirm'],
+    message: 'the two passwords differ',
+  });
 export type SetupForm = z.infer<typeof SetupFormSchema>;
 
 /** The query string of /ui/login and /ui/setup — where to go afterwards. */
@@ -68,9 +102,6 @@ export const CreateTokenFormSchema = z.object({
   password: z.string().min(1, 'Enter your password to create a token.').max(PASSWORD_MAX_LENGTH),
 });
 export type CreateTokenForm = z.infer<typeof CreateTokenFormSchema>;
-
-// The code a person types or follows: lookups normalize it, so only its length is bounded here.
-const USER_CODE_INPUT_MAX_LENGTH = 32;
 
 /** `GET /ui/connect?code=…`. */
 export const ConnectQuerySchema = z.object({

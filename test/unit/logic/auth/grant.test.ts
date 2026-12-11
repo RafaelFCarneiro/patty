@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InstanceKind } from '../../../../src/models/instance.js';
 import {
+  approvalOf,
   approvedGrant,
   clampToCap,
   consentChoice,
@@ -98,6 +99,37 @@ describe('signInExpiry — absolute from approval, never past the maximum', () =
 
   it('counts from the approval time given, not from the moment it is asked', () => {
     expect(signInExpiry('2026-01-01T00:00:00.000Z', SignInDuration.enum['24h'])).toBe('2026-01-02T00:00:00.000Z');
+  });
+});
+
+describe('approvalOf — a pending request approved by a user with their choice', () => {
+  const stdioCap = SignInCap.enum['7d'];
+
+  it('binds the grant to the approver with the scopes of the access chosen', () => {
+    const grant = approvalOf(
+      pendingGrant(),
+      { userId: 'user-owner', access: 'write', duration: SignInDuration.enum['24h'] },
+      DEFAULT_SIGN_IN_CAP,
+      NOW,
+    );
+    expect(grant).toMatchObject({ status: GrantStatus.enum.approved, userId: 'user-owner', scopes: [READ, WRITE] });
+  });
+
+  it('holds the duration to the instance cap', () => {
+    const grant = approvalOf(
+      pendingGrant(),
+      { userId: 'user-owner', access: 'read', duration: SignInDuration.enum['30d'] },
+      stdioCap,
+      NOW,
+    );
+    expect(grant?.duration).toBe(SignInDuration.enum['7d']);
+  });
+
+  it('is null for a duration the asker may not have ("this session only" for `patty login`)', () => {
+    const fromCli = pendingGrant({ channel: GrantChannel.enum.cli });
+    const choice = { userId: 'user-owner', access: 'read', duration: SignInDuration.enum.session } as const;
+    expect(approvalOf(fromCli, choice, DEFAULT_SIGN_IN_CAP, NOW)).toBeNull();
+    expect(approvalOf(pendingGrant(), choice, DEFAULT_SIGN_IN_CAP, NOW)).not.toBeNull();
   });
 });
 

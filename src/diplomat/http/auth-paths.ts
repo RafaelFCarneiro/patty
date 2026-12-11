@@ -1,11 +1,20 @@
 import { API_PATH_PREFIX, MCP_PATH, MCP_PRM_PATH, PRM_WELL_KNOWN_PATH } from '../../models/auth/bearer.js';
-import { CONNECT_PATH, INVITE_PATH, UI_ROOT_PATH } from '../../models/auth/origin.js';
+import { CONNECT_PATH, INVITE_PATH, SETUP_PATH, UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { UserAction } from '../../models/auth/users.js';
 
 /** Route paths of the HTTP surface that authentication itself needs to name — one home, so the auth
  *  hook, the auth routes, the UI routes and the health route can never disagree on a literal. */
 export const HEALTH_PATH = '/api/health';
-export { API_PATH_PREFIX, CONNECT_PATH, INVITE_PATH, MCP_PATH, MCP_PRM_PATH, PRM_WELL_KNOWN_PATH, UI_ROOT_PATH };
+export {
+  API_PATH_PREFIX,
+  CONNECT_PATH,
+  INVITE_PATH,
+  MCP_PATH,
+  MCP_PRM_PATH,
+  PRM_WELL_KNOWN_PATH,
+  SETUP_PATH,
+  UI_ROOT_PATH,
+};
 // Two segments on purpose: `/ui/:name` is the one-segment dashboard namespace, and a dashboard may be named anything
 // (including `tokens`), so token management must live outside it.
 export const TOKENS_PATH = `${UI_ROOT_PATH}/access/tokens`;
@@ -22,9 +31,10 @@ export const USER_ROLE_PATH = userActionPath(UserAction.enum.role);
 export const userActionUrl = (userId: string, action: UserAction): string =>
   userActionPath(action).replace(':id', encodeURIComponent(userId));
 export const LOGIN_PATH = `${UI_ROOT_PATH}/login`;
-export const SETUP_PATH = `${UI_ROOT_PATH}/setup`;
 export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
+/** The setup page's one script: it moves the code from the fragment into the form (ADR-039). */
+export const UI_SETUP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/setup.js`;
 
 /** After a form POST (login, setup, logout) the browser is sent on with a GET. */
 export const SEE_OTHER = 303;
@@ -45,6 +55,7 @@ export const PUBLIC_ROUTES: Readonly<Record<string, readonly string[]>> = {
   [SETUP_PATH]: FORM_METHODS,
   [INVITE_PATH]: FORM_METHODS,
   [UI_APP_CSS_PATH]: GET_METHODS,
+  [UI_SETUP_SCRIPT_PATH]: GET_METHODS,
   [PRM_WELL_KNOWN_PATH]: GET_METHODS,
   [MCP_PRM_PATH]: GET_METHODS,
 };
