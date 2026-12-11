@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CliIo } from '../../../../../src/diplomat/cli/io.js';
+import { COPILOT_ENTRY } from '../../../../../src/diplomat/client-config/merge.js';
 import { DEMO_ENV_ON, DEMO_ENV_VAR, DEMO_PORT, DEMO_SERVER_NAME } from '../../../../../src/models/demo/core.js';
 
 let homeDir = '';
 let originalCwd = '';
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   if (originalCwd) process.chdir(originalCwd);
   if (homeDir) rmSync(homeDir, { recursive: true, force: true });
@@ -20,6 +22,7 @@ const loadSetup = async () => {
   homeDir = mkdtempSync(join(tmpdir(), 'patty-setup-demo-'));
   originalCwd = process.cwd();
   process.chdir(homeDir);
+  vi.stubEnv('COPILOT_HOME', undefined);
   vi.resetModules();
   vi.doMock('node:os', () => ({ homedir: () => homeDir }));
   const { runSetupCommand } = await import('../../../../../src/diplomat/cli/commands/setup.js');
@@ -79,6 +82,42 @@ describe('setup <client> --demo', () => {
     expect(readFileSync(file, 'utf8')).toBe(first);
     expect(readConfig(file).servers[DEMO_SERVER_NAME]).toMatchObject({ type: 'stdio', env: demoEnv() });
     expect(readConfig(file).servers).not.toHaveProperty('patty');
+  });
+
+  it('copilot adds and removes the demo in Copilot CLI’s own file; .vscode/mcp.json untouched', async () => {
+    const { run } = await loadSetup();
+    const copilotFile = join(homeDir, '.copilot', 'mcp-config.json');
+    const vscodeFile = join(homeDir, '.vscode', 'mcp.json');
+    const vscodeText = JSON.stringify({ servers: { other: { command: 'x' } } });
+    writeConfig(copilotFile, { mcpServers: { patty: COPILOT_ENTRY, other: { command: 'x' } } });
+    mkdirSync(join(homeDir, '.vscode'), { recursive: true });
+    writeFileSync(vscodeFile, vscodeText);
+
+    expect(await run('copilot', '--demo')).toBe(0);
+
+    const servers = readConfig(copilotFile).mcpServers;
+    expect(servers.patty).toEqual(COPILOT_ENTRY);
+    expect(servers.other).toEqual({ command: 'x' });
+    expect(servers[DEMO_SERVER_NAME]).toEqual({ ...COPILOT_ENTRY, env: demoEnv() });
+    expect(readFileSync(vscodeFile, 'utf8')).toBe(vscodeText);
+
+    expect(await run('copilot', '--remove-demo')).toBe(0);
+    expect(readConfig(copilotFile).mcpServers).toEqual({ patty: COPILOT_ENTRY, other: { command: 'x' } });
+    expect(readFileSync(vscodeFile, 'utf8')).toBe(vscodeText);
+  });
+
+  it('adds and removes the copilot demo entry under COPILOT_HOME', async () => {
+    const { run } = await loadSetup();
+    const copilotHome = join(homeDir, 'elsewhere');
+    vi.stubEnv('COPILOT_HOME', copilotHome);
+    const copilotFile = join(copilotHome, 'mcp-config.json');
+
+    expect(await run('copilot', '--demo')).toBe(0);
+    expect(readConfig(copilotFile).mcpServers[DEMO_SERVER_NAME]).toEqual({ ...COPILOT_ENTRY, env: demoEnv() });
+    expect(existsSync(join(homeDir, '.copilot'))).toBe(false);
+
+    expect(await run('copilot', '--remove-demo')).toBe(0);
+    expect(readConfig(copilotFile).mcpServers).toEqual({});
   });
 
   it('writes no patty entry of its own when there was none', async () => {
