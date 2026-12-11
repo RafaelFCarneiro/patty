@@ -1,4 +1,5 @@
-import type { PendingParts } from '../../models/account.js';
+import type { MovementParts, PendingParts } from '../../models/account.js';
+import { legsNet } from '../balance.js';
 import type { AccountAfterDeletion, AccountConversion } from '../../models/investment/core.js';
 import { roundToDecimals } from '../money.js';
 
@@ -8,10 +9,10 @@ export const netMovement = (parts: PendingParts): number =>
 export const afterOpening = (
   account: AccountConversion,
   remainingCash: number,
-  movements: PendingParts,
+  movements: MovementParts,
   decimals: number,
 ): AccountConversion => {
-  const initialBalance = roundToDecimals(remainingCash - netMovement(movements), decimals);
+  const initialBalance = roundToDecimals(remainingCash - netMovement(movements) - legsNet(movements), decimals);
   return {
     initialBalance,
     cashBeforeHoldings:

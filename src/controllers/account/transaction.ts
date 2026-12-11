@@ -6,6 +6,8 @@ import { assertNonCreditType, guardTransferMutability, isAccountOwnedType } from
 import { resolveCurrency } from '../../logic/money.js';
 import { resolveMerchantCorrection, withMerchant, withMerchantLearning } from '../../logic/merchant.js';
 import * as persistence from '../../logic/persistence.js';
+import * as dividends from '../../logic/investment/dividends.js';
+import { guardCash } from '../../logic/investment/trades.js';
 import { toIsoDate } from '../../logic/period.js';
 import { overlayResolvedTags } from '../../logic/tag.js';
 import {
@@ -26,6 +28,7 @@ import {
   type UpdateAccountTransaction,
 } from '../../models/account.js';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
+import type { DividendLink } from '../../models/investment/core.js';
 import {
   DELETE_TRANSACTION_CONFIRM_HINT,
   TRANSACTION_ENTITY_TAG,
@@ -37,6 +40,7 @@ import {
   type TransactionSource,
   type TransactionView,
 } from '../../models/transaction.js';
+import { notFound } from '../../models/error.js';
 import { Remedy } from '../../models/remedy.js';
 import type { Deps } from '../deps.js';
 import {
@@ -47,7 +51,7 @@ import {
   resolveTagLinks,
 } from '../resolve.js';
 import type { StatementImportPlan } from '../transaction/bulk.js';
-import { decideTransactionUpdate, resolveCategorySelection } from '../transaction/core.js';
+import { resolveCategorySelection, resolveUpdateCategory } from '../transaction/core.js';
 
 const assertAccountOwnedLegs = (
   deps: Deps,
@@ -68,11 +72,12 @@ const planAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
+  dividend?: DividendLink,
 ): ResultAsync<NewTransactionPlan, AppError> =>
   safeTry(async function* () {
     yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategory);
 
-    const account = yield* resolveFundingAccount(deps, input.account);
+    const account = dividend?.account ?? (yield* resolveFundingAccount(deps, input.account));
     const currency = resolveCurrency(account, input);
     const categorySelection = yield* resolveCategorySelection(deps, input, type);
 
@@ -85,7 +90,11 @@ const planAccountMovement = (
         source,
         currency,
         decimals: await resolveDecimals(deps, currency),
-        funding: { refs: { accountId: account?.id }, sourceId: account?.id },
+        funding: {
+          refs: { accountId: account?.id, assetId: dividend?.asset.id },
+          sourceId: account?.id,
+          counterpartyId: dividend?.asset.id,
+        },
         categorySelection,
         candidates: await matchCandidatesFor(deps, input.description, categorySelection),
         keepsUnmatchedMerchant: true,
@@ -98,9 +107,10 @@ const addAccountMovement = (
   input: AddAccountMovement,
   type: MovementType,
   source: TransactionSource,
+  dividend?: DividendLink,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
   safeTry(async function* () {
-    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source);
+    const { entity, classification, idempotencyKey } = yield* planAccountMovement(deps, input, type, source, dividend);
 
     const locale = await deps.locale();
     const tagLinks = await resolveTagLinks(deps, entity.id, input.tags);
@@ -131,8 +141,9 @@ export const addAccountIncome = (
   deps: Deps,
   input: AddAccountMovement,
   source: TransactionSource,
+  dividend?: DividendLink,
 ): ResultAsync<FlowOutcome<ClassifiedUpsertResult>, AppError> =>
-  addAccountMovement(deps, input, MovementType.enum.income, source);
+  addAccountMovement(deps, input, MovementType.enum.income, source, dividend);
 
 export const importAccountStatement = async (
   deps: Deps,
@@ -156,6 +167,13 @@ export const importAccountStatement = async (
   return { lines, flowFor };
 };
 
+const guardDividendMove = (deps: Deps, existing: TransactionView, target: Account): ResultAsync<void, AppError> =>
+  safeTry(async function* () {
+    if (!dividends.isMoved(existing, target)) return ok(undefined);
+    const asset = yield* okOr(await deps.assets.findById(existing.assetId), notFound('asset', existing.assetId, []));
+    return guardCash(target, asset);
+  });
+
 export const updateAccountTransaction = (
   deps: Deps,
   input: UpdateAccountTransaction,
@@ -166,8 +184,11 @@ export const updateAccountTransaction = (
     yield* guard(isAccountOwned, transactionErrors.wrongOperation(Remedy.enum.update_card_transaction));
     yield* guardTransferMutability(existing, input);
 
-    const { account, categorySelection } = yield* decideTransactionUpdate(deps, input, existing);
-    const entity = mergePatch(existing, input, categorySelection, { account });
+    yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategoryUpdate);
+    const target = R.isNonNullish(input.account) ? yield* resolveAccountRef(deps, input.account) : null;
+    if (R.isNonNullish(target)) yield* guardDividendMove(deps, existing, target);
+    const categorySelection = yield* resolveUpdateCategory(deps, input, existing);
+    const entity = mergePatch(existing, input, categorySelection, { account: target });
 
     const locale = await deps.locale();
     const merchantCorrection = resolveMerchantCorrection(existing, entity.refs.categoryId);

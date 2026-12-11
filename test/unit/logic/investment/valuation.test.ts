@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CurrencyCode } from '../../../../src/models/money.js';
 import { AssetClass } from '../../../../src/models/investment/asset.js';
-import { PositionExclusionReason } from '../../../../src/models/investment/core.js';
+import { InvestmentEventType, PositionExclusionReason } from '../../../../src/models/investment/core.js';
 import {
   cdbAsset,
   FRESH,
@@ -9,10 +9,12 @@ import {
   investmentAccount,
   kncrAsset,
   nuAsset,
+  openingEvent,
   priceOf,
   rateOf,
   valuationContext,
 } from '../../fixtures/investment.js';
+import * as splits from '../../../../src/logic/investment/splits.js';
 import * as valuation from '../../../../src/logic/investment/valuation.js';
 import * as timestamp from '../../../../src/logic/timestamp.js';
 
@@ -198,9 +200,76 @@ describe('valuation.valueAll', () => {
       { accountId: 'acc-inv', assetId: 'asset-gone', quantity: 2, avgCost: 1 },
     ];
     const prices = [priceOf(nu, 10, '2026-11-10T00:00:00.000Z', 'old'), priceOf(nu, 12, FRESH, 'new')];
-    const valued = valuation.valueAll(positions, [investmentAccount()], [nu], prices, valuationContext());
+    const valued = valuation.valueAll(positions, [investmentAccount()], [nu], prices, valuationContext(), {});
     expect(valued).toHaveLength(1);
     expect(valued[0]).toMatchObject({ asset: 'NYSE:NU', price: 12, marketValue: 24 });
+  });
+});
+
+describe('valuation.valueAll — splits after the quote', () => {
+  const nu = nuAsset();
+  const position = { accountId: 'acc-inv', assetId: 'asset-nu', quantity: 20, avgCost: 4 };
+  const split = openingEvent({
+    id: 'split',
+    type: InvestmentEventType.enum.split,
+    date: '2026-11-10',
+    ratioFrom: 1,
+    ratioTo: 2,
+  });
+  const valued = (asOf: string, recorded = splits.byAsset([split])) =>
+    valuation.valueAll(
+      [position],
+      [investmentAccount()],
+      [nu],
+      [priceOf(nu, 20, asOf)],
+      valuationContext(),
+      recorded,
+    )[0]!;
+
+  it('prices the units after a split at the quote divided by the ratio', () => {
+    expect(valued('2026-11-05T00:00:00.000Z')).toMatchObject({ price: 10, marketValue: 200 });
+  });
+
+  it('takes a quote dated on the split date as already post-split', () => {
+    expect(valued('2026-11-10T00:00:00.000Z')).toMatchObject({ price: 20, marketValue: 400 });
+  });
+
+  it('does not round the adjusted quote before multiplying by the units', () => {
+    const big = { accountId: 'acc-inv', assetId: 'asset-nu', quantity: 3_000_000, avgCost: 0.001 };
+    const [valuedBig] = valuation.valueAll(
+      [big],
+      [investmentAccount()],
+      [nu],
+      [priceOf(nu, 0.001, '2026-11-05T00:00:00.000Z')],
+      valuationContext(),
+      splits.byAsset([{ ...split, ratioTo: 3 }]),
+    );
+    expect(valuedBig!.price).toBeCloseTo(0.001 / 3, 15);
+    expect(valuedBig).toMatchObject({ marketValue: 1000 });
+  });
+
+  it.each([1.23456789, 1.234567891, 1e-9])('reports an unsplit price of %s as stored, never rounded to 0', (stored) => {
+    const [reported] = valuation.valueAll(
+      [position],
+      [investmentAccount()],
+      [nu],
+      [priceOf(nu, stored, '2026-11-05T00:00:00.000Z')],
+      valuationContext(),
+      {},
+    );
+    expect(reported).toMatchObject({ price: stored, noPrice: false });
+  });
+
+  it('keeps a missing quote missing', () => {
+    const [none] = valuation.valueAll(
+      [position],
+      [investmentAccount()],
+      [nu],
+      [],
+      valuationContext(),
+      splits.byAsset([split]),
+    );
+    expect(none).toMatchObject({ price: null, marketValue: null, noPrice: true });
   });
 });
 

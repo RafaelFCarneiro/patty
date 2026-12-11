@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import * as accountAdapters from '../../../adapters/accounts.js';
 import type { Account, AccountEntity, AccountReferences } from '../../../models/account.js';
 import { TransactionStatus, TransactionType } from '../../../models/transaction.js';
@@ -119,7 +119,13 @@ const countReferences = async (
   const [eventRow] = await db
     .select({ count: sql<number>`count(*)` })
     .from(investmentEvents)
-    .where(ownedWhere(investmentEvents.userId, userId, eq(investmentEvents.accountId, accountId)));
+    .where(
+      ownedWhere(
+        investmentEvents.userId,
+        userId,
+        or(eq(investmentEvents.accountId, accountId), eq(investmentEvents.cashAccountId, accountId)),
+      ),
+    );
   return {
     transactions: txRow?.count ?? 0,
     recurring: recRow?.count ?? 0,

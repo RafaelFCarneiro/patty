@@ -58,3 +58,5 @@ export const resolveDateRange = (input: PeriodInput): NullableDateRange => {
     to: range?.to ?? input.to ?? null,
   };
 };
+
+export const latestDate = (a: string, b: string): string => (a > b ? a : b);

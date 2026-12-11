@@ -58,7 +58,7 @@ import {
   resolveTagLinks,
 } from '../resolve.js';
 import type { StatementImportPlan } from '../transaction/bulk.js';
-import { decideTransactionUpdate, resolveCategorySelection } from '../transaction/core.js';
+import { resolveCategorySelection, resolveUpdateCategory } from '../transaction/core.js';
 
 const assertCreditAccountLeg = (
   deps: Deps,
@@ -282,7 +282,7 @@ export const updateCardTransaction = (
 
     const { reassignedBillId, billPersistables } = yield* resolveBillReassignment(deps, cardId, existing, input);
     const patch = R.omit(input, ['billMonth', 'billYear']);
-    const { categorySelection } = yield* decideTransactionUpdate(deps, patch, existing);
+    const categorySelection = yield* resolveUpdateCategory(deps, patch, existing);
     const entity = mergePatch(existing, input, categorySelection, { billId: reassignedBillId });
     const billWrites = yield* guardedBillWrites(deps, existing, entity, billPersistables);
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CategoryKind } from '../../../models/category.js';
+import { INVESTMENTS_CATEGORY } from '../../../models/investment/core.js';
 
 export const DefaultCategoryId = z.enum([
   'cat-food',
@@ -103,7 +104,7 @@ export const CATEGORIES = [
   },
   {
     id: D['cat-investments'],
-    name: 'Investments',
+    name: INVESTMENTS_CATEGORY,
     kind: CategoryKind.enum.both,
     names: JSON.stringify({ pt: 'Investimentos', es: 'Inversiones' }),
   },

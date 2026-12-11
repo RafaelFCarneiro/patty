@@ -4,7 +4,7 @@ import { getPortfolio } from '../../../../src/controllers/investment/portfolio.j
 import { AccountType, type AccountEntity } from '../../../../src/models/account.js';
 import type { AssetEntity, AssetPriceEntity } from '../../../../src/models/investment/asset.js';
 import { CurrencyCode } from '../../../../src/models/money.js';
-import type { InvestmentEventEntity } from '../../../../src/models/investment/core.js';
+import { InvestmentEventType, type InvestmentEventEntity } from '../../../../src/models/investment/core.js';
 import { investmentDeps } from '../../fixtures/investment-deps.js';
 import {
   cdbAsset,
@@ -150,6 +150,31 @@ describe('getAccountBalances — holdings in balances and net worth (Feature Des
     expect(result.consolidatedNetWorth).toEqual({ baseCurrency: BRL, total: 1500, excluded: [] });
   });
 
+  it('takes one date for cash and holdings: a read across midnight counts a next-day trade on neither', async () => {
+    const nextDayBuy = event({
+      id: 'next-day-buy',
+      type: InvestmentEventType.enum.buy,
+      date: '2026-11-19',
+      quantity: 5,
+      unitCost: 10,
+      fees: 0,
+      cashAccountId: invested.id,
+    });
+    const before = (await getAccountBalances(investmentDeps(holdingsWorld)))._unsafeUnwrap();
+    const lastInstantOf18th = new Date(2026, 10, 18, 23, 59, 59, 999); // local time: toIsoDate formats the local date
+    const firstInstantOf19th = new Date(2026, 10, 19, 0, 0, 0, 0);
+    const calls = [lastInstantOf18th];
+    const deps = {
+      ...investmentDeps({ ...holdingsWorld, events: [event(), nextDayBuy] }),
+      clock: () => calls.shift() ?? firstInstantOf19th,
+    };
+    const result = (await getAccountBalances(deps))._unsafeUnwrap();
+    const nu = result.balances.find((b) => b.id === invested.id);
+    expect(nu?.balance).toBe(100);
+    expect(nu?.holdings?.cashBalance).toBe(100);
+    expect(result.consolidatedNetWorth.total).toBe(before.consolidatedNetWorth.total);
+  });
+
   it('splits an investment account into cash and holdings, and adds the holdings to the net worth', async () => {
     const result = (await getAccountBalances(investmentDeps(holdingsWorld)))._unsafeUnwrap();
     const [itau, nu] = result.balances;
@@ -257,5 +282,142 @@ describe('getAccountBalances — holdings in balances and net worth (Feature Des
     const result = (await getAccountBalances(investmentDeps(holdingsWorld), { account: 'Itaú' }))._unsafeUnwrap();
     expect('holdings' in result.consolidatedNetWorth).toBe(false);
     expect(result.consolidatedNetWorth.total).toBe(1000);
+  });
+});
+
+describe('holdings count the events dated through today (Feature Design 023 §8)', () => {
+  const TOMORROW = '2026-11-19';
+  const tomorrow = (overrides: Partial<InvestmentEventEntity>): InvestmentEventEntity =>
+    event({ id: 'future', date: TOMORROW, cashAccountId: 'acc-chk', fees: 0, ...overrides });
+  const worldWith = (...events: InvestmentEventEntity[]) => ({
+    accounts: [checking, account({ initialBalance: 0 })],
+    assets: [asset()],
+    events,
+    prices: [price(nuAsset(), 13, FRESH)],
+    rates: RATES,
+    baseCurrency: BRL,
+  });
+
+  it('keeps net worth at the cash while a buy dated tomorrow has not settled', async () => {
+    const buy = tomorrow({ type: InvestmentEventType.enum.buy, quantity: 1, unitCost: 100 });
+    const result = (await getAccountBalances(investmentDeps(worldWith(buy))))._unsafeUnwrap();
+    expect(result.consolidatedNetWorth.total).toBe(1000);
+  });
+
+  it('values the units held until a sell dated tomorrow settles', async () => {
+    const sell = tomorrow({ type: InvestmentEventType.enum.sell, quantity: 5, unitCost: 20 });
+    const portfolio = (await getPortfolio(investmentDeps(worldWith(event(), sell)), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.quantity)).toEqual([10]);
+  });
+
+  it('shows the pre-trade quantity in the portfolio for a buy and a split dated tomorrow', async () => {
+    const buy = tomorrow({ type: InvestmentEventType.enum.buy, quantity: 1, unitCost: 100 });
+    const split = tomorrow({ id: 'split', type: InvestmentEventType.enum.split, ratioFrom: 1, ratioTo: 2 });
+    const portfolio = (await getPortfolio(investmentDeps(worldWith(event(), buy, split)), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.quantity)).toEqual([10]);
+  });
+});
+
+describe('a quote before a split prices the units after it (Feature Design 023 §2)', () => {
+  const splitWorld = {
+    accounts: [checking, account({ initialBalance: 0 })],
+    assets: [asset()],
+    events: [
+      event({ quantity: 10, unitCost: 8, date: '2026-11-01' }),
+      event({
+        id: 'split',
+        type: InvestmentEventType.enum.split,
+        date: '2026-11-10',
+        ratioFrom: 1,
+        ratioTo: 2,
+        quantity: 1,
+        unitCost: 0,
+      }),
+    ],
+    prices: [price(nuAsset(), 20, '2026-11-05T12:00:00.000Z')],
+    rates: RATES,
+    baseCurrency: BRL,
+  };
+
+  it('values 10 units at $20 followed by a 1:2 split at 200, not 400', async () => {
+    const portfolio = (await getPortfolio(investmentDeps(splitWorld), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 20, price: 10, marketValue: 200 });
+    expect(portfolio.totals.marketValue).toBe(1000);
+  });
+
+  it('leaves the quote alone while the split is dated after today', async () => {
+    const future = event({
+      id: 'future-split',
+      type: InvestmentEventType.enum.split,
+      date: '2026-11-19',
+      ratioFrom: 1,
+      ratioTo: 2,
+      quantity: 1,
+      unitCost: 0,
+    });
+    const world = { ...splitWorld, events: [splitWorld.events[0]!, future] };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 10, price: 20, marketValue: 200 });
+  });
+
+  it('values a position opened after the split at the adjusted quote, the split being another account’s', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 10, date: '2026-11-12' }),
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), { account: 'Broker B' }))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 10, price: 10, marketValue: 100 });
+  });
+
+  it('applies a split recorded in two accounts once', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 8, date: '2026-11-01' }),
+        { ...splitWorld.events[1]!, id: 'b-split', accountId: 'acc-b' },
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => [p.price, p.marketValue])).toEqual([
+      [10, 200],
+      [10, 200],
+    ]);
+  });
+
+  it('applies equivalent split ratios from two accounts once', async () => {
+    const other = account({ id: 'acc-b', name: 'Broker B', initialBalance: 0 });
+    const world = {
+      ...splitWorld,
+      accounts: [checking, account({ initialBalance: 0 }), other],
+      events: [
+        ...splitWorld.events,
+        event({ id: 'b-open', accountId: 'acc-b', quantity: 10, unitCost: 8, date: '2026-11-01' }),
+        { ...splitWorld.events[1]!, id: 'b-split', accountId: 'acc-b', ratioFrom: 2, ratioTo: 4 },
+      ],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions.map((p) => p.price)).toEqual([10, 10]);
+  });
+
+  it('keeps the value when one account folds the same split twice (a discriminator): units x4, quote /4', async () => {
+    const world = {
+      ...splitWorld,
+      events: [...splitWorld.events, { ...splitWorld.events[1]!, id: 'split-again' }],
+    };
+    const portfolio = (await getPortfolio(investmentDeps(world), {}))._unsafeUnwrap();
+    expect(portfolio.positions[0]).toMatchObject({ quantity: 40, price: 5, marketValue: 200 });
+  });
+
+  it('adds the same holdings to the net worth', async () => {
+    const result = (await getAccountBalances(investmentDeps(splitWorld)))._unsafeUnwrap();
+    expect(result.consolidatedNetWorth.holdings?.value).toBe(1000);
   });
 });

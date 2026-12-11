@@ -333,6 +333,36 @@ describe('who hears about a change (the change bus and /ui/events)', () => {
     expect(heardB.received()).toContain('investment_event');
     expect(heardA.received()).not.toContain('investment_event');
 
+    // A trade and a dividend of B's are B's alone too: the account, event and transaction tags reach B, never A.
+    const heardBefore = heardA.received().length;
+    const bought = await callTool(ctx.app, b, 'buy_asset', {
+      account: WORLD_B.inv.name,
+      asset: 'ZZB2',
+      quantity: 1,
+      price: 2,
+      date: '2026-10-16',
+    });
+    const paid = await callTool(ctx.app, b, 'record_dividend', {
+      cashAccount: WORLD_B.inv.name,
+      asset: 'ZZB2',
+      amount: 1,
+      date: '2026-10-16',
+    });
+    expect(bought.failed, bought.text).toBe(false);
+    expect(paid.failed, paid.text).toBe(false);
+    await settle();
+    expect(heardB.received()).toContain('"entities":["account","investment_event"]');
+    expect(heardB.received()).toMatch(/"entities":\[[^\]]*"transaction"/);
+    expect(heardA.received().slice(heardBefore)).not.toMatch(/investment_event|transaction|account/);
+
+    // An edit cannot move B's trade onto A's account either.
+    const moved = await callTool(ctx.app, b, 'update_investment_event', {
+      id: (bought.payload as { event: { id: string } }).event.id,
+      cashAccount: WORLD_A.acc1.name,
+    });
+    expect(moved.failed).toBe(true);
+    expect((moved.payload as { error: { code: string } }).error.code).toBe('unknown_account');
+
     controllerA.abort();
     controllerB.abort();
   });

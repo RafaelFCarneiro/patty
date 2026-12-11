@@ -1,15 +1,21 @@
 import type { ResultAsync } from 'neverthrow';
-import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
+import { PersistOp, type FlowOutcome, type Persistable, type PersistOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../../src/common/errors.js';
 import type { Deps } from '../../../src/controllers/deps.js';
-import type { AccountEntity } from '../../../src/models/account.js';
+import { ACCOUNT_ENTITY_TAG, type AccountEntity } from '../../../src/models/account.js';
 import type { AssetEntity, AssetPriceEntity } from '../../../src/models/investment/asset.js';
 import type { CurrencyRateEntity } from '../../../src/models/currency-rate.js';
-import type { AccountActivity, InvestmentEventEntity } from '../../../src/models/investment/core.js';
+import {
+  InvestmentEventType,
+  TRADE_PRECISION_DECIMALS,
+  type AccountActivity,
+  type InvestmentEventEntity,
+} from '../../../src/models/investment/core.js';
 import { Locale } from '../../../src/models/locale.js';
 import { type CurrencyCode } from '../../../src/models/money.js';
 import { SEEDED_CURRENCIES } from './currencies.js';
 import { NOW } from './investment.js';
+import * as idempotency from '../../../src/logic/investment/idempotency.js';
 
 /** What the stubbed repos hold: the flows read it through `Deps` and decide, they never write it back. */
 export type InvestmentWorld = {
@@ -25,7 +31,7 @@ export type InvestmentWorld = {
   ids?: string[];
 };
 
-const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0 };
+const ZERO_PARTS = { income: 0, expenses: 0, transfersIn: 0, transfersOut: 0, buyLegs: 0, sellLegs: 0 };
 
 /** The `list` of a stubbed repo that narrows the way the real one does. */
 const eventsMatching =
@@ -60,6 +66,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     } as unknown as Deps['accounts'],
     assets: {
       list: async () => assets,
+      findById: async (id: string) => assets.find((asset) => asset.id === id) ?? null,
       findByKey: async (symbol: string, exchange: string) =>
         assets.find((asset) => asset.symbol === symbol && asset.exchange === exchange) ?? null,
     } as Deps['assets'],
@@ -71,6 +78,15 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     investments: {
       list: eventsMatching(events),
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
+      findByIdempotencyKey: async (key: string) =>
+        events.find((event) => idempotency.deriveKey(event, TRADE_PRECISION_DECIMALS) === key) ?? null,
+      tradesSettlingOn: async (cashAccountId: string, asOf: string) =>
+        events.filter(
+          (event) =>
+            event.cashAccountId === cashAccountId &&
+            (event.type === InvestmentEventType.enum.buy || event.type === InvestmentEventType.enum.sell) &&
+            event.date <= asOf,
+        ),
     },
     currencies: { list: async () => SEEDED_CURRENCIES } as Deps['currencies'],
     currencyRates: { list: async () => world.rates ?? [] } as unknown as Deps['currencyRates'],
@@ -124,3 +140,11 @@ export const decidedWith = async <T>(
     response: typeof response === 'function' ? (response as (o: PersistOutcome[]) => T)(outcomes) : response,
   };
 };
+
+/** The version check a replay carries on the account it was read at. */
+export const accountCheck = (account: Pick<AccountEntity, 'id' | 'version'>) => ({
+  op: PersistOp.enum.check,
+  entity: ACCOUNT_ENTITY_TAG,
+  id: account.id,
+  version: account.version,
+});

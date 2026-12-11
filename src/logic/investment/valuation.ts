@@ -4,6 +4,7 @@ import type { Account } from '../../models/account.js';
 import type { Asset, AssetPrice } from '../../models/investment/asset.js';
 import {
   PositionExclusionReason,
+  type InvestmentEvent,
   type AllocationSlice,
   type AssetFigures,
   type BaseCurrencyFacts,
@@ -14,6 +15,7 @@ import {
   type Position,
   type PositionFacts,
   type PositionValuation,
+  type SplitsByAsset,
   type PriceReading,
   type RateReading,
   type ValuationContext,
@@ -23,6 +25,7 @@ import type { ConversionResult } from '../../models/currency-rate.js';
 import type { CurrencyCode, DecimalsFor } from '../../models/money.js';
 import { convert } from '../currency-rate.js';
 import { roundToDecimals } from '../money.js';
+import * as splits from './splits.js';
 import * as assetRules from './asset.js';
 
 const PERCENT = 100;
@@ -119,12 +122,22 @@ export const value = (facts: PositionFacts, context: ValuationContext): Position
   };
 };
 
+const adjustedQuote = (
+  quote: AssetPrice | undefined,
+  assetSplits: readonly InvestmentEvent[] = [],
+): AssetPrice | undefined => {
+  if (quote === undefined) return quote;
+  const factor = splits.quoteFactor(assetSplits, quote.asOf);
+  return factor === 1 ? quote : { ...quote, price: quote.price * factor };
+};
+
 export const valueAll = (
   positions: readonly Position[],
   accounts: readonly Pick<Account, 'id' | 'name'>[],
   assets: readonly Asset[],
   prices: readonly AssetPrice[],
   context: ValuationContext,
+  assetSplits: SplitsByAsset,
 ): PositionValuation[] => {
   const accountById = R.indexBy(accounts, (account) => account.id);
   const assetById = R.indexBy(assets, (asset) => asset.id);
@@ -134,7 +147,7 @@ export const valueAll = (
       position,
       account: accountById[position.accountId],
       asset: assetById[position.assetId],
-      price: assetRules.latestPrice(prices, position.assetId),
+      price: adjustedQuote(assetRules.latestPrice(prices, position.assetId), assetSplits[position.assetId]),
     })),
     R.filter((facts): facts is PositionFacts => facts.account !== undefined && facts.asset !== undefined),
     R.map((facts) => value(facts, context)),

@@ -58,6 +58,7 @@ const everyLineRefused = (code: string): Expected => ({ kind: 'itemsRefused', co
 
 const STATEMENT_ITEM = { description: 'ZZ-B import', amount: 1, type: 'expense', date: '2026-09-02' } as const;
 const enc = encodeURIComponent;
+const TRADE_OF = (account: string) => ({ account, asset: 'ZZNU', quantity: 1, price: 1, date: '2026-09-10' }) as const;
 /** B reads in Spanish (its `user_settings`), so the default category 'Food' is 'Alimentación' to B. */
 const FOOD_FOR_B = 'Alimentación';
 
@@ -161,10 +162,35 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     { args: () => ({}), expected: scoped(['ZZ-B Brokerage'], ['ZZ-A']) },
     { args: (a) => ({ account: a.inv.name }), expected: notFound('unknown_account') },
   ],
-  update_investment_event: {
-    args: (a) => ({ id: a.event.id, quantity: 2 }),
-    expected: notFound('unknown_investment_event'),
+  buy_asset: [
+    { args: (a) => ({ ...TRADE_OF(a.inv.name) }), expected: notFound('unknown_account') },
+    {
+      args: (a, b) => ({ ...TRADE_OF(b.inv.name), cashAccount: a.acc1.name }),
+      expected: notFound('unknown_account'),
+    },
+  ],
+  sell_asset: [
+    { args: (a) => ({ ...TRADE_OF(a.inv.name) }), expected: notFound('unknown_account') },
+    {
+      args: (a, b) => ({ ...TRADE_OF(b.inv.name), cashAccount: a.acc1.name }),
+      expected: notFound('unknown_account'),
+    },
+  ],
+  record_split: {
+    args: (a) => ({ account: a.inv.name, asset: 'ZZNU', ratioFrom: 1, ratioTo: 2, date: '2026-09-10' }),
+    expected: notFound('unknown_account'),
   },
+  record_dividend: {
+    args: (a) => ({ cashAccount: a.acc1.name, asset: 'ZZNU', amount: 1, date: '2026-09-10' }),
+    expected: notFound('unknown_account'),
+  },
+  update_investment_event: [
+    { args: (a) => ({ id: a.event.id, quantity: 2 }), expected: notFound('unknown_investment_event') },
+    {
+      args: (a, b) => ({ id: b.trade.id, cashAccount: a.acc1.name }),
+      expected: notFound('unknown_account'),
+    },
+  ],
   delete_investment_event: { args: (a) => ({ id: a.event.id }), expected: noop },
   get_portfolio: [
     { args: () => ({}), expected: scoped(['ZZ-B Brokerage'], ['ZZ-A']) },
@@ -563,6 +589,49 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
       expected: notFound('unknown_account'),
     },
   ],
+  'POST /api/investment-events/buy': {
+    call: (a) => ({ url: '/api/investment-events/buy', body: TRADE_OF(a.inv.name) }),
+    status: 404,
+    expected: notFound('unknown_account'),
+  },
+  'POST /api/investment-events/sell': {
+    call: (a) => ({ url: '/api/investment-events/sell', body: TRADE_OF(a.inv.name) }),
+    status: 404,
+    expected: notFound('unknown_account'),
+  },
+  'POST /api/investment-events/split': {
+    call: (a) => ({
+      url: '/api/investment-events/split',
+      body: { account: a.inv.name, asset: 'ZZNU', ratioFrom: 1, ratioTo: 2, date: '2026-09-10' },
+    }),
+    status: 404,
+    expected: notFound('unknown_account'),
+  },
+  'POST /api/dividends': {
+    call: (a) => ({
+      url: '/api/dividends',
+      body: { cashAccount: a.acc1.name, asset: 'ZZNU', amount: 1, date: '2026-09-10' },
+    }),
+    status: 404,
+    expected: notFound('unknown_account'),
+  },
+  'PATCH /api/investment-events/:id': [
+    {
+      call: (a) => ({ url: `/api/investment-events/${a.event.id}`, body: { quantity: 2 } }),
+      status: 404,
+      expected: notFound('unknown_investment_event'),
+    },
+    {
+      call: (a, b) => ({ url: `/api/investment-events/${b.trade.id}`, body: { cashAccount: a.acc1.name } }),
+      status: 404,
+      expected: notFound('unknown_account'),
+    },
+  ],
+  'DELETE /api/investment-events/:id': {
+    call: (a) => ({ url: `/api/investment-events/${a.event.id}` }),
+    status: 200,
+    expected: noop,
+  },
   'GET /api/budgets': { call: () => ({ url: '/api/budgets' }), status: 200, expected: scoped([FOOD_FOR_B]) },
   'GET /api/budgets/status': {
     call: (a) => ({ url: `/api/budgets/status?month=${a.bill.month}&year=${a.bill.year}` }),

@@ -28,6 +28,8 @@ const ACCOUNT_BALANCE = AccountBalanceSchema.parse({
   expenses: 10,
   transfersIn: 0,
   transfersOut: 0,
+  buyLegs: 0,
+  sellLegs: 0,
   projectedBalance: 90,
 });
 

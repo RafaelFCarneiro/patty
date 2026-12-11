@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PersistOp, type PersistOutcome } from '@rfc0/effect-runner';
+import { toIsoDate } from '../../../../src/logic/period.js';
+import { PersistOp, type Persistable, type PersistOutcome } from '@rfc0/effect-runner';
 import {
   deleteInvestmentEvent,
   listInvestmentEvents,
@@ -16,7 +17,7 @@ import {
   investmentErrors,
   type InvestmentEventEntity,
 } from '../../../../src/models/investment/core.js';
-import { decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
+import { accountCheck, decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
 import { investmentAccount, kncrAsset, NOW, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
 
@@ -45,7 +46,7 @@ describe('openPosition', () => {
   it('gathers the account’s activity and sets its cash so the balance equals remainingCash', async () => {
     const activity = {
       transactions: 3,
-      movements: { income: 0, expenses: 0, transfersIn: 1000, transfersOut: 0 },
+      movements: { income: 0, expenses: 0, transfersIn: 1000, transfersOut: 0, buyLegs: 0, sellLegs: 0 },
     };
     const { persist, response } = await decidedWith(
       openPosition(investmentDeps({ ...world, accounts: [account({ initialBalance: 0 })], activity }), {
@@ -57,6 +58,27 @@ describe('openPosition', () => {
     expect(persist[0]).toMatchObject({ model: { initialBalance: -1000, cashBeforeHoldings: 0 } });
     expect(response).toMatchObject({ existingActivity: { transactions: 3, net: 1000 } });
     expect((response as { warnings: string[] }).warnings).toHaveLength(1);
+  });
+
+  it('counts the cash legs of trades already settling on the account in the cash it keeps', async () => {
+    const buyOfOther = eventEntity({
+      id: 'earlier-buy',
+      assetId: 'asset-kncr',
+      type: InvestmentEventType.enum.buy,
+      date: '2026-10-01',
+      quantity: 5,
+      unitCost: 50,
+      fees: 0,
+      cashAccountId: 'acc-inv',
+    });
+    const { persist } = await decidedWith(
+      openPosition(investmentDeps({ ...world, accounts: [account({ initialBalance: 0 })], events: [buyOfOther] }), {
+        ...OPEN,
+        remainingCash: 85,
+      }),
+      stored('event-new'),
+    );
+    expect(persist[0]).toMatchObject({ model: { initialBalance: 85 + 250 } });
   });
 
   it('reports no activity and no warning when the account has no effective transactions', async () => {
@@ -89,6 +111,10 @@ describe('openPosition', () => {
           date: '2026-11-18',
           quantity: 10,
           unitCost: 8,
+          fees: null,
+          cashAccountId: null,
+          ratioFrom: null,
+          ratioTo: null,
           note: null,
         },
         idempotencyKey: idempotency.deriveKey(
@@ -105,6 +131,10 @@ describe('openPosition', () => {
       date: '2026-11-18',
       quantity: 10,
       avgCost: 8,
+      fees: null,
+      cashAccount: null,
+      ratioFrom: null,
+      ratioTo: null,
       note: null,
       costBasis: 80,
       warnings: [],
@@ -168,6 +198,75 @@ describe('openPosition', () => {
     expect(response.warnings[0]).toContain('P&L for NYSE:NU starts at the latest price (13.2');
   });
 
+  describe('with a split recorded in another account', () => {
+    const split = eventEntity({
+      id: 'other-split',
+      accountId: 'acc-other',
+      type: InvestmentEventType.enum.split,
+      date: '2026-11-10',
+      ratioFrom: 1,
+      ratioTo: 2,
+      quantity: 1,
+      unitCost: 0,
+    });
+    const quoted = () =>
+      investmentDeps({
+        ...world,
+        events: [split],
+        prices: [{ ...priceOf(nuAsset(), 20, '2026-11-05T12:00:00.000Z'), version: 0 }],
+      });
+    const open = async (input: Record<string, unknown>) =>
+      decidedWith(
+        openPosition(quoted(), { account: OPEN.account, asset: 'NU', quantity: 10, ...input }),
+        stored('event-new'),
+      );
+
+    it('defaults the cost to the quote adjusted by that split, and the warning shows the price used', async () => {
+      const { persist, response } = await open({});
+      expect(persist[1]).toMatchObject({ model: { unitCost: 10 } });
+      expect(response.warnings[0]).toContain('starts at the latest price, split-adjusted (10 as of');
+    });
+
+    it('does not apply a split dated on the opening date', async () => {
+      const { persist } = await open({ date: '2026-11-10' });
+      expect(persist[1]).toMatchObject({ model: { unitCost: 20 } });
+    });
+
+    it('leaves an explicit average cost untouched', async () => {
+      const { persist } = await open({ avgCost: 8 });
+      expect(persist[1]).toMatchObject({ model: { unitCost: 8 } });
+    });
+
+    it('does not apply a split dated after the opening date', async () => {
+      const { persist } = await open({ date: '2026-11-08' });
+      expect(persist[1]).toMatchObject({ model: { unitCost: 20 } });
+    });
+  });
+
+  it('multiplies the quote back for an opening dated before a split the quote already reflects', async () => {
+    const earlierSplit = eventEntity({
+      id: 'other-split',
+      accountId: 'acc-other',
+      type: InvestmentEventType.enum.split,
+      date: '2026-11-03',
+      ratioFrom: 1,
+      ratioTo: 2,
+      quantity: 1,
+      unitCost: 0,
+    });
+    const deps = investmentDeps({
+      ...world,
+      events: [earlierSplit],
+      prices: [{ ...priceOf(nuAsset(), 20, '2026-11-05T12:00:00.000Z'), version: 0 }],
+    });
+    const { persist, response } = await decidedWith(
+      openPosition(deps, { account: OPEN.account, asset: 'NU', quantity: 10, date: '2026-11-01' }),
+      stored('event-new'),
+    );
+    expect(persist[1]).toMatchObject({ model: { unitCost: 40 } });
+    expect(response.warnings[0]).toContain('starts at the latest price, split-adjusted (40 as of');
+  });
+
   it('answers from the outcome: the stored event’s id, created true for a new opening', async () => {
     const { response } = await decidedWith(openPosition(investmentDeps(world), OPEN), stored('event-new'));
     expect(response).toMatchObject({ id: 'event-new', created: true });
@@ -208,7 +307,7 @@ describe('openPosition', () => {
     const { persist, response } = await decided(
       openPosition(deps, { ...OPEN, date: '2026-11-01', quantity: 10, avgCost: 8 }),
     );
-    expect(persist).toEqual([]);
+    expect(persist).toEqual([accountCheck(account())]);
     expect(response).toMatchObject({ id: 'stored', created: false });
   });
 
@@ -239,11 +338,11 @@ describe('openPosition', () => {
   it('uses the given date, not today', async () => {
     const { persist } = await decided(openPosition(investmentDeps(world), { ...OPEN, date: '2026-10-05' }));
     expect(persist[1]).toMatchObject({ model: { date: '2026-10-05' } });
-    expect(NOW.toISOString().slice(0, 10)).toBe('2026-11-18');
+    expect(toIsoDate(NOW)).toBe('2026-11-18');
   });
 });
 
-describe('no flow accepts buy, sell or split yet', () => {
+describe('an event of any type', () => {
   it('open_position records an opening whatever it is asked, and has no field to ask for another type', async () => {
     expect(Object.keys(OpenPositionSchema.shape)).not.toContain('type');
     const { persist } = await decided(
@@ -300,6 +399,7 @@ describe('updateInvestmentEvent', () => {
       updateInvestmentEvent(deps, { id: 'event-1', quantity: 12, avgCost: 9 }),
     );
     expect(persist).toEqual([
+      { op: PersistOp.enum.update, entity: ACCOUNT_ENTITY_TAG, model: account() },
       {
         op: PersistOp.enum.update,
         entity: INVESTMENT_EVENT_ENTITY_TAG,
@@ -385,16 +485,348 @@ describe('deleteInvestmentEvent — the account’s conversion state comes back 
     expect(order).toEqual(['account', 'events']);
   });
 
-  it('an event that is not an opening is removed without touching the account', async () => {
+  it('an event of any other type writes the account too, and as the last one restores the cash', async () => {
     const other = world2([eventEntity({ id: 'T', type: InvestmentEventType.enum.buy })]);
     const { persist, response } = await decided(deleteInvestmentEvent(other, { id: 'T' }));
-    expect(persist.map((p) => p.entity)).toEqual([INVESTMENT_EVENT_ENTITY_TAG]);
-    expect(response).toEqual({ deleted: true });
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
+    expect(response).toEqual({
+      deleted: true,
+      restoredCash: { account: 'Nu Holdings (NYSE:NU)', initialBalance: 700 },
+    });
   });
 
   it('is idempotent: an id that is not the caller’s deletes nothing and writes nothing', async () => {
     const { persist, response } = await decided(deleteInvestmentEvent(world2([openingA]), { id: 'someone-elses' }));
     expect(persist).toEqual([]);
     expect(response).toEqual({ deleted: false });
+  });
+});
+
+const modelOf = (persistable: Persistable | undefined) =>
+  (persistable as { model: { id: string; idempotencyKey: string } }).model;
+
+describe('updateInvestmentEvent — every event type', () => {
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 1,
+    cashAccountId: 'acc-inv',
+  });
+  const sellEvent = eventEntity({
+    id: 'sell-1',
+    type: InvestmentEventType.enum.sell,
+    date: '2026-03-01',
+    quantity: 12,
+    unitCost: 11,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+  const splitEvent = eventEntity({
+    id: 'split-1',
+    type: InvestmentEventType.enum.split,
+    date: '2026-02-15',
+    quantity: 1,
+    unitCost: 0,
+    ratioFrom: 1,
+    ratioTo: 2,
+  });
+  const cash = account({ id: 'acc-cash', name: 'Checking USD', type: AccountType.enum.checking });
+  const opening = eventEntity({ date: '2026-01-01' });
+  const deps = (events: InvestmentEventEntity[]) =>
+    investmentDeps({ accounts: [account(), cash], assets: [asset()], events });
+
+  it('edits a buy’s price, fees and cash account, writing the account with it', async () => {
+    const { persist, response } = await decided(
+      updateInvestmentEvent(deps([opening, buyEvent]), {
+        id: 'buy-1',
+        price: 10,
+        fees: 2,
+        cashAccount: 'Checking USD',
+      }),
+    );
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
+    expect(persist[1]).toMatchObject({ model: { id: 'acc-cash' } });
+    expect(persist[2]).toMatchObject({ model: { unitCost: 10, fees: 2, cashAccountId: 'acc-cash' } });
+    expect(response).toMatchObject({ avgCost: 10, fees: 2, cashAccount: 'Checking USD' });
+  });
+
+  it('moving a trade between two cash accounts writes both, besides the investment account', async () => {
+    const other = account({ id: 'acc-other', name: 'Savings USD', type: AccountType.enum.savings });
+    const moved = eventEntity({ ...buyEvent, cashAccountId: 'acc-cash' });
+    const { persist } = await decided(
+      updateInvestmentEvent(
+        investmentDeps({ accounts: [account(), cash, other], assets: [asset()], events: [opening, moved] }),
+        { id: 'buy-1', cashAccount: 'Savings USD' },
+      ),
+    );
+    expect(persist.map((p) => modelOf(p).id)).toEqual(['acc-inv', 'acc-cash', 'acc-other', 'buy-1']);
+  });
+
+  it('writes no key on an edit: the event keeps the one it was inserted with', async () => {
+    const { persist } = await decided(updateInvestmentEvent(deps([opening, buyEvent]), { id: 'buy-1', quantity: 6 }));
+    expect(modelOf(persist[1])).not.toHaveProperty('idempotencyKey');
+  });
+
+  it('edits a discriminated twin’s note without refusing it as a duplicate of its sibling', async () => {
+    const twin = eventEntity({ ...buyEvent, id: 'buy-2' });
+    const { persist } = await decided(
+      updateInvestmentEvent(deps([opening, buyEvent, twin]), { id: 'buy-2', note: 'second lot' }),
+    );
+    expect(modelOf(persist[1])).toMatchObject({ id: 'buy-2', note: 'second lot' });
+  });
+
+  it('refuses a sell moved before the buy that covers it', async () => {
+    const covered = eventEntity({ ...sellEvent, quantity: 12 });
+    const result = await updateInvestmentEvent(
+      deps([eventEntity({ date: '2026-01-01', quantity: 1 }), buyEvent, covered]),
+      {
+        id: 'sell-1',
+        date: '2026-01-15',
+      },
+    );
+    expect(result._unsafeUnwrapErr()).toMatchObject({
+      issues: ['NYSE:NU would be short by 11 unit(s) on 2026-01-15 — more is sold than held'],
+    });
+  });
+
+  it('edits a split’s ratio', async () => {
+    const { persist, response } = await decided(
+      updateInvestmentEvent(deps([opening, splitEvent]), { id: 'split-1', ratioFrom: 1, ratioTo: 4 }),
+    );
+    expect(persist[1]).toMatchObject({ model: { ratioTo: 4 } });
+    expect(response).toMatchObject({ ratioFrom: 1, ratioTo: 4, quantity: null });
+  });
+
+  it('refuses a field the event type does not store', async () => {
+    const error = (
+      await updateInvestmentEvent(deps([opening, buyEvent]), { id: 'buy-1', avgCost: 3 })
+    )._unsafeUnwrapErr();
+    expect(error).toEqual(investmentErrors.fieldNotStored(InvestmentEventType.enum.buy, ['avgCost']));
+    expect(
+      (await updateInvestmentEvent(deps([opening, splitEvent]), { id: 'split-1', quantity: 2 }))._unsafeUnwrapErr(),
+    ).toEqual(investmentErrors.fieldNotStored(InvestmentEventType.enum.split, ['quantity']));
+  });
+
+  it('refuses an edit that makes a split change nothing', async () => {
+    const result = await updateInvestmentEvent(deps([opening, splitEvent]), {
+      id: 'split-1',
+      ratioFrom: 2,
+      ratioTo: 2,
+    });
+    expect(result._unsafeUnwrapErr()).toEqual(investmentErrors.noopSplit('NYSE:NU'));
+  });
+
+  it('refuses an edit of an earlier buy that leaves a later sell short, with the date and shortfall', async () => {
+    const result = await updateInvestmentEvent(deps([buyEvent, sellEvent, opening]), {
+      id: 'buy-1',
+      quantity: 5,
+      date: '2026-04-01',
+    });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      code: 'validation',
+      issues: ['NYSE:NU would be short by 2 unit(s) on 2026-03-01 — more is sold than held'],
+    });
+  });
+
+  it('refuses an edit of a split that leaves a later sell short', async () => {
+    const result = await updateInvestmentEvent(deps([opening, splitEvent, sellEvent]), {
+      id: 'split-1',
+      ratioTo: 1,
+      ratioFrom: 2,
+    });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('would be short by')] });
+  });
+
+  it('refuses a sell raised past the units held', async () => {
+    const result = await updateInvestmentEvent(deps([opening, sellEvent]), { id: 'sell-1', quantity: 30 });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('short by 20')] });
+  });
+
+  it('refuses a cash account in another currency than the asset', async () => {
+    const brl = account({ id: 'acc-brl', name: 'Reais', currency: 'BRL', type: AccountType.enum.checking });
+    const withBrl = investmentDeps({ accounts: [account(), brl], assets: [asset()], events: [opening, buyEvent] });
+    const result = await updateInvestmentEvent(withBrl, { id: 'buy-1', cashAccount: 'Reais' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch({ name: 'Reais', currency: 'BRL' }, { label: 'NYSE:NU', currency: 'USD' }),
+    );
+  });
+});
+
+describe('deleteInvestmentEvent — every event type', () => {
+  const opening = eventEntity({ id: 'A', date: '2026-01-01' });
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+  const sellEvent = eventEntity({
+    id: 'sell-1',
+    type: InvestmentEventType.enum.sell,
+    date: '2026-03-01',
+    quantity: 12,
+    unitCost: 11,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+  const converted = account({ initialBalance: 85, cashBeforeHoldings: 700, version: 7 });
+  const deps = (events: InvestmentEventEntity[]) =>
+    investmentDeps({ accounts: [converted], assets: [asset()], events });
+
+  it('refuses to delete a buy a later sell depends on, naming the date and the shortfall', async () => {
+    const result = await deleteInvestmentEvent(deps([opening, buyEvent, sellEvent]), { id: 'buy-1' });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      code: 'validation',
+      issues: ['NYSE:NU would be short by 2 unit(s) on 2026-03-01 — more is sold than held'],
+    });
+  });
+
+  it('deletes a sell nothing depends on: the account is written, nothing restored while others remain', async () => {
+    const { persist, response } = await decided(
+      deleteInvestmentEvent(deps([opening, buyEvent, sellEvent]), { id: 'sell-1' }),
+    );
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
+    expect(response).toEqual({ deleted: true });
+  });
+
+  it.each([InvestmentEventType.enum.buy, InvestmentEventType.enum.sell, InvestmentEventType.enum.split])(
+    'a %s that is the account’s last event gives the remembered cash back',
+    async (type) => {
+      const only = eventEntity({
+        id: 'only',
+        type,
+        date: '2026-02-01',
+        quantity: 1,
+        unitCost: 1,
+        ratioFrom: 1,
+        ratioTo: 2,
+      });
+      const { persist, response } = await decided(deleteInvestmentEvent(deps([only]), { id: 'only' }));
+      expect(persist[0]).toMatchObject({ model: { initialBalance: 700, cashBeforeHoldings: null } });
+      expect(response).toEqual({
+        deleted: true,
+        restoredCash: { account: 'Nu Holdings (NYSE:NU)', initialBalance: 700 },
+      });
+    },
+  );
+
+  it('refuses to delete an opening a later sell needs', async () => {
+    const result = await deleteInvestmentEvent(deps([opening, sellEvent]), { id: 'A' });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ issues: [expect.stringContaining('short by 12')] });
+  });
+
+  it('refuses to delete a split a later sell depends on, naming the shortfall', async () => {
+    const early = eventEntity({ id: 'A', date: '2026-01-01', quantity: 10 });
+    const split = eventEntity({
+      id: 'split-1',
+      type: InvestmentEventType.enum.split,
+      date: '2026-02-01',
+      quantity: 1,
+      unitCost: 0,
+      ratioFrom: 1,
+      ratioTo: 2,
+    });
+    const late = eventEntity({ ...sellEvent, date: '2026-03-01', quantity: 15 });
+    const result = await deleteInvestmentEvent(deps([early, split, late]), { id: 'split-1' });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      code: 'validation',
+      issues: ['NYSE:NU would be short by 5 unit(s) on 2026-03-01 — more is sold than held'],
+    });
+  });
+
+  it('deleting a trade settled on another account writes that account too: its balance changes', async () => {
+    const cash = account({ id: 'acc-cash', name: 'Checking USD', type: AccountType.enum.checking });
+    const settled = eventEntity({ ...buyEvent, cashAccountId: 'acc-cash' });
+    const { persist } = await decided(
+      deleteInvestmentEvent(
+        investmentDeps({ accounts: [converted, cash], assets: [asset()], events: [opening, settled] }),
+        {
+          id: 'buy-1',
+        },
+      ),
+    );
+    expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
+    expect(persist[1]).toMatchObject({ model: { id: 'acc-cash' } });
+  });
+
+  it('a deletion that is not the last restores nothing, of any type', async () => {
+    const { persist, response } = await decided(deleteInvestmentEvent(deps([opening, buyEvent]), { id: 'buy-1' }));
+    expect(persist[0]).toMatchObject({ model: { initialBalance: 85, cashBeforeHoldings: 700 } });
+    expect(response).toEqual({ deleted: true });
+  });
+});
+
+describe('an edit decides from the snapshots it guards, not from the earlier list read', () => {
+  const cash = account({ id: 'acc-cash', name: 'Checking USD', type: AccountType.enum.checking });
+  const opening = eventEntity({ id: 'A', date: '2026-01-01' });
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+
+  it('refuses a cash account whose snapshot changed currency after it was listed', async () => {
+    const base = investmentDeps({ accounts: [account(), cash], assets: [asset()], events: [opening, buyEvent] });
+    const stale = {
+      ...base,
+      accounts: {
+        ...base.accounts,
+        findRawById: async (id: string) =>
+          id === cash.id ? { ...cash, currency: 'BRL' as const } : await base.accounts.findRawById(id),
+      },
+    };
+    const result = await updateInvestmentEvent(stale, { id: 'buy-1', cashAccount: 'Checking USD' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.cashCurrencyMismatch(
+        { name: 'Checking USD', currency: 'BRL' },
+        { label: 'NYSE:NU', currency: 'USD' },
+      ),
+    );
+  });
+});
+
+describe('an opening is the first event of its position', () => {
+  const buyEvent = eventEntity({
+    id: 'buy-1',
+    type: InvestmentEventType.enum.buy,
+    date: '2026-02-01',
+    quantity: 5,
+    unitCost: 9,
+    fees: 0,
+    cashAccountId: 'acc-inv',
+  });
+  const opening = eventEntity({ id: 'A', date: '2026-01-01' });
+  const world = (events: InvestmentEventEntity[]) =>
+    investmentDeps({ accounts: [account()], assets: [asset()], events });
+
+  it('refuses open_position dated after a trade already on the position', async () => {
+    const result = await openPosition(world([buyEvent]), { ...OPEN, date: '2026-03-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-02-01', openingDate: '2026-03-01' }),
+    );
+  });
+
+  it('refuses an edit that moves a buy before the opening', async () => {
+    const result = await updateInvestmentEvent(world([opening, buyEvent]), { id: 'buy-1', date: '2025-12-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2025-12-01', openingDate: '2026-01-01' }),
+    );
+  });
+
+  it('refuses an edit that moves the opening after a buy', async () => {
+    const result = await updateInvestmentEvent(world([opening, buyEvent]), { id: 'A', date: '2026-03-01' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      investmentErrors.precedesOpening('NYSE:NU', { type: 'buy', date: '2026-02-01', openingDate: '2026-03-01' }),
+    );
   });
 });

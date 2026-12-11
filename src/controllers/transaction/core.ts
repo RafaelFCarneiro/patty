@@ -6,7 +6,6 @@ import * as persistence from '../../logic/persistence.js';
 import { toIsoDate } from '../../logic/period.js';
 import {
   addLocalizedLabels,
-  assertExclusiveCategorySubCategory,
   buildTransactionView,
   entityFromExisting,
   hasCategory,
@@ -25,12 +24,11 @@ import {
   type MovementType,
   type TransactionEntity,
   type TransactionView,
-  type UpdateTransactionPatch,
-  type TransactionUpdateDecision,
+  type UpdateTransaction,
 } from '../../models/transaction.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import type { Deps } from '../deps.js';
-import { resolveAccountRef, resolveCategoryRef, resolveSubCategoryRef } from '../resolve.js';
+import { resolveCategoryRef, resolveSubCategoryRef } from '../resolve.js';
 
 const resolveCategory = (
   deps: Deps,
@@ -109,15 +107,9 @@ export const confirmTransaction = (
     return ok({ persist, response: buildTransactionView(locale) });
   });
 
-export const decideTransactionUpdate = (
+export const resolveUpdateCategory = (
   deps: Deps,
-  input: UpdateTransactionPatch,
+  input: UpdateTransaction,
   existing: Pick<TransactionView, 'type'>,
-): ResultAsync<TransactionUpdateDecision, AppError> =>
-  safeTry(async function* () {
-    yield* guard(assertExclusiveCategorySubCategory(input), transactionErrors.exclusiveCategorySubCategoryUpdate);
-    const account = R.isNonNullish(input.account) ? yield* resolveAccountRef(deps, input.account) : null;
-    const effectiveType = resolveEffectiveType(existing, input);
-    const categorySelection = yield* resolveCategorySelection(deps, input, effectiveType);
-    return ok({ account, effectiveType, categorySelection });
-  });
+): ResultAsync<CategorySelection | null, AppError> =>
+  resolveCategorySelection(deps, input, resolveEffectiveType(existing, input));

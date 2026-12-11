@@ -1,18 +1,35 @@
 import { z } from 'zod';
+import * as investmentAdapters from '../../../adapters/investment-events.js';
+import * as transactionAdapters from '../../../adapters/transactions.js';
 import { listAssets } from '../../../controllers/investment/assets.js';
-import { listInvestmentEvents } from '../../../controllers/investment/events.js';
+import { recordDividend } from '../../../controllers/investment/dividends.js';
+import {
+  deleteInvestmentEvent,
+  listInvestmentEvents,
+  updateInvestmentEvent,
+} from '../../../controllers/investment/events.js';
 import { getPortfolio } from '../../../controllers/investment/portfolio.js';
-import { READ_SCOPE } from '../../../models/auth/scope.js';
+import { buyAsset, recordSplit, sellAsset } from '../../../controllers/investment/trades.js';
+import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
+import { TransactionSource } from '../../../models/transaction.js';
+import { CreateTransactionOut } from '../../../wire/out/transactions.js';
 import { AssetViewSchema } from '../../../models/investment/asset.js';
 import {
+  DeleteInvestmentEventResultSchema,
   GetPortfolioSchema,
   InvestmentEventViewSchema,
   ListInvestmentEventsSchema,
   PortfolioViewSchema,
+  RecordDividendSchema,
+  RecordSplitSchema,
+  SellResultSchema,
+  TradeResultSchema,
+  TradeSchema,
+  UpdateInvestmentEventSchema,
 } from '../../../models/investment/core.js';
 import { ListAssetsInputSchema, ListAssetsQuerySchema } from '../../../wire/in/investment.js';
-import { okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, notFound404, parse, send, validation422 } from '../respond.js';
+import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
+import { conflict409, idParam, notFound404, parse, pathParam, send, sendUpsert, validation422 } from '../respond.js';
 
 const INVESTMENTS_TAG = 'Investments';
 
@@ -71,4 +88,139 @@ const listInvestmentEventsRoute: RouteDefinition = {
   },
 };
 
-export const investmentRoutes: RouteDefinition[] = [getPortfolioRoute, listAssetsRoute, listInvestmentEventsRoute];
+const REPLAY_RESPONSE = 'The same record already existed (idempotent replay)';
+
+const tradeResponses = (recorded: string, schema: typeof TradeResultSchema | typeof SellResultSchema) => ({
+  200: okResponse(REPLAY_RESPONSE, schema),
+  201: okResponse(recorded, schema),
+  404: notFound404,
+  409: conflict409,
+  422: validation422,
+});
+
+const buyAssetRoute: RouteDefinition = {
+  method: 'post',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/buy',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Buy an asset: raises the position, takes the cash leg out of the cash account',
+  request: { body: jsonBody(TradeSchema) },
+  responses: tradeResponses('Buy recorded', TradeResultSchema),
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(TradeSchema, req.body, reply);
+    if (!input) return reply;
+    const flow = () => buyAsset(deps, input).map(investmentAdapters.outcomeToDb);
+    return sendUpsert(reply, await runEffects(flow));
+  },
+};
+
+const sellAssetRoute: RouteDefinition = {
+  method: 'post',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/sell',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Sell an asset: lowers the position, puts the cash leg into the cash account, reports realized P&L',
+  request: { body: jsonBody(TradeSchema) },
+  responses: tradeResponses('Sell recorded', SellResultSchema),
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(TradeSchema, req.body, reply);
+    if (!input) return reply;
+    const flow = () => sellAsset(deps, input).map(investmentAdapters.outcomeToDb);
+    return sendUpsert(reply, await runEffects(flow));
+  },
+};
+
+const recordSplitRoute: RouteDefinition = {
+  method: 'post',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/split',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Record a split: units × to/from, average cost ÷ to/from, no cash',
+  request: { body: jsonBody(RecordSplitSchema) },
+  responses: tradeResponses('Split recorded', TradeResultSchema),
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(RecordSplitSchema, req.body, reply);
+    if (!input) return reply;
+    const flow = () => recordSplit(deps, input).map(investmentAdapters.outcomeToDb);
+    return sendUpsert(reply, await runEffects(flow));
+  },
+};
+
+const recordDividendRoute: RouteDefinition = {
+  method: 'post',
+  scope: WRITE_SCOPE,
+  path: '/api/dividends',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Record a dividend as income on the cash account, linked to its asset',
+  request: { body: jsonBody(RecordDividendSchema) },
+  responses: {
+    200: okResponse(REPLAY_RESPONSE, CreateTransactionOut),
+    201: okResponse('Dividend recorded', CreateTransactionOut),
+    404: notFound404,
+    409: conflict409,
+    422: validation422,
+  },
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(RecordDividendSchema, req.body, reply);
+    if (!input) return reply;
+    const flow = () => recordDividend(deps, input, TransactionSource.enum.rest).map(transactionAdapters.outcomeToDb);
+    return sendUpsert(reply, (await runEffects(flow)).map(transactionAdapters.createResultToWireOut));
+  },
+};
+
+const updateInvestmentEventRoute: RouteDefinition = {
+  method: 'patch',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/:id',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Update an investment event of any type; only the fields its type stores',
+  request: { params: idParam, body: jsonBody(UpdateInvestmentEventSchema.omit({ id: true })) },
+  responses: {
+    200: okResponse('Event updated', InvestmentEventViewSchema),
+    404: notFound404,
+    409: conflict409,
+    422: validation422,
+  },
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const input = parse(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
+    if (!input) return reply;
+    const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb);
+    return send(reply, await runEffects(flow));
+  },
+};
+
+const deleteInvestmentEventRoute: RouteDefinition = {
+  method: 'delete',
+  scope: WRITE_SCOPE,
+  path: '/api/investment-events/:id',
+  tags: [INVESTMENTS_TAG],
+  summary: 'Delete an investment event of any type; the last one of an account gives its earlier cash back',
+  request: { params: idParam },
+  responses: {
+    200: okResponse('Event deleted, or already gone', DeleteInvestmentEventResultSchema),
+    409: conflict409,
+    422: validation422,
+  },
+  handler: async (req, reply, scope) => {
+    const { deps, runEffects } = scope();
+    const flow = () => deleteInvestmentEvent(deps, { id: pathParam(req, 'id') }).map(investmentAdapters.outcomeToDb);
+    return send(reply, await runEffects(flow));
+  },
+};
+
+export const investmentRoutes: RouteDefinition[] = [
+  getPortfolioRoute,
+  listAssetsRoute,
+  listInvestmentEventsRoute,
+  buyAssetRoute,
+  sellAssetRoute,
+  recordSplitRoute,
+  recordDividendRoute,
+  updateInvestmentEventRoute,
+  deleteInvestmentEventRoute,
+];

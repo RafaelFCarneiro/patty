@@ -7,6 +7,7 @@ import {
   daysBetween,
   hasPeriod,
   hasDateRange,
+  latestDate,
   lookbackFrom,
   periodBounds,
   periodRange,
@@ -220,5 +221,13 @@ describe('addDays', () => {
     ['2026-10-26', 0, '2026-10-26'],
   ])('%s %i days is %s', (date, days, expected) => {
     expect(addDays(date, days)).toBe(expected);
+  });
+});
+
+describe('latestDate', () => {
+  it('is the later of two ISO dates, whichever order they come in', () => {
+    expect(latestDate('2026-11-18', '2026-12-01')).toBe('2026-12-01');
+    expect(latestDate('2026-12-01', '2026-11-18')).toBe('2026-12-01');
+    expect(latestDate('2026-11-18', '2026-11-18')).toBe('2026-11-18');
   });
 });

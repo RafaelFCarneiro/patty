@@ -13,9 +13,9 @@ session that receives the server's tools and nothing else — never sees any of 
 skills do not arrive.
 
 That agent can call `save_dashboard`, but cannot do what the tool's description told it to: read `patty://openapi` for
-the contract, follow the skill's checklist, or run the `refresh_quotes` prompt. It also has no REST route for the
-holdings (`get_portfolio`, `list_assets`, `list_investment_events` are MCP-only), so the dashboard it builds has no
-`/api` endpoint to fetch an investments view from.
+the contract, follow the skill's checklist, or run the `refresh_quotes` prompt. At the time of this design it also had
+no REST route for the holdings (`get_portfolio`, `list_assets`, `list_investment_events` were MCP-only; the reads have
+since been added), so the dashboard it builds had no `/api` endpoint to fetch an investments view from.
 
 ## Decision
 
@@ -36,7 +36,8 @@ tool that returns the same content from the same source.
    workflows with their descriptions and argument names.
 4. **Holdings REST reads**, thin over the existing controllers: `GET /api/portfolio` (as `get_portfolio`),
    `GET /api/assets` (`list_assets`), `GET /api/investment-events` (`list_investment_events`). Read scope, tenancy as
-   the tools, in the OpenAPI document. Holdings writes stay MCP-only for now.
+   the tools, in the OpenAPI document. Holdings writes were MCP-only at this step; Feature Design 023 step 2 added
+   the routes for buy, sell, split, dividends and event edit or delete.
 5. **Descriptions point at the tools.** `save_dashboard` says to call `get_dashboard_guide` and `get_api_contract`
    first; each prompt's description names its `get_workflow` call; the tools around quotes mention
    `get_workflow({ name: "refresh_quotes" })`.

@@ -57,6 +57,7 @@ export const dbToModel = (record: Record<string, unknown>): RawTransactionView =
     cardId: optional(row.credit_card_id),
     cardName: optional(row.credit_card_name),
     billId: optional(row.bill_id),
+    assetId: optional(row.asset_id),
     categoryId: optional(row.category_id),
     categoryName: optional(row.category_name),
     categoryNames: parseNames(row.category_names),
@@ -68,6 +69,17 @@ export const dbToModel = (record: Record<string, unknown>): RawTransactionView =
     version: row.version,
   });
 };
+
+const refsToDb = (refs: Transaction['refs']): TransactionDbRefs => ({
+  accountId: refs.accountId ?? null,
+  toAccountId: refs.toAccountId ?? null,
+  cardId: refs.cardId ?? null,
+  billId: refs.billId ?? null,
+  assetId: refs.assetId ?? null,
+  categoryId: refs.categoryId ?? null,
+  subCategoryId: refs.subCategoryId ?? null,
+  merchantKey: refs.merchantKey ?? null,
+});
 
 export const modelToDb = (entity: Transaction): { props: TransactionDbProps; refs: TransactionDbRefs } => ({
   props: {
@@ -84,15 +96,7 @@ export const modelToDb = (entity: Transaction): { props: TransactionDbProps; ref
     rawInput: entity.rawInput ?? null,
     note: entity.note ?? null,
   },
-  refs: {
-    accountId: entity.refs.accountId ?? null,
-    toAccountId: entity.refs.toAccountId ?? null,
-    cardId: entity.refs.cardId ?? null,
-    billId: entity.refs.billId ?? null,
-    categoryId: entity.refs.categoryId ?? null,
-    subCategoryId: entity.refs.subCategoryId ?? null,
-    merchantKey: entity.refs.merchantKey ?? null,
-  },
+  refs: refsToDb(entity.refs),
 });
 
 export type TransactionRowEntity = TransactionDbProps & {
@@ -100,6 +104,7 @@ export type TransactionRowEntity = TransactionDbProps & {
   toAccountId: string | null;
   creditCardId: string | null;
   billId: string | null;
+  assetId: string | null;
   categoryId: string | null;
   subcategoryId: string | null;
   merchantKey: string | null;
@@ -114,6 +119,7 @@ export const entityToDb = (entity: TransactionEntity & { version: number }): Tra
     toAccountId: refs.toAccountId,
     creditCardId: refs.cardId,
     billId: refs.billId,
+    assetId: refs.assetId,
     categoryId: refs.categoryId,
     subcategoryId: refs.subCategoryId,
     merchantKey: refs.merchantKey,

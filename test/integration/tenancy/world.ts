@@ -40,6 +40,7 @@ export type World = {
   acc2: { id: string; name: string };
   inv: { id: string; name: string };
   event: { id: string };
+  trade: { id: string };
   cardAccount: { id: string; name: string };
   card: { id: string; name: string };
   bill: { id: string; month: number; year: number };
@@ -66,6 +67,7 @@ export const worldOf = (label: 'A' | 'B', userId: string): World => {
     acc2: { id: `acc-${label}-2`, name: `ZZ-${label} Savings` },
     inv: { id: `acc-${label}-inv`, name: `ZZ-${label} Brokerage` },
     event: { id: `ev-${label}-1` },
+    trade: { id: `ev-${label}-2` },
     cardAccount: { id: `acc-${label}-card`, name: `Card: ZZ-${label} Visa` },
     card: { id: `card-${label}`, name: `ZZ-${label} Visa` },
     bill: { id: `bill-${label}`, month: 9, year: 2026 },
@@ -146,6 +148,19 @@ export const seedWorld = async (db: Db, w: World): Promise<void> => {
     quantity: 10,
     unitCost: 5,
     idempotencyKey: `key-${w.label}-event`,
+  });
+  await db.insert(investmentEvents).values({
+    ...owner,
+    id: w.trade.id,
+    accountId: w.inv.id,
+    assetId: SHARED_ASSET.id,
+    type: 'buy',
+    date: '2026-09-02',
+    quantity: 1,
+    unitCost: 5,
+    fees: 0,
+    cashAccountId: w.inv.id,
+    idempotencyKey: `key-${w.label}-trade`,
   });
   await db.insert(creditCards).values({
     ...owner,

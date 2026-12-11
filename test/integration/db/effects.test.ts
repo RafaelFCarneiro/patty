@@ -777,6 +777,7 @@ const newTransactionRow = (overrides: Partial<TransactionRowEntity> = {}): Trans
   toAccountId: null,
   creditCardId: null,
   billId: null,
+  assetId: null,
   categoryId: null,
   subcategoryId: null,
   merchantKey: null,

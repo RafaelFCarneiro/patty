@@ -104,6 +104,7 @@ export const TransactionSchema = z.object({
     categoryId: Id.optional(),
     subCategoryId: Id.optional(),
     merchantKey: z.string().optional(),
+    assetId: Id.optional(),
   }),
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
@@ -141,6 +142,7 @@ export const TransactionViewSchema = z.object({
   cardName: z.string().optional(),
   /** The bill (fatura) this card transaction currently belongs to — absent for account transactions. */
   billId: Id.optional(),
+  assetId: Id.optional(),
   categoryId: Id.optional(),
   categoryName: z.string().optional(),
   subCategoryId: Id.optional(),
@@ -484,8 +486,9 @@ export type NewTransactionInput = Pick<
 >;
 
 export type NewTransactionFunding = {
-  refs: Pick<TransactionEntity['refs'], 'accountId' | 'cardId'>;
+  refs: Pick<TransactionEntity['refs'], 'accountId' | 'cardId' | 'assetId'>;
   sourceId?: string;
+  counterpartyId?: string;
   billPeriodKey?: string;
 };
 
@@ -504,14 +507,6 @@ export type NewTransactionFacts = {
 };
 
 export type NewTransactionPlan = { entity: TransactionEntity; classification: ClassifyOutcome; idempotencyKey: string };
-
-export type UpdateTransactionPatch = UpdateTransaction & { account?: string };
-
-export type TransactionUpdateDecision = {
-  account: { id: string; currency: CurrencyCode } | null;
-  effectiveType: MovementType | undefined;
-  categorySelection: CategorySelection | null;
-};
 
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
