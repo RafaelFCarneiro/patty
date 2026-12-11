@@ -72,8 +72,12 @@ const EVENT_STEPS = {
 const applyEvent = (state: PositionState, event: InvestmentEvent, peak: number): PositionState =>
   EVENT_STEPS[event.type](state, event, peak);
 
-const peakAfter = (peak: number, state: PositionState, event: InvestmentEvent): number =>
-  event.type === InvestmentEventType.enum.split ? peak * ratio.factor(event) : Math.max(peak, Math.abs(state.quantity));
+const peakAfter = (peak: number, state: PositionState, event: InvestmentEvent): number => {
+  if (state.quantity === 0) return 0;
+  return event.type === InvestmentEventType.enum.split
+    ? peak * ratio.factor(event)
+    : Math.max(peak, Math.abs(state.quantity));
+};
 
 const realizedBy = (state: PositionState, event: InvestmentEvent): Record<string, number> =>
   event.type === InvestmentEventType.enum.sell ? { [event.id]: legs.sell(event) - event.quantity * state.avgCost } : {};

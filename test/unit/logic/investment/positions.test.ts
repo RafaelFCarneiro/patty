@@ -234,6 +234,36 @@ describe('positions.timeline — buy, sell and split at average cost (Feature De
     expect(result.shortfall?.quantity).toBeCloseTo(0.01, 8);
   });
 
+  const emptied = [
+    openingEvent({ quantity: 1e9, unitCost: 1, date: '2026-01-01' }),
+    trade(sell, 's1', '2026-02-01', 1e9, 1),
+  ];
+
+  it('a sell after the position is fully sold is still short', () => {
+    const result = positions.timeline([...emptied, trade(sell, 's2', '2026-03-01', 5e-5, 1)]);
+    expect(result.shortfall).toEqual({ date: '2026-03-01', quantity: 5e-5 });
+  });
+
+  it('a small re-buy after a full sale gets its own tolerance', () => {
+    const result = positions.timeline([
+      ...emptied,
+      trade(buy, 'b', '2026-03-01', 1e-5, 1),
+      trade(sell, 's2', '2026-04-01', 5e-5, 1),
+    ]);
+    expect(result.shortfall?.date).toBe('2026-04-01');
+    expect(result.shortfall?.quantity).toBeCloseTo(4e-5, 10);
+  });
+
+  it('keeps a real remainder after a re-buy following a full sale', () => {
+    const result = positions.timeline([
+      ...emptied,
+      trade(buy, 'b', '2026-03-01', 1, 1),
+      trade(sell, 's2', '2026-04-01', 1 - 1e-6, 1),
+    ]);
+    expect(result.state.quantity).toBeCloseTo(1e-6, 10);
+    expect(result.shortfall).toBeNull();
+  });
+
   it('is short when a sell is dated before the buy that covers it', () => {
     const events = [trade(buy, 'b', '2026-05-02', 5, 8), trade(sell, 's', '2026-05-01', 5, 10)];
     expect(positions.timeline(events).shortfall).toEqual({ date: '2026-05-01', quantity: 5 });
