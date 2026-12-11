@@ -164,7 +164,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 - **Known limits.** The same split recorded on different dates in two accounts applies twice. A same-UTC-day quote
   counts as post-split. Stored prices are not rewritten; the adjustment is read-time only. A position held through a
   split must record that split in its own account; the asset's splits normalize the quote for every position, so an
-  unrecorded split undervalues it.
+  unrecorded split undervalues it. A future-dated opening without `avgCost`, across a split dated between today and
+  the opening and recorded in another account, takes its default cost per post-split unit while the portfolio values
+  it per pre-split unit until that date, so it shows a gain that disappears then.
 - **Replay and delete race.** A replay of a sell can be falsely refused if an identical sell is deleted during the
   gather; the window is one gather and a retry answers correctly.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
