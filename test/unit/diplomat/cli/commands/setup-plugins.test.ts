@@ -228,11 +228,28 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     ['a table with a comment', '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.patty] # mine\ncommand = "npx"\n'],
     ['a quoted name', '[mcp_servers."patty"]\ncommand = "npx"\n'],
     ['only a sub-table', '[mcp_servers.patty.env]\nPATTY_PROFILE = "work"\n'],
+    ['a literal-string name', "[mcp_servers.'patty']\ncommand = 'npx'\n"],
+    ['spaces around the dot', '[mcp_servers . patty]\ncommand = "npx"\n'],
+    ['an inline table', '[mcp_servers]\npatty = { command = "npx" }\n'],
   ])('finds a patty server in Codex’s config.toml, always the person’s: %s', async (_case, toml) => {
     const { install, out } = await loadSetup();
     writeFile(codexConfig(), toml);
     await install('codex');
     expect(findings(out)).toEqual([notWritten(codexConfig()), twice('OpenAI Codex')]);
+  });
+
+  it('says nothing of a config.toml it cannot parse', async () => {
+    const { install, out } = await loadSetup();
+    writeFile(codexConfig(), '[mcp_servers.patty\n');
+    await install('codex');
+    expect(findings(out)).toEqual([]);
+  });
+
+  it('reads a VS Code file with comments and trailing commas', async () => {
+    const { install, out } = await loadSetup();
+    writeFile(vscodeConfig(), `{\n  // mine\n  "servers": { "patty": ${JSON.stringify(VSCODE_ENTRY)}, },\n}\n`);
+    await install('vscode');
+    expect(out).toContain(`  PATTY's own patty entry is still at ${vscodeConfig()}`);
   });
 
   it('does not take patty-demo, or a patty key elsewhere, for the patty server', async () => {
@@ -288,6 +305,19 @@ describe('setup <plugin client> --remove-config', () => {
     expect(await command(tool, '--remove-config')).toBe(EXIT_OK);
     expect(readConfig(vscodeConfig())).toEqual({ servers: { other: { command: 'x' } }, inputs: [] });
     expect(out[1]).toBe(`  Removed patty from ${vscodeConfig()}`);
+  });
+
+  it('removes the entry from a file with comments, keeping them', async () => {
+    const { command } = await loadSetup();
+    writeFile(
+      vscodeConfig(),
+      `{\n  // my servers\n  "servers": {\n    "patty": ${JSON.stringify(VSCODE_ENTRY)},\n    "other": { "command": "x" }, // mine\n  },\n}\n`,
+    );
+    expect(await command('vscode', '--remove-config')).toBe(EXIT_OK);
+    const text = readFileSync(vscodeConfig(), 'utf8');
+    expect(text).toContain('// my servers');
+    expect(text).toContain('// mine');
+    expect(parseJsonc(text)).toEqual({ servers: { other: { command: 'x' } } });
   });
 
   it('leaves a patty entry setup did not write', async () => {
