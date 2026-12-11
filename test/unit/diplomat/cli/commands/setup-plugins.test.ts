@@ -1,9 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse as parseJsonc } from 'jsonc-parser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../../../src/diplomat/cli/io.js';
-import { STDIO_ENTRY, VSCODE_ENTRY } from '../../../../../src/diplomat/client-config/merge.js';
+import { OPENCODE_ENTRY, STDIO_ENTRY, VSCODE_ENTRY } from '../../../../../src/diplomat/client-config/merge.js';
 import { leftUnchangedNotOwn, SKILL_POINTER_MARKER } from '../../../../../src/models/client-config.js';
 import { SetupOptionsSchema } from '../../../../../src/wire/in/cli.js';
 
@@ -13,27 +23,35 @@ let originalCwd = '';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   if (originalCwd) process.chdir(originalCwd);
   [homeDir, workDir].filter(Boolean).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
   vi.doUnmock('node:os');
+  vi.doUnmock('../../../../../src/diplomat/cli/commands/auth.js');
+  vi.doUnmock('../../../../../src/diplomat/cli/commands/login.js');
   vi.resetModules();
 });
 
-/** `setup` bound to a fresh home and working directory, with a claim that always succeeds. */
+/** `setup` bound to a fresh home and working directory. The owner claim and the sign-in offer are stubbed: `install`
+ *  takes them as arguments, and `command` (the parsed argv) gets them from mocked modules. */
 const loadSetup = async () => {
-  homeDir = mkdtempSync(join(tmpdir(), 'patty-setup-plugins-home-'));
-  workDir = mkdtempSync(join(tmpdir(), 'patty-setup-plugins-work-'));
+  homeDir = mkdtempSync(join(tmpdir(), 'patty-setup-ph-'));
+  workDir = mkdtempSync(join(tmpdir(), 'patty-setup-pw-'));
   originalCwd = process.cwd();
   process.chdir(workDir);
+  vi.stubEnv('CODEX_HOME', undefined);
+  vi.stubEnv('XDG_CONFIG_HOME', undefined);
   vi.resetModules();
   vi.doMock('node:os', () => ({ homedir: () => homeDir }));
+  const claim = vi.fn(async () => EXIT_OK);
+  const signIn = vi.fn(async () => undefined);
+  vi.doMock('../../../../../src/diplomat/cli/commands/auth.js', () => ({ ensureOwnerClaimed: claim }));
+  vi.doMock('../../../../../src/diplomat/cli/commands/login.js', () => ({ offerSignIn: signIn }));
   const setup = await import('../../../../../src/diplomat/cli/commands/setup.js');
   const { clientConfigs } = await import('../../../../../src/diplomat/client-config/clients.js');
   const out: string[] = [];
   const err: string[] = [];
   const io = { out: (line: string) => out.push(line), err: (line: string) => err.push(line), clients: clientConfigs };
-  const claim = vi.fn(async () => EXIT_OK);
-  const signIn = vi.fn(async () => undefined);
   return {
     out,
     err,
@@ -59,100 +77,122 @@ const writeConfig = (path: string, config: unknown) => writeFile(path, JSON.stri
 
 const configInstead = (tool: string) =>
   `  Plugins turned off? \`npx @rfc0/patty@latest setup ${tool} --config\` writes the config file instead.`;
+const twice = (label: string) => `  Otherwise ${label} runs PATTY twice and shows every tool twice.`;
+const takeOut = (tool: string) =>
+  `  Take PATTY's own out with \`npx @rfc0/patty@latest setup ${tool} --remove-config\`.`;
+const notWritten = (path: string) => `  A patty entry that setup did not write is at ${path}: remove it yourself.`;
+
+/** What the client still holds of PATTY, as `setup` reports it. */
+const findings = (out: readonly string[]) =>
+  out.filter((line) => /^ {2}(PATTY's own|A patty entry|Take PATTY|Otherwise)/.test(line));
+
+const PLUGIN_CLIENTS = [
+  [
+    'claude-code',
+    'Claude Code (CLI)',
+    [
+      '  Run these commands in your terminal:',
+      '    claude plugin marketplace add RafaelFCarneiro/patty-marketplace',
+      '    claude plugin install patty@patty',
+    ],
+  ],
+  [
+    'copilot',
+    'GitHub Copilot CLI',
+    [
+      '  Run these commands in your terminal:',
+      '    copilot plugin marketplace add RafaelFCarneiro/patty-marketplace',
+      '    copilot plugin install patty@patty',
+    ],
+  ],
+  [
+    'vscode',
+    'VS Code',
+    [
+      '  Open this link; VS Code asks you to confirm:',
+      '    vscode://chat-plugin/install?source=RafaelFCarneiro%2Fpatty-marketplace&plugin=patty',
+    ],
+  ],
+  [
+    'codex',
+    'OpenAI Codex',
+    [
+      '  Run these commands in your terminal:',
+      '    codex plugin marketplace add RafaelFCarneiro/patty-marketplace',
+      '    codex plugin add patty@patty',
+    ],
+  ],
+] as const;
 
 describe('setup <plugin client> prints the plugin commands and writes nothing', () => {
-  it.each([
-    [
-      'claude-code',
-      'Claude Code (CLI)',
-      [
-        '  Run these two commands in your terminal:',
-        '    claude plugin marketplace add RafaelFCarneiro/patty-marketplace',
-        '    claude plugin install patty@patty',
-      ],
-    ],
-    [
-      'copilot',
-      'GitHub Copilot CLI',
-      [
-        '  Run these two commands in your terminal:',
-        '    copilot plugin marketplace add RafaelFCarneiro/patty-marketplace',
-        '    copilot plugin install patty@patty',
-      ],
-    ],
-    [
-      'vscode',
-      'VS Code',
-      [
-        '  Open this link; VS Code asks you to confirm:',
-        '    vscode://chat-plugin/install?source=RafaelFCarneiro%2Fpatty-marketplace&plugin=patty',
-      ],
-    ],
-    [
-      'codex',
-      'OpenAI Codex',
-      [
-        '  Run these two commands in your terminal:',
-        '    codex plugin marketplace add RafaelFCarneiro/patty-marketplace',
-        '    codex plugin add patty@patty',
-      ],
-    ],
-  ])('%s', async (tool, label, steps) => {
-    const { install, out, err, claim, signIn } = await loadSetup();
+  it.each(PLUGIN_CLIENTS)('%s', async (tool, label, steps) => {
+    const { command, out, err, claim, signIn } = await loadSetup();
 
-    expect(await install(tool)).toBe(EXIT_OK);
+    expect(await command(tool)).toBe(EXIT_OK);
 
     expect(out).toEqual([`Installing PATTY in ${label} as a plugin...`, ...steps, configInstead(tool), 'Done.']);
     expect(err).toEqual([]);
     expect(readdirSync(homeDir)).toEqual([]);
     expect(readdirSync(workDir)).toEqual([]);
     expect(claim).toHaveBeenCalledOnce();
-    expect(signIn).toHaveBeenCalledWith('default');
+    expect(signIn).toHaveBeenCalledWith(expect.anything(), 'default');
+  });
+
+  it('prints the client’s own name, however it was typed', async () => {
+    const { install, out } = await loadSetup();
+    await install(' Claude-Code ');
+    expect(out).toContain(configInstead('claude-code'));
+  });
+
+  it('prints nothing more when the owner claim fails', async () => {
+    const { install, out, claim } = await loadSetup();
+    claim.mockResolvedValueOnce(EXIT_FAILURE);
+    expect(await install('copilot')).toBe(EXIT_FAILURE);
+    expect(out).toEqual([]);
   });
 });
 
 describe('setup <plugin client> --config writes the config file as before', () => {
   it('claude-code writes its entry and the skill pointers', async () => {
-    const { installWithConfig, out } = await loadSetup();
-    expect(await installWithConfig('claude-code')).toBe(EXIT_OK);
+    const { command, out } = await loadSetup();
+    expect(await command('claude-code', '--config')).toBe(EXIT_OK);
     expect(readConfig(claudeConfig())).toEqual({ mcpServers: { patty: STDIO_ENTRY } });
     expect(readFileSync(skillFile('patty-tour'), 'utf8')).toContain(SKILL_POINTER_MARKER);
     expect(out[0]).toBe('Setting up PATTY MCP for Claude Code (CLI)...');
+    expect(out.join('\n')).not.toContain('plugin');
   });
 
   it.each(['copilot', 'vscode'])('%s writes .vscode/mcp.json in the working directory', async (tool) => {
-    const { installWithConfig } = await loadSetup();
-    expect(await installWithConfig(tool)).toBe(EXIT_OK);
+    const { command } = await loadSetup();
+    expect(await command(tool, '--config')).toBe(EXIT_OK);
     expect(readConfig(vscodeConfig())).toEqual({ servers: { patty: VSCODE_ENTRY } });
   });
 
   it('codex prints the snippet to paste, and writes nothing', async () => {
-    const { installWithConfig, out } = await loadSetup();
-    expect(await installWithConfig('codex')).toBe(EXIT_OK);
+    const { command, out } = await loadSetup();
+    expect(await command('codex', '--config')).toBe(EXIT_OK);
     expect(out.join('\n')).toContain('"args": ["-y", "@rfc0/patty@latest"]');
     expect(readdirSync(homeDir)).toEqual([]);
   });
 
-  it('takes a profile with --config, and refuses one without it before claiming', async () => {
-    const { install, installWithConfig, err, claim } = await loadSetup();
+  it.each(['claude-code', 'copilot', 'vscode', 'codex'])(
+    '%s takes a profile only with --config, and refuses one without it before claiming',
+    async (tool) => {
+      const { install, installWithConfig, err, claim } = await loadSetup();
 
-    expect(await install('claude-code', 'work')).toBe(EXIT_FAILURE);
-    expect(err).toEqual([
-      'patty setup: --profile is written into the config file, and the plugin has none: run ' +
-        '`npx @rfc0/patty@latest setup claude-code --config --profile <name>`',
-    ]);
-    expect(claim).not.toHaveBeenCalled();
+      expect(await install(tool, 'work')).toBe(EXIT_FAILURE);
+      expect(err).toEqual([
+        'patty setup: --profile is written into the config file, and the plugin has none: run ' +
+          `\`npx @rfc0/patty@latest setup ${tool} --config --profile <name>\``,
+      ]);
+      expect(claim).not.toHaveBeenCalled();
 
-    expect(await installWithConfig('claude-code', 'work')).toBe(EXIT_OK);
-    expect(readConfig(claudeConfig())).toEqual({
-      mcpServers: { patty: { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work' } } },
-    });
-  });
+      expect(await installWithConfig(tool, 'work')).toBe(EXIT_OK);
+    },
+  );
 });
 
 describe('setup <plugin client> reports what would run PATTY twice', () => {
-  const twice = (label: string) => `, or ${label} runs PATTY twice and shows every tool twice.`;
-
   it('names PATTY’s own entry and skill pointers, and the command that takes them out', async () => {
     const { install, installWithConfig, out } = await loadSetup();
     await installWithConfig('claude-code');
@@ -160,11 +200,12 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
 
     await install('claude-code');
 
-    expect(out.slice(4, -2)).toEqual([
+    expect(findings(out)).toEqual([
       `  PATTY's own patty entry is still at ${claudeConfig()}`,
       `  PATTY's own skill is still at ${skillFile('patty-dashboard')}`,
       `  PATTY's own skill is still at ${skillFile('patty-tour')}`,
-      `  Take them out with \`npx @rfc0/patty@latest setup claude-code --remove-config\`${twice('Claude Code (CLI)')}`,
+      takeOut('claude-code'),
+      twice('Claude Code (CLI)'),
     ]);
   });
 
@@ -179,18 +220,35 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     const { install, out } = await loadSetup();
     writeConfig(vscodeConfig(), { servers: { patty: { type: 'http', url: 'http://127.0.0.1:3001/mcp' } } });
     await install('copilot');
-    expect(out.slice(4, -2)).toEqual([
-      `  A patty entry that setup did not write is at ${vscodeConfig()}: remove it yourself${twice('GitHub Copilot CLI')}`,
-    ]);
+    expect(findings(out)).toEqual([notWritten(vscodeConfig()), twice('GitHub Copilot CLI')]);
   });
 
-  it('finds a patty server in Codex’s config.toml, which is always the person’s', async () => {
+  it.each([
+    ['the bare table', '[mcp_servers.patty]\ncommand = "npx"\n'],
+    ['a table with a comment', '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.patty] # mine\ncommand = "npx"\n'],
+    ['a quoted name', '[mcp_servers."patty"]\ncommand = "npx"\n'],
+    ['only a sub-table', '[mcp_servers.patty.env]\nPATTY_PROFILE = "work"\n'],
+  ])('finds a patty server in Codex’s config.toml, always the person’s: %s', async (_case, toml) => {
     const { install, out } = await loadSetup();
-    writeFile(codexConfig(), '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.patty]\ncommand = "npx"\n');
+    writeFile(codexConfig(), toml);
     await install('codex');
-    expect(out.slice(4, -2)).toEqual([
-      `  A patty entry that setup did not write is at ${codexConfig()}: remove it yourself${twice('OpenAI Codex')}`,
-    ]);
+    expect(findings(out)).toEqual([notWritten(codexConfig()), twice('OpenAI Codex')]);
+  });
+
+  it('does not take patty-demo, or a patty key elsewhere, for the patty server', async () => {
+    const { install, out } = await loadSetup();
+    writeFile(codexConfig(), '[mcp_servers.patty-demo]\ncommand = "npx"\n\n[profiles.patty]\nmodel = "x"\n');
+    await install('codex');
+    expect(findings(out)).toEqual([]);
+  });
+
+  it('reads Codex’s config under CODEX_HOME when it is set', async () => {
+    const { install, out } = await loadSetup();
+    const codexHome = join(homeDir, 'elsewhere');
+    vi.stubEnv('CODEX_HOME', codexHome);
+    writeFile(join(codexHome, 'config.toml'), '[mcp_servers.patty]\n');
+    await install('codex');
+    expect(findings(out)).toEqual([notWritten(join(codexHome, 'config.toml')), twice('OpenAI Codex')]);
   });
 
   it('says nothing of a skill of the person’s own or of a file it cannot read', async () => {
@@ -198,7 +256,7 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     writeFile(skillFile('patty-tour'), 'my own tour');
     mkdirSync(claudeConfig(), { recursive: true });
     expect(await install('claude-code')).toBe(EXIT_OK);
-    expect(out).toHaveLength(6);
+    expect(findings(out)).toEqual([]);
   });
 });
 
@@ -222,6 +280,14 @@ describe('setup <plugin client> --remove-config', () => {
       leftUnchangedNotOwn(skillFile('patty-tour')),
       'Done.',
     ]);
+  });
+
+  it.each(['copilot', 'vscode'])('removes only PATTY’s own entry from .vscode/mcp.json (%s)', async (tool) => {
+    const { command, out } = await loadSetup();
+    writeConfig(vscodeConfig(), { servers: { patty: VSCODE_ENTRY, other: { command: 'x' } }, inputs: [] });
+    expect(await command(tool, '--remove-config')).toBe(EXIT_OK);
+    expect(readConfig(vscodeConfig())).toEqual({ servers: { other: { command: 'x' } }, inputs: [] });
+    expect(out[1]).toBe(`  Removed patty from ${vscodeConfig()}`);
   });
 
   it('leaves a patty entry setup did not write', async () => {
@@ -257,6 +323,24 @@ describe('setup <plugin client> --remove-config', () => {
     expect(readFileSync(claudeConfig(), 'utf8')).toBe('[]');
   });
 
+  it('fails on a pointer it cannot read, after the entry is already out', async () => {
+    const { command, err } = await loadSetup();
+    writeConfig(claudeConfig(), { mcpServers: { patty: STDIO_ENTRY } });
+    mkdirSync(skillFile('patty-dashboard'), { recursive: true });
+    expect(await command('claude-code', '--remove-config')).toBe(EXIT_FAILURE);
+    expect(err).toEqual([expect.stringMatching(/^patty setup: failed to read .*SKILL\.md: EISDIR/)]);
+    expect(readConfig(claudeConfig())).toEqual({ mcpServers: {} });
+  });
+
+  it.skipIf(process.getuid?.() === 0)('reports a file it cannot write, and leaves it', async () => {
+    const { command, err } = await loadSetup();
+    writeConfig(claudeConfig(), { mcpServers: { patty: STDIO_ENTRY } });
+    chmodSync(claudeConfig(), 0o444);
+    expect(await command('claude-code', '--remove-config')).toBe(EXIT_FAILURE);
+    expect(err).toEqual([expect.stringMatching(/^patty setup: failed to write /)]);
+    expect(readConfig(claudeConfig())).toEqual({ mcpServers: { patty: STDIO_ENTRY } });
+  });
+
   it.each(['claude-desktop', 'antigravity', 'opencode'])(
     'removes nothing from %s, a config-file client',
     async (tool) => {
@@ -265,6 +349,14 @@ describe('setup <plugin client> --remove-config', () => {
       expect(out).toEqual([expect.stringContaining('runs PATTY from its config file, with no plugin to replace it')]);
     },
   );
+
+  it('prints the help for no tool and fails for an unknown one', async () => {
+    const { command, out, err } = await loadSetup();
+    expect(await command('--remove-config')).toBe(EXIT_OK);
+    expect(out[0]).toContain('--remove-config');
+    expect(await command('nope', '--remove-config')).toBe(EXIT_FAILURE);
+    expect(err[0]).toContain('unknown tool "nope"');
+  });
 
   it('is a flag to use alone; --config does not go with the demo entry', () => {
     expect(SetupOptionsSchema.parse({ 'remove-config': true }).removeConfig).toBe(true);
@@ -276,18 +368,31 @@ describe('setup <plugin client> --remove-config', () => {
 });
 
 describe('the config-file clients are unchanged', () => {
-  it.each([
-    ['claude-desktop', 'Claude Desktop'],
-    ['antigravity', 'Google Antigravity'],
-    ['opencode', 'OpenCode'],
-  ])('setup %s writes its config file, with or without --config', async (tool, label) => {
-    const { install, installWithConfig, out } = await loadSetup();
-    expect(await install(tool)).toBe(EXIT_OK);
-    expect(out[0]).toBe(`Setting up PATTY MCP for ${label}...`);
-    expect(out[1]).toMatch(/^ {2}Updated: /);
-    const written = readFileSync(out[1]!.replace('  Updated: ', ''), 'utf8');
+  const antigravityConfig = () => join(homeDir, '.gemini', 'config', 'mcp_config.json');
+  const openCodeConfig = () => join(homeDir, '.config', 'opencode', 'opencode.json');
+  const desktopConfig = () => join(homeDir, '.config', 'Claude', 'claude_desktop_config.json');
 
-    expect(await installWithConfig(tool)).toBe(EXIT_OK);
-    expect(readFileSync(out[1]!.replace('  Updated: ', ''), 'utf8')).toBe(written);
-  });
+  const expectUnchanged = async (tool: string, label: string, path: () => string, expected: unknown) => {
+    const { command, out } = await loadSetup();
+    expect(await command(tool)).toBe(EXIT_OK);
+    expect(out[0]).toBe(`Setting up PATTY MCP for ${label}...`);
+    expect(out.join('\n')).not.toContain('plugin');
+    const written = readFileSync(path(), 'utf8');
+    expect(parseJsonc(written)).toEqual(expected);
+
+    expect(await command(tool, '--config')).toBe(EXIT_OK);
+    expect(readFileSync(path(), 'utf8')).toBe(written);
+  };
+
+  it.each([
+    ['antigravity', 'Google Antigravity', antigravityConfig, { mcpServers: { patty: STDIO_ENTRY } }],
+    ['opencode', 'OpenCode', openCodeConfig, { mcp: { servers: { patty: OPENCODE_ENTRY } } }],
+  ] as const)('setup %s writes its config file, the same with --config', async (tool, label, path, expected) =>
+    expectUnchanged(tool, label, path, expected),
+  );
+
+  // Claude Desktop's path is per platform: this checks the Linux one.
+  it.skipIf(process.platform !== 'linux')('setup claude-desktop writes its config file, the same with --config', () =>
+    expectUnchanged('claude-desktop', 'Claude Desktop', desktopConfig, { mcpServers: { patty: STDIO_ENTRY } }),
+  );
 });

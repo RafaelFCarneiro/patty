@@ -53,16 +53,29 @@ isn't PATTY's own repository.
    client's config, or PATTY's skill pointers, it says so. `--remove-config` takes out only PATTY's own entry and
    pointers, using the same ownership checks as `--remove-skills` today. Otherwise the client would run PATTY twice
    and show every tool twice.
+
+   **As built** (decided while building, not above):
+   - `copilot` and `vscode` are two clients. `copilot` prints Copilot CLI's commands; `vscode` prints VS Code's
+     install link (`vscode://chat-plugin/install?source=…&plugin=patty`), since VS Code has no plugin command line.
+     Both still share `.vscode/mcp.json` with `--config`. Codex installs with `codex plugin add patty@patty`.
+   - PATTY's own entry is the `patty` entry exactly as `setup` writes it, with no `env` or only `PATTY_PROFILE`. Any
+     other `patty` entry (an HTTP one, another command, any entry in Codex's `config.toml`, which `setup` never
+     writes) is reported and left for the person to remove.
+   - `--profile` on a plugin client needs `--config`: a profile lives in the entry's `env`, which a plugin has none
+     of. It is refused before the owner is claimed.
+   - `--remove-config` is used alone, like `--remove-skills`; on a config-file client it removes nothing.
 5. **Versioning.** The plugin's `version` (both manifests) moves on every change to the plugin. The marketplace is
    released from `main`; the MCP entry stays on `@rfc0/patty@latest`, as `setup` does today.
 
 ## Visible changes
 
-- `setup claude-code`, `setup copilot` and `setup codex` print plugin install commands instead of writing files
-  (`--config` for the old behavior). This is a `feat`, with a `Note:` in the PR, not a breaking change: nothing is
+- `setup claude-code`, `setup copilot` and `setup codex` print plugin install commands, and `setup vscode` an install
+  link, instead of writing files (`--config` for the old behavior). `vscode` is no longer an alias of `copilot`. This is a `feat`, with a `Note:` in the PR, not a breaking change: nothing is
   removed, and the output says what to run.
 - In Claude Code, a plugin's MCP server and skills are namespaced under the plugin. Tool permission rules written
   for the old `patty` config entry need the plugin's name.
+- `setup <plugin client> --profile <name>` is refused without `--config`. Updating PATTY is a restart of the client
+  (the plugin runs `@latest`), not a re-run of `setup`.
 
 ## Alternatives
 
@@ -89,7 +102,7 @@ isn't PATTY's own repository.
    answers. Record the results in the marketplace README.
 3. **PATTY:** `setup` as in Decision 4, `docs/mcp-clients.md` (plugins first, config files second), README and
    `docs/setup.md`. The packaged `skills/` stay one more minor release for `--config` users. Then they are
-   removed with `--remove-skills`'s install path; the removal itself stays.
+   removed with `--remove-skills`'s install path; the removal itself stays (a follow-up, not in step 3's change).
 
 ## Implementation prompt
 

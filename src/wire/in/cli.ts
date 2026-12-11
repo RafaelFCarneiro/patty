@@ -62,7 +62,6 @@ const REMOVE_SKILLS_EXCLUSIVE_MESSAGE = `--${REMOVE_SKILLS_FLAG} only takes out 
 
 const REMOVE_CONFIG_EXCLUSIVE_MESSAGE = `--${REMOVE_CONFIG_FLAG} only takes out PATTY's own config entry and skills: use it alone`;
 
-/** Whether `flag` is off, or on with every other flag left at its default. */
 const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
   !flags[flag] ||
   Object.entries(flags).every(([name, value]) => name === flag || value === undefined || value === false);

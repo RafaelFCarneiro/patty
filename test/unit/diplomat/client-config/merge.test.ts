@@ -194,19 +194,16 @@ describe('isPattyOwnEntry', () => {
     expect(isPattyOwnEntry(VSCODE_ENTRY, VSCODE_ENTRY, EnvKey.enum.env)).toBe(true);
   });
 
-  it('is not an entry the person changed or wrote', () => {
-    const notOwn = [
-      { ...STDIO_ENTRY, env: { PATTY_TOKEN: 'ptk_x' } },
-      { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work', PORT: '1' } },
-      { ...STDIO_ENTRY, env: 'work' },
-      { ...STDIO_ENTRY, args: ['-y', '@rfc0/patty@1.0.0'] },
-      { type: 'http', url: 'http://127.0.0.1:3001/mcp' },
-      STDIO_ENTRY, // the Claude shape where VS Code's is expected
-      'patty',
-      null,
-    ];
-    notOwn.forEach((entry) =>
-      expect(isPattyOwnEntry(entry, entry === STDIO_ENTRY ? VSCODE_ENTRY : STDIO_ENTRY, EnvKey.enum.env)).toBe(false),
-    );
+  it.each([
+    ['a token in env', { ...STDIO_ENTRY, env: { PATTY_TOKEN: 'ptk_x' } }, STDIO_ENTRY],
+    ['more than the profile in env', { ...STDIO_ENTRY, env: { PATTY_PROFILE: 'work', PORT: '1' } }, STDIO_ENTRY],
+    ['an env that is not an object', { ...STDIO_ENTRY, env: 'work' }, STDIO_ENTRY],
+    ['another version', { ...STDIO_ENTRY, args: ['-y', '@rfc0/patty@1.0.0'] }, STDIO_ENTRY],
+    ['an HTTP entry', { type: 'http', url: 'http://127.0.0.1:3001/mcp' }, STDIO_ENTRY],
+    ['the Claude shape where the VS Code one is expected', STDIO_ENTRY, VSCODE_ENTRY],
+    ['a string', 'patty', STDIO_ENTRY],
+    ['null', null, STDIO_ENTRY],
+  ] as const)('is not an entry the person changed or wrote: %s', (_case, value, expected) => {
+    expect(isPattyOwnEntry(value, expected, EnvKey.enum.env)).toBe(false);
   });
 });

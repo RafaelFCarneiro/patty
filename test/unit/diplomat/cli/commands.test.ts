@@ -36,6 +36,7 @@ const rig = (terminal: Terminal) => {
     interruptSignal: () => new AbortController().signal,
     clients: {
       find: () => ({
+        name: 'stub',
         label: 'Stub',
         run: () => ok(NO_CHANGES),
         addDemo: () => ok(NO_CHANGES),

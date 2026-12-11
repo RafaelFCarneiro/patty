@@ -120,6 +120,8 @@ Fully quit (Cmd+Q) and reopen after editing. New tools require a new chat (tool 
 
 ### VS Code / GitHub Copilot ✅
 
+This is the config-file route (`setup copilot --config` or `setup vscode --config` writes it); the plugin is above.
+
 Commit `.vscode/mcp.json` at the repo root (note the root key is `servers`, not `mcpServers`):
 
 ```json
@@ -138,15 +140,18 @@ MCP tools only appear in **Agent** mode (not Ask/Edit). After config changes: co
 
 ### Claude Code (CLI) ✅
 
+This is the config-file route (`setup claude-code --config`); the plugin is above.
+
 ```bash
 claude mcp add patty -- npx -y @rfc0/patty@latest
 ```
 
 Or edit `~/.claude/mcp.json` directly with the same `command`/`args` shape as VS Code above.
 
-`npx @rfc0/patty@latest setup claude-code --config` also installs two short skills, `~/.claude/skills/patty-dashboard/`
-and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a pointer: it tells Claude to call `get_dashboard_guide` or
-`get_workflow({ name: "tour" })`, so the guide always matches the server. A file is written only when absent or when it
+`npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
+`~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a
+pointer: it tells Claude to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always matches
+the server. A file is written only when absent or when it
 is PATTY's own earlier copy (it carries a `patty:skill-pointer` marker); one of yours is left alone.
 `npx @rfc0/patty@latest setup claude-code --remove-skills` takes out only PATTY's own files and leaves the MCP entry.
 
@@ -363,7 +368,8 @@ configuration entirely.
 If a client cannot send a custom header at all, connect it over stdio instead (the npm sections above): stdio signs in through
 the browser (or with `PATTY_TOKEN`) rather than with a header.
 
-The `npx @rfc0/patty@latest setup <tool>` command installs the stdio plugin or writes stdio configs only; for the container, edit the config by hand as above.
+The `npx @rfc0/patty@latest setup <tool>` command installs the stdio plugin or writes stdio configs only; for the
+container, edit the config by hand as above.
 
 ---
 

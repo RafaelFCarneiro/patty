@@ -10,15 +10,17 @@ import {
   INVALID_ROOT_MESSAGE,
   LEFT_UNCHANGED,
   FindingState,
+  leftover,
   LeftoverKind,
   RemovalState,
+  SERVER_NAME,
   serverEntryLines,
+  SETUP_ERROR_PREFIX,
   type ClientConfigFailure,
   type Leftover,
   type LeftoverFinding,
   type LeftoverRemoval,
   type PluginInstall,
-  type RemovalResult,
 } from '../../models/client-config.js';
 import { DEMO_SERVER_NAME } from '../../models/demo/core.js';
 import { PACKAGE_SPEC } from '../../models/package.js';
@@ -42,7 +44,6 @@ import {
   mergeServersKey,
   OPENCODE_ENTRY,
   resolveConfigObject,
-  SERVER_NAME,
   STDIO_ENTRY,
   VSCODE_ENTRY,
   withDemo,
@@ -55,7 +56,7 @@ import {
 // ---------------------------------------------------------------------------
 
 const invalidConfigWarning = (path: string): string =>
-  `patty setup: ${path} ${INVALID_ROOT_MESSAGE} — replacing it during setup.`;
+  `${SETUP_ERROR_PREFIX} ${path} ${INVALID_ROOT_MESSAGE} — replacing it during setup.`;
 
 const parseJson = Result.fromThrowable((text: string): unknown => JSON.parse(text), R.identity());
 
@@ -169,15 +170,11 @@ const removeDemoEntry = (configPath: string, key: ServersKey, next: string): Con
   });
 };
 
-// ---------------------------------------------------------------------------
-// What a plugin would duplicate: PATTY's own entry and skill pointers
-// ---------------------------------------------------------------------------
+/** A client as each builder makes it; the registry adds the name `setup` reads it by. */
+type UnnamedClient = Omit<ClientConfig, 'name'>;
 
-const serverEntry = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> => ({
-  kind: LeftoverKind.enum.server_entry,
-  path,
-  state,
-});
+const serverEntry = <State extends FindingState | RemovalState>(path: string, state: State): Leftover<State> =>
+  leftover(LeftoverKind.enum.server_entry, path, state);
 
 type OwnEntry = { path: string; key: ServersKey; entry: Record<string, unknown> };
 
@@ -211,14 +208,15 @@ const removeEntry = (own: OwnEntry): Result<LeftoverRemoval, ClientConfigFailure
   });
 };
 
-const noSkills = (): RemovalResult => ok([]);
-
 const filePlugin = (install: PluginInstall, own: () => OwnEntry, skillsRoot?: () => string): ClientPlugin => ({
   install,
   findLeftovers: () => [...findEntry(own()), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
   removeLeftovers: () =>
     removeEntry(own()).andThen((entry) =>
-      (skillsRoot ? removeSkills(skillsRoot()) : noSkills()).map((skills) => [entry, ...skills]),
+      (skillsRoot ? removeSkills(skillsRoot()) : ok<readonly LeftoverRemoval[]>([])).map((skills) => [
+        entry,
+        ...skills,
+      ]),
     ),
 });
 
@@ -237,7 +235,7 @@ const MERGE_BY_KEY = {
   [ServersKey.enum.servers]: mergeServersKey,
 } as const satisfies Record<ServersKey, typeof mergeMcpServersKey>;
 
-const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin }: FileClient): ClientConfig => ({
+const fileClient = ({ label, path, key, entry, next, skillsRoot, plugin }: FileClient): UnnamedClient => ({
   label,
   run: (profile) => writeEntry(path(), MERGE_BY_KEY[key], withProfile(entry, profile, EnvKey.enum.env), next),
   addDemo: (databasePath) =>
@@ -263,7 +261,7 @@ type JsoncClient = {
 };
 
 /** A client whose file is JSON with comments: edited in place, so what the person wrote survives. */
-const jsoncClient = ({ label, path, entry, next }: JsoncClient): ClientConfig => {
+const jsoncClient = ({ label, path, entry, next }: JsoncClient): UnnamedClient => {
   const setEntry = (name: string, withEnv: Record<string, unknown>): ConfigReport => {
     const configPath = path();
     return readJsoncDocument(configPath).andThen(({ text }) =>
@@ -322,30 +320,36 @@ const setupCodex = (profile: string): ConfigReport =>
 /** Codex keeps its servers in TOML, which setup never writes: an entry found there is the person's, never removed. */
 const codexConfigPath = (): string => join(process.env['CODEX_HOME'] ?? join(home, '.codex'), 'config.toml');
 
-const CODEX_SERVER_TABLE = `[mcp_servers.${SERVER_NAME}]`;
+/** The server's table or one of its sub-tables (`.env`), bare or quoted, with an optional trailing comment. */
+const CODEX_SERVER_TABLE = new RegExp(
+  `^\\s*\\[\\s*mcp_servers\\.(${SERVER_NAME}|"${SERVER_NAME}")(\\.[^\\]]*)?\\s*\\]\\s*(#.*)?$`,
+  'm',
+);
 
-const hasCodexEntry = (path: string): boolean =>
-  existsSync(path) &&
-  readText(path)
-    .map((text) => text.split(/\r?\n/).some((line) => line.trim() === CODEX_SERVER_TABLE))
-    .unwrapOr(false);
-
-const codexEntryState = (path: string): RemovalState =>
-  hasCodexEntry(path) ? RemovalState.enum.not_own : RemovalState.enum.absent;
+const findCodexEntry = (): readonly LeftoverFinding[] => {
+  const path = codexConfigPath();
+  const isPresent =
+    existsSync(path) &&
+    readText(path)
+      .map((text) => CODEX_SERVER_TABLE.test(text))
+      .unwrapOr(false);
+  return isPresent ? [serverEntry(path, FindingState.enum.not_own)] : [];
+};
 
 const codexPlugin: ClientPlugin = {
   install: CODEX_PLUGIN,
-  findLeftovers: () => {
-    const path = codexConfigPath();
-    return hasCodexEntry(path) ? [serverEntry(path, FindingState.enum.not_own)] : [];
-  },
+  findLeftovers: findCodexEntry,
   removeLeftovers: () => {
-    const path = codexConfigPath();
-    return ok([serverEntry(path, codexEntryState(path))]);
+    const [found] = findCodexEntry();
+    return ok([
+      found
+        ? serverEntry(found.path, RemovalState.enum.not_own)
+        : serverEntry(codexConfigPath(), RemovalState.enum.absent),
+    ]);
   },
 };
 
-const codex: ClientConfig = {
+const codex: UnnamedClient = {
   label: 'OpenAI Codex',
   plugin: codexPlugin,
   run: setupCodex,
@@ -416,15 +420,18 @@ const openCode = jsoncClient({
   next: '  Verify with: opencode mcp list   (or /mcps inside OpenCode)',
 });
 
-const TOOLS: Readonly<Record<string, ClientConfig>> = {
-  'claude-code': claudeCode,
-  'claude-desktop': claudeDesktop,
-  copilot,
-  vscode,
-  antigravity,
-  codex,
-  opencode: openCode,
-};
+const TOOLS: Readonly<Record<string, ClientConfig>> = R.mapValues(
+  {
+    'claude-code': claudeCode,
+    'claude-desktop': claudeDesktop,
+    copilot,
+    vscode,
+    antigravity,
+    codex,
+    opencode: openCode,
+  } satisfies Record<string, UnnamedClient>,
+  (client, name): ClientConfig => ({ ...client, name }),
+);
 
 const findClient = (tool: string): ClientConfig | undefined => TOOLS[tool.trim().toLowerCase()];
 
