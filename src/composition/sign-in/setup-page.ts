@@ -1,7 +1,7 @@
 import { issueSetupCode } from '../../controllers/auth/owner.js';
 import type { AuthDeps, BrowserLauncher, RunEffects, SetupPage } from '../../controllers/deps.js';
 import { createSetupLauncher } from '../../diplomat/auth/setup-launcher.js';
-import { canOpenBrowser, isOpenFor, isReopenDue, pageUrl } from '../../logic/auth/setup-launch.js';
+import { canOpenBrowser, openStepOf, pageUrl } from '../../logic/auth/setup-launch.js';
 import type { AuthMode } from '../../models/auth/mode.js';
 import { SetupOpenOutcome, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
 import type { AuthConfig } from '../auth.js';
@@ -23,8 +23,7 @@ export const browserFactsOf = (
 
 /**
  * The owner-setup page a stdio process opens while the owner is unclaimed: a fresh setup code each time it
- * opens, at most once a minute per process (calls in between for the same request say it is open), through the
- * launcher. Anything that keeps it from opening, a new request within that minute included, is `cannot_open`, and
+ * opens, through the launcher, when `openStepOf` says so. Anything that keeps it from opening is `cannot_open`, and
  * the person reads the terminal instructions instead.
  */
 export const createSetupPage = (world: {
@@ -53,9 +52,8 @@ export const createSetupPage = (world: {
     open: async (origin, userCode) => {
       if (!launcher.canOpen) return OUTCOME.cannot_open;
       const now = deps.clock();
-      const { last } = opened;
-      if (last === null || isReopenDue(last.at, now)) return openAt(origin, userCode, now);
-      return isOpenFor(last, origin, userCode) ? OUTCOME.already_open : OUTCOME.cannot_open;
+      const step = openStepOf(opened.last, origin, userCode, now);
+      return step === OUTCOME.opened ? openAt(origin, userCode, now) : step;
     },
     discard: launcher.discard,
   };

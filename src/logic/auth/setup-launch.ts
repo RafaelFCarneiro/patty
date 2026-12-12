@@ -1,5 +1,10 @@
 import { SETUP_PATH, SetupFragmentParam } from '../../models/auth/origin.js';
-import { SETUP_REOPEN_INTERVAL_MS, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
+import {
+  SETUP_REOPEN_INTERVAL_MS,
+  SetupOpenOutcome,
+  type BrowserFacts,
+  type OpenedPage,
+} from '../../models/auth/setup-launch.js';
 
 const LINUX_PLATFORM = 'linux';
 
@@ -19,6 +24,12 @@ export const canOpenBrowser = (facts: BrowserFacts): boolean =>
 export const isReopenDue = (lastOpenedAt: Date | null, now: Date): boolean =>
   lastOpenedAt === null || now.getTime() - lastOpenedAt.getTime() >= SETUP_REOPEN_INTERVAL_MS;
 
-/** Whether the page already open serves this request on this origin; a new request cannot be answered there. */
-export const isOpenFor = (opened: OpenedPage, origin: string, userCode: string): boolean =>
+const isOpenFor = (opened: OpenedPage, origin: string, userCode: string): boolean =>
   opened.origin === origin && opened.userCode === userCode;
+
+/** What asking for the page comes to before opening anything: `opened` means open it now. Within the minute, the
+ *  open tab answers only the request and origin it was opened for. */
+export const openStepOf = (last: OpenedPage | null, origin: string, userCode: string, now: Date): SetupOpenOutcome => {
+  if (last === null || isReopenDue(last.at, now)) return SetupOpenOutcome.enum.opened;
+  return isOpenFor(last, origin, userCode) ? SetupOpenOutcome.enum.already_open : SetupOpenOutcome.enum.cannot_open;
+};

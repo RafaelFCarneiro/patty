@@ -87,15 +87,14 @@ const removeIfStale = async (path: string, now: Date): Promise<void> => {
   if (now.getTime() - mtimeMs >= LAUNCHER_STALE_AFTER_MS) await rm(path, { force: true });
 };
 
-const foundOrNull = (directory: string): Promise<Stats | null> =>
+const lstatOrNull = (directory: string): Promise<Stats | null> =>
   lstat(directory).catch((error: unknown) => {
     if (hasCode(error, NOT_FOUND)) return null;
     throw error;
   });
 
-// Only this user's own folder is cleaned: a link or another user's folder in its place is left alone.
 const removeStaleIn = async (directory: string, now: Date): Promise<void> => {
-  const found = await foundOrNull(directory);
+  const found = await lstatOrNull(directory);
   if (found === null || !isOwnFolder(found)) return;
   const names = await readdir(directory);
   await Promise.all(names.filter(isLauncherName).map((name) => removeIfStale(join(directory, name), now)));

@@ -106,7 +106,7 @@ login and approves the sign-in in one write, so Claude's next question just work
   a URL query, a process argument or a log.
 - **At most one page a minute.** Asking again within the minute answers the same text without opening another tab; after
   that a new page (with a new code) opens, and the older page answers *A newer setup page was opened*. If Claude's
-  sign-in request changed within that minute (the old one expired), the open tab cannot serve it, so the answer is the
+  sign-in request (or the page's address) changed within that minute, the open tab cannot serve it, so the answer is the
   fallback below until the minute is up. A refused submit (for example, passwords that differ) shows the form again
   with the box and the choices as you left them.
 - The launcher file is deleted when the owner is claimed, when a newer page replaces it, when the process exits, and

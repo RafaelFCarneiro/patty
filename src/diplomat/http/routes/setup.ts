@@ -87,7 +87,7 @@ const withSession = (ctx: AuthRoutesContext, reply: FastifyReply, started: Start
 /** A first view offers the approval ticked; a refused submit shows again what the person had chosen. */
 const openingOf = (req: FastifyRequest, code: string, consent: Consent | null, refusal: Refusal | undefined) => {
   if (refusal === undefined || consent === null) return { code, consent, approve: true };
-  const { approve, ...choice } = SetupResubmittedSchema.parse(req.body);
+  const { approve, ...choice } = SetupResubmittedSchema.safeParse(req.body).data ?? {};
   return { code, consent: resubmittedConsent(consent, choice), approve: approve === CHECKBOX_ON };
 };
 

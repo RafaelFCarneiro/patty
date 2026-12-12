@@ -53,10 +53,12 @@ already done in the browser.
      grant approval bound to the new owner, with the just-set password as step-up;
    - both are written in one effect run, so neither is half-done;
    - a used or replaced code answers "A newer setup page was opened; use that tab, or ask Claude again for a new
-     one".
+     one";
+   - a refused submit shows the form again with the box, access and duration as posted (an unreadable or no longer
+     offered value falls back to the pre-selection).
 6. **Rate:** a stdio process opens at most once a minute (in-memory timestamp). Calls in between answer
    `setupOpened`; the next one after that reopens with a fresh code. A call for a different sign-in request (the
-   first expired) within the minute falls back to the ADR-034 message, since the open tab serves the old one.
+   first expired) or origin within the minute falls back to the ADR-034 message, since the open tab serves the old one.
 
 ## Implementation notes
 

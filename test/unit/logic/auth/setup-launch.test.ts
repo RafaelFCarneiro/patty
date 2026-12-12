@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canOpenBrowser, isOpenFor, isReopenDue, pageUrl } from '../../../../src/logic/auth/setup-launch.js';
-import { SETUP_REOPEN_INTERVAL_MS, type BrowserFacts } from '../../../../src/models/auth/setup-launch.js';
+import { canOpenBrowser, isReopenDue, openStepOf, pageUrl } from '../../../../src/logic/auth/setup-launch.js';
+import {
+  SETUP_REOPEN_INTERVAL_MS,
+  SetupOpenOutcome,
+  type BrowserFacts,
+} from '../../../../src/models/auth/setup-launch.js';
 
 const ORIGIN = 'http://127.0.0.1:51737';
 
@@ -59,15 +63,25 @@ describe('isReopenDue — at most once a minute (ADR-039 §5)', () => {
   });
 });
 
-describe('isOpenFor — the open page serves only the request and origin it was opened for', () => {
-  const opened = { at: new Date(), origin: 'http://127.0.0.1:51737', userCode: 'WXYZ-1234' };
+describe('openStepOf — open now, already open, or no page for this request', () => {
+  const at = new Date('2026-12-11T10:00:00.000Z');
+  const opened = { at, origin: 'http://127.0.0.1:51737', userCode: 'WXYZ-1234' };
+  const within = new Date(at.getTime() + SETUP_REOPEN_INTERVAL_MS - 1);
 
-  it('is the same page for the same request on the same origin', () => {
-    expect(isOpenFor(opened, opened.origin, opened.userCode)).toBe(true);
+  it('opens when nothing was opened yet, or once the minute is up', () => {
+    expect(openStepOf(null, opened.origin, opened.userCode, at)).toBe(SetupOpenOutcome.enum.opened);
+    const later = new Date(at.getTime() + SETUP_REOPEN_INTERVAL_MS);
+    expect(openStepOf(opened, opened.origin, 'ABCD-5678', later)).toBe(SetupOpenOutcome.enum.opened);
   });
 
-  it('is not for a new request or another origin', () => {
-    expect(isOpenFor(opened, opened.origin, 'ABCD-5678')).toBe(false);
-    expect(isOpenFor(opened, 'http://127.0.0.1:40000', opened.userCode)).toBe(false);
+  it('is already open within the minute for the same request on the same origin', () => {
+    expect(openStepOf(opened, opened.origin, opened.userCode, within)).toBe(SetupOpenOutcome.enum.already_open);
+  });
+
+  it('cannot open within the minute for a new request or another origin', () => {
+    expect(openStepOf(opened, opened.origin, 'ABCD-5678', within)).toBe(SetupOpenOutcome.enum.cannot_open);
+    expect(openStepOf(opened, 'http://127.0.0.1:40000', opened.userCode, within)).toBe(
+      SetupOpenOutcome.enum.cannot_open,
+    );
   });
 });

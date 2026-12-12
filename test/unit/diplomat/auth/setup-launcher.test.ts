@@ -195,6 +195,22 @@ describe('the setup launcher', () => {
     expect(readdirSync(elsewhere)).toEqual(['setup-old.html']);
   });
 
+  it.runIf(IS_POSIX)('cleans nothing in a folder another user owns', async () => {
+    const directory = freshDirectory();
+    await createSetupLauncher({ canOpen: true, directory, spawn: fakeSpawn().spawn }).open(PAGE_URL);
+    const stale = join(directory, 'setup-old.html');
+    writeFileSync(stale, 'kept');
+    const now = new Date();
+    const old = new Date(now.getTime() - LAUNCHER_STALE_AFTER_MS - 1000);
+    utimesSync(stale, old, old);
+    vi.spyOn(process, 'getuid').mockReturnValue((process.getuid?.() ?? 0) + 1);
+
+    await createSetupLauncher({ canOpen: true, directory }).removeStale(now);
+
+    vi.restoreAllMocks();
+    expect(launchersIn(directory)).toContain('setup-old.html');
+  });
+
   it('says whether it can open, as it was told', () => {
     expect(createSetupLauncher({ canOpen: false }).canOpen).toBe(false);
   });
