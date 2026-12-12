@@ -104,24 +104,27 @@ const commaAfter = (text: string, offset: number): number | null => {
   return scanner.scan() === SyntaxKind.CommaToken ? scanner.getTokenOffset() : null;
 };
 
-/** The property's start, taking its indentation and the line break before it when it stands on its own line. */
-const lineStart = (text: string, offset: number): number => {
-  const before = /\r?\n[ \t]*$/.exec(text.slice(0, offset));
-  return before ? before.index : offset;
+const removal = (offset: number, end: number): Edit => ({ offset, length: end - offset, content: '' });
+
+const BLANK = /^[ \t]*$/;
+const LINE_REST = /^[ \t]*\r?\n/;
+
+/** The whole line `[start, end)` stands on, line break included, when nothing else is on it; else just the span. */
+const spanOrLine = (text: string, start: number, end: number): Edit => {
+  const lineBegin = text.lastIndexOf(LF, start - 1) + 1;
+  const rest = LINE_REST.exec(text.slice(end));
+  const isAlone = rest !== null && BLANK.test(text.slice(lineBegin, start));
+  return isAlone ? removal(lineBegin, end + rest[0].length) : removal(start, end);
 };
 
-/** The edits that take out one property and the one comma that separates it, and nothing else: a comment beside it
- *  or beside a neighbour stays (the library's own removal also takes everything back to the previous value). */
+/** The edits that take out one property and the one comma that separates it, and nothing else: every comment and
+ *  every other value stays (the library's own removal also takes everything back to the previous value). */
 const propertyRemoval = (text: string, property: Node, previous: Node | undefined): Edit[] => {
   const end = property.offset + property.length;
-  const start = lineStart(text, property.offset);
   const after = commaAfter(text, end);
-  if (after !== null) return [{ offset: start, length: after + 1 - start, content: '' }];
-  const before = previous ? commaAfter(text, previous.offset + previous.length) : null;
-  return [
-    ...(before === null ? [] : [{ offset: before, length: 1, content: '' }]),
-    { offset: start, length: end - start, content: '' },
-  ];
+  if (after !== null && BLANK.test(text.slice(end, after))) return [spanOrLine(text, property.offset, after + 1)];
+  const before = after ?? (previous ? commaAfter(text, previous.offset + previous.length) : null);
+  return [...(before === null ? [] : [removal(before, before + 1)]), spanOrLine(text, property.offset, end)];
 };
 
 /** The document without the property at `path`; comments, other keys and formatting stay as they were. */

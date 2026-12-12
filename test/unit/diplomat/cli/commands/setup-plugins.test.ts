@@ -408,6 +408,18 @@ describe('setup <plugin client> --remove-config', () => {
     );
   });
 
+  it.each([
+    ['before its comma', `"patty": ${JSON.stringify(VSCODE_ENTRY)} /* keep this note */,\n    "other": 1`],
+    ['above a line it shares', `// mine\n    "patty": ${JSON.stringify(VSCODE_ENTRY)}, "other": 1`],
+  ])('keeps a comment %s, and every other server', async (_case, servers) => {
+    const { command } = await loadSetup();
+    writeFile(vscodeConfig(), `{\n  "servers": {\n    ${servers}\n  }\n}\n`);
+    expect(await command('vscode', '--remove-config')).toBe(EXIT_OK);
+    const text = readFileSync(vscodeConfig(), 'utf8');
+    expect(parseJsonc(text)).toEqual({ servers: { other: 1 } });
+    expect(text).toMatch(/keep this note|mine/);
+  });
+
   it('leaves a patty entry setup did not write', async () => {
     const { command, out } = await loadSetup();
     const mine = { servers: { patty: { type: 'http', url: 'http://127.0.0.1:3001/mcp' } } };

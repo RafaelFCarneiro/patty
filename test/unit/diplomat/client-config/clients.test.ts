@@ -301,6 +301,18 @@ describe('OpenCode (JSONC-safe)', () => {
     expect(readFileSync(jsoncFile(), 'utf8')).toContain('// my theme');
   });
 
+  it('--remove-demo never moves a server sharing the demo entry’s line into the comment above it', async () => {
+    const client = await opencode();
+    seed(
+      jsoncFile(),
+      '{\n  "mcp": {\n    "servers": {\n      // mine\n' +
+        `      "${DEMO_SERVER_NAME}": { "type": "local" }, "other": { "type": "local" }\n    }\n  }\n}\n`,
+    );
+    client.removeDemo()._unsafeUnwrap();
+    expect(written(jsoncFile()).mcp.servers).toEqual({ other: { type: 'local' } });
+    expect(readFileSync(jsoncFile(), 'utf8')).toContain('// mine');
+  });
+
   it('--remove-demo says there is nothing to remove for a missing file or a missing entry', async () => {
     const client = await opencode();
     expect(client.removeDemo()._unsafeUnwrap().lines[0]).toMatch(/^ {2}No demo entry to remove: .* does not exist$/);
