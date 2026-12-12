@@ -22,6 +22,7 @@ import {
   type Leftover,
   type LeftoverFinding,
   type LeftoverRemoval,
+  type RemovalFailure,
   type PluginInstall,
 } from '../../models/client-config.js';
 import { DEMO_SERVER_NAME } from '../../models/demo/core.js';
@@ -239,13 +240,14 @@ const filePlugin = (
   install,
   findLeftovers: () => [...findEntry(own()), ...foreign(), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
   removeLeftovers: () =>
-    removeEntry(own()).andThen((entry) =>
-      (skillsRoot ? removeSkills(skillsRoot()) : ok<readonly LeftoverRemoval[]>([])).map((skills) => [
-        entry,
-        ...keptForeign(foreign),
-        ...skills,
-      ]),
-    ),
+    removeEntry(own())
+      .mapErr((failure): RemovalFailure => ({ ...failure, done: [] }))
+      .andThen((entry) => {
+        const before = [entry, ...keptForeign(foreign)];
+        return (skillsRoot ? removeSkills(skillsRoot()) : ok<readonly LeftoverRemoval[]>([]))
+          .map((skills) => [...before, ...skills])
+          .mapErr((failure) => ({ ...failure, done: [...before, ...failure.done] }));
+      }),
 });
 
 type FileClient = {

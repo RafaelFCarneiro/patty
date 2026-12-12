@@ -82,7 +82,10 @@ export const leftover = <State extends FindingState | RemovalState>(
 ): Leftover<State> => ({ kind, path, state, ...(removeCommand && { removeCommand }) });
 export type LeftoverRemoval = Leftover<RemovalState>;
 
-export type RemovalResult = Result<readonly LeftoverRemoval[], ClientConfigFailure>;
+/** A removal that stopped part-way: `done` is what it had already taken out, still owed to the person. */
+export type RemovalFailure = ClientConfigFailure & { done: readonly LeftoverRemoval[] };
+
+export type RemovalResult = Result<readonly LeftoverRemoval[], RemovalFailure>;
 
 /** How a client installs a plugin: its CLI's commands in a terminal; its CLI adds the marketplace and the client's
  *  own menu installs; or a link the client opens. */

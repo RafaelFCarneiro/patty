@@ -83,8 +83,13 @@ export const installSkills = (root: string): ClientSetupResult =>
     lines,
   }));
 
-export const removeSkills = (root: string): RemovalResult =>
-  Result.combine(SKILL_POINTERS.map((pointer) => removeOne(root, pointer)));
+export const removeSkills = (root: string): RemovalResult => {
+  const results = SKILL_POINTERS.map((pointer) => removeOne(root, pointer));
+  const done = results.flatMap((result) => (result.isOk() ? [result.value] : []));
+  return Result.combine(results)
+    .map(() => done)
+    .mapErr((failure) => ({ ...failure, done }));
+};
 
 /** PATTY's own pointers still installed; a file of the person's own is theirs, so it is not reported. */
 export const findOwnSkills = (root: string): readonly LeftoverFinding[] =>

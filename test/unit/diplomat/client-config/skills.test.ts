@@ -118,6 +118,15 @@ describe('installing and removing the pointer skills', () => {
     ]);
   });
 
+  it('fails on a pointer it cannot read, carrying the removals it made', () => {
+    installSkills(root);
+    rmSync(skillFile('patty-tour'), { recursive: true, force: true });
+    mkdirSync(skillFile('patty-tour'), { recursive: true });
+    const failure = removeSkills(root)._unsafeUnwrapErr();
+    expect(failure.path).toBe(skillFile('patty-tour'));
+    expect(failure.done.flatMap(SETUP_MESSAGES.removal)).toEqual([`  Removed skill: ${skillFile('patty-dashboard')}`]);
+  });
+
   it('finds only PATTY’s own pointers still installed, never a person’s file', () => {
     expect(findOwnSkills(root)).toEqual([]);
     installSkills(root)._unsafeUnwrap();

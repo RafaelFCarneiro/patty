@@ -340,14 +340,19 @@ export const runSkillsRemoval = (io: SetupIo, tool: string | undefined): number 
   return reportRemoval(io, client.skills.remove());
 };
 
+const printRemovals = (io: SetupIo, removals: readonly LeftoverRemoval[]): void =>
+  removals.flatMap(SETUP_MESSAGES.removal).forEach((line) => io.out(line));
+
+/** A removal that stopped part-way still says what it took out before the failure. */
 const reportRemoval = (io: SetupIo, removal: RemovalResult): number =>
   removal.match(
     (removals) => {
-      removals.flatMap(SETUP_MESSAGES.removal).forEach((line) => io.out(line));
+      printRemovals(io, removals);
       io.out(SETUP_MESSAGES.done);
       return EXIT_OK;
     },
     (failure) => {
+      printRemovals(io, failure.done);
       io.err(SETUP_MESSAGES.configFailure(failure));
       return EXIT_FAILURE;
     },

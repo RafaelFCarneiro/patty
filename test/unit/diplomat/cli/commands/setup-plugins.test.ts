@@ -507,13 +507,17 @@ describe('setup <plugin client> --remove-config', () => {
     expect(readFileSync(claudeConfig(), 'utf8')).toBe('[]');
   });
 
-  it('fails on a pointer it cannot read, after the entry is already out', async () => {
-    const { command, err } = await loadSetup();
+  it('fails on a pointer it cannot read, and still says what it already took out', async () => {
+    const { command, out, err } = await loadSetup();
     writeConfig(claudeConfig(), { mcpServers: { patty: STDIO_ENTRY } });
     mkdirSync(skillFile('patty-dashboard'), { recursive: true });
     expect(await command('claude-code', '--remove-config')).toBe(EXIT_FAILURE);
     expect(err).toEqual([expect.stringMatching(/^patty setup: failed to read .*SKILL\.md: EISDIR/)]);
     expect(readConfig(claudeConfig())).toEqual({ mcpServers: {} });
+    expect(out.slice(1)).toEqual([
+      `  Removed patty from ${claudeConfig()}`,
+      `  No skill to remove: ${skillFile('patty-tour')} does not exist`,
+    ]);
   });
 
   it.skipIf(process.getuid?.() === 0)('reports a file it cannot write, and leaves it', async () => {
