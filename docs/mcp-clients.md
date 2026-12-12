@@ -75,7 +75,8 @@ stops with instructions *before* writing any config. Scripted installs:
 `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --config --username me --password-stdin`.
 
 If the target config file exists but is empty/invalid (or has a non-object JSON root), `setup` recovers automatically
-by replacing that root with a valid object.
+by replacing that root with a valid object. OpenCode's file is the exception: one that is not valid JSON/JSONC, has a
+non-object root or is still in the V1 layout is refused and left untouched (see OpenCode below).
 
 > **Always use `@latest`.** `npx` with no version prefers an *installed* copy over the registry's, so a stale global
 > install can run an old build. Every command here is pinned; check for a stale global copy with
@@ -341,7 +342,7 @@ Desktop only launches stdio servers, so the HTTP endpoint is bridged with `mcp-r
 
 Running from source instead? Use port `3001`.
 
-### VS Code / GitHub Copilot (HTTP mode) ✅
+### VS Code (HTTP mode) ✅
 
 Native HTTP support — no bridge. In `.vscode/mcp.json`:
 
@@ -350,6 +351,9 @@ Native HTTP support — no bridge. In `.vscode/mcp.json`:
 ```
 
 Running from source instead (`npm run dev`)? Use port `3001` — this repo's own `.vscode/mcp.json` already does.
+
+GitHub Copilot CLI does not read `.vscode/mcp.json`: give it the same `url` with `"type": "http"` under `mcpServers` in
+its own `~/.copilot/mcp-config.json` (under `$COPILOT_HOME` when set).
 
 Use `127.0.0.1`, not `localhost` — VS Code's fetch can resolve `localhost` to IPv6 `::1`, and the backend binds loopback-only on IPv4 (`127.0.0.1`) by default (`HOST` is the explicit opt-in to anything else), deliberately not the `::`/`0.0.0.0` wildcard, so by default the REST/MCP surface is not reachable from other devices on the LAN (this API has no auth — a wildcard `HOST` removes that protection). `localhost` resolving to `::1` will fail to connect; `127.0.0.1` always works.
 
@@ -397,7 +401,7 @@ Each client's way of sending a custom header was checked against its own documen
 | Client | Streamable HTTP | How to send `Authorization: Bearer ptk_…` |
 |---|---|---|
 | Claude Code | native | `claude mcp add --transport http patty http://127.0.0.1:51737/mcp --header "Authorization: Bearer ptk_…"`; or in `.mcp.json`: `{ "mcpServers": { "patty": { "type": "http", "url": "http://127.0.0.1:51737/mcp", "headers": { "Authorization": "Bearer ${PATTY_TOKEN}" } } } }` (`${VAR}` is expanded from the environment) |
-| VS Code / GitHub Copilot | native | `.vscode/mcp.json` with a prompted secret: `{ "inputs": [{ "type": "promptString", "id": "patty-token", "description": "PATTY access token", "password": true }], "servers": { "patty": { "type": "http", "url": "http://127.0.0.1:51737/mcp", "headers": { "Authorization": "Bearer ${input:patty-token}" } } } }` — VS Code asks for the value when the server first starts |
+| VS Code | native | `.vscode/mcp.json` with a prompted secret: `{ "inputs": [{ "type": "promptString", "id": "patty-token", "description": "PATTY access token", "password": true }], "servers": { "patty": { "type": "http", "url": "http://127.0.0.1:51737/mcp", "headers": { "Authorization": "Bearer ${input:patty-token}" } } } }` — VS Code asks for the value when the server first starts |
 | Google Antigravity | native, but the key is **`serverUrl`** (`url`/`httpUrl` are rejected) | `~/.gemini/config/mcp_config.json`: `{ "mcpServers": { "patty": { "serverUrl": "http://127.0.0.1:51737/mcp", "headers": { "Authorization": "Bearer ptk_…" } } } }` — the token sits in the file in clear (its docs do not promise environment substitution in `headers`), so keep that file out of version control |
 | OpenAI Codex | native | `~/.codex/config.toml`: `[mcp_servers.patty]` with `url = "http://127.0.0.1:51737/mcp"` and `bearer_token_env_var = "PATTY_TOKEN"` (Codex builds `Authorization: Bearer <value of $PATTY_TOKEN>`); `http_headers` / `env_http_headers` set other headers |
 | MCP Inspector | native (Streamable HTTP) | CLI: `npx @modelcontextprotocol/inspector --cli --transport http --server-url http://127.0.0.1:51737/mcp --header "Authorization: Bearer ptk_…" --method tools/list`; a server entry in its config file takes `"headers": { … }` |
