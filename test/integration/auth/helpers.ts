@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { okAsync } from 'neverthrow';
 import Fastify, { type LightMyRequestResponse } from 'fastify';
 import { afterEach } from 'vitest';
-import type { AuthDeps, SignInServer, SignInStore } from '../../../src/controllers/deps.js';
+import type { AuthDeps, SetupPage, SignInServer, SignInStore } from '../../../src/controllers/deps.js';
 import { loadConfig } from '../../../src/config.js';
 import { createSignInInterpreter } from '../../../src/composition/sign-in/interpreter.js';
 import { startSignInServer } from '../../../src/composition/sign-in/server.js';
@@ -75,7 +75,12 @@ export const claimOwner = async (ctx: AppContext): Promise<string> => {
     method: 'POST',
     url: '/ui/setup',
     headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
-    payload: formBody({ code: codeFrom(ctx.announced), username: USERNAME, password: PASSWORD }),
+    payload: formBody({
+      code: codeFrom(ctx.announced),
+      username: USERNAME,
+      password: PASSWORD,
+      passwordConfirm: PASSWORD,
+    }),
   });
   const cookie = sessionCookieOf(res);
   if (res.statusCode !== 303 || !cookie) throw new Error(`setup failed: ${res.statusCode} ${res.body}`);
@@ -254,6 +259,7 @@ export type SessionOptions = {
   clientInfo?: unknown;
   run?: ReturnType<typeof bindAuthRunEffects>;
   temporaryServer?: () => Promise<SignInServer>;
+  setupPage?: SetupPage;
 };
 
 /** A stdio session wired to the test app's database, with an in-memory keychain and (optionally) a movable clock. */
@@ -269,6 +275,7 @@ export const stdioSessionFor = (
     store,
     origin: () => (options.origin === undefined ? SIGN_IN_ORIGIN : options.origin),
     startPage: options.temporaryServer,
+    setupPage: options.setupPage,
   });
   const session = createStdioSession({
     signIn,

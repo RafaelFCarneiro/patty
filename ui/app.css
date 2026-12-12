@@ -810,7 +810,9 @@ header,
   letter-spacing: 0.08em;
 }
 
-.connect-form fieldset {
+.connect-form fieldset,
+.setup-connect,
+.setup-connect fieldset {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -820,20 +822,23 @@ header,
   border-radius: 10px;
 }
 
-.connect-form legend {
+.connect-form legend,
+.setup-connect legend {
   padding: 0 0.3rem;
   color: var(--text-muted);
   font-size: 0.85rem;
 }
 
-.connect-form fieldset label {
+.connect-form fieldset label,
+.setup-connect label {
   flex-direction: row;
   align-items: center;
   gap: 0.6rem;
   color: var(--text-main);
 }
 
-.connect-form fieldset input {
+.connect-form fieldset input,
+.setup-connect input {
   padding: 0;
 }
 

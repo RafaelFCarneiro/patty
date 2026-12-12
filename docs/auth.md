@@ -85,8 +85,39 @@ once ([First setup](#first-setup)), and log in to the data you already have. Not
 
 ## First setup
 
-Every database starts with an unclaimed owner, so every new local install claims it once. It is folded into the
-command you already run to connect a client:
+Every database starts with an unclaimed owner, so every new local install claims it once.
+
+### In the browser (no terminal)
+
+Connect a client (a plugin, or a config entry) and ask Claude anything about your finances. While the owner is
+unclaimed, the stdio process opens a page in your default browser and Claude's first answer is:
+
+*PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then ask me again.*
+
+On that page you choose a **username** and a **password** (twice; at least 12 characters), and — ticked by default — approve
+this Claude session's sign-in (access and duration as on [the sign-in page](#what-you-see)). One submit creates the
+login and approves the sign-in in one write, so Claude's next question just works. Untick it to only create the login.
+
+- **The code never passes through the chat** (ADR-039). The process writes a one-time setup code and the sign-in code
+  into a private launcher file (`0600`, in a per-user `0700` folder under the temp directory) and asks the OS opener
+  (`open`, `explorer`, `xdg-open`, spawned without a shell) to open **that file**. The file redirects to
+  `/ui/setup#code=…&connect=…`: the codes ride in the URL **fragment**, which the browser never sends to the server, and the
+  page's script removes it from the address bar and history before anything else. The codes are never in a tool result,
+  a URL query, a process argument or a log.
+- **At most one page a minute.** Asking again within the minute answers the same text without opening another tab; after
+  that a new page (with a new code) opens, and the older page answers *A newer setup page was opened*. If Claude's
+  sign-in request (or the page's address) changed within that minute, the open tab cannot serve it, so the answer is the
+  fallback below until the minute is up. A refused submit (for example, passwords that differ) shows the form again
+  with the box and the choices as you left them.
+- The launcher file is deleted when the owner is claimed, when a newer page replaces it, when the process exits, and
+  (if left behind) at the next start once it is older than the code's 30 minutes. That cleanup only touches this OS
+  user's own folder, never a link or another user's folder in its place.
+- **No browser to open** — HTTP off, `PUBLIC_URL` set, Linux without a display, or the opener fails — falls back to the
+  sign-in instructions, which name the terminal route below.
+
+### From a terminal
+
+The same claim is folded into the command you may already run to connect a client:
 
 ```bash
 npx @rfc0/patty@latest setup claude-code     # or claude-desktop, copilot, antigravity, codex
@@ -198,7 +229,8 @@ So the sign-in happens outside the protocol, and what it produces is read from t
 1. Claude's first tool call (or resource read, or prompt) returns an ordinary error:
    *PATTY: not signed in. Open http://127.0.0.1:51737/ui/connect?code=ABCD-EFGH and confirm the code ABCD-EFGH.*
    (`initialize` and the tool/resource/prompt **lists** still work, so the client can show the server.) While the owner is
-   unclaimed it adds: *Owner not set up yet? Run `npx @rfc0/patty@latest auth setup`.* With `PATTY_HTTP=false` there is no
+   unclaimed a page opens instead ([First setup](#in-the-browser-no-terminal)); only when none can be opened it adds:
+   *Owner not set up yet? Run `npx @rfc0/patty@latest auth setup`.* With `PATTY_HTTP=false` there is no
    page to link to, so it says to use `npx @rfc0/patty@latest login` or `PATTY_TOKEN` instead. The link names this process's own dashboard (or `PUBLIC_URL`); if
    that dashboard could not start — say another PATTY already owns the port — the session serves the page itself from a **temporary server on a free `localhost` port, on this
    database**, for as long as the request is pending (it never points at whatever else is listening on the configured port: that may have opened a different database).
@@ -483,7 +515,7 @@ Without a session, in `required` mode, exactly these answer:
 |---|---|
 | `GET /api/health` | Liveness plus `db: ok \| error` — nothing else. The container `HEALTHCHECK` uses it. |
 | `GET`/`POST /ui/login`, `GET`/`POST /ui/setup`, `GET`/`POST /ui/access/invite` | They create the session (`/ui/access/invite` is where an invited person claims their invite). |
-| `GET /ui/assets/app.css` | The one stylesheet those two pages use. |
+| `GET /ui/assets/app.css`, `GET /ui/assets/setup.js` | The one stylesheet those pages use, and the setup page's script (it reads the codes from the URL fragment). |
 | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/mcp` | [Protected Resource Metadata](#protected-resource-metadata) (RFC 9728): a client reads it from the 401 challenge, before it holds any token. Only in `required` mode. |
 
 Everything else — `/api/status`, the rest of `/api`, `/mcp`, `/ui`, `/ui/events`, the other UI assets, and any path

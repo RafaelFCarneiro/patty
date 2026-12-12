@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canAutoSwitchLocale, localeToBaseCurrency, resolveBaseCurrency } from '../../../src/logic/locale.js';
+import {
+  canAutoSwitchLocale,
+  fromAcceptLanguage,
+  localeToBaseCurrency,
+  resolveBaseCurrency,
+} from '../../../src/logic/locale.js';
 import { localeErrors, Locale, LocaleSource } from '../../../src/models/locale.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 
@@ -61,5 +66,19 @@ describe('resolveBaseCurrency', () => {
 
   it('derives from locale when stored is undefined', () => {
     expect(resolveBaseCurrency(undefined, Locale.enum.en)).toBe(CurrencyCode.enum.USD);
+  });
+});
+
+describe('fromAcceptLanguage — the language a page served before any login is written in', () => {
+  it.each([
+    ['pt-BR,pt;q=0.9,en;q=0.8', Locale.enum.pt],
+    ['es-AR', Locale.enum.es],
+    ['fr-FR,es;q=0.7,en;q=0.5', Locale.enum.es],
+    ['EN-us', Locale.enum.en],
+    ['de-DE,fr', Locale.enum.en],
+    ['', Locale.enum.en],
+    [undefined, Locale.enum.en],
+  ])('%j → %s', (header, locale) => {
+    expect(fromAcceptLanguage(header)).toBe(locale);
   });
 });

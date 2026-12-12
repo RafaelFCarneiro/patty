@@ -1,11 +1,8 @@
-import { TERMINAL_SETUP_HINT } from '../../models/auth/message.js';
-import { PASSWORD_MIN_LENGTH } from '../../models/auth/password.js';
 import type { TokenAccess } from '../../models/auth/token.js';
-import { LOGIN_PATH, SETUP_PATH, UI_APP_CSS_PATH } from './auth-paths.js';
+import { LOGIN_PATH, UI_APP_CSS_PATH } from './auth-paths.js';
 import { readCached, UI_ROOT } from './ui-files.js';
 
 const LOGIN_TEMPLATE_PATH = `${UI_ROOT}/login.html`;
-const SETUP_TEMPLATE_PATH = `${UI_ROOT}/setup.html`;
 
 const HTML_ESCAPES: Readonly<Record<string, string>> = {
   '&': '&amp;',
@@ -44,14 +41,5 @@ export const renderLoginPage = async (fields: { next: string; error?: string }):
     stylesheet: UI_APP_CSS_PATH,
     action: LOGIN_PATH,
     next: escapeHtml(fields.next),
-    error: errorBlock(fields.error),
-  });
-
-export const renderSetupPage = async (fields: { error?: string }): Promise<string> =>
-  fillTemplate(await readCached(SETUP_TEMPLATE_PATH), {
-    stylesheet: UI_APP_CSS_PATH,
-    action: SETUP_PATH,
-    passwordMinLength: String(PASSWORD_MIN_LENGTH),
-    terminalHint: escapeHtml(TERMINAL_SETUP_HINT),
     error: errorBlock(fields.error),
   });

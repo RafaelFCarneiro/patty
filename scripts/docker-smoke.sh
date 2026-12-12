@@ -89,7 +89,8 @@ SETUP_CODE="$(docker logs "$NAME" 2>&1 | grep -oE "$SETUP_CODE_PATTERN" | head -
 
 echo "== POST /ui/setup claims the owner and starts a session"
 SETUP_STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -c "$COOKIE_JAR" -H "Origin: $BASE" -X POST "$BASE/ui/setup" \
-  --data-urlencode "code=$SETUP_CODE" --data-urlencode "username=$SMOKE_USER" --data-urlencode "password=$SMOKE_PASSWORD")"
+  --data-urlencode "code=$SETUP_CODE" --data-urlencode "username=$SMOKE_USER" --data-urlencode "password=$SMOKE_PASSWORD" \
+  --data-urlencode "passwordConfirm=$SMOKE_PASSWORD")"
 [ "$SETUP_STATUS" = "303" ] || fail "/ui/setup returned $SETUP_STATUS, expected 303"
 SESSION_TOKEN="$(awk '$6=="patty_session"{print $7}' "$COOKIE_JAR")"
 [ -n "$SESSION_TOKEN" ] || fail "setup set no session cookie"
@@ -166,7 +167,8 @@ grep -i '^www-authenticate:.*error="invalid_token"' "$HEADERS_FILE" >/dev/null |
 
 echo "== setup is closed once claimed"
 [ "$(http_code -X POST "$BASE/ui/setup" -H "Origin: $BASE" --data-urlencode "code=$SETUP_CODE" \
-  --data-urlencode "username=other" --data-urlencode "password=$SMOKE_PASSWORD")" = "409" ] \
+  --data-urlencode "username=other" --data-urlencode "password=$SMOKE_PASSWORD" \
+  --data-urlencode "passwordConfirm=$SMOKE_PASSWORD")" = "409" ] \
   || fail "/ui/setup still open after the claim"
 
 echo "== restart: the owner and session persist, and NO new setup code is printed"

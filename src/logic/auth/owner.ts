@@ -1,4 +1,5 @@
 import { authErrors } from '../../models/auth/errors.js';
+import { SetupRefusal } from '../../models/auth/first-login.js';
 import { AuthMode } from '../../models/auth/mode.js';
 import {
   NON_ALPHANUMERIC,
@@ -50,3 +51,11 @@ export const claimRaceWinner = (error: { code: string }, holder: ClaimedOwner | 
 
 export const isActiveUser = (user: UserEntity | null): user is ClaimedUserEntity =>
   user !== null && hasCredentials(user) && user.disabledAt === null;
+
+// A spent or replaced code, or an owner already claimed, leaves nothing to offer again; on a page a stdio process
+// opened, an unusable code means a newer page replaced it.
+export const setupRefusalOf = (error: { code: string }, isOpenedPage: boolean): SetupRefusal => {
+  if (error.code === authErrors.setupUnavailable.code) return SetupRefusal.enum.final;
+  if (error.code !== authErrors.invalidSetupCode.code) return SetupRefusal.enum.retry;
+  return isOpenedPage ? SetupRefusal.enum.newer_page : SetupRefusal.enum.final;
+};

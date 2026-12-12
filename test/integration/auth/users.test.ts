@@ -259,7 +259,12 @@ describe('the owner cannot be claimed into a name another user holds', () => {
       method: 'POST',
       url: '/ui/setup',
       headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
-      payload: formBody({ code: codeFrom(ctx.announced), username: 'Ana', password: PASSWORD }),
+      payload: formBody({
+        code: codeFrom(ctx.announced),
+        username: 'Ana',
+        password: PASSWORD,
+        passwordConfirm: PASSWORD,
+      }),
     });
 
     expect(res.statusCode).toBe(409);

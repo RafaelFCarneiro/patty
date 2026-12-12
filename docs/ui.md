@@ -279,15 +279,17 @@ every guide class against `ui/app.css`):
   shell file**, always `200`, `cache-control: no-cache`. There is **no server-side existence check** on
   `:name` — the shell resolves it client-side and shows a not-found state inside `#content` if the fragment
   fetch 404s; `overview` is the default for bare `/ui`.
-- **`GET /ui/assets/app.css` / `GET /ui/assets/app.js` / `GET /ui/assets/money.js`** — three fixed routes
-  reading three fixed files (not a general static server), also `no-cache`.
+- **`GET /ui/assets/app.css` / `app.js` / `money.js` / `setup.js`** — four fixed routes
+  reading four fixed files (not a general static server), also `no-cache`.
 - **`GET /ui/events`** — the SSE live-update stream (see below).
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`) and `/ui/assets/app.css` are public; `POST /ui/logout` is an
-  authenticated route like the rest. All three live in `diplomat/http/routes/auth.ts`; the pages render the standalone
-  templates `ui/login.html` / `ui/setup.html` (shell palette via `app.css`, no scripts, no third-party loads,
-  `Content-Security-Policy` locked down). `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css` and `setup.js` are public; `POST /ui/logout` is an
+  authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
+  the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
+  `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
+  setup page runs a script, `setup.js` (`script-src 'self'`): it moves the codes from the URL fragment into the form and
+  clears them. The setup page takes its language from `Accept-Language` (`setup-text.ts`), not `window.PATTY`. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
   replaces it with the access-tokens link and the logout form (bottom of the sidebar) when auth is `required` and with nothing otherwise — the
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
   every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`.

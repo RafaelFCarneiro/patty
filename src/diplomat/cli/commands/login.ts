@@ -105,6 +105,7 @@ const RENDERERS = {
   [P.invalid_env_token]: renderNothing,
   [P.cannot_verify]: renderNothing,
   [P.instructions]: renderNothing,
+  [P.setup_opened]: renderNothing,
 } satisfies { [K in PresentationKind]: Renderer<K> };
 
 /** The terminal lines for what the protocol said. A stdio-only presentation never reaches a terminal. */

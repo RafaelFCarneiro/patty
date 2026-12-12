@@ -15,10 +15,12 @@ const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 
 // These pages are tiny, self-contained and framed by nobody: lock everything down (no scripts, no
 // third-party loads, no embedding) and never let a proxy or the back button keep a copy.
+const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const CSP_HEADER = 'content-security-policy';
+
 const PAGE_HEADERS = {
   'cache-control': 'no-store',
-  'content-security-policy':
-    "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  [CSP_HEADER]: PAGE_CSP,
   'x-frame-options': 'DENY',
   // A dashboard script runs in this same origin; without this it could `window.open` one of these pages, keep the
   // handle, and read the form or the one-time token. Same-origin COOP puts the page in its own browsing context group.
@@ -33,6 +35,9 @@ const PAGE_HEADERS = {
  * `Origin: null` on the page's own form POST, which the CSRF origin check (rightly) cannot accept.
  */
 export const SECRET_URL_HEADERS = { 'referrer-policy': 'strict-origin' } as const;
+
+/** The setup page runs one script of this origin (it reads the fragment); nothing else changes. */
+export const SCRIPTED_PAGE_HEADERS = { [CSP_HEADER]: `${PAGE_CSP}; script-src 'self'` } as const;
 
 export const page = (
   reply: FastifyReply,

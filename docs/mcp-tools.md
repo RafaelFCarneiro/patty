@@ -20,7 +20,7 @@ scope="patty:write", …` before the tool runs. Resources (`patty://…`) and pr
 signed-in credential — a `PATTY_TOKEN` or a saved browser sign-in, each with its own scopes ([`auth.md`](auth.md#signing-in-claude-stdio)):
 a read-only one that calls a write tool gets the same `insufficient_scope` tool error, and a session with **no** credential gets an
 ordinary error result, `PATTY: not signed in. Open <origin>/ui/connect?code=ABCD-EFGH and confirm the code ABCD-EFGH.`, from every
-tool, resource read and prompt get (the lists and `initialize` still work). Only an explicit `PATTY_AUTH=disabled` makes stdio the trusted owner.
+tool, resource read and prompt get (the lists and `initialize` still work). While the owner is unclaimed it opens the setup page instead and answers `PATTY: let's create your login. A page opened in your browser: …` (no code, no link; [`auth.md`](auth.md#in-the-browser-no-terminal)). Only an explicit `PATTY_AUTH=disabled` makes stdio the trusted owner.
 
 The split is pinned by a unit test (`test/unit/diplomat/mcp/scopes.test.ts`), so reclassifying a tool is a reviewed diff.
 

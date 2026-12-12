@@ -10,6 +10,7 @@ import {
   PUBLIC_ROUTES,
   SETUP_PATH,
   UI_APP_CSS_PATH,
+  UI_SETUP_SCRIPT_PATH,
   MCP_PRM_PATH,
   PRM_WELL_KNOWN_PATH,
 } from '../../../../src/diplomat/http/auth-paths.js';
@@ -28,9 +29,18 @@ import {
 } from '../../../../src/diplomat/http/rate-limiter.js';
 
 describe('PUBLIC_ROUTES (ADR-033 §6)', () => {
-  it('is exactly liveness, the three session-creating pages, their stylesheet and the resource metadata', () => {
+  it('is exactly liveness, the session-creating pages, their stylesheet and script, and the resource metadata', () => {
     expect(Object.keys(PUBLIC_ROUTES).sort()).toEqual(
-      [HEALTH_PATH, INVITE_PATH, LOGIN_PATH, SETUP_PATH, UI_APP_CSS_PATH, PRM_WELL_KNOWN_PATH, MCP_PRM_PATH].sort(),
+      [
+        HEALTH_PATH,
+        INVITE_PATH,
+        LOGIN_PATH,
+        SETUP_PATH,
+        UI_APP_CSS_PATH,
+        UI_SETUP_SCRIPT_PATH,
+        PRM_WELL_KNOWN_PATH,
+        MCP_PRM_PATH,
+      ].sort(),
     );
   });
 

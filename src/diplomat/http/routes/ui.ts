@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ChangeBus } from '@rfc0/effect-runner';
 import { SHARED_ENTITY_TAGS, type ChangeEvent } from '../../../models/tenancy.js';
-import { LOGOUT_PATH, TOKENS_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH } from '../auth-paths.js';
+import { LOGOUT_PATH, TOKENS_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH, UI_SETUP_SCRIPT_PATH } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
 import { HTML_CONTENT_TYPE, readCached, UI_ROOT } from '../ui-files.js';
@@ -10,6 +10,7 @@ const SHELL_PATH = `${UI_ROOT}/shell.html`;
 const APP_CSS_PATH = `${UI_ROOT}/app.css`;
 const APP_JS_PATH = `${UI_ROOT}/app.js`;
 const MONEY_JS_PATH = `${UI_ROOT}/money.js`;
+const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
 
 const CSS_CONTENT_TYPE = 'text/css; charset=utf-8';
 const JS_CONTENT_TYPE = 'text/javascript; charset=utf-8';
@@ -132,5 +133,6 @@ export const registerUiRoutes = (
   app.get(UI_APP_CSS_PATH, async (_req, reply) => serveUiFile(reply, APP_CSS_PATH, CSS_CONTENT_TYPE));
   app.get(`${UI_ROOT_PATH}/assets/app.js`, async (_req, reply) => serveUiFile(reply, APP_JS_PATH, JS_CONTENT_TYPE));
   app.get(`${UI_ROOT_PATH}/assets/money.js`, async (_req, reply) => serveUiFile(reply, MONEY_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_SETUP_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, SETUP_JS_PATH, JS_CONTENT_TYPE));
   registerUiEventsRoute(app, subscribeToChanges, options.session);
 };

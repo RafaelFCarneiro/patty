@@ -12,6 +12,7 @@ import {
   safeNextPath,
   SetRoleFormSchema,
   SetupFormSchema,
+  SetupOpenedFieldsSchema,
   SignInCapFormSchema,
   StepUpFormSchema,
   UserParamsSchema,
@@ -82,17 +83,48 @@ describe('LoginFormSchema', () => {
   });
 });
 
+describe('SetupOpenedFieldsSchema', () => {
+  it('keeps the setup code and drops an empty or oversized request code', () => {
+    expect(SetupOpenedFieldsSchema.parse({ code: 'ABCD', connect: 'WXYZ-1234' })).toEqual({
+      code: 'ABCD',
+      connect: 'WXYZ-1234',
+    });
+    expect(SetupOpenedFieldsSchema.parse({ code: 'ABCD', connect: '' })).toEqual({ code: 'ABCD' });
+    expect(SetupOpenedFieldsSchema.parse({ code: 'ABCD', connect: 'x'.repeat(33) })).toEqual({ code: 'ABCD' });
+    expect(SetupOpenedFieldsSchema.safeParse({ connect: 'WXYZ-1234' }).success).toBe(false);
+  });
+});
+
 describe('SetupFormSchema', () => {
-  const valid = { code: 'ABCD-EFGH', username: '  Rafael ', password: 'correct horse battery' };
+  const valid = {
+    code: 'ABCD-EFGH',
+    username: '  Rafael ',
+    password: 'correct horse battery',
+    passwordConfirm: 'correct horse battery',
+  };
+  const withPassword = (password: string) => ({ ...valid, password, passwordConfirm: password });
 
   it('normalizes the username', () => {
     expect(SetupFormSchema.parse(valid).username).toBe('rafael');
   });
 
   it('enforces the password policy: at least 12 characters, no composition rules', () => {
-    expect(SetupFormSchema.safeParse({ ...valid, password: 'a'.repeat(11) }).success).toBe(false);
-    expect(SetupFormSchema.safeParse({ ...valid, password: 'a'.repeat(12) }).success).toBe(true);
-    expect(SetupFormSchema.safeParse({ ...valid, password: 'a'.repeat(1025) }).success).toBe(false);
+    expect(SetupFormSchema.safeParse(withPassword('a'.repeat(11))).success).toBe(false);
+    expect(SetupFormSchema.safeParse(withPassword('a'.repeat(12))).success).toBe(true);
+    expect(SetupFormSchema.safeParse(withPassword('a'.repeat(1025))).success).toBe(false);
+  });
+
+  it('refuses two passwords that differ, on the confirmation field', () => {
+    const parsed = SetupFormSchema.safeParse({ ...valid, passwordConfirm: 'correct horse battery!' });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(['passwordConfirm']);
+  });
+
+  it('takes the consent of an opened page: the request, a ticked box, access and duration', () => {
+    const opened = { ...valid, intent: 'opened', connect: 'ABCD-EFGH', approve: 'on', access: 'read', duration: '7d' };
+    expect(SetupFormSchema.parse(opened)).toMatchObject({ connect: 'ABCD-EFGH', approve: 'on', duration: '7d' });
+    expect(SetupFormSchema.safeParse({ ...opened, approve: 'yes' }).success).toBe(false);
+    expect(SetupFormSchema.safeParse({ ...opened, intent: 'launch' }).success).toBe(false);
   });
 
   it.each(['ab', 'has space', 'semi;colon', '<script>', 'x'.repeat(65)])('rejects the username %j', (username) => {

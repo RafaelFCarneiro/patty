@@ -63,6 +63,8 @@ const outcomeOf = (presentation: Presentation | undefined): GateOutcome => {
           ownerUnclaimed: presentation.ownerUnclaimed,
         }),
       );
+    case P.setup_opened:
+      return notSignedIn(STDIO_MESSAGES.setupOpened);
     // Everything else — including nothing at all — is "could not check"; only terminal lines say more.
     default:
       return notSignedIn(STDIO_MESSAGES.cannotVerify);
