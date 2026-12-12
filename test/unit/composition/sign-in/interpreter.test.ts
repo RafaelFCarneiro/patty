@@ -1,6 +1,7 @@
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SignInHooks, SignInServer, SignInStore } from '../../../../src/controllers/deps.js';
+import type { SetupPage, SignInHooks, SignInServer, SignInStore } from '../../../../src/controllers/deps.js';
+import { SetupOpenOutcome } from '../../../../src/models/auth/setup-launch.js';
 import { formatAppError } from '../../../../src/common/errors.js';
 import { createSignInInterpreter } from '../../../../src/composition/sign-in/interpreter.js';
 import { nextStep } from '../../../../src/logic/auth/sign-in-flow.js';
@@ -42,6 +43,7 @@ type Setup = {
   store?: SignInStore;
   origin?: () => string | null;
   startPage?: () => Promise<SignInServer>;
+  setupPage?: SetupPage;
 };
 
 /** Drives one step that asks for `effect` and returns the observation the interpreter hands back to the protocol. */
@@ -52,6 +54,7 @@ const answerTo = async (effect: SignInEffect, setup: Setup = {}) => {
     store: setup.store ?? makeStore(() => okAsync(null)),
     origin: setup.origin ?? (() => null),
     startPage: setup.startPage,
+    setupPage: setup.setupPage,
   });
   const step = vi.mocked(nextStep);
   step.mockReturnValueOnce({ state: IDLE, effects: [effect] }).mockReturnValue({ state: IDLE, effects: [] });
@@ -142,6 +145,35 @@ describe('the sign-in interpreter — what each effect reports back', () => {
 
     await expect(interpreter.drive(IDLE, { kind: O.requested }, CONFIG, hooks)).rejects.toThrow('database gone');
     expect(server.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the sign-in interpreter — the owner-setup page (ADR-039)', () => {
+  const ORIGIN = 'http://127.0.0.1:51737';
+
+  it('open_setup asks the setup page for that request and reports what it came to, with the origin', async () => {
+    const setupPage: SetupPage = { open: vi.fn(async () => SetupOpenOutcome.enum.opened), discard: vi.fn() };
+
+    const observation = await answerTo({ kind: E.open_setup, origin: ORIGIN, userCode: 'ABCD-EFGH' }, { setupPage });
+
+    expect(setupPage.open).toHaveBeenCalledWith(ORIGIN, 'ABCD-EFGH');
+    expect(observation).toEqual({ kind: O.setup_opened, outcome: SetupOpenOutcome.enum.opened, origin: ORIGIN });
+  });
+
+  it('open_setup cannot open anything when no setup page was given (patty login, tests)', async () => {
+    const observation = await answerTo({ kind: E.open_setup, origin: ORIGIN, userCode: 'ABCD-EFGH' });
+    expect(observation).toEqual({ kind: O.setup_opened, outcome: SetupOpenOutcome.enum.cannot_open, origin: ORIGIN });
+  });
+
+  it('discard_setup lets the page go, and a discard that fails is swallowed', async () => {
+    const setupPage: SetupPage = {
+      open: vi.fn(),
+      discard: vi.fn(async () => {
+        throw new Error('gone already');
+      }),
+    };
+    await expect(answerTo({ kind: E.discard_setup }, { setupPage })).resolves.toBeUndefined();
+    expect(setupPage.discard).toHaveBeenCalledOnce();
   });
 });
 

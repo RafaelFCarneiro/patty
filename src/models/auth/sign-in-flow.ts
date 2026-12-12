@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ClientInfo, GrantChannel, RedeemResult, SignedIn, SignInDuration, StartGrantInput } from './grant.js';
 import type { Principal } from './principal.js';
+import type { SetupOpenOutcome } from './setup-launch.js';
 import type { TokenAccess } from './token.js';
 
 /**
@@ -103,6 +104,7 @@ export const ObservationKind = z.enum([
   'redeemed',
   'saved',
   'revoked',
+  'setup_opened',
 ]);
 export type ObservationKind = z.infer<typeof ObservationKind>;
 
@@ -148,7 +150,8 @@ export type SignInObservation =
       token: string;
       ok: boolean;
       error: string | null;
-    };
+    }
+  | { kind: typeof ObservationKind.enum.setup_opened; outcome: SetupOpenOutcome; origin: string };
 
 export const EffectKind = z.enum([
   // Asking: the shell reports one observation back.
@@ -162,8 +165,10 @@ export const EffectKind = z.enum([
   'start_grant',
   'redeem_grant',
   'check_owner',
+  'open_setup',
   // Telling: nothing comes back.
   'close_page',
+  'discard_setup',
   'wait',
   'present',
 ]);
@@ -183,6 +188,7 @@ export const ASKING_EFFECT_KINDS: ReadonlySet<EffectKind> = new Set([
   E.start_grant,
   E.redeem_grant,
   E.check_owner,
+  E.open_setup,
 ]);
 
 export type SignInEffect =
@@ -199,7 +205,11 @@ export type SignInEffect =
   | { kind: typeof E.start_grant; input: StartGrantInput; origin: string }
   | { kind: typeof E.redeem_grant; deviceCode: string; then: Continuation }
   | { kind: typeof E.check_owner; purpose: OwnerPurpose; origin: string | null }
+  /** Open the owner-setup page in the person's browser, for the pending request `userCode`. */
+  | { kind: typeof E.open_setup; origin: string; userCode: string }
   | { kind: typeof E.close_page }
+  /** The setup page's launcher has served its purpose: the owner is claimed or this process is ending. */
+  | { kind: typeof E.discard_setup }
   | { kind: typeof E.wait; ms: number }
   | { kind: typeof E.present; presentation: Presentation };
 
@@ -209,6 +219,7 @@ export const PresentationKind = z.enum([
   'invalid_env_token',
   'cannot_verify',
   'instructions',
+  'setup_opened',
   // `patty login` / `logout`.
   'auth_disabled',
   'owner_unclaimed',
@@ -239,6 +250,7 @@ export type Presentation =
       userCode: string | null;
       ownerUnclaimed: boolean;
     }
+  | { kind: typeof PresentationKind.enum.setup_opened }
   | { kind: typeof PresentationKind.enum.auth_disabled }
   | { kind: typeof PresentationKind.enum.owner_unclaimed }
   | { kind: typeof PresentationKind.enum.open; url: string; code: string }
@@ -261,6 +273,7 @@ export type SignInStep = { state: SignInState; effects: SignInEffect[] };
 export type Observed<K extends ObservationKind> = Extract<SignInObservation, { kind: K }>;
 
 export const CLOSE_PAGE: SignInEffect = { kind: E.close_page };
+export const DISCARD_SETUP: SignInEffect = { kind: E.discard_setup };
 
 export type ObservationHandlers = {
   [K in ObservationKind]: (state: SignInState, observation: Observed<K>, config: SignInConfig) => SignInStep;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InstanceKind } from '../../../../src/models/instance.js';
 import {
+  approvalOf,
   approvedGrant,
   clampToCap,
   consentChoice,
@@ -17,6 +18,7 @@ import {
   persistsToKeychain,
   redeemPlan,
   redeemedGrant,
+  resubmittedConsent,
   sessionOnlyLabel,
   signedIn,
   signInCapOf,
@@ -36,7 +38,7 @@ import {
 } from '../../../../src/models/auth/grant.js';
 import type { Principal } from '../../../../src/models/auth/principal.js';
 import { UNKNOWN_CLIENT_NAME } from '../../../../src/models/auth/sign-in.js';
-import { AccessTokenKind, TOKEN_NAME_MAX_LENGTH } from '../../../../src/models/auth/token.js';
+import { AccessTokenKind, TOKEN_NAME_MAX_LENGTH, TokenAccess } from '../../../../src/models/auth/token.js';
 import { DEFAULT_SIGN_IN_CAP, SignInCap } from '../../../../src/models/auth/users.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -98,6 +100,37 @@ describe('signInExpiry — absolute from approval, never past the maximum', () =
 
   it('counts from the approval time given, not from the moment it is asked', () => {
     expect(signInExpiry('2026-01-01T00:00:00.000Z', SignInDuration.enum['24h'])).toBe('2026-01-02T00:00:00.000Z');
+  });
+});
+
+describe('approvalOf — a pending request approved by a user with their choice', () => {
+  const stdioCap = SignInCap.enum['7d'];
+
+  it('binds the grant to the approver with the scopes of the access chosen', () => {
+    const grant = approvalOf(
+      pendingGrant(),
+      { userId: 'user-owner', access: 'write', duration: SignInDuration.enum['24h'] },
+      DEFAULT_SIGN_IN_CAP,
+      NOW,
+    );
+    expect(grant).toMatchObject({ status: GrantStatus.enum.approved, userId: 'user-owner', scopes: [READ, WRITE] });
+  });
+
+  it('holds the duration to the instance cap', () => {
+    const grant = approvalOf(
+      pendingGrant(),
+      { userId: 'user-owner', access: 'read', duration: SignInDuration.enum['30d'] },
+      stdioCap,
+      NOW,
+    );
+    expect(grant?.duration).toBe(SignInDuration.enum['7d']);
+  });
+
+  it('is null for a duration the asker may not have ("this session only" for `patty login`)', () => {
+    const fromCli = pendingGrant({ channel: GrantChannel.enum.cli });
+    const choice = { userId: 'user-owner', access: 'read', duration: SignInDuration.enum.session } as const;
+    expect(approvalOf(fromCli, choice, DEFAULT_SIGN_IN_CAP, NOW)).toBeNull();
+    expect(approvalOf(pendingGrant(), choice, DEFAULT_SIGN_IN_CAP, NOW)).not.toBeNull();
   });
 });
 
@@ -477,5 +510,24 @@ describe('signedIn — the answer to a redemption that minted', () => {
       duration: '24h',
       expiresAt: '2026-10-12T12:01:00.000Z',
     });
+  });
+});
+
+describe('resubmittedConsent — the form shown again after a refused submit', () => {
+  const consent = {
+    request: grantRequestOf(pendingGrant()),
+    choice: { access: TokenAccess.enum.write, duration: SignInDuration.enum['24h'] },
+    durations: [SignInDuration.enum.session, SignInDuration.enum['24h']],
+  };
+
+  it('keeps the access and the duration the person had chosen', () => {
+    expect(
+      resubmittedConsent(consent, { access: TokenAccess.enum.read, duration: SignInDuration.enum.session }).choice,
+    ).toEqual({ access: 'read', duration: 'session' });
+  });
+
+  it('falls back to the pre-selection for a duration not offered, or nothing submitted', () => {
+    expect(resubmittedConsent(consent, { duration: SignInDuration.enum['30d'] }).choice).toEqual(consent.choice);
+    expect(resubmittedConsent(consent, {})).toEqual(consent);
   });
 });

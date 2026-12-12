@@ -4,11 +4,10 @@ import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import { guard, okOr } from '../../common/result.js';
 import {
-  approvedGrant,
+  approvalOf,
   clampToCap,
   consentChoice,
   deniedGrant,
-  durationAllowedFor,
   formatUserCode,
   grantRequestOf,
   isAnswerable,
@@ -49,9 +48,9 @@ import {
 } from '../../models/auth/grant.js';
 import type { InstanceSettingsEntity } from '../../models/auth/users.js';
 import { type Principal, PrincipalVia } from '../../models/auth/principal.js';
-import { TOKEN_ACCESS_SCOPES } from '../../models/auth/token.js';
 import { conflict } from '../../models/error.js';
 import type { AuthDeps } from '../deps.js';
+import { readSignInCap, requireAnswerable } from './pending-grant.js';
 import { confirmedUser } from './step-up.js';
 
 const plainResult = (kind: Exclude<RedeemKind, typeof RedeemKind.enum.signed_in>): RedeemResult => ({ kind });
@@ -79,8 +78,6 @@ export const startGrant = (deps: AuthDeps, input: StartGrantInput): ResultAsync<
     });
   });
 
-const instanceCap = async (deps: AuthDeps) => signInCapOf(await deps.instanceSettings.get());
-
 const settingsCheck = (current: InstanceSettingsEntity): Persistable =>
   persistence.check({ entity: INSTANCE_SETTINGS_ENTITY_TAG, id: current.id, version: current.version });
 
@@ -88,19 +85,13 @@ export const findConsent = async (deps: AuthDeps, userId: string, rawUserCode: s
   const grant = await deps.clientGrants.findPendingByUserCode(normalizeUserCode(rawUserCode));
   if (!isAnswerable(grant, deps.clock())) return null;
   const last = await deps.clientGrants.lastRedeemed(userId, grant.profile, grant.clientName);
-  const cap = await instanceCap(deps);
+  const cap = await readSignInCap(deps);
   return {
     request: grantRequestOf(grant),
     choice: consentChoice(grant, last, cap),
     durations: offeredDurations(grant.channel, cap),
   };
 };
-
-const answerableGrant = (deps: AuthDeps, rawUserCode: string) =>
-  safeTry(async function* () {
-    const grant = await deps.clientGrants.findPendingByUserCode(normalizeUserCode(rawUserCode));
-    return ok(yield* okOr(isAnswerable(grant, deps.clock()) ? grant : null, authErrors.invalidGrant));
-  });
 
 export const approveGrant = (
   deps: AuthDeps,
@@ -115,13 +106,10 @@ export const approveGrant = (
     const sessions = await deps.sessions.listByUser(approver.id);
     const session = yield* okOr(liveSessionOf(sessions, principal.sessionId, now), authErrors.unauthenticated);
     yield* okOr(await confirmedUser(deps, approver, input.password), authErrors.invalidCredentials);
-    const grant = yield* answerableGrant(deps, input.userCode);
-    yield* guard(durationAllowedFor(grant.channel, input.duration), authErrors.sessionDurationRefused);
-    const duration = clampToCap(input.duration, await instanceCap(deps));
-    const approved = approvedGrant(
-      grant,
-      { userId: principal.userId, scopes: TOKEN_ACCESS_SCOPES[input.access], duration },
-      now,
+    const grant = yield* requireAnswerable(deps, input.userCode);
+    const approved = yield* okOr(
+      approvalOf(grant, { ...input, userId: principal.userId }, await readSignInCap(deps), now),
+      authErrors.sessionDurationRefused,
     );
     return ok({
       persist: [
@@ -140,7 +128,7 @@ export const denyGrant = (
 ): ResultAsync<FlowOutcome<void>, AppError> =>
   safeTry(async function* () {
     yield* requireSession(principal);
-    const grant = yield* answerableGrant(deps, rawUserCode);
+    const grant = yield* requireAnswerable(deps, rawUserCode);
     return ok({
       persist: [persistence.update({ entity: CLIENT_GRANT_ENTITY_TAG, model: deniedGrant(grant) })],
       response: undefined,

@@ -21,9 +21,19 @@ const pagePath = (name: string) => fileURLToPath(new URL(`../../../ui/${name}.ht
 
 // The sign-in pages are served under a content security policy with no script-src, so a script in them never runs
 // in a browser; a vm run would pass without proving anything. They must stay script-free.
-describe.each(['login', 'setup', 'invite'])('%s.html', (page) => {
+describe.each(['login', 'invite'])('%s.html', (page) => {
   it('carries no script, which its content security policy would block', () => {
     expect(readFileSync(pagePath(page), 'utf-8')).not.toMatch(/<script/i);
+  });
+});
+
+// The setup page's policy allows scripts of its own origin only (ADR-039): one file, never an inline script.
+describe('setup.html', () => {
+  it('carries exactly one script, loaded from its own origin, and no inline one', () => {
+    const scripts = [...readFileSync(pagePath('setup'), 'utf-8').matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)];
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]?.[1]).toContain('src="{{script}}"');
+    expect(scripts[0]?.[2]?.trim()).toBe('');
   });
 });
 

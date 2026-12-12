@@ -125,6 +125,9 @@ There is no "signed in forever". The consent screen (and `fintrack login --durat
 
 ### 5. Bootstrap and recovery happen in the terminal, as part of `setup`
 
+> **Revised by ADR-039:** a stdio process may open the owner-setup page itself, with the setup code in a private
+> launcher file and the page's fragment. The terminal route below stays, and is the fallback when no page can open.
+
 A sign-in link must never itself grant access (§3.2), and a setup code must never pass through a chat. So
 claiming an unclaimed owner happens in the terminal.
 

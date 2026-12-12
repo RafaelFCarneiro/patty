@@ -125,7 +125,7 @@ describe('patty auth setup', () => {
       method: 'POST',
       url: '/ui/setup',
       headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
-      payload: formBody({ code, username: 'mallory', password: NEW_PASSWORD }),
+      payload: formBody({ code, username: 'mallory', password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD }),
     });
     expect(reused.statusCode).toBe(409);
     expect((await ownerRows(ctx))[0]?.username).toBe('rafael');

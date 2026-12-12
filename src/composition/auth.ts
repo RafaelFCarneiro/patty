@@ -8,6 +8,7 @@ import { pruneExpiredGrants } from '../controllers/auth/grants.js';
 import { pruneExpiredInvites } from '../controllers/auth/users.js';
 import type { AuthDeps, RunEffects, SignInInterpreter } from '../controllers/deps.js';
 import type { RuntimeConfig } from './runtime.js';
+import { startSetupPage } from './sign-in/setup-page.js';
 import { createSignInFor } from './sign-in/wiring.js';
 import type { Db } from '../diplomat/db/driver.js';
 import type { ApplierRegistry } from '../diplomat/db/effects.js';
@@ -128,6 +129,17 @@ const housekeeping = async (run: RunEffects, deps: AuthDeps): Promise<void> => {
     throw new Error(`${LOG_PREFIX} could not prune expired invites — ${formatAppError(invites.error)}`);
 };
 
+const stdioSignIn = async (
+  config: AuthConfig,
+  world: { db: Db; deps: AuthDeps; run: RunEffects },
+): Promise<NonNullable<PreparedAuth['stdio']>> => {
+  const setupPage = await startSetupPage(config, world);
+  return {
+    signIn: (profile, origin) =>
+      createSignInFor({ config, ...world }, { profile, origin, canServePage: config.PATTY_HTTP, setupPage }),
+  };
+};
+
 export const prepareAuth = async (config: AuthConfig, db: Db, runEffects: RunEffects): Promise<PreparedAuth> => {
   if (config.PATTY_AUTH === AuthMode.enum.disabled) {
     return { auth: DISABLED_AUTH, stdio: null, issueAndAnnounceSetup: NO_SETUP_TO_ISSUE };
@@ -137,13 +149,7 @@ export const prepareAuth = async (config: AuthConfig, db: Db, runEffects: RunEff
   const run = bindAuthRunEffects(runEffects);
   await housekeeping(run, deps);
 
-  const stdio: PreparedAuth['stdio'] =
-    config.MCP_TRANSPORT === McpTransport.enum.stdio
-      ? {
-          signIn: (profile, origin) =>
-            createSignInFor({ config, db, deps, run }, { profile, origin, canServePage: config.PATTY_HTTP }),
-        }
-      : null;
+  const stdio = config.MCP_TRANSPORT === McpTransport.enum.stdio ? await stdioSignIn(config, { db, deps, run }) : null;
   if (!httpSurfaceEnabled(config)) return { auth: DISABLED_AUTH, stdio, issueAndAnnounceSetup: NO_SETUP_TO_ISSUE };
 
   return {

@@ -1,4 +1,6 @@
 import type { FlowOutcome } from '@rfc0/effect-runner';
+import type { ClaimFromSetupInput } from '../models/auth/first-login.js';
+import { CHECKBOX_ON, type SetupForm } from '../wire/in/auth.js';
 import * as accessTokenAdapters from './access-tokens.js';
 import * as clientGrantAdapters from './client-grants.js';
 import * as instanceSettingsAdapters from './instance-settings.js';
@@ -20,3 +22,14 @@ export const outcomeToDb = <T>(outcome: FlowOutcome<T>): FlowOutcome<T> =>
       ),
     ),
   );
+
+/** The setup form as a claim; it approves the opened page's request only when the consent stayed ticked and whole. */
+export const setupFormToModel = (form: SetupForm): ClaimFromSetupInput => ({
+  code: form.code,
+  username: form.username,
+  password: form.password,
+  approval:
+    form.approve === CHECKBOX_ON && form.connect && form.access && form.duration
+      ? { userCode: form.connect, access: form.access, duration: form.duration }
+      : null,
+});

@@ -4,7 +4,7 @@ import { okAsync } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { issueSetupCode } from '../../../src/controllers/auth/owner.js';
 import { prepareAuth, bindAuthRunEffects } from '../../../src/composition/auth.js';
-import { TERMINAL_SETUP_HINT } from '../../../src/models/auth/message.js';
+import { TERMINAL_SETUP_COMMAND, TERMINAL_SETUP_HINT } from '../../../src/models/auth/message.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { REQUIRED_AUTH } from '../app-builder.js';
@@ -29,7 +29,7 @@ const post = (ctx: Awaited<ReturnType<typeof createApp>>, fields: Record<string,
     method: 'POST',
     url: '/ui/setup',
     headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
-    payload: formBody(fields),
+    payload: formBody({ passwordConfirm: fields['password'] ?? '', ...fields }),
   });
 
 const owners = (ctx: Awaited<ReturnType<typeof createApp>>) =>
@@ -299,7 +299,7 @@ describe('POST /ui/setup', () => {
   it('tells the person, on the setup page and in the startup banner, that the terminal can claim it too', async () => {
     const ctx = await createApp();
     const page = await ctx.app.inject({ method: 'GET', url: '/ui/setup' });
-    expect(page.body).toContain(TERMINAL_SETUP_HINT);
+    expect(page.body).toContain(TERMINAL_SETUP_COMMAND);
     expect(ctx.announced.join('\n')).toContain(TERMINAL_SETUP_HINT);
   });
 });

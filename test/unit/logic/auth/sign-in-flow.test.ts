@@ -1,3 +1,4 @@
+import { SetupOpenOutcome } from '../../../../src/models/auth/setup-launch.js';
 import { describe, expect, it } from 'vitest';
 import { nextStep, pendingOf } from '../../../../src/logic/auth/sign-in-flow.js';
 import { GrantChannel, SignInDuration, type SignedIn } from '../../../../src/models/auth/grant.js';
@@ -93,6 +94,7 @@ const redeemedAs = (duration: SignInDuration, scopes: SignedIn['scopes'] = [READ
 
 const present = (presentation: Presentation): SignInEffect => ({ kind: E.present, presentation });
 const closePage: SignInEffect = { kind: E.close_page };
+const discardSetup: SignInEffect = { kind: E.discard_setup };
 const loadSaved: SignInEffect = { kind: E.load_saved, purpose: LoadPurpose.enum.resolve, tolerateUnreadable: true };
 const namePage = (purpose: PagePurpose): SignInEffect => ({ kind: E.name_page, purpose });
 const servePage = (purpose: PagePurpose): SignInEffect => ({ kind: E.serve_page, purpose });
@@ -549,7 +551,56 @@ describe('the owner, and the instructions', () => {
       {
         state: pending,
         effects: [
+          discardSetup,
           present({ kind: P.instructions, origin: 'http://127.0.0.1:1', userCode: 'ABCD-EFGH', ownerUnclaimed: false }),
+        ],
+      },
+    ),
+    row(
+      'an unclaimed owner, a page and a request → the setup page is opened for the person (ADR-039)',
+      pending,
+      { kind: O.owner_checked, purpose: OwnerPurpose.enum.instructions, unclaimed: true, origin: 'http://127.0.0.1:1' },
+      stdio,
+      {
+        state: pending,
+        effects: [{ kind: E.open_setup, origin: 'http://127.0.0.1:1', userCode: 'ABCD-EFGH' }],
+      },
+    ),
+    row(
+      '…but with no request to approve, nothing is opened',
+      IDLE,
+      { kind: O.owner_checked, purpose: OwnerPurpose.enum.instructions, unclaimed: true, origin: 'http://127.0.0.1:1' },
+      stdio,
+      {
+        state: IDLE,
+        effects: [
+          present({ kind: P.instructions, origin: 'http://127.0.0.1:1', userCode: null, ownerUnclaimed: true }),
+        ],
+      },
+    ),
+    row(
+      'the setup page opened → the person is told so, and nothing else',
+      pending,
+      { kind: O.setup_opened, outcome: SetupOpenOutcome.enum.opened, origin: 'http://127.0.0.1:1' },
+      stdio,
+      { state: pending, effects: [present({ kind: P.setup_opened })] },
+    ),
+    row(
+      'the setup page opened less than a minute ago → the same words',
+      pending,
+      { kind: O.setup_opened, outcome: SetupOpenOutcome.enum.already_open, origin: 'http://127.0.0.1:1' },
+      stdio,
+      { state: pending, effects: [present({ kind: P.setup_opened })] },
+    ),
+    row(
+      'the setup page cannot be opened → the terminal instructions, with the link to approve',
+      pending,
+      { kind: O.setup_opened, outcome: SetupOpenOutcome.enum.cannot_open, origin: 'http://127.0.0.1:1' },
+      stdio,
+      {
+        state: pending,
+        effects: [
+          present({ kind: P.instructions, origin: 'http://127.0.0.1:1', userCode: 'ABCD-EFGH', ownerUnclaimed: true }),
         ],
       },
     ),
@@ -576,6 +627,7 @@ describe('the owner, and the instructions', () => {
       {
         state: IDLE,
         effects: [
+          discardSetup,
           present({ kind: P.instructions, origin: 'http://127.0.0.1:1', userCode: null, ownerUnclaimed: false }),
         ],
       },
@@ -664,7 +716,7 @@ describe('the answer to a request', () => {
       stdio,
       {
         state: adopted(session, true),
-        effects: [closePage, present({ kind: P.granted, principal })],
+        effects: [closePage, discardSetup, present({ kind: P.granted, principal })],
       },
     ),
     row('stdio poll: still pending → nothing', pending, redeemed(POLL, { kind: 'pending' }), stdio, {
@@ -708,7 +760,7 @@ describe('the answer to a request', () => {
       pending,
       redeemed(POLL, { kind: 'signed_in', ...session }),
       stdio,
-      { state: adopted(session, true), effects: [closePage] },
+      { state: adopted(session, true), effects: [closePage, discardSetup] },
     ),
 
     // saved?
@@ -719,7 +771,7 @@ describe('the answer to a request', () => {
       stdio,
       {
         state: adopted(day, false),
-        effects: [closePage, present({ kind: P.granted, principal })],
+        effects: [closePage, discardSetup, present({ kind: P.granted, principal })],
       },
     ),
     row(
@@ -729,7 +781,7 @@ describe('the answer to a request', () => {
       stdio,
       {
         state: adopted(day, false),
-        effects: [closePage],
+        effects: [closePage, discardSetup],
       },
     ),
     row(
@@ -739,7 +791,7 @@ describe('the answer to a request', () => {
       stdio,
       {
         state: adopted(day, true),
-        effects: [closePage, present({ kind: P.granted, principal })],
+        effects: [closePage, discardSetup, present({ kind: P.granted, principal })],
       },
     ),
 
@@ -917,7 +969,7 @@ describe('what an edge feeds', () => {
 
     row('close: a request is dropped and its page released', pending, { kind: O.closed }, stdio, {
       state: IDLE,
-      effects: [closePage],
+      effects: [closePage, discardSetup],
     }),
     row(
       'close: a saved credential stays; the request behind it goes',
@@ -926,14 +978,21 @@ describe('what an edge feeds', () => {
       stdio,
       {
         state: signedIn(),
-        effects: [closePage],
+        effects: [closePage, discardSetup],
       },
     ),
     row('close: a memory-only credential is revoked', signedIn({ ephemeral: true }), { kind: O.closed }, stdio, {
       state: IDLE,
-      effects: [closePage, { kind: E.revoke_credential, token: 'ptk_held', reason: RevokeReason.enum.close }],
+      effects: [
+        closePage,
+        discardSetup,
+        { kind: E.revoke_credential, token: 'ptk_held', reason: RevokeReason.enum.close },
+      ],
     }),
-    row('close: nothing held → just the page', IDLE, { kind: O.closed }, stdio, { state: IDLE, effects: [closePage] }),
+    row('close: nothing held → just the page', IDLE, { kind: O.closed }, stdio, {
+      state: IDLE,
+      effects: [closePage, discardSetup],
+    }),
 
     row(
       'an unexpected failure is "could not check", never a sign-out — whatever is held stays',
@@ -998,6 +1057,9 @@ describe('the shape every step keeps', () => {
     ),
     { kind: O.grant_started, deviceCode: 'd', userCode: 'ABCD-EFGH', origin: 'http://127.0.0.1:1' },
     { kind: O.grant_failed, error: 'boom' },
+    ...Object.values(SetupOpenOutcome.enum).map(
+      (outcome) => ({ kind: O.setup_opened, outcome, origin: 'http://127.0.0.1:1' }) as SignInObservation,
+    ),
     ...Object.values(Continuation.enum).flatMap((then) => outcomes.map((result) => redeemed(then, result))),
     ...Object.values(Continuation.enum).flatMap((then) =>
       [true, false].map(
@@ -1035,7 +1097,7 @@ describe('the shape every step keeps', () => {
   });
 
   it('classifies every effect kind as asking or telling, and nothing else', () => {
-    const telling = [E.close_page, E.wait, E.present];
+    const telling = [E.close_page, E.discard_setup, E.wait, E.present];
     expect([...ASKING_EFFECT_KINDS, ...telling].sort()).toEqual([...EffectKind.options].sort());
   });
 

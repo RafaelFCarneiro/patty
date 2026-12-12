@@ -22,7 +22,7 @@ const SAVED_DURATION_LABEL: Readonly<Record<Exclude<SignInDuration, typeof SignI
 const durationLabel = (duration: SignInDuration, clientName: string): string =>
   duration === SignInDuration.enum.session ? sessionOnlyLabel(clientName) : SAVED_DURATION_LABEL[duration];
 
-const radio = (name: string, value: string, label: string, checked: boolean): string =>
+export const radio = (name: string, value: string, label: string, checked: boolean): string =>
   `<label><input type="radio" name="${name}" value="${escapeHtml(value)}"${checked ? ' checked' : ''} required />` +
   `${escapeHtml(label)}</label>`;
 

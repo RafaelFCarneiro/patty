@@ -24,6 +24,7 @@ import { transactionRoutes } from './routes/transaction.js';
 import { transferRoutes } from './routes/transfer.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerConnectRoutes } from './routes/connect.js';
+import { registerSetupRoutes } from './routes/setup.js';
 import { registerInviteRoutes } from './routes/invite.js';
 import { registerTokenRoutes } from './routes/tokens.js';
 import { registerUserRoutes } from './routes/users.js';
@@ -87,6 +88,7 @@ export const registerRoutes = (
   });
   if (authRequired) {
     registerAuthRoutes(app, auth);
+    registerSetupRoutes(app, auth);
     registerTokenRoutes(app, auth);
     registerConnectRoutes(app, auth);
     registerUserRoutes(app, auth);
