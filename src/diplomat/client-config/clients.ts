@@ -12,6 +12,7 @@ import {
   LEFT_UNCHANGED,
   FindingState,
   leftover,
+  ClaudeScope,
   LeftoverKind,
   RemovalState,
   SERVER_NAME,
@@ -395,7 +396,8 @@ const codex: UnnamedClient = {
 // Client registry
 // ---------------------------------------------------------------------------
 
-const CLAUDE_MCP_REMOVE = `${CLAUDE_CLI} mcp remove ${SERVER_NAME}`;
+/** Named per scope: with the entry in both, Claude Code refuses an unscoped removal. */
+const claudeMcpRemove = (scope: ClaudeScope): string => `${CLAUDE_CLI} mcp remove ${SERVER_NAME} --scope ${scope}`;
 const CLAUDE_SERVERS_KEY = ServersKey.enum.mcpServers;
 
 const hasClaudeServer = (scope: Record<string, unknown> | null): boolean =>
@@ -411,14 +413,15 @@ const findClaudeMcpAddEntries = (): readonly LeftoverFinding[] => {
     .map(({ root }) =>
       R.pipe(
         [
-          { where: path, scope: root },
+          { where: path, name: ClaudeScope.enum.user, scope: root },
           {
             where: `${path} (${project})`,
+            name: ClaudeScope.enum.local,
             scope: resolveConfigObject(resolveConfigObject(root['projects'])?.[project]),
           },
         ],
         R.filter(({ scope }) => hasClaudeServer(scope)),
-        R.map(({ where }) => serverEntry(where, FindingState.enum.not_own, CLAUDE_MCP_REMOVE)),
+        R.map(({ where, name }) => serverEntry(where, FindingState.enum.not_own, claudeMcpRemove(name))),
       ),
     )
     .unwrapOr([]);

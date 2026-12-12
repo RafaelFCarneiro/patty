@@ -34,7 +34,7 @@ only PATTY's own: the `patty` entry exactly as `setup` writes it (with no `env`,
 the pointers that carry the `patty:skill-pointer` marker. A `patty` entry `setup` did not write (an HTTP one, another
 command, any entry in Codex's `config.toml`) is reported and left for you to remove. In Claude Code that includes an
 entry `claude mcp add` wrote to `~/.claude.json` (user scope, or this project's): `setup` names
-`claude mcp remove patty` for it.
+`claude mcp remove patty --scope user` (or `--scope local`) for it.
 
 **Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
 `--profile` needs `--config`, since a profile lives in the entry's `env`.
@@ -202,7 +202,8 @@ By hand, Claude Code's own command works too; it writes `~/.claude.json`, not `~
 claude mcp add patty -- npx -y @rfc0/patty@latest
 ```
 
-`setup` never edits `~/.claude.json`: once the plugin is in, take that entry out with `claude mcp remove patty`.
+`setup` never edits `~/.claude.json`: once the plugin is in, take that entry out with `claude mcp remove patty --scope user`
+(`--scope local` for one added in this project only).
 
 `npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
 `~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a

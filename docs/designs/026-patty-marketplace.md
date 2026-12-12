@@ -66,7 +66,7 @@ isn't PATTY's own repository.
      that `--profile` accepts. Any other `patty` entry (an HTTP one, another command, any entry in Codex's
      `config.toml`, which `setup` never writes) is reported and left for the person to remove.
    - Claude Code's `claude mcp add` writes `~/.claude.json` (user scope at the top, local scope under the project's
-     path). A `patty` entry there is reported as not `setup`'s own, with `claude mcp remove patty` to run, and never
+     path). A `patty` entry there is reported as not `setup`'s own, with `claude mcp remove patty --scope user` (or `--scope local`) to run, and never
      edited.
    - `--profile` on a plugin client needs `--config`: a profile lives in the entry's `env`, which a plugin has none
      of. It is refused before the owner is claimed.

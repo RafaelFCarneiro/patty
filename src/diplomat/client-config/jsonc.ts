@@ -1,4 +1,16 @@
-import { applyEdits, modify, parse, ParseErrorCode, type ParseError } from 'jsonc-parser';
+import {
+  applyEdits,
+  createScanner,
+  findNodeAtLocation,
+  modify,
+  parse,
+  parseTree,
+  ParseErrorCode,
+  SyntaxKind,
+  type Edit,
+  type Node,
+  type ParseError,
+} from 'jsonc-parser';
 import { INVALID_ROOT_MESSAGE, LEFT_UNCHANGED } from '../../models/client-config.js';
 import { McpLayout } from '../../wire/out/client-config.js';
 import { resolveConfigObject } from './merge.js';
@@ -85,8 +97,41 @@ const editPath = (text: string, path: readonly string[], value: unknown): string
 
 const editAt = (text: string, name: string, value: unknown): string => editPath(text, [...SERVERS_PATH, name], value);
 
-/** The document without the value at `path`; comments, other keys and formatting stay as they were. */
-export const withoutPathText = (text: string, path: readonly string[]): string => editPath(text, path, undefined);
+/** Where the next token after `offset` that is not a space or a comment starts, when it is a comma. */
+const commaAfter = (text: string, offset: number): number | null => {
+  const scanner = createScanner(text, true);
+  scanner.setPosition(offset);
+  return scanner.scan() === SyntaxKind.CommaToken ? scanner.getTokenOffset() : null;
+};
+
+/** The property's start, taking its indentation and the line break before it when it stands on its own line. */
+const lineStart = (text: string, offset: number): number => {
+  const before = /\r?\n[ \t]*$/.exec(text.slice(0, offset));
+  return before ? before.index : offset;
+};
+
+/** The edits that take out one property and the one comma that separates it, and nothing else: a comment beside it
+ *  or beside a neighbour stays (the library's own removal also takes everything back to the previous value). */
+const propertyRemoval = (text: string, property: Node, previous: Node | undefined): Edit[] => {
+  const end = property.offset + property.length;
+  const start = lineStart(text, property.offset);
+  const after = commaAfter(text, end);
+  if (after !== null) return [{ offset: start, length: after + 1 - start, content: '' }];
+  const before = previous ? commaAfter(text, previous.offset + previous.length) : null;
+  return [
+    ...(before === null ? [] : [{ offset: before, length: 1, content: '' }]),
+    { offset: start, length: end - start, content: '' },
+  ];
+};
+
+/** The document without the property at `path`; comments, other keys and formatting stay as they were. */
+export const withoutPathText = (text: string, path: readonly string[]): string => {
+  const tree = parseTree(text);
+  const property = tree ? findNodeAtLocation(tree, [...path])?.parent : undefined;
+  const siblings = property?.parent?.children ?? [];
+  if (!property) return text;
+  return applyEdits(text, propertyRemoval(text, property, siblings[siblings.indexOf(property) - 1]));
+};
 
 /** The document with `mcp.servers.<name>` set to `entry`; comments, other keys and formatting stay as they were. */
 export const withServerText = (text: string, name: string, entry: Record<string, unknown>): string =>
@@ -95,7 +140,7 @@ export const withServerText = (text: string, name: string, entry: Record<string,
 /** The document without `mcp.servers.<name>`, or `null` when there is no such entry. */
 export const withoutServerText = (document: JsoncDocument, name: string): string | null => {
   const servers = resolveConfigObject(resolveConfigObject(document.root[MCP_KEY])?.[SERVERS_KEY]);
-  return servers !== null && name in servers ? editAt(document.text, name, undefined) : null;
+  return servers !== null && name in servers ? withoutPathText(document.text, [...SERVERS_PATH, name]) : null;
 };
 
 /** The text ending in a line break, in the document's own style. */

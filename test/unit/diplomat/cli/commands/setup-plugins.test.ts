@@ -89,8 +89,8 @@ const twice = (label: string) => `  Otherwise ${label} runs PATTY twice and show
 const takeOut = (tool: string) =>
   `  Take PATTY's own out with \`npx @rfc0/patty@latest setup ${tool} --remove-config\`.`;
 const notWritten = (path: string) => `  A patty entry that setup did not write is at ${path}: remove it yourself.`;
-const claudeMcpAdded = (where: string) =>
-  `  A patty entry that setup did not write is at ${where}: remove it with \`claude mcp remove patty\`.`;
+const claudeMcpAdded = (where: string, scope: string) =>
+  `  A patty entry that setup did not write is at ${where}: remove it with \`claude mcp remove patty --scope ${scope}\`.`;
 
 /** What the client still holds of PATTY, as `setup` reports it. */
 const findings = (out: readonly string[]) =>
@@ -286,8 +286,8 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     });
     await install('claude-code');
     expect(findings(out)).toEqual([
-      claudeMcpAdded(claudeJson()),
-      claudeMcpAdded(`${claudeJson()} (${process.cwd()})`),
+      claudeMcpAdded(claudeJson(), 'user'),
+      claudeMcpAdded(`${claudeJson()} (${process.cwd()})`, 'local'),
       twice('Claude Code (CLI)'),
     ]);
   });
@@ -396,6 +396,18 @@ describe('setup <plugin client> --remove-config', () => {
     expect(parseJsonc(text)).toEqual({ servers: { other: { command: 'x' } } });
   });
 
+  it('keeps the comment beside the entry before PATTY’s', async () => {
+    const { command } = await loadSetup();
+    writeFile(
+      vscodeConfig(),
+      `{\n  "servers": {\n    "other": { "command": "x" }, // mine\n    "patty": ${JSON.stringify(VSCODE_ENTRY)}\n  }\n}\n`,
+    );
+    expect(await command('vscode', '--remove-config')).toBe(EXIT_OK);
+    expect(readFileSync(vscodeConfig(), 'utf8')).toBe(
+      '{\n  "servers": {\n    "other": { "command": "x" } // mine\n  }\n}\n',
+    );
+  });
+
   it('leaves a patty entry setup did not write', async () => {
     const { command, out } = await loadSetup();
     const mine = { servers: { patty: { type: 'http', url: 'http://127.0.0.1:3001/mcp' } } };
@@ -444,7 +456,7 @@ describe('setup <plugin client> --remove-config', () => {
     expect(out.slice(1, 4)).toEqual([
       `  Removed patty from ${claudeConfig()}`,
       leftUnchangedNotOwn(claudeJson()),
-      '  You can remove it with `claude mcp remove patty`.',
+      '  You can remove it with `claude mcp remove patty --scope user`.',
     ]);
   });
 
