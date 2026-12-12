@@ -13,6 +13,7 @@ import {
   FindingState,
   leftover,
   ClaudeScope,
+  ConfigRoute,
   LeftoverKind,
   RemovalState,
   SERVER_NAME,
@@ -238,6 +239,7 @@ const filePlugin = (
   { skillsRoot, foreign = () => [] }: { skillsRoot?: () => string; foreign?: ForeignEntries },
 ): ClientPlugin => ({
   install,
+  configRoute: ConfigRoute.enum.written,
   findLeftovers: () => [...findEntry(own()), ...foreign(), ...(skillsRoot ? findOwnSkills(skillsRoot()) : [])],
   removeLeftovers: () =>
     removeEntry(own())
@@ -368,6 +370,7 @@ const foreignPlugin = (install: PluginInstall, path: () => string, hasServer: (p
   const isPresent = (at: string): boolean => existsSync(at) && hasServer(at);
   return {
     install,
+    configRoute: ConfigRoute.enum.printed,
     findLeftovers: () => (isPresent(path()) ? [serverEntry(path(), FindingState.enum.not_own)] : []),
     removeLeftovers: () =>
       ok([serverEntry(path(), isPresent(path()) ? RemovalState.enum.not_own : RemovalState.enum.absent)]),

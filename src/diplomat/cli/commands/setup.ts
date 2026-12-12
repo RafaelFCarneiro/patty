@@ -2,6 +2,7 @@ import { ok } from 'neverthrow';
 import type { ClientConfig, ClientPlugin, ClientSetupReport, ClientSetupResult } from '../../../controllers/deps.js';
 import {
   ClientConfigFailureCode,
+  ConfigRoute,
   FindingState,
   LeftoverKind,
   leftUnchangedNotOwn,
@@ -75,6 +76,11 @@ const pluginLines = (install: PluginInstall): readonly string[] => {
     step(`${install.cli} plugin install ${PLUGIN_ID}`),
   ];
 };
+
+const CONFIG_ROUTE_ACTION = {
+  [ConfigRoute.enum.written]: 'writes the config file',
+  [ConfigRoute.enum.printed]: 'prints the config entry to paste',
+} as const satisfies Record<ConfigRoute, string>;
 
 const LEFTOVER_NOUN = {
   [LeftoverKind.enum.server_entry]: `${SERVER_NAME} entry`,
@@ -179,8 +185,8 @@ Examples:
       : []),
     ...duplicateLines(label, findings),
   ],
-  configInstead: (tool: string) =>
-    `  Plugins turned off? \`${setupCommand(tool, CONFIG_FLAG)}\` writes the config file instead.`,
+  configInstead: (tool: string, route: ConfigRoute) =>
+    `  Plugins turned off? \`${setupCommand(tool, CONFIG_FLAG)}\` ${CONFIG_ROUTE_ACTION[route]} instead.`,
   profileNeedsConfig: (tool: string) =>
     `${SETUP_ERROR_PREFIX} --profile is written into the config file, and the plugin has none: run \`${setupCommand(tool, CONFIG_FLAG)} --profile <name>\``,
   removingConfig: (label: string) => `Taking ${PRODUCT_NAME}'s own config entry and skills out of ${label}...`,
@@ -243,7 +249,7 @@ const printPlugin = (io: SetupIo, client: ClientConfig, plugin: ClientPlugin): n
   io.out(SETUP_MESSAGES.installingPlugin(client.label));
   SETUP_MESSAGES.pluginInstall(plugin.install).forEach((line) => io.out(line));
   SETUP_MESSAGES.leftoversFound(client.name, client.label, plugin.findLeftovers()).forEach((line) => io.out(line));
-  io.out(SETUP_MESSAGES.configInstead(client.name));
+  io.out(SETUP_MESSAGES.configInstead(client.name, plugin.configRoute));
   io.out(SETUP_MESSAGES.done);
   return EXIT_OK;
 };

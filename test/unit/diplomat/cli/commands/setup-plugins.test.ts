@@ -83,8 +83,10 @@ const writeFile = (path: string, text: string) => {
 };
 const writeConfig = (path: string, config: unknown) => writeFile(path, JSON.stringify(config));
 
+/** Codex's `--config` prints the entry to paste; every other plugin client's writes its file. */
 const configInstead = (tool: string) =>
-  `  Plugins turned off? \`npx @rfc0/patty@latest setup ${tool} --config\` writes the config file instead.`;
+  `  Plugins turned off? \`npx @rfc0/patty@latest setup ${tool} --config\` ` +
+  `${tool === 'codex' ? 'prints the config entry to paste' : 'writes the config file'} instead.`;
 const twice = (label: string) => `  Otherwise ${label} runs PATTY twice and shows every tool twice.`;
 const takeOut = (tool: string) =>
   `  Take PATTY's own out with \`npx @rfc0/patty@latest setup ${tool} --remove-config\`.`;

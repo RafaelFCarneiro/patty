@@ -5,7 +5,13 @@ import type { UserEntity } from '../models/auth/owner.js';
 import type { Principal } from '../models/auth/principal.js';
 import type { SetupOpenOutcome } from '../models/auth/setup-launch.js';
 import type { Presentation, SignInConfig, SignInObservation, SignInState } from '../models/auth/sign-in-flow.js';
-import type { ClientConfigFailure, LeftoverFinding, PluginInstall, RemovalResult } from '../models/client-config.js';
+import type {
+  ClientConfigFailure,
+  ConfigRoute,
+  LeftoverFinding,
+  PluginInstall,
+  RemovalResult,
+} from '../models/client-config.js';
 import type { KeychainFailure } from '../models/auth/sign-in.js';
 import type { Locale } from '../models/locale.js';
 import type { AccountsRepo } from '../diplomat/db/repos/accounts.js';
@@ -139,6 +145,7 @@ export type ClientConfig = {
 /** A look never fails: what cannot be read is not reported. A removal fails as the config write does. */
 export type ClientPlugin = {
   install: PluginInstall;
+  configRoute: ConfigRoute;
   findLeftovers: () => readonly LeftoverFinding[];
   removeLeftovers: () => RemovalResult;
 };

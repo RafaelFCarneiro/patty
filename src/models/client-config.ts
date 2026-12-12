@@ -97,6 +97,10 @@ export type PluginInstall =
   | { kind: typeof PluginInstallKind.enum.in_client; cli: string; app: string; menu: readonly string[] }
   | { kind: typeof PluginInstallKind.enum.link };
 
+/** What a plugin client's `--config` does: write the client's config file, or print the entry to paste. */
+export const ConfigRoute = z.enum(['written', 'printed']);
+export type ConfigRoute = z.infer<typeof ConfigRoute>;
+
 /** Where Claude Code's own `claude mcp add` keeps a server: for every project, or for the current one. */
 export const ClaudeScope = z.enum(['user', 'local']);
 export type ClaudeScope = z.infer<typeof ClaudeScope>;
