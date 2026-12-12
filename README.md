@@ -15,18 +15,75 @@ Stack: TypeScript · Fastify · zod · neverthrow · remeda · libSQL + Drizzle 
 PATTY needs **Node.js 26** (with npm 11+) on the machine, from [nodejs.org](https://nodejs.org/) or your version
 manager (`node -v` checks it), until a standalone build exists.
 
-**Claude Desktop (Cowork and Code):** Customize → Plugins → Add marketplace → `RafaelFCarneiro/patty-marketplace` →
-Install `patty`. No commands.
+Each client adds the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace), then installs `patty`
+(the server and its two skills).
 
-**Other plugin clients**, from the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace) (the
-server and its two skills):
+### Claude Code
 
-| Client | 1. Add the marketplace | 2. Install `patty` |
-|---|---|---|
-| Claude Code | `claude plugin marketplace add RafaelFCarneiro/patty-marketplace` | `claude plugin install patty@patty` |
-| Copilot CLI | `copilot plugin marketplace add RafaelFCarneiro/patty-marketplace` | `copilot plugin install patty@patty` |
-| VS Code | Settings: `"chat.plugins.enabled": true`, `"chat.plugins.marketplaces": ["RafaelFCarneiro/patty-marketplace"]` | Agent Customizations → Browse → `patty` → Install |
-| Codex | `codex plugin marketplace add RafaelFCarneiro/patty-marketplace` | `/plugins` in `codex` → PATTY → `patty` → Install plugin |
+```bash
+claude plugin marketplace add RafaelFCarneiro/patty-marketplace
+claude plugin install patty@patty
+```
+
+Inside a session, the same two steps are `/plugin marketplace add RafaelFCarneiro/patty-marketplace` and
+`/plugin install patty@patty`.
+
+### Claude Desktop
+
+#### Cowork
+
+1. Open **Customize → Plugins → Add marketplace**.
+2. Enter `RafaelFCarneiro/patty-marketplace`.
+3. Select **Install** on `patty`.
+
+#### Code
+
+Plugins installed from **Customize** (the Cowork steps above) also reach Code. Or, in a Code session:
+
+```text
+/plugin marketplace add RafaelFCarneiro/patty-marketplace
+/plugin install patty@patty
+```
+
+> [!NOTE]
+> **Chat** doesn't run a plugin's local MCP server. Connect it with `setup` instead: see
+> [Other ways to connect](#other-ways-to-connect).
+
+### Copilot CLI
+
+```bash
+copilot plugin marketplace add RafaelFCarneiro/patty-marketplace
+copilot plugin install patty@patty
+```
+
+### VS Code
+
+1. Add to your settings:
+
+   ```json
+   "chat.plugins.enabled": true,
+   "chat.plugins.marketplaces": ["RafaelFCarneiro/patty-marketplace"]
+   ```
+
+2. Open **Agent Customizations → Browse**, pick `patty` and select **Install**.
+
+### Codex
+
+1. Add the marketplace:
+
+   ```bash
+   codex plugin marketplace add RafaelFCarneiro/patty-marketplace
+   ```
+
+2. In `codex`, type `/plugins`, open the **PATTY** tab, pick `patty` and install it.
+
+> [!NOTE]
+> **Already set PATTY up with `setup`?** Remove that setup first, or the client runs two PATTY servers and lists
+> every tool twice. This removes only PATTY's own config entry and skills:
+>
+> ```bash
+> npx @rfc0/patty@latest setup <client> --remove-config
+> ```
 
 ## First start
 
@@ -72,9 +129,6 @@ npx @rfc0/patty@latest setup opencode         # OpenCode (JSONC-safe)
 npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex> --config   # plugins turned off
 npx @rfc0/patty@latest setup                  # every option
 ```
-
-Moving from an older `setup` to the plugin: `npx @rfc0/patty@latest setup <client> --remove-config` takes out only
-what `setup` wrote, so the client runs PATTY once.
 
 **From a terminal** (no browser on the machine, or you prefer it): `npx @rfc0/patty@latest auth setup` creates the
 owner's login (the password twice, never echoed); on an upgrade from an earlier version it claims your existing data's
