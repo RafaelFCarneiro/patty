@@ -6,6 +6,13 @@ export const PACKAGE_SPEC = `${PACKAGE_NAME}@latest`;
 export const NPX_COMMAND = `npx ${PACKAGE_SPEC}`;
 export const REPOSITORY_URL = 'https://github.com/RafaelFCarneiro/patty';
 
+/** Where PATTY's plugin is published: the marketplace repository, the marketplace's name, the plugin's, and the
+ *  install id clients take (`plugin@marketplace`). */
+export const MARKETPLACE_REPOSITORY = 'RafaelFCarneiro/patty-marketplace';
+export const MARKETPLACE_NAME = 'patty';
+export const PLUGIN_NAME = 'patty';
+export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`;
+
 /** The product's display name, as a person reads it. Not an identifier: the keychain service, MCP server names, data
  *  directory and token prefix are stored or installed names and never derive from it. */
 export const PRODUCT_NAME = 'PATTY';

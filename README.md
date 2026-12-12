@@ -10,9 +10,101 @@ Stack: TypeScript · Fastify · zod · neverthrow · remeda · libSQL + Drizzle 
 
 ---
 
+## Install
+
+PATTY needs **Node.js 26** (with npm 11+) on the machine, from [nodejs.org](https://nodejs.org/) or your version
+manager (`node -v` checks it), until a standalone build exists.
+
+Each client adds the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace), then installs `patty`
+(the server and its two skills).
+
+### Claude Code
+
+```bash
+claude plugin marketplace add RafaelFCarneiro/patty-marketplace
+claude plugin install patty@patty
+```
+
+Inside a session, the same two steps are `/plugin marketplace add RafaelFCarneiro/patty-marketplace` and
+`/plugin install patty@patty`.
+
+### Claude Desktop
+
+#### Cowork
+
+1. Open **Customize → Plugins → Add marketplace**.
+2. Enter `RafaelFCarneiro/patty-marketplace`.
+3. Select **Install** on `patty`.
+
+#### Code
+
+Plugins installed from **Customize** (the Cowork steps above) also reach Code. Or, in a Code session:
+
+```text
+/plugin marketplace add RafaelFCarneiro/patty-marketplace
+/plugin install patty@patty
+```
+
+> [!NOTE]
+> **Chat** doesn't run a plugin's local MCP server. Connect it with `setup` instead: see
+> [Other ways to connect](#other-ways-to-connect).
+
+### Copilot CLI
+
+```bash
+copilot plugin marketplace add RafaelFCarneiro/patty-marketplace
+copilot plugin install patty@patty
+```
+
+### VS Code
+
+1. Add to your settings:
+
+   ```json
+   "chat.plugins.enabled": true,
+   "chat.plugins.marketplaces": ["RafaelFCarneiro/patty-marketplace"]
+   ```
+
+2. Open **Agent Customizations → Browse**, pick `patty` and select **Install**.
+
+### Codex
+
+1. Add the marketplace:
+
+   ```bash
+   codex plugin marketplace add RafaelFCarneiro/patty-marketplace
+   ```
+
+2. In `codex`, type `/plugins`, open the **PATTY** tab, pick `patty` and install it.
+
+> [!NOTE]
+> **Already set PATTY up with `setup`?** Remove that setup first, or the client runs two PATTY servers and lists
+> every tool twice. This removes only PATTY's own config entry and skills:
+>
+> ```bash
+> npx @rfc0/patty@latest setup <client> --remove-config
+> ```
+
+## First start
+
+Restart the client and ask anything about your money. The first time, PATTY opens a page in your browser and the
+answer says: *"PATTY: let's create your login. A page opened in your browser: choose a username and a password there,
+then ask me again."* On that page choose a username and a password (12+ characters, twice), keep "Connect" ticked (it names your client), pick read-only or read-and-write and how long (this session only, 24 hours, 7 days or 30 days), and
+click **Create login and connect**. Then ask again: the call goes through. Log in to the dashboard (`/ui`) with the
+same username and password.
+
+A restart of the client signs in silently until the chosen duration ends (a "this session only" sign-in ends with the
+session); list and revoke sign-ins at `/ui/access/tokens`. When a sign-in has ended, the answer holds a link and a
+code: open it, log in, check the code and approve. Details: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio).
+Then talk to your finances naturally: see [Sample usage](#sample-usage).
+
+> **Updating:** the plugin and the config entries run `@rfc0/patty@latest`, so a restart of the client fetches the newest published version.
+
+---
+
 ## Try the demo
 
-See PATTY on sample data first — no install of your own data, no login, nothing touches your real finances:
+See PATTY on sample data — no install of your own data, no login, nothing touches your real finances:
 
 ```bash
 npx @rfc0/patty@latest demo
@@ -24,55 +116,26 @@ and ask for the **`tour`** prompt on the `patty-demo` server. Details in [`docs/
 
 ---
 
-## Getting started
+## Other ways to connect
 
-### 0 — Prerequisites
-
-Before running `npx`, make sure these tools are installed:
-
-- **Node.js 26.x**
-- **npm 11+**
-
-Quick check:
+Claude Desktop's chat, Google Antigravity and OpenCode, or a plugin client where plugins are turned off, connect
+through a config file that `setup` writes (the first time it also creates the owner and offers to sign the client in;
+safe to re-run):
 
 ```bash
-node -v
-npm -v
-```
-
-If needed, install from [nodejs.org](https://nodejs.org/) (recommended) or via your package manager (`nvm`, `fnm`, `asdf`, Homebrew).
-
-### 1 — Connect your AI client
-
-Run the setup command for your agent — it downloads PATTY, writes the correct config, and exits. No server to start separately; the client manages that automatically from this point on.
-
-PATTY requires a login, even on your own machine. **The first time, `setup` asks you to choose the owner's username and password** (the password twice, never echoed; 12+ characters) before it writes the config. Afterwards it just says who the owner is and carries on. Log in to the dashboard (`/ui`) with them. Upgrading from an earlier version? Run `setup` (or `auth setup`) once: it claims your existing data's owner, and nothing is copied or lost. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Scripted installs: `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --username me --password-stdin`. Details: [`docs/auth.md`](docs/auth.md#first-setup).
-
-```bash
-npx @rfc0/patty@latest setup claude-code      # Claude Code CLI
-npx @rfc0/patty@latest setup claude-desktop   # Claude Desktop
-npx @rfc0/patty@latest setup copilot          # VS Code / GitHub Copilot
+npx @rfc0/patty@latest setup claude-desktop   # Claude Desktop chat
 npx @rfc0/patty@latest setup antigravity      # Google Antigravity
-npx @rfc0/patty@latest setup codex            # OpenAI Codex (prints snippet)
 npx @rfc0/patty@latest setup opencode         # OpenCode (JSONC-safe)
+npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex> --config   # plugins turned off
+npx @rfc0/patty@latest setup                  # every option
 ```
 
-Run without a tool name to list all options and the config file each one writes:
-
-```bash
-npx @rfc0/patty@latest setup
-```
-
-After writing the config, `setup` offers to **sign that client in now** (a browser approval — see step 3). The setup command is safe to re-run — it skips the login step once the owner is claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it stops with instructions *before* writing any config.
-
-> **Always use `@latest`.** `npx` with no version prefers an *installed* copy over the registry's, so a stale global install can run an old build. Every command here is pinned; check for a stale global copy with `npm ls -g @rfc0/patty`. An older build also refuses to run against a database a newer one has migrated, and says how to update.
-If the target config file exists but is empty/invalid (or has a non-object JSON root), setup recovers automatically by replacing that root with a valid object.
-
-### 2 — Restart your client and start chatting
-
-Restart the AI client (or reload the window for VS Code). **The install flow ends with a sign-in:** a stdio session acts as nobody until you approve it. If you did not sign in during `setup`, Claude's first request shows a link and a code (`PATTY: not signed in. Open …/ui/connect?code=ABCD-EFGH …`): open it, log in, check the code, choose read-only or read-and-write and how long it lasts (this session only, 24 hours, 7 days or 30 days), enter your password, and approve. From then on a restart of the client is silently signed in until it expires (24 hours, 7 days or 30 days — a "this session only" sign-in ends with the session, so the next start asks again); you can list and revoke sign-ins at `/ui/access/tokens`. From a terminal: `npx @rfc0/patty@latest login` / `logout`; for headless clients set `PATTY_TOKEN`. Details: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio). Then talk to your finances naturally. See [Sample usage](#sample-usage) below.
-
-> **Updating:** re-run the same setup command. `npx` with `@latest` always fetches the newest published version.
+**From a terminal** (no browser on the machine, or you prefer it): `npx @rfc0/patty@latest auth setup` creates the
+owner's login (the password twice, never echoed); on an upgrade from an earlier version it claims your existing data's
+owner, and nothing is copied or lost. `npx @rfc0/patty@latest login` / `logout` sign a client in and out; for headless
+clients set `PATTY_TOKEN`. Forgot the password: `npx @rfc0/patty@latest auth reset-password`. Details:
+[`docs/auth.md`](docs/auth.md#first-setup). Scripted installs, paths per client and the details:
+[`docs/mcp-clients.md`](docs/mcp-clients.md#config-files).
 
 ---
 
@@ -87,7 +150,7 @@ Restart the AI client (or reload the window for VS Code). **The install flow end
 
 ## Manual config and HTTP mode
 
-Prefer the `setup` command above. If you need to configure manually or use HTTP mode, see [`docs/mcp-clients.md`](docs/mcp-clients.md) for per-client JSON snippets, ChatGPT, Ollama, port details, and debugging.
+Prefer the plugin or the `setup` command above. If you need to configure manually or use HTTP mode, see [`docs/mcp-clients.md`](docs/mcp-clients.md) for per-client JSON snippets, ChatGPT, Ollama, port details, and debugging.
 
 **HTTP mode quick-start** — start the server explicitly, then connect by URL. Authentication is on: claim the owner first (`setup`/`auth setup`), log in at `/ui`, and send a [personal access token](docs/auth.md#personal-access-tokens) (`Authorization: Bearer ptk_…`) from your client — or, for development only, `PATTY_AUTH=disabled` (loopback only) turns the login off:
 
