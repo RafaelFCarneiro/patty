@@ -1,9 +1,9 @@
 import { issueSetupCode } from '../../controllers/auth/owner.js';
 import type { AuthDeps, BrowserLauncher, RunEffects, SetupPage } from '../../controllers/deps.js';
 import { createSetupLauncher } from '../../diplomat/auth/setup-launcher.js';
-import { canOpenBrowser, isReopenDue, pageUrl } from '../../logic/auth/setup-launch.js';
+import { canOpenBrowser, isOpenFor, isReopenDue, pageUrl } from '../../logic/auth/setup-launch.js';
 import type { AuthMode } from '../../models/auth/mode.js';
-import { SetupOpenOutcome, type BrowserFacts } from '../../models/auth/setup-launch.js';
+import { SetupOpenOutcome, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
 import type { AuthConfig } from '../auth.js';
 
 const OUTCOME = SetupOpenOutcome.enum;
@@ -23,8 +23,9 @@ export const browserFactsOf = (
 
 /**
  * The owner-setup page a stdio process opens while the owner is unclaimed: a fresh setup code each time it
- * opens, at most once a minute per process (calls in between say it is open), through the launcher. Anything that
- * keeps it from opening is `cannot_open`, and the person reads the terminal instructions instead.
+ * opens, at most once a minute per process (calls in between for the same request say it is open), through the
+ * launcher. Anything that keeps it from opening, a new request within that minute included, is `cannot_open`, and
+ * the person reads the terminal instructions instead.
  */
 export const createSetupPage = (world: {
   deps: AuthDeps;
@@ -33,7 +34,7 @@ export const createSetupPage = (world: {
   launcher: BrowserLauncher;
 }): SetupPage => {
   const { deps, run, mode, launcher } = world;
-  const opened = { at: null as Date | null };
+  const opened = { last: null as OpenedPage | null };
 
   const freshCode = async (): Promise<string | null> =>
     (await run(() => issueSetupCode(deps, mode))).match(
@@ -44,7 +45,7 @@ export const createSetupPage = (world: {
   const openAt = async (origin: string, userCode: string, now: Date): Promise<SetupOpenOutcome> => {
     const code = await freshCode();
     if (code === null || !(await launcher.open(pageUrl(origin, code, userCode)))) return OUTCOME.cannot_open;
-    opened.at = now;
+    opened.last = { at: now, origin, userCode };
     return OUTCOME.opened;
   };
 
@@ -52,7 +53,9 @@ export const createSetupPage = (world: {
     open: async (origin, userCode) => {
       if (!launcher.canOpen) return OUTCOME.cannot_open;
       const now = deps.clock();
-      return isReopenDue(opened.at, now) ? openAt(origin, userCode, now) : OUTCOME.already_open;
+      const { last } = opened;
+      if (last === null || isReopenDue(last.at, now)) return openAt(origin, userCode, now);
+      return isOpenFor(last, origin, userCode) ? OUTCOME.already_open : OUTCOME.cannot_open;
     },
     discard: launcher.discard,
   };

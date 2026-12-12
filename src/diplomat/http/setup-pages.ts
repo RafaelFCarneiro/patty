@@ -27,7 +27,7 @@ const DURATION_KEY: Readonly<Record<SignInDuration, SetupTextKey>> = {
   [SignInDuration.enum['30d']]: 'duration30d',
 };
 
-type OpenedView = { code: string; consent: Consent | null };
+type OpenedView = { code: string; consent: Consent | null; approve: boolean };
 export type SetupView = { locale: Locale; error?: string; opened?: OpenedView };
 
 /** A message of the setup page's table, as plain text (an error block escapes it). */
@@ -68,13 +68,16 @@ const choices = (locale: Locale, consent: Consent) => ({
     .join(''),
 });
 
-const consentBlock = async (locale: Locale, consent: Consent): Promise<string> => {
+const CHECKED_ATTRIBUTE = 'checked';
+
+const consentBlock = async (locale: Locale, consent: Consent, approve: boolean): Promise<string> => {
   const t = textFor(locale);
   const { request } = consent;
   const client = clientLabel(locale, request.clientName);
   return fillTemplate(await readCached(CONNECT_TEMPLATE_PATH), {
     legend: t('connectLegend', { client, code: request.userCode }),
     facts: t('connectFacts', { profile: request.profile, requestedAt: formatMinute(request.createdAt) }),
+    approveChecked: approve ? CHECKED_ATTRIBUTE : '',
     approveLabel: t('approveLabel', { client }),
     accessLegend: t('accessLegend'),
     durationLegend: t('durationLegend'),
@@ -108,7 +111,7 @@ const formParts = async (locale: Locale, opened: OpenedView | undefined) => {
   return {
     lede: t('ledeOpened'),
     codeField: openedCodeField(opened.code),
-    consent: consent === null ? '' : await consentBlock(locale, consent),
+    consent: consent === null ? '' : await consentBlock(locale, consent, opened.approve),
     submit: t(consent === null ? 'submit' : 'submitAndConnect'),
   };
 };

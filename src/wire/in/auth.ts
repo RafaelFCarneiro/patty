@@ -72,6 +72,13 @@ export const SetupOpenedFieldsSchema = z.object({
   [SetupFragmentParam.enum.connect]: UserCodeInputSchema.optional().catch(undefined),
 });
 
+/** What a refused submit of an opened page had chosen, kept for the form shown again; unreadable values drop. */
+export const SetupResubmittedSchema = z.object({
+  approve: z.literal(CHECKBOX_ON).optional().catch(undefined),
+  access: TokenAccess.optional().catch(undefined),
+  duration: SignInDuration.optional().catch(undefined),
+});
+
 export const SetupFormSchema = z
   .object({
     code: SetupCodeSchema,

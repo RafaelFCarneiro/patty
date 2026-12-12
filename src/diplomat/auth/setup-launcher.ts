@@ -1,5 +1,6 @@
 import { spawn as spawnProcess, type SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { Stats } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -52,14 +53,17 @@ export const launcherPage = (pageUrl: string): string =>
 const hasCode = (error: unknown, code: string): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === code;
 
+const isOwnFolder = (found: Stats): boolean => {
+  const uid = process.getuid?.();
+  return found.isDirectory() && (uid === undefined || found.uid === uid);
+};
+
 // A folder another user created first (shared /tmp), or a link planted in its place, is refused, not reused.
 const ensurePrivateDirectory = async (directory: string): Promise<void> => {
   await mkdir(directory, { mode: PRIVATE_DIRECTORY_MODE }).catch((error: unknown) => {
     if (!hasCode(error, FILE_EXISTS_CODE)) throw error;
   });
-  const found = await lstat(directory);
-  const uid = process.getuid?.();
-  if (!found.isDirectory() || (uid !== undefined && found.uid !== uid)) {
+  if (!isOwnFolder(await lstat(directory))) {
     throw new Error(`${LOG_PREFIX} ${directory} is not a private folder of this user`);
   }
   await chmod(directory, PRIVATE_DIRECTORY_MODE);
@@ -83,11 +87,17 @@ const removeIfStale = async (path: string, now: Date): Promise<void> => {
   if (now.getTime() - mtimeMs >= LAUNCHER_STALE_AFTER_MS) await rm(path, { force: true });
 };
 
-const removeStaleIn = async (directory: string, now: Date): Promise<void> => {
-  const names = await readdir(directory).catch((error: unknown) => {
-    if (hasCode(error, NOT_FOUND)) return [];
+const foundOrNull = (directory: string): Promise<Stats | null> =>
+  lstat(directory).catch((error: unknown) => {
+    if (hasCode(error, NOT_FOUND)) return null;
     throw error;
   });
+
+// Only this user's own folder is cleaned: a link or another user's folder in its place is left alone.
+const removeStaleIn = async (directory: string, now: Date): Promise<void> => {
+  const found = await foundOrNull(directory);
+  if (found === null || !isOwnFolder(found)) return;
+  const names = await readdir(directory);
   await Promise.all(names.filter(isLauncherName).map((name) => removeIfStale(join(directory, name), now)));
 };
 

@@ -4,15 +4,24 @@ import { httpStatus, type AppError } from '../../../common/errors.js';
 import * as authAdapters from '../../../adapters/auth.js';
 import { claimFromSetup, findOpenedSetup } from '../../../controllers/auth/first-login.js';
 import { ownerNeedsSetup } from '../../../controllers/auth/owner.js';
+import { resubmittedConsent } from '../../../logic/auth/grant.js';
 import { setupRefusalOf } from '../../../logic/auth/owner.js';
 import { fromAcceptLanguage } from '../../../logic/locale.js';
 import { authErrors } from '../../../models/auth/errors.js';
+import type { Consent } from '../../../models/auth/grant.js';
 import { SetupRefusal, type ClaimFromSetupInput } from '../../../models/auth/first-login.js';
 import { DEFAULT_LANDING_PATH } from '../../../models/auth/origin.js';
 import type { StartedSession } from '../../../models/auth/session.js';
 import type { Locale } from '../../../models/locale.js';
 import { validation } from '../../../models/error.js';
-import { SetupFormSchema, SetupIntent, SetupIntentSchema, SetupOpenedFieldsSchema } from '../../../wire/in/auth.js';
+import {
+  CHECKBOX_ON,
+  SetupFormSchema,
+  SetupIntent,
+  SetupIntentSchema,
+  SetupOpenedFieldsSchema,
+  SetupResubmittedSchema,
+} from '../../../wire/in/auth.js';
 import { LOGIN_PATH, SEE_OTHER, SETUP_PATH } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { sessionCookie } from '../cookies.js';
@@ -75,6 +84,13 @@ const show = async (reply: FastifyReply, status: number, view: SetupView) =>
 const withSession = (ctx: AuthRoutesContext, reply: FastifyReply, started: StartedSession) =>
   reply.header('set-cookie', sessionCookie(started.token, ctx.secureCookie));
 
+/** A first view offers the approval ticked; a refused submit shows again what the person had chosen. */
+const openingOf = (req: FastifyRequest, code: string, consent: Consent | null, refusal: Refusal | undefined) => {
+  if (refusal === undefined || consent === null) return { code, consent, approve: true };
+  const { approve, ...choice } = SetupResubmittedSchema.parse(req.body);
+  return { code, consent: resubmittedConsent(consent, choice), approve: approve === CHECKBOX_ON };
+};
+
 /** The page for the codes an opened page carries — or why there is none. A used or replaced code reads "newer page". */
 const showOpened = async (setup: SetupContext, req: FastifyRequest, reply: FastifyReply, refusal?: Refusal) => {
   const locale = localeOf(req);
@@ -87,7 +103,7 @@ const showOpened = async (setup: SetupContext, req: FastifyRequest, reply: Fasti
   const opened = await findOpenedSetup(setup.ctx.deps, fields.data.code, fields.data.connect);
   if (opened === null) return show(reply, INVALID_CODE_STATUS, { locale, error: setupMessage(locale, 'newerPage') });
   setup.lookups.forgive(req.ip);
-  const opening = { code: fields.data.code, consent: opened.consent };
+  const opening = openingOf(req, fields.data.code, opened.consent, refusal);
   return show(reply, refusal?.status ?? OK_STATUS, { locale, error: refusal?.error, opened: opening });
 };
 

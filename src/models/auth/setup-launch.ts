@@ -12,6 +12,9 @@ export const LAUNCHER_STALE_AFTER_MS = SETUP_CODE_TTL_MS;
 export const SetupOpenOutcome = z.enum(['opened', 'already_open', 'cannot_open']);
 export type SetupOpenOutcome = z.infer<typeof SetupOpenOutcome>;
 
+/** The page this process opened last: when, on which origin, and for which sign-in request. */
+export type OpenedPage = { at: Date; origin: string; userCode: string };
+
 /** What the launcher needs to decide whether this process can open a browser at all. */
 export type BrowserFacts = {
   httpEnabled: boolean;

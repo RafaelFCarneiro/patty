@@ -105,9 +105,13 @@ login and approves the sign-in in one write, so Claude's next question just work
   page's script removes it from the address bar and history before anything else. The codes are never in a tool result,
   a URL query, a process argument or a log.
 - **At most one page a minute.** Asking again within the minute answers the same text without opening another tab; after
-  that a new page (with a new code) opens, and the older page answers *A newer setup page was opened*.
+  that a new page (with a new code) opens, and the older page answers *A newer setup page was opened*. If Claude's
+  sign-in request changed within that minute (the old one expired), the open tab cannot serve it, so the answer is the
+  fallback below until the minute is up. A refused submit (for example, passwords that differ) shows the form again
+  with the box and the choices as you left them.
 - The launcher file is deleted when the owner is claimed, when a newer page replaces it, when the process exits, and
-  (if left behind) at the next start once it is older than the code's 30 minutes.
+  (if left behind) at the next start once it is older than the code's 30 minutes. That cleanup only touches this OS
+  user's own folder, never a link or another user's folder in its place.
 - **No browser to open** — HTTP off, `PUBLIC_URL` set, Linux without a display, or the opener fails — falls back to the
   sign-in instructions, which name the terminal route below.
 

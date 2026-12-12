@@ -11,6 +11,7 @@ import {
   SIGN_IN_DURATION_MS,
   SignInDuration,
   type ClientGrantEntity,
+  type Consent,
   type GrantChoice,
   type GrantRequest,
   type MintableGrant,
@@ -161,6 +162,15 @@ export const consentChoice = (
     duration: clampToCap(duration ?? DEFAULT_SIGN_IN_DURATION, cap),
   };
 };
+
+/** The consent as a refused submit left it: the access chosen, and the duration while it is still offered. */
+export const resubmittedConsent = (consent: Consent, submitted: Partial<GrantChoice>): Consent => ({
+  ...consent,
+  choice: {
+    access: submitted.access ?? consent.choice.access,
+    duration: R.find(consent.durations, (offered) => offered === submitted.duration) ?? consent.choice.duration,
+  },
+});
 
 const closedPlan = (grant: ClientGrantEntity, now: Date): RedeemPlan | null => {
   if (grant.status === GrantStatus.enum.redeemed) return INVALID_REDEEM;

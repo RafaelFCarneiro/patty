@@ -180,6 +180,21 @@ describe('the setup launcher', () => {
     expect(readdirSync(elsewhere)).toEqual([]);
   });
 
+  it.runIf(IS_POSIX)('cleans nothing through a link planted in place of its folder', async () => {
+    const elsewhere = tempParent();
+    const victim = join(elsewhere, 'setup-old.html');
+    writeFileSync(victim, 'kept');
+    const now = new Date();
+    const old = new Date(now.getTime() - LAUNCHER_STALE_AFTER_MS - 1000);
+    utimesSync(victim, old, old);
+    const directory = join(tempParent(), 'private');
+    symlinkSync(elsewhere, directory);
+
+    await createSetupLauncher({ canOpen: true, directory }).removeStale(now);
+
+    expect(readdirSync(elsewhere)).toEqual(['setup-old.html']);
+  });
+
   it('says whether it can open, as it was told', () => {
     expect(createSetupLauncher({ canOpen: false }).canOpen).toBe(false);
   });

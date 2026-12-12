@@ -18,6 +18,7 @@ import {
   persistsToKeychain,
   redeemPlan,
   redeemedGrant,
+  resubmittedConsent,
   sessionOnlyLabel,
   signedIn,
   signInCapOf,
@@ -37,7 +38,7 @@ import {
 } from '../../../../src/models/auth/grant.js';
 import type { Principal } from '../../../../src/models/auth/principal.js';
 import { UNKNOWN_CLIENT_NAME } from '../../../../src/models/auth/sign-in.js';
-import { AccessTokenKind, TOKEN_NAME_MAX_LENGTH } from '../../../../src/models/auth/token.js';
+import { AccessTokenKind, TOKEN_NAME_MAX_LENGTH, TokenAccess } from '../../../../src/models/auth/token.js';
 import { DEFAULT_SIGN_IN_CAP, SignInCap } from '../../../../src/models/auth/users.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -509,5 +510,24 @@ describe('signedIn — the answer to a redemption that minted', () => {
       duration: '24h',
       expiresAt: '2026-10-12T12:01:00.000Z',
     });
+  });
+});
+
+describe('resubmittedConsent — the form shown again after a refused submit', () => {
+  const consent = {
+    request: grantRequestOf(pendingGrant()),
+    choice: { access: TokenAccess.enum.write, duration: SignInDuration.enum['24h'] },
+    durations: [SignInDuration.enum.session, SignInDuration.enum['24h']],
+  };
+
+  it('keeps the access and the duration the person had chosen', () => {
+    expect(
+      resubmittedConsent(consent, { access: TokenAccess.enum.read, duration: SignInDuration.enum.session }).choice,
+    ).toEqual({ access: 'read', duration: 'session' });
+  });
+
+  it('falls back to the pre-selection for a duration not offered, or nothing submitted', () => {
+    expect(resubmittedConsent(consent, { duration: SignInDuration.enum['30d'] }).choice).toEqual(consent.choice);
+    expect(resubmittedConsent(consent, {})).toEqual(consent);
   });
 });

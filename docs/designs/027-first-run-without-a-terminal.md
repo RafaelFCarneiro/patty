@@ -55,7 +55,8 @@ already done in the browser.
    - a used or replaced code answers "A newer setup page was opened; use that tab, or ask Claude again for a new
      one".
 6. **Rate:** a stdio process opens at most once a minute (in-memory timestamp). Calls in between answer
-   `setupOpened`; the next one after that reopens with a fresh code.
+   `setupOpened`; the next one after that reopens with a fresh code. A call for a different sign-in request (the
+   first expired) within the minute falls back to the ADR-034 message, since the open tab serves the old one.
 
 ## Implementation notes
 

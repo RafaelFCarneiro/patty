@@ -1,5 +1,5 @@
 import { SETUP_PATH, SetupFragmentParam } from '../../models/auth/origin.js';
-import { SETUP_REOPEN_INTERVAL_MS, type BrowserFacts } from '../../models/auth/setup-launch.js';
+import { SETUP_REOPEN_INTERVAL_MS, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
 
 const LINUX_PLATFORM = 'linux';
 
@@ -18,3 +18,7 @@ export const canOpenBrowser = (facts: BrowserFacts): boolean =>
 
 export const isReopenDue = (lastOpenedAt: Date | null, now: Date): boolean =>
   lastOpenedAt === null || now.getTime() - lastOpenedAt.getTime() >= SETUP_REOPEN_INTERVAL_MS;
+
+/** Whether the page already open serves this request on this origin; a new request cannot be answered there. */
+export const isOpenFor = (opened: OpenedPage, origin: string, userCode: string): boolean =>
+  opened.origin === origin && opened.userCode === userCode;

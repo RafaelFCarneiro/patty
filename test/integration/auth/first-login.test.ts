@@ -127,6 +127,20 @@ describe('the stdio path while the owner is unclaimed', () => {
     expect(replaced.body).toContain('A newer setup page was opened; use that tab, or ask Claude again for a new one.');
   });
 
+  it('falls back to the terminal instructions when a new request starts within the minute', async () => {
+    const ctx = await createApp();
+    const { launcher, urls } = fakeLauncher();
+    const { session } = openingSession(ctx, launcher);
+    await session.resolve();
+    await ctx.db.run(sql`UPDATE client_grants SET expires_at = '2000-01-01T00:00:00.000Z'`);
+
+    const outcome = await session.resolve();
+
+    expect(JSON.stringify(outcome)).toContain(`Owner not set up yet? Run \`${NPX_COMMAND} auth setup\`.`);
+    expect(userCodeIn(outcome)).not.toBe(fragmentOf(urls[0] ?? '').connect);
+    expect(urls).toHaveLength(1);
+  });
+
   it.each([
     ['the page cannot be opened here (no HTTP, PUBLIC_URL, no display)', { canOpen: false, opens: true }],
     ['the opener fails to start', { canOpen: true, opens: false }],
@@ -336,6 +350,26 @@ describe('POST /ui/setup — the page a stdio process opened', () => {
     expect(refused.body).toContain('The two passwords are not the same.');
     expect(refused.body).toContain(`value="${codeFrom(ctx.announced)}"`);
     expect(await owner(ctx)).toEqual({ username: null });
+  });
+
+  it('keeps the box unticked and the choices made when it shows the form again', async () => {
+    const ctx = await createApp();
+    const { userCode } = await pendingRequest(ctx);
+    const { approve: _ticked, ...declined } = consentTo(userCode);
+
+    const refused = await postSetup(ctx, {
+      intent: 'opened',
+      code: codeFrom(ctx.announced),
+      ...login,
+      passwordConfirm: `${PASSWORD}!`,
+      ...declined,
+      duration: SignInDuration.enum.session,
+    });
+
+    expect(refused.statusCode).toBe(422);
+    expect(refused.body).toMatch(/name="approve" value="on"\s+\/>/);
+    expect(refused.body).toContain(`value="${TokenAccess.enum.write}" checked`);
+    expect(refused.body).toContain(`value="${SignInDuration.enum.session}" checked`);
   });
 
   it('answers a code replaced by a newer page with "a newer page", not with the form', async () => {
