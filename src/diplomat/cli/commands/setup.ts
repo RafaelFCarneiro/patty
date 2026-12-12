@@ -107,6 +107,15 @@ const REMOVAL_LINES = {
 
 const isOwn = (finding: LeftoverFinding): boolean => finding.state === FindingState.enum.own;
 
+const isServerEntry = (finding: LeftoverFinding): boolean => finding.kind === LeftoverKind.enum.server_entry;
+
+/** What the leftovers would double: a server entry runs a second server; skill pointers alone, the skills. */
+const duplicateLines = (label: string, findings: readonly LeftoverFinding[]): readonly string[] => {
+  if (findings.some(isServerEntry))
+    return [`  Otherwise ${label} runs ${PRODUCT_NAME} twice and shows every tool twice.`];
+  return findings.length > 0 ? [`  Otherwise ${label} lists each ${PRODUCT_NAME} skill twice.`] : [];
+};
+
 const setupCommand = (tool: string, flag: string): string => `${NPX_COMMAND} setup ${tool} --${flag}`;
 
 /** What `setup` says. The help text is also printed for `patty setup` with no tool. */
@@ -168,7 +177,7 @@ Examples:
     ...(findings.some(isOwn)
       ? [`  Take ${PRODUCT_NAME}'s own out with \`${setupCommand(tool, REMOVE_CONFIG_FLAG)}\`.`]
       : []),
-    ...(findings.length > 0 ? [`  Otherwise ${label} runs ${PRODUCT_NAME} twice and shows every tool twice.`] : []),
+    ...duplicateLines(label, findings),
   ],
   configInstead: (tool: string) =>
     `  Plugins turned off? \`${setupCommand(tool, CONFIG_FLAG)}\` writes the config file instead.`,

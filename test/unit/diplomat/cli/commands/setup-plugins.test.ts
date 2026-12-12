@@ -240,6 +240,22 @@ describe('setup <plugin client> reports what would run PATTY twice', () => {
     ]);
   });
 
+  it('says the skills, not the server, are doubled when only PATTY’s skill pointers are left', async () => {
+    const { install, installWithConfig, out } = await loadSetup();
+    await installWithConfig('claude-code');
+    rmSync(claudeConfig());
+    out.length = 0;
+
+    await install('claude-code');
+
+    expect(findings(out)).toEqual([
+      `  PATTY's own skill is still at ${skillFile('patty-dashboard')}`,
+      `  PATTY's own skill is still at ${skillFile('patty-tour')}`,
+      takeOut('claude-code'),
+      '  Otherwise Claude Code (CLI) lists each PATTY skill twice.',
+    ]);
+  });
+
   it('counts an entry with only the profile setup wrote as PATTY’s own', async () => {
     const { install, out } = await loadSetup();
     writeConfig(vscodeConfig(), { servers: { patty: { ...VSCODE_ENTRY, env: { PATTY_PROFILE: 'work' } } } });
