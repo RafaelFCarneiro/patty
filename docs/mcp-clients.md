@@ -36,6 +36,10 @@ command, any entry in Codex's `config.toml`) is reported and left for you to rem
 entry `claude mcp add` wrote to `~/.claude.json` (user scope, or this project's): `setup` names
 `claude mcp remove patty --scope user` (or `--scope local`) for it.
 
+**PATTY's tools missing?** The server did not start, usually because Node.js is missing or older than 26 (`node -v`):
+install Node.js 26 LTS from [nodejs.org](https://nodejs.org), fully quit and reopen the client. The plugin's skills
+tell the agent the same.
+
 **Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
 `--profile` needs `--config`, since a profile lives in the entry's `env`.
 
