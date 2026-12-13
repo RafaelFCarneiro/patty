@@ -211,8 +211,8 @@ claude mcp add patty -- npx -y @rfc0/patty@latest
 
 `npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
 `~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a
-pointer: it tells Claude to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always matches
-the server. A file is written only when absent or when it
+pointer: it tells the agent to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always
+matches the server, plus one shared section, "If PATTY's tools aren't available", for when the server did not start. A file is written only when absent or when it
 is PATTY's own earlier copy (it carries a `patty:skill-pointer` marker); one of yours is left alone.
 `npx @rfc0/patty@latest setup claude-code --remove-skills` takes out only PATTY's own files and leaves the MCP entry.
 
