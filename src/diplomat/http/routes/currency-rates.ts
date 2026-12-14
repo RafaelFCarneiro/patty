@@ -6,7 +6,7 @@ import * as currencyRateAdapters from '../../../adapters/currency-rates.js';
 import { SetExchangeRatesSchema } from '../../../wire/in/currency-rates.js';
 import { BulkSetExchangeRatesOut } from '../../../wire/out/currency-rates.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { parse, send, validation422 } from '../respond.js';
+import { parseBody, send, validation422 } from '../respond.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const EXCHANGE_RATES_TAG = 'Exchange rates';
@@ -31,7 +31,7 @@ const setExchangeRateRoute: RouteDefinition = {
   responses: { 200: okResponse('Rate upserted', CurrencyRateViewSchema), 422: validation422 },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(SetExchangeRateSchema, req.body, reply);
+    const input = parseBody(SetExchangeRateSchema, req.body, reply);
     if (!input) return reply;
     const flow = () => setExchangeRate(deps, input).map(currencyRateAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));
@@ -49,7 +49,7 @@ const setExchangeRatesRoute: RouteDefinition = {
   // Orchestration (plan → run each item → bulk result) that belongs in a controller; kept as one named step here.
   handler: async (req, reply, scope) => {
     const { deps, runEffectsSequence } = scope();
-    const input = parse(SetExchangeRatesSchema, req.body, reply);
+    const input = parseBody(SetExchangeRatesSchema, req.body, reply);
     if (!input) return reply;
     const outcomes = await runEffectsSequence(
       input.rates,

@@ -102,6 +102,7 @@ If any generic concept is ambiguous, this file is the source of truth for implem
   - `wire/out`: outbound contracts exposed by this service (responses, published payloads).
   - `wire/db`: storage-facing contracts (db rows/records/properties).
 - Domain layer (`controllers/`, `logic/`, `models/`) stays agnostic to wire schemas and infrastructure tools.
+- Tool arguments and REST bodies decode as **closed** objects (ADR-040 §3): an unknown top-level key is a validation error that names it, never dropped. MCP: `register.ts` registers each tool's shape as `z.strictObject`. REST: a route decodes its body with `parseBody` (`diplomat/http/respond.ts`) and documents it with `jsonBody`, both the schema's `.strict()`; query strings and the session-only HTML forms keep `parse`/`safeParse`. `test/integration/http/unknown-fields.test.ts` walks every documented body.
 
 #### Domain ownership: descriptions, defaults, and error payloads
 
@@ -1134,4 +1135,6 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-036: live update across processes — the database is the transport: a `change_events` table, `@rfc0/effect-runner` 0.6's relayed `ChangeBus` and polling relay over PATTY's SQLite `ChangeLogStore` (steps 1 and 2 — dashboard tag lists, stream recovery and resync; the table, the store, the wiring, retention — implemented)
 - ADR-038: no lock wait inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`) on a write connection of its own, asynchronous backoff across processes (`contentionBackoffMs`); only the startup writes wait; revises ADR-024 §2
 - ADR-039: the first login can be created in the browser — while the owner is unclaimed a stdio process opens `/ui/setup` itself, the setup code only in a private launcher file and the page's fragment, and one submit claims the owner and approves that process's sign-in; revises ADR-034 §5 (the terminal stays the fallback)
+- ADR-040 (proposed): exposed deployments — a loopback-only proxy listener serving MCP only, opened only once an owner exists; closed tool arguments and REST bodies (§3, built); `TRUST_PROXY=loopback` for Tailscale Serve (§6, documented); a service mode; `check_hosting`; no writes through the proxy listener before ADR-041
+- ADR-041 (proposed): dashboards run sandboxed — an opaque-origin frame with its own CSP, a versioned `postMessage` contract (reads for every dashboard, writes for bundled ones), revising ADR-027
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; steps 1 — holdings, prices, valuation, net worth, `refresh_quotes` — and 2 — buy, sell, split, cash legs, dividends — done; step 3, performance and reconciliation, next)

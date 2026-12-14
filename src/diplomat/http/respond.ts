@@ -35,6 +35,16 @@ export const parse = <S extends z.ZodType>(schema: S, body: unknown, reply: Fast
   return r.data as z.output<S>;
 };
 
+/**
+ * A JSON body decodes as a closed object: an unknown field is a 422 issue that names it, never dropped. The route's
+ * documented body is the same closed object (`jsonBody`).
+ */
+export const parseBody = <Shape extends z.ZodRawShape>(
+  schema: z.ZodObject<Shape>,
+  body: unknown,
+  reply: FastifyReply,
+) => parse(schema.strict(), body, reply);
+
 // Some handlers report one fixed message on a failed safeParse rather than `parse`'s per-field zod issues, since a
 // query string (or an optional body) is already loosely typed at that point.
 const INVALID_QUERY_ISSUE = 'invalid query';

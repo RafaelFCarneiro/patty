@@ -3,7 +3,7 @@ import { PreferencesSchema } from '../../../models/locale.js';
 import * as settingsAdapters from '../../../adapters/settings.js';
 import { SetBaseCurrencySchema } from '../../../wire/in/settings.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { parse, send, validation422 } from '../respond.js';
+import { parseBody, send, validation422 } from '../respond.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const SETTINGS_TAG = 'Settings';
@@ -31,7 +31,7 @@ const setBaseCurrencyRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(SetBaseCurrencySchema, req.body, reply);
+    const input = parseBody(SetBaseCurrencySchema, req.body, reply);
     if (!input) return reply;
     const flow = () => setBaseCurrency(deps, input).map(settingsAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));

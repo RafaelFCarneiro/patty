@@ -17,7 +17,7 @@ import {
   invalidQueryResponse,
   nameParam,
   notFound404,
-  parse,
+  parseBody,
   pathParam,
   send,
   validation422,
@@ -46,7 +46,7 @@ const createCategoryRoute: RouteDefinition = {
   responses: { 201: okResponse('Category created', CategorySchema), 409: conflict409, 422: validation422 },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInCategories.CreateCategorySchema, req.body, reply);
+    const wireIn = parseBody(wireInCategories.CreateCategorySchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () => createCategory(deps, categoryAdapters.wireInToModel(wireIn)).map(categoryAdapters.outcomeToDb);
     return send(reply, await runEffects(flow), 201);
@@ -83,7 +83,7 @@ const createSubCategoryRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInCategories.CreateSubCategorySchema, req.body, reply);
+    const wireIn = parseBody(wireInCategories.CreateSubCategorySchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () => createSubCategory(deps, wireIn).map(categoryAdapters.outcomeToDb);
     return send(reply, await runEffects(flow), 201);

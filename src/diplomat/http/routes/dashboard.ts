@@ -20,7 +20,7 @@ import {
   conflict409,
   nameParam,
   notFound404,
-  parse,
+  parseBody,
   pathParam,
   send,
   validation422,
@@ -66,7 +66,7 @@ const saveDashboardRoute: RouteDefinition = {
   responses: { 200: okResponse('Dashboard saved', DashboardSchema), 422: validation422 },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(SaveDashboardSchema, req.body, reply);
+    const wireIn = parseBody(SaveDashboardSchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () => saveDashboard(deps, wireIn.name, wireIn.html).map(dashboardAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));
@@ -103,7 +103,7 @@ const renameDashboardRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(renameDashboardBody, req.body, reply);
+    const wireIn = parseBody(renameDashboardBody, req.body, reply);
     if (!wireIn) return reply;
     const flow = () => renameDashboard(deps, pathParam(req, 'name'), wireIn.newName).map(dashboardAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));

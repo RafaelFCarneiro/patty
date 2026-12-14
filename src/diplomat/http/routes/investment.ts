@@ -29,7 +29,17 @@ import {
 } from '../../../models/investment/core.js';
 import { ListAssetsInputSchema, ListAssetsQuerySchema } from '../../../wire/in/investment.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, idParam, notFound404, parse, pathParam, send, sendUpsert, validation422 } from '../respond.js';
+import {
+  conflict409,
+  idParam,
+  notFound404,
+  parse,
+  parseBody,
+  pathParam,
+  send,
+  sendUpsert,
+  validation422,
+} from '../respond.js';
 
 const INVESTMENTS_TAG = 'Investments';
 
@@ -108,7 +118,7 @@ const buyAssetRoute: RouteDefinition = {
   responses: tradeResponses('Buy recorded', TradeResultSchema),
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(TradeSchema, req.body, reply);
+    const input = parseBody(TradeSchema, req.body, reply);
     if (!input) return reply;
     const flow = () => buyAsset(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
@@ -125,7 +135,7 @@ const sellAssetRoute: RouteDefinition = {
   responses: tradeResponses('Sell recorded', SellResultSchema),
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(TradeSchema, req.body, reply);
+    const input = parseBody(TradeSchema, req.body, reply);
     if (!input) return reply;
     const flow = () => sellAsset(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
@@ -142,7 +152,7 @@ const recordSplitRoute: RouteDefinition = {
   responses: tradeResponses('Split recorded', TradeResultSchema),
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(RecordSplitSchema, req.body, reply);
+    const input = parseBody(RecordSplitSchema, req.body, reply);
     if (!input) return reply;
     const flow = () => recordSplit(deps, input).map(investmentAdapters.outcomeToDb);
     return sendUpsert(reply, await runEffects(flow));
@@ -165,7 +175,7 @@ const recordDividendRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(RecordDividendSchema, req.body, reply);
+    const input = parseBody(RecordDividendSchema, req.body, reply);
     if (!input) return reply;
     const flow = () => recordDividend(deps, input, TransactionSource.enum.rest).map(transactionAdapters.outcomeToDb);
     return sendUpsert(reply, (await runEffects(flow)).map(transactionAdapters.createResultToWireOut));
@@ -187,7 +197,7 @@ const updateInvestmentEventRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
+    const input = parseBody(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
     if (!input) return reply;
     const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));

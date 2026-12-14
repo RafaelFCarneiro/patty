@@ -5,7 +5,7 @@ import { TransactionSource } from '../../../models/transaction.js';
 import * as wireInAccounts from '../../../wire/in/accounts.js';
 import { TransferResultOut } from '../../../wire/out/transactions.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, notFound404, parse, sendUpsert, validation422 } from '../respond.js';
+import { conflict409, notFound404, parseBody, sendUpsert, validation422 } from '../respond.js';
 import { WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const TRANSFERS_TAG = 'Transfers';
@@ -26,7 +26,7 @@ const createTransferRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInAccounts.CreateTransferSchema, req.body, reply);
+    const wireIn = parseBody(wireInAccounts.CreateTransferSchema, req.body, reply);
     if (!wireIn) return reply;
     const model = accountAdapters.transferWireInToModel(wireIn);
     const flow = () => createTransfer(deps, model, TransactionSource.enum.rest).map(transactionAdapters.outcomeToDb);

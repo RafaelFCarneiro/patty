@@ -5,7 +5,7 @@ import { pageSchema } from '../../../models/page.js';
 import { TransactionViewSchema } from '../../../models/transaction.js';
 import * as wireInTransactions from '../../../wire/in/transactions.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, idParam, notFound404, parse, pathParam, send, validation422 } from '../respond.js';
+import { conflict409, idParam, notFound404, parse, parseBody, pathParam, send, validation422 } from '../respond.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const TRANSACTIONS_TAG = 'Transactions';
@@ -26,7 +26,7 @@ const confirmTransactionRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const id = pathParam(req, 'id');
-    const wireIn = parse(wireInTransactions.ConfirmTransactionSchema, { ...(req.body ?? {}), id }, reply);
+    const wireIn = parseBody(wireInTransactions.ConfirmTransactionSchema, { ...(req.body ?? {}), id }, reply);
     if (!wireIn) return reply;
     const model = transactionAdapters.confirmWireInToModel(wireIn);
     const flow = () => confirmTransaction(deps, model).map(transactionAdapters.outcomeToDb);

@@ -22,6 +22,8 @@ dashboard data-less; the save endpoint won't catch a violation for you.
      query and body parameter names, response type), then call it again with `path` (and `method`) for each route
      you will use, to get its full request and response schema.
    - Alternatives: the `patty://openapi` resource (MCP) or `GET /api/openapi.json` (REST) return the whole document.
+   A request body takes only the fields its schema lists (`additionalProperties: false`): an extra or misspelled
+   field answers `422` with an issue that names it.
    The contract is the source of truth for available routes, query params, and response shapes, including the
    localized labels (`typeLabel`, `categoryName`, `periodLabel`, `accountName`, …) the API already resolves
    for the user's locale.
