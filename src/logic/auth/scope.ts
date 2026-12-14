@@ -14,6 +14,9 @@ export const hasScope = (granted: readonly string[], required: Scope): boolean =
 export const narrowToRead = (granted: readonly string[]): Scope[] =>
   hasScope(granted, READ_SCOPE) ? [READ_SCOPE] : [];
 
+/** Whether a connection that only reads allows a request needing `required`. */
+export const isReadOnlyAllowed = (required: Scope): boolean => hasScope([READ_SCOPE], required);
+
 export const defaultScopeForMethod = (method: string): Scope =>
   READ_METHODS.includes(method.toUpperCase()) ? READ_SCOPE : WRITE_SCOPE;
 

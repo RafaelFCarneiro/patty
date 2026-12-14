@@ -95,6 +95,21 @@ afterEach(() => {
 });
 
 describe('runStdio — startup', () => {
+  it('keeps the MCP session with PATTY_PROXY_PORT set, opening no proxy listener and saying so once', async () => {
+    booted(undefined);
+    connection();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const started = await runStdio(
+      configWith({ PROXY_LISTENER: { port: 51738, publicUrl: 'https://patty.tailnet.ts.net', trustProxy: undefined } }),
+    );
+
+    expect(started.isOk()).toBe(true);
+    expect(mocks.connectStdio).toHaveBeenCalled();
+    expect(logged.mock.calls.flat().filter((line) => String(line).includes('PATTY_PROXY_PORT=51738'))).toHaveLength(1);
+    logged.mockRestore();
+  });
+
   it('under PATTY_AUTH=disabled connects as the owner, binds no sidecar and announces nothing', async () => {
     const announce = booted(undefined);
     connection();

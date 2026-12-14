@@ -46,7 +46,6 @@ export const authErrors = {
   insufficientScope: (scope: Scope) => ({ code: 'insufficient_scope', scope }) as const satisfies AuthError,
   // Token management is for a person at a browser, never for a bearer token.
   sessionRequired: { code: 'session_required' } satisfies AuthError,
-  // The proxy listener refuses every write for now, whatever the token's scope.
   proxyWritesClosed: { code: 'proxy_writes_closed', hint: AUTH_MESSAGES.proxyWritesClosed } satisfies AuthError,
   unknownToken: (id: string): AuthError => ({ code: 'unknown_token', id }),
   // A `patty login` request has no "session" to tie a sign-in to.

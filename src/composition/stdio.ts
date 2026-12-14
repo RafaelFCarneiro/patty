@@ -3,6 +3,7 @@ import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import { version } from '../common/build-version.js';
 import { httpOrigin } from '../common/net.js';
 import type { Config } from '../config.js';
+import { proxyListenerHttpOnlyMessage } from '../models/proxy-listener.js';
 import { connectStdio, type StdioAuth, type StdioConnection } from '../diplomat/mcp/stdio.js';
 import { signInOrigin } from '../logic/auth/origin.js';
 import type { StartupRefusal } from '../models/startup.js';
@@ -79,12 +80,17 @@ const shutDownOnDisconnect = (shutdown: () => void): void => {
   process.stdin.once('close', shutdown);
 };
 
+const noteIgnoredProxyListener = (config: Pick<Config, 'PROXY_LISTENER'>): void => {
+  if (config.PROXY_LISTENER) console.error(proxyListenerHttpOnlyMessage(config.PROXY_LISTENER.port));
+};
+
 export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
     const { runtime, prepared } = yield* boot(config);
     const link = signInLink(config);
     const connection = await connectStdio(runtime, version, stdioAuthFor(config, prepared.stdio, link.origin));
 
+    noteIgnoredProxyListener(config);
     const sidecar = await maybeStartSidecar(config, runtime, prepared.auth);
     // Only a process that serves a dashboard listens for the others' writes (ADR-036 §3).
     const relay = sidecar?.listening ? await startServingRelay(runtime) : null;

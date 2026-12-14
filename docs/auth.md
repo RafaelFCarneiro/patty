@@ -43,8 +43,9 @@ possible on a loopback bind:
 - **`disabled` ignores `Authorization` headers entirely** — every request already acts as the owner with every scope,
   so there is nothing for a token to add (and no token pages or resource metadata are served).
 - **`disabled` is refused at startup whenever the instance is reachable by anyone else** — a non-loopback `HOST`, or
-  `PUBLIC_URL`/`TRUST_PROXY`/`PATTY_PROXY_PORT` set. A reverse proxy normally connects to a loopback bind, so `HOST=127.0.0.1` behind a
-  proxy would otherwise leave the whole internet-facing site logged in as the owner.
+  `PUBLIC_URL`/`TRUST_PROXY` set (`PATTY_PROXY_PORT` needs `PUBLIC_URL`). A reverse proxy normally connects to a
+  loopback bind, so `HOST=127.0.0.1` behind a proxy would otherwise leave the whole internet-facing site logged in as
+  the owner.
 - **stdio signs in** under `required` ([below](#signing-in-claude-stdio)): the process is spawned by whichever program the
   user pointed at it, so until it holds a credential every tool call, resource read and prompt answers "not signed in".
   Under an explicit `disabled` it acts as the owner, like every other request.
@@ -88,7 +89,8 @@ to. The main port keeps serving the person on this computer exactly as before.
   `PATTY_PROXY_PORT`; it never waits for the port like the main sidecar does. The same port as `PORT` is refused when
   the settings are read.
 - **HTTP mode only.** It opens where `MCP_TRANSPORT=http` runs (Docker, a service). A stdio process that sees the
-  setting never opens it, so a client's MCP session is never stopped by it.
+  setting logs one line saying it is ignored there and keeps its MCP session; the setting still keeps `PUBLIC_URL`
+  and `TRUST_PROXY` off its sidecar.
 
 Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
 the reverse-proxy setup of this guide.

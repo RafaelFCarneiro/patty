@@ -7,7 +7,7 @@ import type { Tenancy } from '../../controllers/deps.js';
 import { instanceFactsOf } from '../../controllers/instance.js';
 import type { InstanceFacts } from '../../models/instance.js';
 import type { Principal } from '../../models/auth/principal.js';
-import { hasScope, narrowToRead, requiredMcpScope } from '../../logic/auth/scope.js';
+import { hasScope, isReadOnlyAllowed, narrowToRead, requiredMcpScope } from '../../logic/auth/scope.js';
 import { MCP_PATH } from '../../models/auth/bearer.js';
 import { authErrors } from '../../models/auth/errors.js';
 import { READ_SCOPE } from '../../models/auth/scope.js';
@@ -45,12 +45,11 @@ const scopeCheck =
     const required = requiredMcpScope(req.body, (name) => toolScopes.get(name));
     const principal = req.principal;
     if (!principal) return rejectWithChallenge(req, reply, publicUrl, authErrors.unauthenticated);
-    if (readOnly && required !== READ_SCOPE) return replyError(reply, authErrors.proxyWritesClosed);
+    if (readOnly && !isReadOnlyAllowed(required)) return replyError(reply, authErrors.proxyWritesClosed);
     if (hasScope(principal.scopes, required)) return undefined;
     return rejectWithChallenge(req, reply, publicUrl, authErrors.insufficientScope(required));
   };
 
-/** The principal the tools see: on a read-only connection, its scopes narrowed to reading. */
 const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
   principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
 

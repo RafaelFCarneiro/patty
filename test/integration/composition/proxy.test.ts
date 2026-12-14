@@ -76,6 +76,22 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     expect(list.text).toContain('"result"');
   });
 
+  it('answers what the proxy forwards: its published Host and forwarding headers', async () => {
+    const { base, token } = await ownerWithToken();
+    const forwarded = {
+      host: new URL(PUBLIC_URL).host,
+      'x-forwarded-for': '100.101.102.103',
+      'x-forwarded-proto': 'https',
+    };
+    const mcp = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...MCP_HEADERS, ...bearer(token), ...forwarded },
+      body: JSON.stringify(toolCall('list_accounts')),
+    });
+    expect(mcp.status).toBe(200);
+    expect((await fetch(`${base}/ui`, { headers: forwarded, redirect: 'manual' })).status).toBe(404);
+  });
+
   it.each([PRM_WELL_KNOWN_PATH, MCP_PRM_PATH])('serves %s naming PUBLIC_URL', async (path) => {
     const { base } = await ownerWithToken();
     const res = await fetch(`${base}${path}`);
@@ -107,7 +123,7 @@ describe('the proxy listener serves MCP and its discovery only', () => {
 });
 
 describe('the proxy listener is read-only while its write conditions are open', () => {
-  it.each(['create_account', 'delete_account', 'set_locale', 'save_dashboard'])(
+  it.each(['create_account', 'delete_account', 'set_locale', 'save_dashboard', 'no_such_tool'])(
     'refuses %s with a write token, naming the rule, before the tool runs',
     async (name) => {
       const { ctx, base, token } = await ownerWithToken('write');
@@ -119,6 +135,13 @@ describe('the proxy listener is read-only while its write conditions are open', 
       expect(await accountNames(ctx, token)).toEqual([]);
     },
   );
+
+  it('names the same rule to a read token, ahead of its missing scope', async () => {
+    const { base, token } = await ownerWithToken('read');
+    const res = await postMcp(base, token, toolCall('create_account', ACCOUNT));
+    expect(res.status).toBe(403);
+    expect(JSON.parse(res.text)).toMatchObject({ error: { code: 'proxy_writes_closed' } });
+  });
 
   it('refuses a batch that holds one write call as a whole', async () => {
     const { ctx, base, token } = await ownerWithToken('write');
@@ -174,8 +197,8 @@ describe('opening the proxy listener', () => {
       await openProxyListener(ctx.runtime, ctx.version, ctx.auth, config(0), LOOPBACK_ORIGIN)
     )._unsafeUnwrap();
     if (listener === null) throw new Error('the proxy listener did not open');
-    opened.push(listener.app);
-    expect((listener.app.server.address() as AddressInfo).address).toBe('127.0.0.1');
+    opened.push(listener);
+    expect((listener.server.address() as AddressInfo).address).toBe('127.0.0.1');
     expect(logged.mock.calls.flat().join('\n')).toContain(`${PUBLIC_URL}/mcp`);
   });
 

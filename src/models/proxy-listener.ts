@@ -4,7 +4,6 @@ import { TERMINAL_SETUP_COMMAND } from './auth/message.js';
 import { SETUP_PATH } from './auth/origin.js';
 import { LOG_PREFIX } from './package.js';
 
-/** The setting that opens the proxy listener: a second, loopback-only port that serves MCP alone. */
 export const PROXY_PORT_ENV_VAR = 'PATTY_PROXY_PORT';
 
 /** The proxy listener's port could not be bound: an expected failure that stops the server, never a wait. */
@@ -35,3 +34,7 @@ export const proxyClosedWithoutOwnerMessage = (port: number, mainOrigin: string)
 export const proxyListenerBanner = (localOrigin: string, publicUrl: string | undefined): string =>
   `${LOG_PREFIX} proxy listener up — MCP only, read-only for now: ${localOrigin}${MCP_PATH}` +
   (publicUrl === undefined ? '' : `, published as ${publicUrl}${MCP_PATH}`);
+
+export const proxyListenerHttpOnlyMessage = (port: number): string =>
+  `${LOG_PREFIX} ${PROXY_PORT_ENV_VAR}=${port} is ignored here: the proxy listener opens only where ` +
+  'MCP_TRANSPORT=http runs (Docker or a service), never beside a stdio session.';

@@ -16,7 +16,7 @@ import {
   type ProxyPortUnavailable,
 } from '../models/proxy-listener.js';
 import { isSecureOrigin } from './auth.js';
-import { httpLoggerOptions, type HttpSurface } from './http.js';
+import { httpLoggerOptions, type HttpSurface } from './http-surface.js';
 
 type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
 export type ProxyListenerConfig = NonNullable<Config['PROXY_LISTENER']>;
@@ -55,8 +55,6 @@ export const buildProxyApp = (
   return app;
 };
 
-export type ProxyListener = { app: FastifyInstance } | null;
-
 /**
  * Opens the proxy listener when one is configured, always on loopback. While no owner login exists it stays closed
  * and says so; a port it cannot bind stops the server instead of waiting, unlike the main port.
@@ -67,7 +65,7 @@ export const openProxyListener = async (
   auth: HttpAuth,
   config: Pick<Config, 'PROXY_LISTENER'>,
   mainOrigin: string,
-): Promise<Result<ProxyListener, ProxyPortUnavailable>> => {
+): Promise<Result<FastifyInstance | null, ProxyPortUnavailable>> => {
   const listener = config.PROXY_LISTENER;
   if (listener === undefined || auth.mode !== AuthMode.enum.required) return ok(null);
   if ((await claimedOwnerOf(auth.deps)) === null) {
@@ -85,5 +83,5 @@ export const openProxyListener = async (
   }
   const localOrigin = httpOrigin(LOOPBACK_HOST, (app.server.address() as AddressInfo).port);
   console.error(proxyListenerBanner(localOrigin, listener.publicUrl));
-  return ok({ app });
+  return ok(app);
 };

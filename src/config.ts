@@ -9,6 +9,7 @@ import { DEFAULT_CRYPTO_RATE_STALE_HOURS, DEFAULT_FIAT_RATE_STALE_HOURS } from '
 import { DEFAULT_MANUAL_PRICE_STALE_DAYS, DEFAULT_PRICE_STALE_HOURS } from './models/investment/asset.js';
 import { EncryptionKey } from './models/encryption-key.js';
 import { Locale } from './models/locale.js';
+import { PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
 
 export const McpTransport = z.enum(['stdio', 'http']);
 
@@ -39,16 +40,10 @@ const DEFAULT_PORT = 51737;
  *  configured in front of it (`PUBLIC_URL` names its external origin; `TRUST_PROXY` says to believe it). A
  *  proxy typically connects to a loopback bind, so `HOST` alone would call that instance private. Only used to
  *  refuse `PATTY_AUTH=disabled` on such an instance. */
-export const isExposed = (env: {
-  HOST: string;
-  PUBLIC_URL?: string;
-  TRUST_PROXY?: boolean | string;
-  PATTY_PROXY_PORT?: number;
-}): boolean =>
+export const isExposed = (env: { HOST: string; PUBLIC_URL?: string; TRUST_PROXY?: boolean | string }): boolean =>
   !isLoopbackHost(env.HOST) ||
   env.PUBLIC_URL !== undefined ||
-  (env.TRUST_PROXY !== undefined && env.TRUST_PROXY !== false) ||
-  env.PATTY_PROXY_PORT !== undefined;
+  (env.TRUST_PROXY !== undefined && env.TRUST_PROXY !== false);
 
 // An empty string (`PUBLIC_URL=` from a compose file or shell) means "unset", not "invalid".
 const unsetWhenEmpty = (value: unknown): unknown => (value === '' ? undefined : value);
@@ -80,10 +75,10 @@ const TrustProxy = z
 
 const MIN_TCP_PORT = 1;
 const MAX_TCP_PORT = 65535;
-const PROXY_PORT_SAME_AS_PORT_MESSAGE =
-  'PATTY_PROXY_PORT must differ from PORT: the proxy listener is a second port, serving MCP only.';
+const PROXY_PORT_SAME_AS_PORT_MESSAGE = `${PROXY_PORT_ENV_VAR} must differ from PORT: the proxy listener is a second port, serving MCP only.`;
 const PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE =
-  'PATTY_PROXY_PORT needs PUBLIC_URL, the address the proxy publishes (e.g. https://your-machine.your-tailnet.ts.net).';
+  `${PROXY_PORT_ENV_VAR} needs PUBLIC_URL, the address the proxy publishes ` +
+  '(e.g. https://your-machine.your-tailnet.ts.net).';
 
 const Env = z
   .object({
@@ -116,9 +111,7 @@ const Env = z
     PUBLIC_URL: optionalEnv(PublicUrl),
     // Passed to Fastify so rate limiting sees the real client IP behind a reverse proxy.
     TRUST_PROXY: optionalEnv(TrustProxy),
-    // A second, loopback-only listener for a private-network proxy (Tailscale Serve), serving MCP only. With it,
-    // PUBLIC_URL and TRUST_PROXY describe that listener alone, and the main port is the person's own, unproxied.
-    PATTY_PROXY_PORT: optionalEnv(z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT)),
+    [PROXY_PORT_ENV_VAR]: optionalEnv(z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT)),
     [DEMO_ENV_VAR]: z
       .string()
       .optional()
@@ -147,11 +140,11 @@ const Env = z
     path: [DEMO_ENV_VAR],
     error: `${DEMO_ENV_VAR} fixes the database key — do not also set PATTY_DB_KEY or PATTY_DB_KEY_FILE`,
   })
-  .refine((env) => env.PATTY_PROXY_PORT === undefined || env.PATTY_PROXY_PORT !== env.PORT, {
-    path: ['PATTY_PROXY_PORT'],
+  .refine((env) => env[PROXY_PORT_ENV_VAR] !== env.PORT, {
+    path: [PROXY_PORT_ENV_VAR],
     error: PROXY_PORT_SAME_AS_PORT_MESSAGE,
   })
-  .refine((env) => env.PATTY_PROXY_PORT === undefined || env.PUBLIC_URL !== undefined, {
+  .refine((env) => env[PROXY_PORT_ENV_VAR] === undefined || env.PUBLIC_URL !== undefined, {
     path: ['PUBLIC_URL'],
     error: PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE,
   })
@@ -166,18 +159,18 @@ const Env = z
   .refine((env) => !(env.PATTY_AUTH === AuthMode.enum.disabled && isExposed(env)), {
     path: ['PATTY_AUTH'],
     error:
-      'PATTY_AUTH=disabled is only allowed on a loopback HOST (127.0.0.0/8, ::1, localhost) with no PUBLIC_URL, ' +
-      'TRUST_PROXY or PATTY_PROXY_PORT — the API would be unauthenticated to everyone who can reach it (directly ' +
-      'or through a reverse proxy). Remove PATTY_AUTH (it defaults to required) or drop the exposure.',
+      'PATTY_AUTH=disabled is only allowed on a loopback HOST (127.0.0.0/8, ::1, localhost) with no PUBLIC_URL ' +
+      'or TRUST_PROXY — the API would be unauthenticated to everyone who can reach it (directly or through a ' +
+      'reverse proxy). Remove PATTY_AUTH (it defaults to required) or drop the exposure.',
   })
-  .transform(({ PATTY_PROXY_PORT, ...env }) =>
-    PATTY_PROXY_PORT === undefined
+  .transform(({ [PROXY_PORT_ENV_VAR]: proxyPort, ...env }) =>
+    proxyPort === undefined
       ? { ...env, PROXY_LISTENER: undefined }
       : {
           ...env,
           PUBLIC_URL: undefined,
           TRUST_PROXY: undefined,
-          PROXY_LISTENER: { port: PATTY_PROXY_PORT, publicUrl: env.PUBLIC_URL, trustProxy: env.TRUST_PROXY },
+          PROXY_LISTENER: { port: proxyPort, publicUrl: env.PUBLIC_URL, trustProxy: env.TRUST_PROXY },
         },
   );
 

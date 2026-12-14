@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultScopeForMethod,
   hasScope,
+  isReadOnlyAllowed,
   narrowToRead,
   requiredMcpScope,
   scopeOfTool,
@@ -36,6 +37,13 @@ describe('narrowToRead', () => {
   it('grants nothing to a caller who may not read', () => {
     expect(narrowToRead([])).toEqual([]);
     expect(narrowToRead(['offline_access'])).toEqual([]);
+  });
+});
+
+describe('isReadOnlyAllowed', () => {
+  it('allows reading and refuses writing', () => {
+    expect(isReadOnlyAllowed(READ)).toBe(true);
+    expect(isReadOnlyAllowed(WRITE)).toBe(false);
   });
 });
 

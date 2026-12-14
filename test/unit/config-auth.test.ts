@@ -104,7 +104,7 @@ describe('a reverse proxy in front makes the instance exposed even on a loopback
   it('rejects PATTY_AUTH=disabled with a PUBLIC_URL, naming the proxy case', () => {
     process.env['PATTY_AUTH'] = 'disabled';
     process.env['PUBLIC_URL'] = 'https://patty.example.com';
-    expect(() => loadConfig()).toThrow(/PUBLIC_URL, TRUST_PROXY or PATTY_PROXY_PORT/);
+    expect(() => loadConfig()).toThrow(/PUBLIC_URL or TRUST_PROXY/);
   });
 
   it('rejects PATTY_AUTH=disabled with TRUST_PROXY set', () => {
@@ -206,11 +206,11 @@ describe('PATTY_PROXY_PORT', () => {
     expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT/);
   });
 
-  it('makes the instance exposed: PATTY_AUTH=disabled is refused', () => {
+  it('refuses PATTY_AUTH=disabled, since the PUBLIC_URL it needs makes the instance exposed', () => {
     process.env['PATTY_PROXY_PORT'] = PROXY_PORT;
     process.env['PUBLIC_URL'] = PUBLIC_URL;
     process.env['PATTY_AUTH'] = 'disabled';
-    expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT/);
+    expect(() => loadConfig()).toThrow(/is only allowed on a loopback HOST/);
   });
 });
 

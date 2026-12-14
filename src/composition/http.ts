@@ -1,49 +1,23 @@
 import type { AddressInfo } from 'node:net';
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
 import { boot } from './boot.js';
-import { openProxyListener, type ProxyListener } from './proxy.js';
+import { openProxyListener } from './proxy.js';
+import { httpLoggerOptions, type HttpSurface } from './http-surface.js';
 import type { Runtime } from './runtime.js';
-import type { ChangeBus, ChangeRelay } from '@rfc0/effect-runner';
+import type { ChangeRelay } from '@rfc0/effect-runner';
 import { startServingRelay } from './change-log.js';
 import { DASHBOARD_PATH, httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
-import type { Tenancy } from '../controllers/deps.js';
-import { DISABLED_AUTH, type HttpAuth, type HttpContext } from '../diplomat/http/context.js';
-import type { ChangeEvent } from '../models/tenancy.js';
+import { DISABLED_AUTH, type HttpAuth } from '../diplomat/http/context.js';
 import type { StartupRefusal } from '../models/startup.js';
-import { redactSecretQuery } from '../logic/auth/redact.js';
 import { AuthMode } from '../models/auth/mode.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerDemoMarkerHook } from '../diplomat/http/hooks/demo-marker.js';
 import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
-
-// Cookies and bearer credentials must never reach a log line (ADR-033 §2), whatever a serializer adds.
-const REDACTED_LOG_PATHS = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
-const LOG_CENSOR = '[Redacted]';
-
-// Fastify's own `req` serializer, except that a secret in the query string (an invite code in
-// `/ui/access/invite?code=…`) is replaced: redaction paths cannot reach inside a URL.
-const requestForLog = (req: FastifyRequest) => ({
-  method: req.method,
-  url: redactSecretQuery(req.url),
-  version: String(req.headers['accept-version'] ?? '') || undefined,
-  host: req.host,
-  remoteAddress: req.ip,
-  remotePort: req.socket?.remotePort,
-});
-
-export const httpLoggerOptions = (enabled: boolean) =>
-  enabled ? { redact: { paths: REDACTED_LOG_PATHS, censor: LOG_CENSOR }, serializers: { req: requestForLog } } : false;
-
-export type HttpSurface = Tenancy & {
-  publicDeps: HttpContext['publicDeps'];
-  changeBus: Pick<ChangeBus<ChangeEvent>, 'subscribe'>;
-};
-
 export type HttpOptions = {
   logger?: boolean;
   /** Fastify `trustProxy` (`TRUST_PROXY`): lets rate limiting see the real client IP behind a proxy. */
@@ -125,7 +99,7 @@ export const startHttpSidecar = async (
   }
 };
 
-type Running = { relay: ChangeRelay | null; proxy: ProxyListener };
+type Running = { relay: ChangeRelay | null; proxy: FastifyInstance | null };
 
 /** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
  *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log
@@ -142,7 +116,7 @@ const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, r
     shuttingDown = true;
     void stage(() => running.relay?.stop())
       .then(() => stage(() => app.close()))
-      .then(() => stage(() => running.proxy?.app.close()))
+      .then(() => stage(() => running.proxy?.close()))
       .then(() => stage(() => runtime.changeLog.close()))
       .finally(() => process.exit(0));
   };

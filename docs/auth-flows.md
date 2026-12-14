@@ -47,7 +47,7 @@ flowchart TD
     B --> C{PATTY_AUTH set?}
     C -- yes --> D[Use it]
     C -- no --> F[required<br/>the default on EVERY surface,<br/>loopback included]
-    D --> H{disabled AND exposed?<br/>non-loopback HOST<br/>or PUBLIC_URL<br/>or TRUST_PROXY<br/>or PATTY_PROXY_PORT}
+    D --> H{disabled AND exposed?<br/>non-loopback HOST<br/>or PUBLIC_URL<br/>or TRUST_PROXY}
     H -- yes --> X[[Startup error:<br/>no unauthenticated exposure]]
     H -- no --> I
     F --> I
