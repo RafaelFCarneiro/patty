@@ -357,7 +357,7 @@ asserts `GET /ui` (the shell itself) references no external host outside that sa
 `ui/guides/dashboard-building.md` is the guardrail checklist an MCP client follows to build or adapt a
 dashboard, from any client: `get_dashboard_guide` returns it and `get_api_contract` the routes (the index, then each
 route used), so a session that receives tools only can build one too; `skills/dashboard-building/SKILL.md` is a pointer
-to that tool. The guide: read the contract first, map each section to a real endpoint, start from the
+to that tool (plus the one shared section for a server that did not start, design 026). The guide: read the contract first, map each section to a real endpoint, start from the
 baseline fragment, and self-check (fragment not full page; no embedded data; same-origin `/api` only; no own
 `<script src>`; per-currency grouping; localized labels; loading/empty/error states) before calling
 `save_dashboard`. Read from the installed package (never rewritten), shipped in the npm package and the image.

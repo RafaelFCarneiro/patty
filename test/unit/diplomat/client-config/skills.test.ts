@@ -19,6 +19,9 @@ import {
 import { SetupOptionsSchema } from '../../../../src/wire/in/cli.js';
 
 const packaged = (name: string) => readFileSync(join(SKILLS_ROOT, name, 'SKILL.md'), 'utf8');
+const SERVER_DOWN_HEADING = "\n## If PATTY's tools aren't available\n";
+const serverDownSection = (skill: string) => skill.slice(skill.indexOf(SERVER_DOWN_HEADING));
+const pointerPart = (skill: string) => skill.slice(0, skill.indexOf(SERVER_DOWN_HEADING));
 
 describe('the packaged skills are pointers', () => {
   it('dashboard-building keeps its name, description and trigger, and sends the agent to get_dashboard_guide', () => {
@@ -26,7 +29,7 @@ describe('the packaged skills are pointers', () => {
     expect(skill).toMatch(/^---\nname: dashboard-building\ndescription: Use when the user asks to build/);
     expect(skill).toContain('get_dashboard_guide');
     expect(skill).toContain(SKILL_POINTER_MARKER);
-    expect(skill.split('\n').length).toBeLessThan(30);
+    expect(pointerPart(skill).split('\n').length).toBeLessThan(30);
   });
 
   it('dashboard-building keeps the guide, the contract and the save on one server', () => {
@@ -49,6 +52,15 @@ describe('the packaged skills are pointers', () => {
       'No `patty-demo` server yet? Call the `get_workflow` tool of the `patty` server with `{ "name": "tour" }`: ' +
         'on real data it returns only how to start the demo. Tell the person that, and run no tour step on `patty`.',
     );
+  });
+
+  it('both end with the same section for a server that did not start, and say so in their description', () => {
+    const [dashboard, tour] = [packaged('dashboard-building'), packaged('patty-tour')];
+    expect(dashboard).toContain(SERVER_DOWN_HEADING);
+    expect(serverDownSection(dashboard)).toBe(serverDownSection(tour));
+    expect(serverDownSection(dashboard)).toContain('`node -v`');
+    expect(serverDownSection(dashboard)).toContain('https://nodejs.org');
+    [dashboard, tour].forEach((skill) => expect(skill).toMatch(/^description: .*PATTY's tools are missing/m));
   });
 
   it('keeps no copy of the guide: the full text lives where get_dashboard_guide reads it', () => {

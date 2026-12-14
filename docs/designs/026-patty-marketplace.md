@@ -41,7 +41,11 @@ isn't PATTY's own repository.
    database are unchanged, so a user who switches keeps their data. CI fails if the two files disagree.
 3. **Skills stay pointers** (024): each one tells the agent to call a tool (`get_dashboard_guide`,
    `get_workflow`). The content lives in PATTY and arrives through tools, so the plugin needs no release to stay
-   current. The pointer `SKILL.md` files and their evals move to the marketplace repository.
+   current. The pointer `SKILL.md` files and their evals move to the marketplace repository. One exception: every
+   skill ends with the same section, "If PATTY's tools aren't available" (the server did not start, usually Node.js
+   missing or older than 26: check `node -v`, install from nodejs.org, else read the client's MCP logs), and its
+   description says it also applies then. It covers the one case no tool can answer, because then no tool exists. The packaged copies and the plugin's match byte for byte: PATTY's skills test pins
+   its two against each other, the marketplace's pointer check guards the plugin's.
 4. **`setup` per client:**
 
    | Client | `setup <client>` does |

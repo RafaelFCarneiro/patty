@@ -36,6 +36,10 @@ command, any entry in Codex's `config.toml`) is reported and left for you to rem
 entry `claude mcp add` wrote to `~/.claude.json` (user scope, or this project's): `setup` names
 `claude mcp remove patty --scope user` (or `--scope local`) for it.
 
+**PATTY's tools missing?** The server did not start, usually because Node.js is missing or older than 26 (`node -v`):
+install Node.js 26 LTS from [nodejs.org](https://nodejs.org), fully quit and reopen the client. The plugin's skills
+tell the agent the same.
+
 **Plugins turned off** (by you or your organization)? Add `--config` and `setup` writes the config file as below.
 `--profile` needs `--config`, since a profile lives in the entry's `env`.
 
@@ -207,8 +211,8 @@ claude mcp add patty -- npx -y @rfc0/patty@latest
 
 `npx @rfc0/patty@latest setup claude-code --config` also installs two short skills,
 `~/.claude/skills/patty-dashboard/` and `~/.claude/skills/patty-tour/` (the plugin carries the same two). Each is a
-pointer: it tells Claude to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always matches
-the server. A file is written only when absent or when it
+pointer: it tells the agent to call `get_dashboard_guide` or `get_workflow({ name: "tour" })`, so the guide always
+matches the server, plus one shared section, "If PATTY's tools aren't available", for when the server did not start. A file is written only when absent or when it
 is PATTY's own earlier copy (it carries a `patty:skill-pointer` marker); one of yours is left alone.
 `npx @rfc0/patty@latest setup claude-code --remove-skills` takes out only PATTY's own files and leaves the MCP entry.
 
