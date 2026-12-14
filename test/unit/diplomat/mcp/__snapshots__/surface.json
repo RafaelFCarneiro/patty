@@ -915,7 +915,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -1292,7 +1293,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -1447,7 +1449,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -2425,7 +2428,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -2569,7 +2573,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -2644,7 +2649,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -2766,7 +2772,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -2864,7 +2871,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -3206,7 +3214,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -3255,7 +3264,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -3352,7 +3362,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true
@@ -3400,7 +3411,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true

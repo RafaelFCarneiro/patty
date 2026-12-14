@@ -32,7 +32,8 @@ import {
   isConfirmed,
   nameParam,
   notFound404,
-  parse,
+  parseBody,
+  parseBodyWithParam,
   parseOrIssue,
   pathParam,
   send,
@@ -91,7 +92,7 @@ const createAccountRoute: RouteDefinition = {
   responses: { 201: okResponse('Account created', AccountSchema), 409: conflict409, 422: validation422 },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInAccounts.CreateAccountSchema, req.body, reply);
+    const wireIn = parseBody(wireInAccounts.CreateAccountSchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () =>
       createAccount(deps, accountAdapters.createWireInToModel(wireIn)).map(accountAdapters.outcomeToDb);
@@ -115,7 +116,12 @@ const updateAccountRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const name = pathParam(req, 'name');
-    const wireIn = parse(wireInAccounts.UpdateAccountSchema, { ...(req.body ?? {}), name }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInAccounts.UpdateAccountSchema,
+      { key: 'name', value: name },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const flow = () =>
       updateAccount(deps, accountAdapters.updateWireInToModel(wireIn)).map(accountAdapters.outcomeToDb);
@@ -156,7 +162,7 @@ const recordMovement =
   (record: typeof addAccountExpense): RouteHandler =>
   async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInAccounts.AddAccountMovementSchema, req.body, reply);
+    const wireIn = parseBody(wireInAccounts.AddAccountMovementSchema, req.body, reply);
     if (!wireIn) return reply;
     const model = accountAdapters.addAccountMovementWireInToModel(wireIn);
     const flow = () => record(deps, model, TransactionSource.enum.rest).map(transactionAdapters.outcomeToDb);
@@ -197,7 +203,7 @@ const importAccountStatementRoute: RouteDefinition = {
   // until the controllers can hand back the adapted flow (the adapters are the edge's).
   handler: async (req, reply, scope) => {
     const { deps, runEffectsSequence } = scope();
-    const wireIn = parse(wireInAccounts.ImportAccountStatementSchema, req.body, reply);
+    const wireIn = parseBody(wireInAccounts.ImportAccountStatementSchema, req.body, reply);
     if (!wireIn) return reply;
     const plan = await importAccountStatement(
       deps,
@@ -231,7 +237,12 @@ const updateAccountTransactionRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const id = pathParam(req, 'id');
-    const wireIn = parse(wireInAccounts.UpdateAccountTransactionSchema, { ...(req.body as object), id }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInAccounts.UpdateAccountTransactionSchema,
+      { key: 'id', value: id },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const model = accountAdapters.updateAccountTransactionWireInToModel(wireIn);
     const flow = () => updateAccountTransaction(deps, model).map(transactionAdapters.outcomeToDb);

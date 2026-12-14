@@ -130,5 +130,6 @@ describe('POST /api/recurring/apply-due', () => {
   it('rejects invalid through date (422)', async () => {
     const res = await inject({ method: 'POST', url: '/api/recurring/apply-due', payload: { through: 'not-a-date' } });
     expect(res.statusCode).toBe(422);
+    expect(res.json().error.issues).toEqual(['expected YYYY-MM-DD']);
   });
 });

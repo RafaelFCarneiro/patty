@@ -6,11 +6,10 @@ import { RecurringRuleViewSchema } from '../../../models/recurring.js';
 import * as wireInRecurring from '../../../wire/in/recurring.js';
 import { ApplyDueResultOut } from '../../../wire/out/recurring.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, notFound404, parse, parseOrIssue, send, validation422 } from '../respond.js';
+import { conflict409, notFound404, parseBody, send, validation422 } from '../respond.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const RECURRING_TAG = 'Recurring';
-const INVALID_THROUGH_DATE_ISSUE = 'invalid through date';
 
 const listRecurringRoute: RouteDefinition = {
   method: 'get',
@@ -37,7 +36,7 @@ const createRecurringRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInRecurring.CreateRecurringSchema, req.body, reply);
+    const wireIn = parseBody(wireInRecurring.CreateRecurringSchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () =>
       createRecurring(deps, recurringAdapters.wireInToModel(wireIn)).map(recurringAdapters.outcomeToDb);
@@ -59,7 +58,7 @@ const applyDueRecurringRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parseOrIssue(wireInRecurring.ApplyDueBodySchema, req.body ?? {}, reply, INVALID_THROUGH_DATE_ISSUE);
+    const input = parseBody(wireInRecurring.ApplyDueBodySchema, req.body ?? {}, reply);
     if (!input) return reply;
     const flow = () =>
       applyDueRecurring(deps, input).map(recurringAdapters.outcomeToDb).map(transactionAdapters.outcomeToDb);

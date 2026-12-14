@@ -1,7 +1,7 @@
 import { ToolName } from '../tool-name.js';
-import { z } from 'zod';
 import { applyDueRecurring, createRecurring, listRecurring } from '../../../controllers/recurring.js';
 import { CreateRecurringSchema } from '../../../wire/in/recurring.js';
+import { IsoDate } from '../../../models/date.js';
 import * as recurringAdapters from '../../../adapters/recurring.js';
 import { outcomeToDb } from '../../../adapters/transactions.js';
 import { defineTool } from '../definition.js';
@@ -54,13 +54,9 @@ const applyDueRecurringTool = defineTool({
     title: 'Apply due recurring rules',
     description: applyDueRecurringDescription,
     inputSchema: {
-      through: z
-        .string()
-        .regex(/^\d{4}-\d{2}-\d{2}$/)
-        .optional()
-        .describe(
-          'YYYY-MM-DD horizon (default: today). Pass a future date to pre-create upcoming occurrences as pending.',
-        ),
+      through: IsoDate.optional().describe(
+        'YYYY-MM-DD horizon (default: today). Pass a future date to pre-create upcoming occurrences as pending.',
+      ),
     },
   },
   handle: async (args, { deps, runEffects }) => {

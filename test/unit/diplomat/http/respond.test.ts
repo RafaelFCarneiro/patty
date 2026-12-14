@@ -7,6 +7,7 @@ import {
   invalidQueryResponse,
   isConfirmed,
   parse,
+  parseBody,
   parseOrIssue,
   pathParam,
   replyError,
@@ -58,6 +59,24 @@ describe('the 422 reply shape', () => {
     expect(parseOrIssue(Schema, { n: 'x' }, bad.reply, 'invalid n')).toBeNull();
     expect(bad.sent).toEqual({ status: 422, body: { error: { code: 'validation', issues: ['invalid n'] } } });
     expect(parseOrIssue(Schema, { n: 2 }, fakeReply().reply, 'invalid n')).toEqual({ n: 2 });
+  });
+
+  it('parseBody refuses an unknown field with a 422 issue that names it, where parse drops it', () => {
+    const bad = fakeReply();
+    expect(parseBody(Schema, { n: 1, m: 2 }, bad.reply)).toBeNull();
+    expect(bad.sent).toEqual({
+      status: 422,
+      body: { error: { code: 'validation', issues: ['Unrecognized key: "m"'] } },
+    });
+    expect(parse(Schema, { n: 1, m: 2 }, fakeReply().reply)).toEqual({ n: 1 });
+  });
+
+  it('parseBody keeps the schema’s own refinements and decodes a known body', () => {
+    const Refined = Schema.refine((value) => value.n > 0, { message: 'n must be positive' });
+    const bad = fakeReply();
+    expect(parseBody(Refined, { n: 0 }, bad.reply)).toBeNull();
+    expect(bad.sent.body).toEqual({ error: { code: 'validation', issues: ['n must be positive'] } });
+    expect(parseBody(Refined, { n: 3 }, fakeReply().reply)).toEqual({ n: 3 });
   });
 
   it('invalidQueryResponse defaults to the generic query message', () => {

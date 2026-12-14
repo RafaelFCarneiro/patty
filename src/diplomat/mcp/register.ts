@@ -1,17 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { isEmpty } from 'remeda';
 import { z } from 'zod';
 import type { McpContext } from './context.js';
 import type { PromptDefinition, ResourceDefinition, ToolDefinition } from './definition.js';
 
 /**
- * A tool's arguments are advertised as a closed object (`additionalProperties: false`) while an unknown argument is
- * still dropped, not rejected — what the surface said before zod 4, which only writes that keyword for a strict
- * object. `.meta` adds it to the generated JSON Schema without making the decoding strict. A tool with no
- * arguments never carried the keyword, and still does not.
+ * A tool's arguments are a closed object: an unknown argument is refused with a validation error that names it, never
+ * dropped, so a misspelled filter cannot widen a read nor a misspelled field write a default.
  */
-const toolInputSchema = (shape: ToolDefinition['config']['inputSchema']) =>
-  isEmpty(shape) ? z.object(shape) : z.object(shape).meta({ additionalProperties: false });
+const toolInputSchema = (shape: ToolDefinition['config']['inputSchema']) => z.strictObject(shape);
 
 export type EdgeDefinitions = {
   prompts: readonly PromptDefinition[];

@@ -315,7 +315,8 @@
                 },
                 "required": [
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -1258,7 +1259,8 @@
                     "minLength": 1,
                     "description": "New account name"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -3571,7 +3573,8 @@
                 },
                 "required": [
                   "items"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -5495,7 +5498,8 @@
                 },
                 "required": [
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -5901,7 +5905,8 @@
                 "required": [
                   "name",
                   "parentId"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -7610,7 +7615,8 @@
                 "required": [
                   "card",
                   "items"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -8494,7 +8500,8 @@
                   "name",
                   "closingDay",
                   "dueDay"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -8899,7 +8906,8 @@
                     "minLength": 1,
                     "description": "New default paying account name for bill payment"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -10228,7 +10236,8 @@
                   "card",
                   "month",
                   "year"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -10654,7 +10663,8 @@
                   "card",
                   "month",
                   "year"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -12326,7 +12336,8 @@
                   "to",
                   "rate",
                   "asOf"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -12537,7 +12548,8 @@
                 },
                 "required": [
                   "rates"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -12831,7 +12843,8 @@
                 },
                 "required": [
                   "baseCurrency"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -13818,7 +13831,8 @@
                   "type",
                   "period",
                   "startDate"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -14204,7 +14218,8 @@
                     "type": "string",
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -14627,7 +14642,8 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "description": "Corrected date (YYYY-MM-DD), applied together with the confirm — account/card movements only, rejected for a transfer/bill-payment; the resolved date (this, or the existing date if omitted) must not be in the future"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -15788,7 +15804,8 @@
                 },
                 "required": [
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -16112,7 +16129,8 @@
                 "required": [
                   "name",
                   "html"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -16448,7 +16466,8 @@
                 },
                 "required": [
                   "newName"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -19437,7 +19456,8 @@
                   "quantity",
                   "price",
                   "date"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -20039,7 +20059,8 @@
                   "quantity",
                   "price",
                   "date"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -20637,7 +20658,8 @@
                   "ratioFrom",
                   "ratioTo",
                   "date"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -21223,7 +21245,8 @@
                   "asset",
                   "amount",
                   "date"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -21994,7 +22017,8 @@
                     "minLength": 1,
                     "description": "Free-text note; null clears it"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }

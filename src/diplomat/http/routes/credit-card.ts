@@ -42,6 +42,8 @@ import {
   nameParam,
   notFound404,
   parse,
+  parseBody,
+  parseBodyWithParam,
   pathParam,
   send,
   sendUpsert,
@@ -68,7 +70,7 @@ const addCardPurchaseRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInCreditCards.AddCardPurchaseSchema, req.body, reply);
+    const wireIn = parseBody(wireInCreditCards.AddCardPurchaseSchema, req.body, reply);
     if (!wireIn) return reply;
     const model = creditCardAdapters.addCardPurchaseWireInToModel(wireIn);
     const flow = () =>
@@ -91,7 +93,7 @@ const importCardStatementRoute: RouteDefinition = {
   // until the controllers can hand back the adapted flow (the adapters are the edge's).
   handler: async (req, reply, scope) => {
     const { deps, runEffectsSequence } = scope();
-    const wireIn = parse(wireInCreditCards.ImportCardStatementSchema, req.body, reply);
+    const wireIn = parseBody(wireInCreditCards.ImportCardStatementSchema, req.body, reply);
     if (!wireIn) return reply;
     const plan = await importCardStatement(
       deps,
@@ -130,7 +132,7 @@ const createCreditCardRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const wireIn = parse(wireInCreditCards.CreateCreditCardSchema, req.body, reply);
+    const wireIn = parseBody(wireInCreditCards.CreateCreditCardSchema, req.body, reply);
     if (!wireIn) return reply;
     const flow = () =>
       createCreditCard(deps, creditCardAdapters.wireInToModel(wireIn))
@@ -155,7 +157,12 @@ const updateCreditCardRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const name = pathParam(req, 'name');
-    const wireIn = parse(wireInCreditCards.UpdateCreditCardSchema, { ...(req.body ?? {}), name }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInCreditCards.UpdateCreditCardSchema,
+      { key: 'name', value: name },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const flow = () =>
       updateCreditCard(deps, creditCardAdapters.updateWireInToModel(wireIn))
@@ -223,7 +230,7 @@ const payBillRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(PayBill, req.body, reply) as PayBillType;
+    const input = parseBody(PayBill, req.body, reply) as PayBillType;
     if (!input) return reply;
     const flow = () =>
       payBill(deps, { ...input, source: TransactionSource.enum.rest })
@@ -250,7 +257,7 @@ const revertBillPaymentRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parse(RevertBillPayment, req.body, reply) as RevertBillPaymentType;
+    const input = parseBody(RevertBillPayment, req.body, reply) as RevertBillPaymentType;
     if (!input) return reply;
     const flow = () =>
       revertBillPayment(deps, input).map(billAdapters.outcomeToDb).map(transactionAdapters.outcomeToDb);
@@ -276,7 +283,12 @@ const updateCardTransactionRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const id = pathParam(req, 'id');
-    const wireIn = parse(wireInCreditCards.UpdateCardTransactionSchema, { ...(req.body as object), id }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInCreditCards.UpdateCardTransactionSchema,
+      { key: 'id', value: id },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const model = creditCardAdapters.updateCardTransactionWireInToModel(wireIn);
     const flow = () =>

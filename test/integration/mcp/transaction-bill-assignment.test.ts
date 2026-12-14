@@ -5,6 +5,7 @@ import {
   UNRECOGNIZED_KEYS_REJECTION,
   callTool,
   callToolError,
+  callToolRefusal,
   ensure,
   makeClient,
   searchTransactions,
@@ -121,16 +122,9 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
     }
   });
 
-  // Pre-ADR-017, the god update_transaction routed a card-less id straight to the generic core
-  // patch, which rejected billMonth/billYear with a validation error (billAssignmentRequiresCard)
-  // since the core has no bill concept. Post-split, update_account_transaction's schema structurally
-  // omits billMonth/billYear (mirroring add_account_expense/add_account_income's ADR-016 create-side
-  // omission) — the fields are simply not part of its vocabulary, so the MCP SDK's tool-arg parsing
-  // (a plain, non-strict z.object built from the registered shape) silently drops them rather than
-  // erroring. The equivalent protection at the REST boundary (UpdateAccountTransactionSchema.strict())
-  // is covered in test/integration/http/transactions.test.ts.
-  it('update_account_transaction silently ignores billMonth/billYear — not part of its schema', async () => {
+  it('update_account_transaction refuses billMonth/billYear (not in its schema) and changes nothing', async () => {
     const bankName = `NonCard Bank ${stamp}`;
+    const description = `NonCard expense ok ${stamp}`;
     const { client, transport } = makeClient();
 
     try {
@@ -143,16 +137,11 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
 
       const created = (await callTool(client, {
         name: 'add_account_expense',
-        args: {
-          description: `NonCard expense ok ${stamp}`,
-          amount: 10,
-          date: today,
-          account: bankName,
-        },
+        args: { description, amount: 10, date: today, account: bankName },
       })) as { transaction?: { id?: string } };
       ensure(created.transaction?.id, 'expected a created transaction');
 
-      const updated = (await callTool(client, {
+      const text = await callToolRefusal(client, {
         name: 'update_account_transaction',
         args: {
           id: created.transaction.id,
@@ -160,9 +149,15 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
           billMonth: month,
           billYear: year,
         },
-      })) as { description?: string; billId?: string };
-      expect(updated.description).toBe(`NonCard expense updated ${stamp}`);
-      expect(updated.billId).toBeUndefined();
+      });
+      expect(text).toMatch(UNRECOGNIZED_KEYS_REJECTION);
+
+      const [found] = (await searchTransactions(client, { text: description })) as Array<{
+        description?: string;
+        billId?: string;
+      }>;
+      expect(found?.description).toBe(description);
+      expect(found?.billId).toBeUndefined();
     } finally {
       await transport.close();
     }
