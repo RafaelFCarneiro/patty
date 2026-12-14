@@ -7,8 +7,7 @@ import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
-import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { callTool } from './helpers.js';
+import { callTool, callToolRefusal } from './helpers.js';
 
 let tmpDir: string;
 let ctx: AppContext;
@@ -29,31 +28,27 @@ afterAll(async () => {
 });
 
 const ACCOUNT = { name: 'Strict args', type: 'checking', currency: 'USD', initialBalance: 10 };
-/** The text of a refused call: the SDK reports a failed argument decode as a tool error, not as a JSON payload. */
-const refusalText = async (name: string, args: Record<string, unknown>): Promise<string> => {
-  const result = await client.request(
-    { method: 'tools/call', params: { name, arguments: args } },
-    CallToolResultSchema,
-  );
-  expect(result.isError).toBe(true);
-  return result.content.map((item) => (item.type === 'text' ? item.text : '')).join('');
-};
-
 const namesTheKey = (key: string) => new RegExp(`Unrecognized key: "${key}"`);
 
 describe('MCP > a tool argument the tool does not take', () => {
   it('a write with a misspelled field is refused, naming it, and stores nothing', async () => {
-    expect(await refusalText('create_account', { ...ACCOUNT, curency: 'BRL' })).toMatch(namesTheKey('curency'));
+    expect(await callToolRefusal(client, { name: 'create_account', args: { ...ACCOUNT, curency: 'BRL' } })).toMatch(
+      namesTheKey('curency'),
+    );
     const accounts = (await callTool(client, { name: 'list_accounts' })) as Array<{ name: string }>;
     expect(accounts.map((account) => account.name)).not.toContain(ACCOUNT.name);
   });
 
   it('a read with a misspelled filter is refused instead of answering unfiltered', async () => {
-    expect(await refusalText('search_transactions', { categry: 'Food' })).toMatch(namesTheKey('categry'));
+    expect(await callToolRefusal(client, { name: 'search_transactions', args: { categry: 'Food' } })).toMatch(
+      namesTheKey('categry'),
+    );
   });
 
   it('a tool that takes no arguments refuses one too', async () => {
-    expect(await refusalText('list_currencies', { code: 'USD' })).toMatch(namesTheKey('code'));
+    expect(await callToolRefusal(client, { name: 'list_currencies', args: { code: 'USD' } })).toMatch(
+      namesTheKey('code'),
+    );
   });
 
   it('known arguments still decode', async () => {

@@ -5,6 +5,7 @@ import {
   UNRECOGNIZED_KEYS_REJECTION,
   callTool,
   callToolError,
+  callToolRefusal,
   ensure,
   makeClient,
   searchTransactions,
@@ -121,14 +122,6 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
     }
   });
 
-  // Pre-ADR-017, the god update_transaction routed a card-less id straight to the generic core
-  // patch, which rejected billMonth/billYear with a validation error (billAssignmentRequiresCard)
-  // since the core has no bill concept. Post-split, update_account_transaction's schema structurally
-  // omits billMonth/billYear (mirroring add_account_expense/add_account_income's ADR-016 create-side
-  // omission) — the fields are simply not part of its vocabulary, so the MCP SDK's tool-arg parsing
-  // (a plain, non-strict z.object built from the registered shape) silently drops them rather than
-  // erroring. The equivalent protection at the REST boundary (UpdateAccountTransactionSchema.strict())
-  // is covered in test/integration/http/transactions.test.ts.
   it('update_account_transaction refuses billMonth/billYear (not in its schema) and changes nothing', async () => {
     const bankName = `NonCard Bank ${stamp}`;
     const description = `NonCard expense ok ${stamp}`;
@@ -148,23 +141,15 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
       })) as { transaction?: { id?: string } };
       ensure(created.transaction?.id, 'expected a created transaction');
 
-      const refused = await client.request(
-        {
-          method: 'tools/call',
-          params: {
-            name: 'update_account_transaction',
-            arguments: {
-              id: created.transaction.id,
-              description: `NonCard expense updated ${stamp}`,
-              billMonth: month,
-              billYear: year,
-            },
-          },
+      const text = await callToolRefusal(client, {
+        name: 'update_account_transaction',
+        args: {
+          id: created.transaction.id,
+          description: `NonCard expense updated ${stamp}`,
+          billMonth: month,
+          billYear: year,
         },
-        CallToolResultSchema,
-      );
-      expect(refused.isError).toBe(true);
-      const text = refused.content.find((item) => item.type === 'text')?.text;
+      });
       expect(text).toMatch(UNRECOGNIZED_KEYS_REJECTION);
 
       const [found] = (await searchTransactions(client, { text: description })) as Array<{

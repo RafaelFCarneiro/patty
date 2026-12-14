@@ -35,6 +35,7 @@ import {
   notFound404,
   parse,
   parseBody,
+  parseBodyWithParam,
   pathParam,
   send,
   sendUpsert,
@@ -197,7 +198,12 @@ const updateInvestmentEventRoute: RouteDefinition = {
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = parseBody(UpdateInvestmentEventSchema, { ...(req.body ?? {}), id: pathParam(req, 'id') }, reply);
+    const input = parseBodyWithParam(
+      UpdateInvestmentEventSchema,
+      { key: 'id', value: pathParam(req, 'id') },
+      req.body,
+      reply,
+    );
     if (!input) return reply;
     const flow = () => updateInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb);
     return send(reply, await runEffects(flow));

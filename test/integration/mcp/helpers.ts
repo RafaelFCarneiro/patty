@@ -88,6 +88,16 @@ export const callToolError = async (client: Client, { name, args = {} }: ToolCal
   return payload;
 };
 
+/** The text of a refused call: the SDK reports a failed argument decode as an `isError` text, not a JSON payload. */
+export const callToolRefusal = async (client: Client, { name, args = {} }: ToolCallOptions): Promise<string> => {
+  const result = await client.request(
+    { method: 'tools/call', params: { name, arguments: args } },
+    CallToolResultSchema,
+  );
+  ensure(result.isError, `Tool ${name} succeeded but a refusal was expected`);
+  return result.content.map((item) => (item.type === 'text' ? item.text : '')).join('');
+};
+
 /** Deletes each id via whichever aggregate-specific delete tool owns it (ADR-017) — callers don't
  *  know or care whether a given cleanup id is account- or card-owned, so try account first and fall
  *  back to card on a wrong-tool rejection. Best-effort throughout: cleanup must never fail a test. */

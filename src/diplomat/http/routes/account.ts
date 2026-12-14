@@ -25,14 +25,15 @@ import { BulkResultOut, CreateTransactionOut, DeleteTransactionOut } from '../..
 import { REMEDY_ROUTE } from '../remedy.js';
 import { jsonBody, okResponse, type RouteDefinition, type RouteHandler } from '../openapi.js';
 import {
-  confirmQuery,
   conflict409,
+  confirmQuery,
   idParam,
   invalidQueryResponse,
   isConfirmed,
   nameParam,
   notFound404,
   parseBody,
+  parseBodyWithParam,
   parseOrIssue,
   pathParam,
   send,
@@ -115,7 +116,12 @@ const updateAccountRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const name = pathParam(req, 'name');
-    const wireIn = parseBody(wireInAccounts.UpdateAccountSchema, { ...(req.body ?? {}), name }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInAccounts.UpdateAccountSchema,
+      { key: 'name', value: name },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const flow = () =>
       updateAccount(deps, accountAdapters.updateWireInToModel(wireIn)).map(accountAdapters.outcomeToDb);
@@ -231,7 +237,12 @@ const updateAccountTransactionRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const id = pathParam(req, 'id');
-    const wireIn = parseBody(wireInAccounts.UpdateAccountTransactionSchema, { ...(req.body as object), id }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInAccounts.UpdateAccountTransactionSchema,
+      { key: 'id', value: id },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const model = accountAdapters.updateAccountTransactionWireInToModel(wireIn);
     const flow = () => updateAccountTransaction(deps, model).map(transactionAdapters.outcomeToDb);

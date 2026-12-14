@@ -551,8 +551,9 @@ login clears that username's count. Failures are counted for unknown usernames t
 Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP and 20 failed logins from anyone
 lock everyone out. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
 is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`, which lets an
-attacker pick the IP the limiter sees. A hop
-count is refused at startup: Fastify cannot check that the immediate peer is the proxy, so it would trust no one.
+attacker pick the IP the limiter sees. A hop count is refused at startup: Fastify cannot check that the immediate
+peer is the proxy, so it would trust no one. A proxy in front of PATTY publishes its whole origin (`/ui`, login and
+`/api` as well as `/mcp`) to everyone who can reach the proxy.
 
 ## Moving an npm install to Docker
 

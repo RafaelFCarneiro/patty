@@ -135,9 +135,7 @@ export type AccountBalancesResult = z.infer<typeof AccountBalancesResultSchema>;
  *  transaction core's schema (aggregate → core, the allowed direction) — never the reverse.
  *  `z.strictObject`: `card`/`type`/`billMonth`/`billYear` are meaningful fields on the sibling aggregate
  *  schema (`AddCardPurchaseSchema`), not server-managed ones — a caller who mistakenly sends them
- *  here should get a validation error, not have them silently stripped by zod's default unknown-key
- *  behavior (REST boundary only; the MCP tool's inputSchema is a raw shape, which the MCP SDK
- *  reconstructs into its own non-strict object internally). */
+ *  here should get a validation error, not have them silently stripped. */
 export const AddAccountMovementSchema = z.strictObject(
   CreateTransactionSchema.extend({
     account: z.string().min(1).optional().describe('Account name, e.g. "Nubank"'),

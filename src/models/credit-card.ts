@@ -60,8 +60,8 @@ export type CreateCreditCard = z.infer<typeof CreateCreditCardSchema>;
  *  card by its current `name`; `newName` renames it. `currency` is fixed once a card exists — it's
  *  baked into the card's internal account and every existing transaction's denormalized currency —
  *  so, like `UpdateCardTransactionSchema`'s `account` field, it's kept reachable (not omitted) so
- *  the controller can reject it with a helpful `cardErrors.currencyChangeRejected` rather than have
- *  it silently stripped by zod's default unknown-key behavior. */
+ *  the controller can reject it with a helpful `cardErrors.currencyChangeRejected` rather than a
+ *  generic unrecognized-key error. */
 export const UpdateCreditCardSchema = CreditCardSchema.omit({
   id: true,
   currency: true,
@@ -89,9 +89,7 @@ export type UpdateCreditCard = z.infer<typeof UpdateCreditCardSchema>;
  *  (aggregate → core, the allowed direction) — never the reverse. `z.strictObject`: `account` is a
  *  meaningful field on the sibling aggregate schema (`AddAccountMovementSchema`), not a
  *  server-managed one — a caller who mistakenly sends it here should get a validation error, not
- *  have it silently stripped by zod's default unknown-key behavior (REST boundary only; the MCP
- *  tool's inputSchema is a raw shape, which the MCP SDK reconstructs into its own non-strict object
- *  internally). */
+ *  have it silently stripped. */
 export const AddCardPurchaseSchema = z.strictObject(
   CreateTransactionSchema.extend({
     card: z.string().min(1).describe('Credit card name — joins the cycle bill'),
@@ -137,8 +135,7 @@ export type ImportCardStatement = z.infer<typeof ImportCardStatementSchema>;
  *  `UpdateTransactionSchema` with `account` — kept reachable (not omitted) so it can be explicitly
  *  rejected with a helpful message (`cardErrors.accountChangeRejectedForCard`) rather than a generic
  *  `z.strictObject` unrecognized-key error — and `billMonth`/`billYear`, genuine card-only reassignment
- *  vocabulary. `z.strictObject` still rejects truly foreign fields at the REST boundary (MCP tool args
- *  are reconstructed as a non-strict shape by the SDK). */
+ *  vocabulary. `z.strictObject` still rejects truly foreign fields. */
 export const UpdateCardTransactionSchema = z.strictObject(
   UpdateTransactionSchema.extend({
     account: z

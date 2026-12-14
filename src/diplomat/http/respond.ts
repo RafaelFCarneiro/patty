@@ -35,15 +35,32 @@ export const parse = <S extends z.ZodType>(schema: S, body: unknown, reply: Fast
   return r.data as z.output<S>;
 };
 
-/**
- * A JSON body decodes as a closed object: an unknown field is a 422 issue that names it, never dropped. The route's
- * documented body is the same closed object (`jsonBody`).
- */
+/** Decodes a JSON body as a closed object: an unknown field is a 422 issue that names it, never dropped. */
 export const parseBody = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
   body: unknown,
   reply: FastifyReply,
 ) => parse(schema.strict(), body, reply);
+
+const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
+
+/**
+ * `parseBody` for a route whose path names the entity: the path parameter fills `key`, and a body that sends `key`
+ * itself is refused like any unknown field instead of being overwritten by the path.
+ */
+export const parseBodyWithParam = <Shape extends z.ZodRawShape>(
+  schema: z.ZodObject<Shape>,
+  param: { key: 'name' | 'id'; value: string },
+  body: unknown,
+  reply: FastifyReply,
+) => {
+  const sent = (body ?? {}) as Record<string, unknown>;
+  if (Object.hasOwn(sent, param.key)) {
+    unprocessable(reply, [unrecognizedKeyIssue(param.key)]);
+    return null;
+  }
+  return parseBody(schema, { ...sent, [param.key]: param.value }, reply);
+};
 
 // Some handlers report one fixed message on a failed safeParse rather than `parse`'s per-field zod issues, since a
 // query string (or an optional body) is already loosely typed at that point.

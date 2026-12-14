@@ -35,14 +35,15 @@ import { BulkResultOut, CreateTransactionOut, DeleteTransactionOut } from '../..
 import { REMEDY_ROUTE } from '../remedy.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
 import {
-  confirmQuery,
   conflict409,
+  confirmQuery,
   idParam,
   isConfirmed,
   nameParam,
   notFound404,
   parse,
   parseBody,
+  parseBodyWithParam,
   pathParam,
   send,
   sendUpsert,
@@ -156,7 +157,12 @@ const updateCreditCardRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const name = pathParam(req, 'name');
-    const wireIn = parseBody(wireInCreditCards.UpdateCreditCardSchema, { ...(req.body ?? {}), name }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInCreditCards.UpdateCreditCardSchema,
+      { key: 'name', value: name },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const flow = () =>
       updateCreditCard(deps, creditCardAdapters.updateWireInToModel(wireIn))
@@ -277,7 +283,12 @@ const updateCardTransactionRoute: RouteDefinition = {
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
     const id = pathParam(req, 'id');
-    const wireIn = parseBody(wireInCreditCards.UpdateCardTransactionSchema, { ...(req.body as object), id }, reply);
+    const wireIn = parseBodyWithParam(
+      wireInCreditCards.UpdateCardTransactionSchema,
+      { key: 'id', value: id },
+      req.body,
+      reply,
+    );
     if (!wireIn) return reply;
     const model = creditCardAdapters.updateCardTransactionWireInToModel(wireIn);
     const flow = () =>
