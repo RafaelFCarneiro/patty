@@ -1,8 +1,8 @@
-# ADR-041: Dashboards run sandboxed
+# ADR-041: Dashboards run sandboxed, and only this computer saves scripted ones
 
-**Status:** Proposed · **Date:** 2026-12-14 (second revision, after the builder's review) · **Deciders:** Rafael ·
-**Revises ADR-027** (fragment content injected into the shell; live updates through `/ui/events`). Required by
-ADR-040 §7 before the proxy listener accepts writes.
+**Status:** Proposed · **Date:** 2026-12-14 (third revision: option (c), scripted dashboards saved only on this computer) · **Deciders:** Rafael ·
+**Revises ADR-027** (fragment content injected into the shell; live updates through `/ui/events`). One of ADR-040
+§7's conditions before the proxy listener accepts writes.
 
 ## Context
 
@@ -57,18 +57,34 @@ dashboards.
    - Existing `inline` dashboards that fail in the frame show a "needs updating" state with the same hint, and an
      agent can re-save them.
 
+6. **Only this computer saves scripted dashboards.** The sandbox narrows what a dashboard can do, but it can't stop
+   every leak (see Known limits). So the rule sits on who may save one:
+   - `save_dashboard` with a scripted fragment is accepted over stdio and the main port, which are on the person's own
+     computer;
+   - through the proxy listener (ADR-040), it is refused with a message that names this rule, whatever the token's
+     scope. Every other write follows ADR-040 §7.
+   - A declarative dashboard format, where an agent saves a description and PATTY's own code renders it, is the
+     planned way for remote clients to make dashboards. It is a separate feature, not part of this decision.
+
 ## Known limits
 
+- **Self-navigation:** a sandboxed frame can't move the main page (no `allow-top-navigation`), but it can navigate
+  itself to an outside address with data in the URL. CSP no longer has a directive that blocks this. The shell
+  notices when the frame leaves its own URL, removes the frame and marks the dashboard, but only after that request
+  has gone out.
 - **WebRTC:** CSP's `connect-src` doesn't cover it, and no browser directive blocks it reliably today. A sandboxed
   frame could still try to send data through a WebRTC connection. Revisit when browsers support a `webrtc 'block'`
   directive.
+- Both limits matter for a scripted dashboard an agent saved on this computer after being steered, for example by a
+  poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote clients out of it.
 - A `file` dashboard's writes are trusted because the dashboard is released with PATTY. A change to the write
   allowlist goes through review like any route.
 
 ## Consequences
 
 - An `inline` dashboard can only see what the allowlisted reads return, and has no ordinary way to send it anywhere.
-  The proxy listener can then accept writes (ADR-040 §7).
+- Remote AI clients can't save scripted dashboards at all (§6). Their other writes open on the proxy listener once
+  ADR-040 §7's conditions are met.
 - Dashboard code changes shape (`patty.get(…)` and `patty.send(…)` instead of `fetch`). The guide, the bundled
   dashboards and the contract test (`test/unit/ui/api-contract.ts`) move together.
 - One message hop per request, which is negligible.

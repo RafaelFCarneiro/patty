@@ -80,7 +80,8 @@ just to read the guide would be confusing.
       - provider access only for the steps that need it;
       - the AI client's device limited by the network rule to PATTY's one port;
       - a read-only PATTY token for any AI client, created by the person in `/ui` on the main port. The proxy listener
-        refuses writes anyway until ADR-041 (sandboxed dashboards) ships (ADR-040 §7). After that, write access is
+        refuses writes anyway until ADR-040 §7's conditions hold (sandboxed dashboards, deletes bound to a preview, records
+        marked untrusted), and it never accepts a scripted dashboard (ADR-041 §6). After that, write access is
         offered only when the person asks for it.
    5. **Never offered:** a setup on the open internet (Tailscale Funnel, a public IP, a public URL), until ADR-033
       Phase 3 and a second login factor exist. If asked, the guide says why not.
@@ -115,7 +116,8 @@ just to read the guide would be confusing.
 3. **The marketplace:** the `patty-hosting` plugin with both skills, the "both MCP files or neither" rule, the
    per-plugin skill checks and the CLAUDE.md change.
 4. **The GCP target**, tried end to end on a fresh Google account.
-5. **ADR-041** (sandboxed dashboards) and its design, when write access for remote AI clients is wanted.
+5. **ADR-040 §8–9 and ADR-041** (sandboxed dashboards; scripted ones saved only on this computer), when write
+   access for remote AI clients is wanted.
 
 ## Implementation prompts
 

@@ -11,6 +11,8 @@ const AUTH_VARS = [
   'PATTY_TOKEN',
   'PUBLIC_URL',
   'TRUST_PROXY',
+  'PATTY_PROXY_PORT',
+  'PORT',
   'HOST',
   'PATTY_DB_KEY',
   'PATTY_DB_KEY_FILE',
@@ -102,7 +104,7 @@ describe('a reverse proxy in front makes the instance exposed even on a loopback
   it('rejects PATTY_AUTH=disabled with a PUBLIC_URL, naming the proxy case', () => {
     process.env['PATTY_AUTH'] = 'disabled';
     process.env['PUBLIC_URL'] = 'https://patty.example.com';
-    expect(() => loadConfig()).toThrow(/PUBLIC_URL or TRUST_PROXY/);
+    expect(() => loadConfig()).toThrow(/PUBLIC_URL, TRUST_PROXY or PATTY_PROXY_PORT/);
   });
 
   it('rejects PATTY_AUTH=disabled with TRUST_PROXY set', () => {
@@ -161,6 +163,54 @@ describe('TRUST_PROXY', () => {
   it.each(['1', '2', '10'])('refuses the hop count %s, which Fastify would treat as trusting nobody', (raw) => {
     process.env['TRUST_PROXY'] = raw;
     expect(() => loadConfig()).toThrow(HOP_COUNT_REFUSED_MESSAGE);
+  });
+});
+
+describe('PATTY_PROXY_PORT', () => {
+  const PUBLIC_URL = 'https://patty.tailnet.ts.net';
+  const PROXY_PORT = '51738';
+
+  it('leaves the proxy listener closed when unset, and the main port as before', () => {
+    const config = withEnv({ PUBLIC_URL, TRUST_PROXY: 'loopback' });
+    expect(config.PROXY_LISTENER).toBeUndefined();
+    expect(config.PUBLIC_URL).toBe(PUBLIC_URL);
+    expect(config.TRUST_PROXY).toBe('loopback');
+  });
+
+  it('gives PUBLIC_URL and TRUST_PROXY to the proxy listener only: the main port stays local', () => {
+    const config = withEnv({ PATTY_PROXY_PORT: PROXY_PORT, PUBLIC_URL, TRUST_PROXY: 'loopback' });
+    expect(config.PROXY_LISTENER).toEqual({ port: Number(PROXY_PORT), publicUrl: PUBLIC_URL, trustProxy: 'loopback' });
+    expect(config.PUBLIC_URL).toBeUndefined();
+    expect(config.TRUST_PROXY).toBeUndefined();
+  });
+
+  it('treats an empty value as unset', () => {
+    expect(withEnv({ PATTY_PROXY_PORT: '' }).PROXY_LISTENER).toBeUndefined();
+  });
+
+  it('refuses the main port', () => {
+    process.env['PORT'] = PROXY_PORT;
+    process.env['PATTY_PROXY_PORT'] = PROXY_PORT;
+    process.env['PUBLIC_URL'] = PUBLIC_URL;
+    expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT must differ from PORT/);
+  });
+
+  it('needs PUBLIC_URL, the address the proxy publishes', () => {
+    process.env['PATTY_PROXY_PORT'] = PROXY_PORT;
+    expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT needs PUBLIC_URL/);
+  });
+
+  it.each(['0', '65536', 'abc', '51738.5'])('refuses %s, which is not a TCP port', (port) => {
+    process.env['PATTY_PROXY_PORT'] = port;
+    process.env['PUBLIC_URL'] = PUBLIC_URL;
+    expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT/);
+  });
+
+  it('makes the instance exposed: PATTY_AUTH=disabled is refused', () => {
+    process.env['PATTY_PROXY_PORT'] = PROXY_PORT;
+    process.env['PUBLIC_URL'] = PUBLIC_URL;
+    process.env['PATTY_AUTH'] = 'disabled';
+    expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT/);
   });
 });
 

@@ -24,6 +24,7 @@ possible on a loopback bind:
 | `HOST` loopback (`127.0.0.1` default, `127.x.x.x`, `::1`, `localhost`), no `PUBLIC_URL`/`TRUST_PROXY` | **required** | required | allowed (explicit, loopback-only) |
 | `HOST` `0.0.0.0`, `::`, a LAN IP, any other name | **required** | required | **startup error** |
 | any `HOST`, with `PUBLIC_URL` or `TRUST_PROXY` set | **required** | required | **startup error** |
+| any `HOST`, with `PATTY_PROXY_PORT` set | **required** | required | **startup error** |
 
 - **`required`** — every route except the [public surface](#the-public-surface) needs a credential: a session on
   `/ui`, a session *or* an [access token](#personal-access-tokens) on `/api` and `/mcp`. The first time, the owner has no
@@ -42,7 +43,7 @@ possible on a loopback bind:
 - **`disabled` ignores `Authorization` headers entirely** — every request already acts as the owner with every scope,
   so there is nothing for a token to add (and no token pages or resource metadata are served).
 - **`disabled` is refused at startup whenever the instance is reachable by anyone else** — a non-loopback `HOST`, or
-  `PUBLIC_URL`/`TRUST_PROXY` set. A reverse proxy normally connects to a loopback bind, so `HOST=127.0.0.1` behind a
+  `PUBLIC_URL`/`TRUST_PROXY`/`PATTY_PROXY_PORT` set. A reverse proxy normally connects to a loopback bind, so `HOST=127.0.0.1` behind a
   proxy would otherwise leave the whole internet-facing site logged in as the owner.
 - **stdio signs in** under `required` ([below](#signing-in-claude-stdio)): the process is spawned by whichever program the
   user pointed at it, so until it holds a credential every tool call, resource read and prompt answers "not signed in".
@@ -59,8 +60,38 @@ possible on a loopback bind:
 | `PATTY_TOKEN` | A personal access token a stdio process signs in with, instead of the browser flow — for headless use and clients that should never prompt. See [`PATTY_TOKEN`](#patty_token). |
 | `PUBLIC_URL` | The external **origin** users type, e.g. `https://patty.example.com` — no path, no trailing slash. Optional. `https` turns on the cookie `Secure` flag; it is also the origin the [CSRF check](#csrf) expects. Phase 3 (OAuth) will require it. |
 | `TRUST_PROXY` | Passed to Fastify's `trustProxy`: `true`, or trusted addresses/CIDRs (`loopback,10.0.0.0/8`). A hop count (`1`, `2`…) is refused at startup — Fastify trusts nobody for one, since a client reaching PATTY directly could spoof `X-Forwarded-For`; `0` still means no proxy. Set it behind a reverse proxy so [login rate limiting](#brute-force-protection) sees each client's real IP instead of the proxy's: `loopback` for a proxy on the same machine, such as Tailscale Serve. |
+| `PATTY_PROXY_PORT` | Opens a second, loopback-only listener for a proxy on a private network (Tailscale Serve), serving MCP only. With it, `PUBLIC_URL` (required) and `TRUST_PROXY` describe that listener alone, and the main port stays local. See [The proxy listener](#the-proxy-listener). |
 
 Invalid combinations are rejected at startup with an actionable message.
+
+## The proxy listener
+
+`PATTY_PROXY_PORT` opens a second HTTP listener for a proxy on a private network, such as Tailscale Serve, to forward
+to. The main port keeps serving the person on this computer exactly as before.
+
+- **Loopback only.** It binds `127.0.0.1`, whatever `HOST` says. In a container that is the container's own loopback,
+  so the proxy must share the container's network.
+- **MCP only.** It serves `/mcp` and the [discovery documents](#protected-resource-metadata) (`/.well-known/*`).
+  Every other path, `/ui` login, setup, invitations and `/api` included, is a plain `404` there, before any
+  authentication. A client connects with a [personal access token](#personal-access-tokens) made on this computer.
+- **Its own settings.** `PUBLIC_URL` is required with it and names the address the proxy publishes;
+  `PUBLIC_URL` and `TRUST_PROXY` apply to this listener only. The main port ignores them: its cookie follows its own
+  plain `http` origin, so the local `/ui` login keeps working. Which listener a request reached decides whether it
+  came through the proxy, never a header.
+- **Read-only for now.** Every write tool called through it gets `403`
+  `{ "error": { "code": "proxy_writes_closed", "hint": "…" } }`, whatever the token's scope, until dashboards run
+  sandboxed, deletes are confirmed by their preview and financial records are marked as untrusted. The same token
+  still writes on this computer, through the main port or stdio.
+- **No owner, no listener.** While no owner login exists, it does not open, and PATTY logs one line saying to claim
+  the owner on the main port first and restart. The main port, the setup code and `/ui/setup` work as usual.
+- **A port it cannot bind stops PATTY.** A taken port stops the start with one line naming the port and
+  `PATTY_PROXY_PORT`; it never waits for the port like the main sidecar does. The same port as `PORT` is refused when
+  the settings are read.
+- **HTTP mode only.** It opens where `MCP_TRANSPORT=http` runs (Docker, a service). A stdio process that sees the
+  setting never opens it, so a client's MCP session is never stopped by it.
+
+Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
+the reverse-proxy setup of this guide.
 
 ## The owner, and how an existing database is claimed
 

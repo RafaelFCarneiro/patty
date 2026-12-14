@@ -2,15 +2,17 @@ import type { IncomingMessage } from 'node:http';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Tenancy } from '../../controllers/deps.js';
 import { instanceFactsOf } from '../../controllers/instance.js';
 import type { InstanceFacts } from '../../models/instance.js';
-import { hasScope, requiredMcpScope } from '../../logic/auth/scope.js';
+import type { Principal } from '../../models/auth/principal.js';
+import { hasScope, narrowToRead, requiredMcpScope } from '../../logic/auth/scope.js';
 import { MCP_PATH } from '../../models/auth/bearer.js';
 import { authErrors } from '../../models/auth/errors.js';
 import { READ_SCOPE } from '../../models/auth/scope.js';
 import { rejectWithChallenge } from '../http/bearer.js';
+import { replyError } from '../http/respond.js';
 import '../http/principal.js';
 import { authInfoOf } from './auth-info.js';
 import { authInfoGate } from './gate.js';
@@ -32,7 +34,32 @@ import { toolScopesOf } from './scopes.js';
 const instanceForInitialize = async (tenancy: Tenancy, body: unknown): Promise<InstanceFacts | undefined> =>
   [body].flat().some(isInitializeRequest) ? instanceFactsOf(tenancy) : undefined;
 
-export const registerMcpRoute = (app: FastifyInstance, tenancy: Tenancy, version: string, publicUrl?: string): void => {
+/** `readOnly`: the connection refuses every write tool whatever the caller's scopes; its tools see read scope only. */
+export type McpRouteOptions = { publicUrl?: string; readOnly?: boolean };
+
+type ToolScopes = ReturnType<typeof toolScopesOf>;
+
+const scopeCheck =
+  (toolScopes: ToolScopes, { publicUrl, readOnly }: McpRouteOptions) =>
+  async (req: FastifyRequest, reply: FastifyReply) => {
+    const required = requiredMcpScope(req.body, (name) => toolScopes.get(name));
+    const principal = req.principal;
+    if (!principal) return rejectWithChallenge(req, reply, publicUrl, authErrors.unauthenticated);
+    if (readOnly && required !== READ_SCOPE) return replyError(reply, authErrors.proxyWritesClosed);
+    if (hasScope(principal.scopes, required)) return undefined;
+    return rejectWithChallenge(req, reply, publicUrl, authErrors.insufficientScope(required));
+  };
+
+/** The principal the tools see: on a read-only connection, its scopes narrowed to reading. */
+const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
+  principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
+
+export const registerMcpRoute = (
+  app: FastifyInstance,
+  tenancy: Tenancy,
+  version: string,
+  options: McpRouteOptions = {},
+): void => {
   const scopeGuard = { gate: authInfoGate };
   // Built once, only to learn which scope each tool needs; the per-request server below is identical.
   const catalog = buildMcpServer(tenancy, version, scopeGuard);
@@ -42,13 +69,7 @@ export const registerMcpRoute = (app: FastifyInstance, tenancy: Tenancy, version
     MCP_PATH,
     {
       config: { scope: READ_SCOPE },
-      preHandler: async (req, reply) => {
-        const required = requiredMcpScope(req.body, (name) => toolScopes.get(name));
-        const principal = req.principal;
-        if (principal && hasScope(principal.scopes, required)) return undefined;
-        const error = principal ? authErrors.insufficientScope(required) : authErrors.unauthenticated;
-        return rejectWithChallenge(req, reply, publicUrl, error);
-      },
+      preHandler: scopeCheck(toolScopes, options),
     },
     async (req, reply) => {
       const server = buildMcpServer(tenancy, version, scopeGuard, await instanceForInitialize(tenancy, req.body));
@@ -57,7 +78,8 @@ export const registerMcpRoute = (app: FastifyInstance, tenancy: Tenancy, version
         enableJsonResponse: true,
       });
       // The SDK reads the caller's AuthInfo from `req.auth` and passes it to every tool as `extra.authInfo`.
-      if (req.principal) (req.raw as IncomingMessage & { auth?: AuthInfo }).auth = authInfoOf(req.principal);
+      const principal = toolPrincipal(req.principal, options.readOnly ?? false);
+      if (principal) (req.raw as IncomingMessage & { auth?: AuthInfo }).auth = authInfoOf(principal);
       reply.hijack();
       await server.connect(transport);
       await transport.handleRequest(req.raw, reply.raw, req.body);

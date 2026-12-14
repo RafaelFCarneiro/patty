@@ -1,13 +1,15 @@
 import { databaseAheadMessage, DatabaseAheadCode, type DatabaseAhead } from './database.js';
 import { demoNotReadyMessage, DemoNotReadyCode, type DemoNotReady } from './demo/core.js';
+import { proxyPortUnavailableMessage, ProxyPortUnavailableCode, type ProxyPortUnavailable } from './proxy-listener.js';
 
-export type StartupRefusal = DatabaseAhead | DemoNotReady;
+export type StartupRefusal = DatabaseAhead | DemoNotReady | ProxyPortUnavailable;
 
 type Messages = { [C in StartupRefusal['code']]: (refusal: Extract<StartupRefusal, { code: C }>) => string };
 
 const MESSAGES: Messages = {
   [DatabaseAheadCode.enum.database_ahead]: ({ version }) => databaseAheadMessage(version),
   [DemoNotReadyCode.enum.demo_not_ready]: demoNotReadyMessage,
+  [ProxyPortUnavailableCode.enum.proxy_port_unavailable]: proxyPortUnavailableMessage,
 };
 
 export const startupRefusalMessage = (refusal: StartupRefusal): string =>

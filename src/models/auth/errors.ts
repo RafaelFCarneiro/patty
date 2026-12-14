@@ -15,6 +15,7 @@ export type AuthError =
   | { code: 'insufficient_scope'; scope: Scope }
   | { code: 'unknown_token'; id: string }
   | { code: 'session_required' }
+  | { code: 'proxy_writes_closed'; hint: string }
   | { code: 'invalid_grant' }
   | { code: 'admin_required' }
   | { code: 'username_taken'; username: string }
@@ -45,6 +46,8 @@ export const authErrors = {
   insufficientScope: (scope: Scope) => ({ code: 'insufficient_scope', scope }) as const satisfies AuthError,
   // Token management is for a person at a browser, never for a bearer token.
   sessionRequired: { code: 'session_required' } satisfies AuthError,
+  // The proxy listener refuses every write for now, whatever the token's scope.
+  proxyWritesClosed: { code: 'proxy_writes_closed', hint: AUTH_MESSAGES.proxyWritesClosed } satisfies AuthError,
   unknownToken: (id: string): AuthError => ({ code: 'unknown_token', id }),
   // A `patty login` request has no "session" to tie a sign-in to.
   sessionDurationRefused: validation(['a sign-in requested by `patty login` cannot last "this session only"']),

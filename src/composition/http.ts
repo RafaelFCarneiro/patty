@@ -4,6 +4,8 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
 import { boot } from './boot.js';
+import { openProxyListener, type ProxyListener } from './proxy.js';
+import type { Runtime } from './runtime.js';
 import type { ChangeBus, ChangeRelay } from '@rfc0/effect-runner';
 import { startServingRelay } from './change-log.js';
 import { DASHBOARD_PATH, httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
@@ -82,7 +84,9 @@ export const registerHttpApp = (
   registerAuthHook(app, auth);
   registerDemoMarkerHook(app, surface);
   registerRoutes(app, { ...surface, version }, surface.changeBus.subscribe, auth);
-  registerMcpRoute(app, surface, version, auth.mode === AuthMode.enum.required ? auth.publicUrl : undefined);
+  registerMcpRoute(app, surface, version, {
+    publicUrl: auth.mode === AuthMode.enum.required ? auth.publicUrl : undefined,
+  });
 };
 
 export type HttpSidecar = { app: FastifyInstance; listening: boolean };
@@ -121,6 +125,29 @@ export const startHttpSidecar = async (
   }
 };
 
+type Running = { relay: ChangeRelay | null; proxy: ProxyListener };
+
+/** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
+ *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log
+ *  connection open. */
+const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, running: Running): (() => void) => {
+  let shuttingDown = false;
+  const stage = (work: () => Promise<unknown> | undefined): Promise<void> =>
+    Promise.resolve()
+      .then(work)
+      .then(() => undefined)
+      .catch((err: unknown) => app.log.error(err));
+  return (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    void stage(() => running.relay?.stop())
+      .then(() => stage(() => app.close()))
+      .then(() => stage(() => running.proxy?.app.close()))
+      .then(() => stage(() => runtime.changeLog.close()))
+      .finally(() => process.exit(0));
+  };
+};
+
 /**
  * The pure-HTTP start (`MCP_TRANSPORT=http`): Fastify with REST + streamable HTTP MCP. Unlike the sidecar, this is the
  * only surface running — a bind failure here is fatal by design (there is no stdio fallback to keep the process alive),
@@ -131,34 +158,19 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     const { runtime, prepared } = yield* boot(config);
     const app = buildHttpApp(runtime, version, { auth: prepared.auth, trustProxy: config.TRUST_PROXY });
 
-    // A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit.
-    let shuttingDown = false;
-    let relay: ChangeRelay | null = null;
-    const shutdown = (): void => {
-      if (shuttingDown) return;
-      shuttingDown = true;
-      // Each stage is logged when it fails and never skips the next: a relay that fails to stop must not leave the
-      // listening socket and the change-log connection open.
-      const stage = (work: () => Promise<unknown> | undefined): Promise<void> =>
-        Promise.resolve()
-          .then(work)
-          .then(() => undefined)
-          .catch((err: unknown) => app.log.error(err));
-      void stage(() => relay?.stop())
-        .then(() => stage(() => app.close()))
-        .then(() => stage(() => runtime.changeLog.close()))
-        .finally(() => process.exit(0));
-    };
+    const running: Running = { relay: null, proxy: null };
+    const shutdown = shutdownOf(app, runtime, running);
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
 
     await app.listen({ port: config.PORT, host: config.HOST });
-    relay = await startServingRelay(runtime);
+    running.relay = await startServingRelay(runtime);
     // config.PORT may be 0 (OS-assigned); read back the address actually bound for the banner.
     const boundPort = (app.server.address() as AddressInfo).port;
     const origin = httpOrigin(config.HOST, boundPort);
     // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
     console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
+    running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, origin);
     await prepared.issueAndAnnounceSetup(origin);
     return ok(undefined);
   });

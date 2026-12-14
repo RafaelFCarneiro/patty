@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { defaultScopeForMethod, hasScope, requiredMcpScope, scopeOfTool } from '../../../../src/logic/auth/scope.js';
+import {
+  defaultScopeForMethod,
+  hasScope,
+  narrowToRead,
+  requiredMcpScope,
+  scopeOfTool,
+} from '../../../../src/logic/auth/scope.js';
 import { Scope } from '../../../../src/models/auth/scope.js';
 
 const WRITE = Scope.enum['patty:write'];
@@ -17,6 +23,19 @@ describe('hasScope', () => {
 
   it('ignores scope strings it does not know', () => {
     expect(hasScope(['offline_access', 'admin'], READ)).toBe(false);
+  });
+});
+
+describe('narrowToRead', () => {
+  it('keeps reading for a caller who may read, and never writing', () => {
+    expect(narrowToRead([WRITE])).toEqual([READ]);
+    expect(narrowToRead([READ, WRITE])).toEqual([READ]);
+    expect(narrowToRead([READ])).toEqual([READ]);
+  });
+
+  it('grants nothing to a caller who may not read', () => {
+    expect(narrowToRead([])).toEqual([]);
+    expect(narrowToRead(['offline_access'])).toEqual([]);
   });
 });
 

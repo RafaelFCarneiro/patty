@@ -247,6 +247,7 @@ const APP_ERROR_CODES = {
   insufficient_scope: true,
   unknown_token: true,
   session_required: true,
+  proxy_writes_closed: true,
   invalid_grant: true,
   admin_required: true,
   username_taken: true,

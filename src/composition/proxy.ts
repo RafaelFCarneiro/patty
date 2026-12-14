@@ -1,0 +1,89 @@
+import type { AddressInfo } from 'node:net';
+import { err, ok, type Result } from 'neverthrow';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Config } from '../config.js';
+import { httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
+import { claimedOwnerOf } from '../controllers/auth/owner.js';
+import type { HttpAuth } from '../diplomat/http/context.js';
+import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
+import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
+import { registerMcpRoute } from '../diplomat/mcp/route.js';
+import { AuthMode } from '../models/auth/mode.js';
+import {
+  proxyClosedWithoutOwnerMessage,
+  proxyListenerBanner,
+  proxyListenerErrors,
+  type ProxyPortUnavailable,
+} from '../models/proxy-listener.js';
+import { isSecureOrigin } from './auth.js';
+import { httpLoggerOptions, type HttpSurface } from './http.js';
+
+type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
+export type ProxyListenerConfig = NonNullable<Config['PROXY_LISTENER']>;
+
+const NOT_FOUND = 404;
+
+/**
+ * The proxy listener's app: MCP and its discovery documents only, read-only, with the listener's own `PUBLIC_URL`
+ * and `TRUST_PROXY`. Login, setup, invite, `/ui` and `/api` stay on the main port, for the person's own computer.
+ */
+export const buildProxyApp = (
+  surface: HttpSurface,
+  version: string,
+  auth: RequiredAuth,
+  listener: ProxyListenerConfig,
+  logger = true,
+): FastifyInstance => {
+  const app = Fastify({
+    logger: httpLoggerOptions(logger),
+    trustProxy: listener.trustProxy,
+    forceCloseConnections: true,
+  });
+  // Registered ahead of the auth hook: a path this listener does not serve is a plain 404, never a login redirect
+  // or a challenge that would hint at the rest of the surface.
+  app.addHook('onRequest', async (req, reply) =>
+    req.routeOptions.url === undefined ? reply.code(NOT_FOUND).send() : undefined,
+  );
+  const proxyAuth: RequiredAuth = {
+    ...auth,
+    publicUrl: listener.publicUrl,
+    secureCookie: isSecureOrigin(listener.publicUrl),
+  };
+  registerAuthHook(app, proxyAuth);
+  registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
+  registerMcpRoute(app, surface, version, { publicUrl: listener.publicUrl, readOnly: true });
+  return app;
+};
+
+export type ProxyListener = { app: FastifyInstance } | null;
+
+/**
+ * Opens the proxy listener when one is configured, always on loopback. While no owner login exists it stays closed
+ * and says so; a port it cannot bind stops the server instead of waiting, unlike the main port.
+ */
+export const openProxyListener = async (
+  surface: HttpSurface,
+  version: string,
+  auth: HttpAuth,
+  config: Pick<Config, 'PROXY_LISTENER'>,
+  mainOrigin: string,
+): Promise<Result<ProxyListener, ProxyPortUnavailable>> => {
+  const listener = config.PROXY_LISTENER;
+  if (listener === undefined || auth.mode !== AuthMode.enum.required) return ok(null);
+  if ((await claimedOwnerOf(auth.deps)) === null) {
+    console.error(proxyClosedWithoutOwnerMessage(listener.port, mainOrigin));
+    return ok(null);
+  }
+  const app = buildProxyApp(surface, version, auth, listener);
+  try {
+    await app.listen({ port: listener.port, host: LOOPBACK_HOST });
+  } catch (e) {
+    await app.close();
+    return err(
+      proxyListenerErrors.portUnavailable(listener.port, isPortInUse(e) ? portInUseReason(listener.port) : String(e)),
+    );
+  }
+  const localOrigin = httpOrigin(LOOPBACK_HOST, (app.server.address() as AddressInfo).port);
+  console.error(proxyListenerBanner(localOrigin, listener.publicUrl));
+  return ok({ app });
+};
