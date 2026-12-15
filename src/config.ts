@@ -79,6 +79,11 @@ const PROXY_PORT_SAME_AS_PORT_MESSAGE = `${PROXY_PORT_ENV_VAR} must differ from 
 const PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE =
   `${PROXY_PORT_ENV_VAR} needs PUBLIC_URL, the address the proxy publishes ` +
   '(e.g. https://your-machine.your-tailnet.ts.net).';
+const PROXY_PORT_NEEDS_HTTPS_MESSAGE = `${PROXY_PORT_ENV_VAR} needs an https PUBLIC_URL: the proxy listener must not publish MCP over plain http.`;
+const HTTPS_PREFIX = 'https://';
+
+const isEncryptedOrLocal = (origin: string): boolean =>
+  origin.startsWith(HTTPS_PREFIX) || isLoopbackHost(new URL(origin).hostname);
 
 const Env = z
   .object({
@@ -148,6 +153,11 @@ const Env = z
     path: ['PUBLIC_URL'],
     error: PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE,
   })
+  .refine(
+    (env) =>
+      env[PROXY_PORT_ENV_VAR] === undefined || env.PUBLIC_URL === undefined || isEncryptedOrLocal(env.PUBLIC_URL),
+    { path: ['PUBLIC_URL'], error: PROXY_PORT_NEEDS_HTTPS_MESSAGE },
+  )
   .transform((env) => ({
     ...env,
     DB_PATH: env.DB_PATH ?? (env.PATTY_DEMO ? DEMO_DB_PATH : DEFAULT_DB_PATH),

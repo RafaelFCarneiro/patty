@@ -115,8 +115,8 @@ const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, r
     if (shuttingDown) return;
     shuttingDown = true;
     void stage(() => running.relay?.stop())
-      .then(() => stage(() => app.close()))
       .then(() => stage(() => running.proxy?.close()))
+      .then(() => stage(() => app.close()))
       .then(() => stage(() => runtime.changeLog.close()))
       .finally(() => process.exit(0));
   };

@@ -13,6 +13,7 @@ import {
   proxyClosedWithoutOwnerMessage,
   proxyListenerBanner,
   proxyListenerErrors,
+  proxyTrustUnsetMessage,
   type ProxyPortUnavailable,
 } from '../models/proxy-listener.js';
 import { isSecureOrigin } from './auth.js';
@@ -83,5 +84,6 @@ export const openProxyListener = async (
   }
   const localOrigin = httpOrigin(LOOPBACK_HOST, (app.server.address() as AddressInfo).port);
   console.error(proxyListenerBanner(localOrigin, listener.publicUrl));
+  if (listener.trustProxy === undefined) console.error(proxyTrustUnsetMessage(listener.port));
   return ok(app);
 };

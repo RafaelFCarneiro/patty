@@ -140,7 +140,7 @@ describe('runHttp — proxy listener lifecycle', () => {
     return app;
   };
 
-  it('on a signal closes the server, then the proxy listener, then the change log, then exits', async () => {
+  it('on a signal closes the proxy listener, then the server, then the change log, then exits', async () => {
     const { runtime } = booted(async () => void order.push('change-log'));
     mocks.startServingRelay.mockResolvedValue(null);
     const proxy = proxyApp(async () => void order.push('proxy'));
@@ -149,7 +149,7 @@ describe('runHttp — proxy listener lifecycle', () => {
     handlers.SIGTERM?.();
 
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(order).toEqual(['server', 'proxy', 'change-log']);
+    expect(order).toEqual(['proxy', 'server', 'change-log']);
     expect(proxy.close).toHaveBeenCalledOnce();
     expect(runtime.changeLog.close).toHaveBeenCalledOnce();
   });

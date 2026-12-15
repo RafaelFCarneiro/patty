@@ -202,6 +202,31 @@ describe('opening the proxy listener', () => {
     expect(logged.mock.calls.flat().join('\n')).toContain(`${PUBLIC_URL}/mcp`);
   });
 
+  it('warns once it opens without TRUST_PROXY, naming the value for a proxy on this machine', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const untrusted = { PROXY_LISTENER: { ...LISTENER, trustProxy: undefined } };
+    const listener = (
+      await openProxyListener(ctx.runtime, ctx.version, ctx.auth, untrusted, LOOPBACK_ORIGIN)
+    )._unsafeUnwrap();
+    if (listener === null) throw new Error('the proxy listener did not open');
+    opened.push(listener);
+    expect(logged.mock.calls.flat().join('\n')).toContain('TRUST_PROXY=loopback');
+  });
+
+  it('does not warn when TRUST_PROXY is set', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const listener = (
+      await openProxyListener(ctx.runtime, ctx.version, ctx.auth, config(0), LOOPBACK_ORIGIN)
+    )._unsafeUnwrap();
+    if (listener === null) throw new Error('the proxy listener did not open');
+    opened.push(listener);
+    expect(logged.mock.calls.flat().join('\n')).not.toContain('TRUST_PROXY is unset');
+  });
+
   it('refuses a port that is taken, naming the port and the setting', async () => {
     const ctx = await createApp();
     await claimOwner(ctx);

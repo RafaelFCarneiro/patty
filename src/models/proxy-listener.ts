@@ -38,3 +38,7 @@ export const proxyListenerBanner = (localOrigin: string, publicUrl: string | und
 export const proxyListenerHttpOnlyMessage = (port: number): string =>
   `${LOG_PREFIX} ${PROXY_PORT_ENV_VAR}=${port} is ignored here: the proxy listener opens only where ` +
   'MCP_TRANSPORT=http runs (Docker or a service), never beside a stdio session.';
+
+export const proxyTrustUnsetMessage = (port: number): string =>
+  `${LOG_PREFIX} TRUST_PROXY is unset for the proxy listener (${PROXY_PORT_ENV_VAR}=${port}): every client shares ` +
+  "the proxy's address. Set TRUST_PROXY=loopback for a proxy on this machine, such as Tailscale Serve.";

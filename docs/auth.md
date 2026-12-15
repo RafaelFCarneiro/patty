@@ -79,6 +79,10 @@ to. The main port keeps serving the person on this computer exactly as before.
   `PUBLIC_URL` and `TRUST_PROXY` apply to this listener only. The main port ignores them: its cookie follows its own
   plain `http` origin, so the local `/ui` login keeps working. Which listener a request reached decides whether it
   came through the proxy, never a header.
+- **https only.** A plain `http://` `PUBLIC_URL` is refused with the proxy port, unless it names a loopback host, so
+  the listener never publishes MCP unencrypted. Tailscale Serve terminates TLS.
+- **`TRUST_PROXY=loopback`.** Without it the listener opens but logs one line: every client would share the proxy's
+  address. `loopback` is the value for a proxy on the same machine, such as Tailscale Serve.
 - **Read-only for now.** Every write tool called through it gets `403`
   `{ "error": { "code": "proxy_writes_closed", "hint": "…" } }`, whatever the token's scope, until dashboards run
   sandboxed, deletes are confirmed by their preview and financial records are marked as untrusted. The same token

@@ -200,6 +200,17 @@ describe('PATTY_PROXY_PORT', () => {
     expect(() => loadConfig()).toThrow(/PATTY_PROXY_PORT needs PUBLIC_URL/);
   });
 
+  it('refuses a plain http PUBLIC_URL, which would publish MCP unencrypted', () => {
+    process.env['PATTY_PROXY_PORT'] = PROXY_PORT;
+    process.env['PUBLIC_URL'] = 'http://patty.tailnet.ts.net';
+    expect(() => loadConfig()).toThrow(/needs an https PUBLIC_URL/);
+  });
+
+  it('accepts a plain http PUBLIC_URL on loopback', () => {
+    const config = withEnv({ PATTY_PROXY_PORT: PROXY_PORT, PUBLIC_URL: 'http://127.0.0.1:8443' });
+    expect(config.PROXY_LISTENER?.publicUrl).toBe('http://127.0.0.1:8443');
+  });
+
   it.each(['0', '65536', 'abc', '51738.5'])('refuses %s, which is not a TCP port', (port) => {
     process.env['PATTY_PROXY_PORT'] = port;
     process.env['PUBLIC_URL'] = PUBLIC_URL;
