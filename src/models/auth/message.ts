@@ -29,6 +29,10 @@ export const AUTH_MESSAGES = {
   lastAdmin: 'That would leave the instance without an active administrator.',
   invalidInvite: 'That invite is not valid, has expired, or was already used. Ask an administrator for a new one.',
   userDisabled: 'That user is disabled. Enable them first.',
+  proxyWritesClosed:
+    'This connection through the private network is read-only for now: changes are made on the computer that ' +
+    `runs ${PRODUCT_NAME} until its dashboards run sandboxed, deletes are confirmed by their preview and financial ` +
+    'records are marked as untrusted.',
   prmNeedsOrigin:
     'This instance cannot say what its own origin is — set PUBLIC_URL to its external URL to publish its ' +
     'Protected Resource Metadata.',

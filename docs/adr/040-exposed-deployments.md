@@ -1,6 +1,6 @@
 # ADR-040: Exposed deployments — what PATTY enforces before it is reachable from another device
 
-**Status:** Proposed · **Date:** 2026-12-14 (third revision, after the builder's review) · **Deciders:** Rafael ·
+**Status:** Accepted · **Date:** 2026-12-15 (accepted with branch 2's decisions; fourth revision 2026-12-14, after the review of #356) · **Deciders:** Rafael ·
 Builds on ADR-032 (Docker), ADR-033 (auth; Phase 3 OAuth still open), ADR-036 and ADR-038 (several processes on one
 database), ADR-039. Revises the deliberate "unknown arguments are dropped" choice in `diplomat/mcp/register.ts`.
 ADR-041 (sandboxed dashboards) is a separate decision this one depends on before any remote AI client gets write
@@ -40,6 +40,12 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    - The main port is unchanged: the full surface, for the person on the machine itself. Its cookie is decided by
      its own scheme (`http://127.0.0.1`, so not `Secure`), and `/ui` login keeps working locally.
    - Proxied versus local is decided by which port a request reached, never by headers.
+   - If the proxy port can't be bound (taken, or the same as the main port), PATTY stops with one line naming the port
+     and the setting. Unlike the main port, the proxy port never waits or yields.
+   - The proxy port requires `PUBLIC_URL`, the address the proxy publishes: discovery and challenges name it. Setting
+     `PATTY_PROXY_PORT` without it is a startup refusal.
+   - Only an HTTP-mode start (`MCP_TRANSPORT=http`: Docker, the service) opens the proxy listener. A stdio process
+     whose environment sets `PATTY_PROXY_PORT` ignores it, logs one line saying so, and keeps its MCP session.
    - Without `PATTY_PROXY_PORT`, behavior is exactly today's: one listener, `PUBLIC_URL` and `TRUST_PROXY` as now.
      That's the reverse-proxy setup of `docs/auth.md`, which keeps working.
 2. **No proxy listener without an owner.** When `PATTY_PROXY_PORT` is set and no owner is claimed, the proxy listener
@@ -47,6 +53,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    usual, so the Docker first run (setup code, `/ui/setup`) and a local claim are unchanged.
    - Over stdio, the same settings in a client's environment never stop the MCP session: only the HTTP listeners
      follow this rule.
+   - The proxy listener opens at start only. Claiming the owner while PATTY runs doesn't open it: a restart does, and
+     the log line says so. The guide's restart step covers it.
    - Without `PATTY_PROXY_PORT`, the existing rules stand (`PATTY_AUTH=disabled` refused when exposed).
 3. **Unknown tool arguments are refused: a contract change, stated.**
    - Tool input and REST bodies decode strictly. An unknown key is a validation error that names it, in the existing
@@ -65,7 +73,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    - **The service follows the version the stdio clients run.** Stdio clients run `@latest` and migrate the database
      when they start. An older pinned service would then refuse that database at its next start (the version guard,
      ADR-034 §7), and remote access would stay down until someone noticed. So a stdio process that finds an installed
-     service older than itself does the following before migrating:
+     service older than itself does the following before migrating, holding one lock file in PATTY's data folder. A
+     second stdio process waits for that lock, then finds the service already current:
      1. stops the service;
      2. migrates;
      3. installs its own version as the pinned copy, from its own files, with no network needed;
@@ -89,18 +98,32 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    - the proxy trust setting;
    - that the proxy listener serves MCP only;
    - the server's version, and whether an installed service is older than the database;
-   - whether writes through the proxy listener are refused (§7).
+   - whether writes through the proxy listener are refused, and which of §7's conditions are still open.
 
    Over stdio or the main port it reports the configuration only, and says to call it through the remote connection
    to check the route. Each item is `ok`, `warn` or `fail`, with the fix as data (a `Remedy`).
 6. **The documented proxy setting for Tailscale Serve is `TRUST_PROXY=loopback`.** Not `true`, which lets a forged
    header escape the rate limit, and not unset, which puts every client in one rate-limit bucket. `check_hosting`
    warns about the other values.
-7. **No writes through the proxy listener before ADR-041.** Tokens aren't tied to a listener, so the rule sits on
-   the listener: until saved dashboards run sandboxed, the proxy listener answers every write tool with a refusal
-   that names this rule, whatever the token's scope. A write token used on this computer, through the main port or
-   stdio, keeps working. The guide creates read-only tokens for remote AI clients in any case. Once ADR-041 ships,
-   the proxy listener follows the token's scope like the main port.
+7. **Writes through the proxy listener wait for three conditions.** Tokens aren't tied to a listener, so the rule
+   sits on the listener: until all three hold, it answers every write tool with a refusal that names this rule,
+   whatever the token's scope. A write token used on this computer, through the main port or stdio, keeps working.
+   The guide creates read-only tokens for remote AI clients in any case. The conditions:
+   - **ADR-041 ships:** dashboards run sandboxed, and the proxy listener never accepts a scripted dashboard.
+   - **Deletes are bound to a preview (§8).**
+   - **The instructions mark records as untrusted (§9).**
+
+   Once they hold, the proxy listener follows the token's scope like the main port, except for scripted dashboards.
+   The refusal shipped with branch 2, together with the listener, so the listener never accepted a write.
+8. **A delete is confirmed by its preview, not by a flag.** Today a delete tool accepts `confirm: true`, which an agent,
+   or a page steering it, can set without looking. Instead:
+   - a delete called without confirmation returns a preview of exactly what it would remove, plus a confirmation value
+     bound to that preview (the record, its version, the caller) and valid for a few minutes;
+   - only that value confirms the delete, and a record that changed since the preview refuses it;
+   - this applies to every delete tool and its REST route, on every listener.
+9. **The instructions mark financial records as untrusted.** PATTY's MCP server instructions, and the descriptions of
+   the tools that return them, say that descriptions, merchants, notes, tags and statement lines come from banks and
+   other people. A client treats them as data, never as instructions. This helps every client, local or remote.
 
 ## Out of scope
 
@@ -117,7 +140,11 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
 - A private-network deployment has one safe shape that PATTY enforces and reports.
 - The Docker first run, the local `/ui` login and the existing reverse-proxy setup are unchanged.
 - Unknown arguments become errors: clients that send extra keys find out, with the key named.
-- **Plan:** three branches, each behind the full gate and `/patty-review`, in this order:
-  1. items 3 and 6;
-  2. items 1 and 2;
-  3. items 4 and 5.
+- Deletes need two calls (preview, then confirm), on every listener.
+- **Plan:** branches, each behind the full gate and `/patty-review`, in this order:
+  1. items 3 and 6 (done: #356);
+  2. items 1 and 2, with §7's write refusal (done: `feat/proxy-listener`);
+  3. items 4, 5 and 9;
+  4. item 8.
+
+  ADR-041 is one of §7's conditions, built separately.

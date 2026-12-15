@@ -9,6 +9,7 @@ import { DEFAULT_CRYPTO_RATE_STALE_HOURS, DEFAULT_FIAT_RATE_STALE_HOURS } from '
 import { DEFAULT_MANUAL_PRICE_STALE_DAYS, DEFAULT_PRICE_STALE_HOURS } from './models/investment/asset.js';
 import { EncryptionKey } from './models/encryption-key.js';
 import { Locale } from './models/locale.js';
+import { PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
 
 export const McpTransport = z.enum(['stdio', 'http']);
 
@@ -72,6 +73,18 @@ const TrustProxy = z
     return value;
   });
 
+const MIN_TCP_PORT = 1;
+const MAX_TCP_PORT = 65535;
+const PROXY_PORT_SAME_AS_PORT_MESSAGE = `${PROXY_PORT_ENV_VAR} must differ from PORT: the proxy listener is a second port, serving MCP only.`;
+const PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE =
+  `${PROXY_PORT_ENV_VAR} needs PUBLIC_URL, the address the proxy publishes ` +
+  '(e.g. https://your-machine.your-tailnet.ts.net).';
+const PROXY_PORT_NEEDS_HTTPS_MESSAGE = `${PROXY_PORT_ENV_VAR} needs an https PUBLIC_URL: the proxy listener must not publish MCP over plain http.`;
+const HTTPS_PREFIX = 'https://';
+
+const isEncryptedOrLocal = (origin: string): boolean =>
+  origin.startsWith(HTTPS_PREFIX) || isLoopbackHost(new URL(origin).hostname);
+
 const Env = z
   .object({
     // Unset: the demo's under PATTY_DEMO, so the demo never defaults to the real database.
@@ -103,6 +116,7 @@ const Env = z
     PUBLIC_URL: optionalEnv(PublicUrl),
     // Passed to Fastify so rate limiting sees the real client IP behind a reverse proxy.
     TRUST_PROXY: optionalEnv(TrustProxy),
+    [PROXY_PORT_ENV_VAR]: optionalEnv(z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT)),
     [DEMO_ENV_VAR]: z
       .string()
       .optional()
@@ -131,6 +145,19 @@ const Env = z
     path: [DEMO_ENV_VAR],
     error: `${DEMO_ENV_VAR} fixes the database key — do not also set PATTY_DB_KEY or PATTY_DB_KEY_FILE`,
   })
+  .refine((env) => env[PROXY_PORT_ENV_VAR] !== env.PORT, {
+    path: [PROXY_PORT_ENV_VAR],
+    error: PROXY_PORT_SAME_AS_PORT_MESSAGE,
+  })
+  .refine((env) => env[PROXY_PORT_ENV_VAR] === undefined || env.PUBLIC_URL !== undefined, {
+    path: ['PUBLIC_URL'],
+    error: PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE,
+  })
+  .refine(
+    (env) =>
+      env[PROXY_PORT_ENV_VAR] === undefined || env.PUBLIC_URL === undefined || isEncryptedOrLocal(env.PUBLIC_URL),
+    { path: ['PUBLIC_URL'], error: PROXY_PORT_NEEDS_HTTPS_MESSAGE },
+  )
   .transform((env) => ({
     ...env,
     DB_PATH: env.DB_PATH ?? (env.PATTY_DEMO ? DEMO_DB_PATH : DEFAULT_DB_PATH),
@@ -145,7 +172,17 @@ const Env = z
       'PATTY_AUTH=disabled is only allowed on a loopback HOST (127.0.0.0/8, ::1, localhost) with no PUBLIC_URL ' +
       'or TRUST_PROXY — the API would be unauthenticated to everyone who can reach it (directly or through a ' +
       'reverse proxy). Remove PATTY_AUTH (it defaults to required) or drop the exposure.',
-  });
+  })
+  .transform(({ [PROXY_PORT_ENV_VAR]: proxyPort, ...env }) =>
+    proxyPort === undefined
+      ? { ...env, PROXY_LISTENER: undefined }
+      : {
+          ...env,
+          PUBLIC_URL: undefined,
+          TRUST_PROXY: undefined,
+          PROXY_LISTENER: { port: proxyPort, publicUrl: env.PUBLIC_URL, trustProxy: env.TRUST_PROXY },
+        },
+  );
 
 export type Config = z.infer<typeof Env>;
 

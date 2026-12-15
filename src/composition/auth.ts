@@ -75,7 +75,7 @@ export const createAuthDeps = async (db: Db): Promise<AuthDeps> => {
   };
 };
 
-const isSecureOrigin = (publicUrl: string | undefined): boolean => publicUrl?.startsWith('https://') ?? false;
+export const isSecureOrigin = (publicUrl: string | undefined): boolean => publicUrl?.startsWith('https://') ?? false;
 
 /** What auth needs of the config — including what a sign-in needs to serve its temporary page on this database. */
 export type AuthConfig = Pick<

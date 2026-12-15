@@ -33,7 +33,9 @@ The split is pinned by a unit test (`test/unit/diplomat/mcp/scopes.test.ts`), so
 **Whose data a tool sees.** Every tool, resource and prompt acts as the authenticated user: it reads only that user's own rows plus the shared defaults, and writes only that user's rows. Another user's id or name is reported exactly as one that does not exist (`unknown_*`, or `{ deleted: false }` for the idempotent deletes) — never "forbidden" — and the candidate lists in not-found/ambiguous errors name only your own rows and the defaults. The **shared defaults** — the seeded categories, the bundled dashboards — are the same for everyone and **read-only**: `delete_category`, `delete_sub_category`'s targets, `delete_dashboard` and `rename_dashboard` on one answer a `validation` error with one message. Names and idempotency keys are unique **per user**, so two users may each have an account called "Checking", and the same statement imports for each of them. `set_exchange_rate(s)` writes shared market data.
 
 Error codes added by token authentication (HTTP only, not tool results): `invalid_token` (`401`), `insufficient_scope`
-(`403`, carries the `scope` needed). Inside a tool call a scope failure (defence in depth) comes back as a tool error
+(`403`, carries the `scope` needed), and `proxy_writes_closed` (`403`, with a `hint`): a write tool called through the
+[proxy listener](auth.md#the-proxy-listener), which is read-only for now whatever the token's scope. The refusal
+is an HTTP `403` before the tool runs, never a tool result; read tools work there as usual. Inside a tool call a scope failure (defence in depth) comes back as a tool error
 `{ "error": { "code": "insufficient_scope", "scope": "patty:write" } }`.
 
 ## Transaction write basics
