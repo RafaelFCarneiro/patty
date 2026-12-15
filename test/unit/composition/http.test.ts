@@ -1,12 +1,13 @@
 import { Server } from 'node:net';
-import { okAsync } from 'neverthrow';
+import { ok, okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../../../src/config.js';
 
-const mocks = vi.hoisted(() => ({ boot: vi.fn(), startServingRelay: vi.fn() }));
+const mocks = vi.hoisted(() => ({ boot: vi.fn(), startServingRelay: vi.fn(), openProxyListener: vi.fn() }));
 
 vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
+vi.mock('../../../src/composition/proxy.js', () => ({ openProxyListener: mocks.openProxyListener }));
 // Routes, hooks and the MCP route are the edges' business; this suite is about the process lifecycle around them.
 vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: vi.fn() }));
 vi.mock('../../../src/diplomat/http/hooks/demo-marker.js', () => ({ registerDemoMarkerHook: vi.fn() }));
@@ -51,6 +52,7 @@ beforeEach(() => {
   });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  mocks.openProxyListener.mockResolvedValue(ok(null));
 });
 
 afterEach(() => {
@@ -127,6 +129,41 @@ describe('runHttp — change relay lifecycle (ADR-036)', () => {
     handlers.SIGTERM?.();
 
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(runtime.changeLog.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('runHttp — proxy listener lifecycle', () => {
+  const proxyApp = (close: () => Promise<void>) => {
+    const app = { close: vi.fn(close) };
+    mocks.openProxyListener.mockResolvedValue(ok(app));
+    return app;
+  };
+
+  it('on a signal closes the server, then the proxy listener, then the change log, then exits', async () => {
+    const { runtime } = booted(async () => void order.push('change-log'));
+    mocks.startServingRelay.mockResolvedValue(null);
+    const proxy = proxyApp(async () => void order.push('proxy'));
+    await runHttp(CONFIG);
+
+    handlers.SIGTERM?.();
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(order).toEqual(['server', 'proxy', 'change-log']);
+    expect(proxy.close).toHaveBeenCalledOnce();
+    expect(runtime.changeLog.close).toHaveBeenCalledOnce();
+  });
+
+  it('still closes the change log and exits when the proxy listener fails to close', async () => {
+    const { runtime } = booted(async () => void order.push('change-log'));
+    mocks.startServingRelay.mockResolvedValue(null);
+    proxyApp(async () => Promise.reject(new Error('proxy would not close')));
+    await runHttp(CONFIG);
+
+    handlers.SIGTERM?.();
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(order).toEqual(['server', 'change-log']);
     expect(runtime.changeLog.close).toHaveBeenCalledOnce();
   });
 });
