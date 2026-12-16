@@ -45,7 +45,7 @@ Las vistas integradas son solo el comienzo. PATTY trae una **skill `patty-dashbo
 
 *Un dashboard personalizado creado exactamente así sobre los datos de la demo: el agente etiquetó los movimientos del viaje a Oaxaca y creó esta vista. El mismo truco funciona para el presupuesto de una boda, un negocio paralelo, una remodelación — lo que merezca su propia pantalla.*
 
-Por debajo, un dashboard personalizado es un pequeño fragmento HTML que tu IA escribe con la herramienta `save_dashboard`, guiada por la skill y por una guía de diseño integrada. Nunca contiene tus datos — busca todo en vivo en la API local de PATTY cada vez que se abre, así que siempre está actualizado y es seguro de compartir. (Correr dashboards personalizados en un frame aislado/sandbox está diseñado en el [ADR-041](docs/adr/041-sandboxed-dashboards.md) y en el roadmap; hasta entonces, trata un dashboard personalizado como código de tu propio agente — porque lo es.)
+Por debajo, un dashboard personalizado es un pequeño fragmento HTML que tu IA escribe con la herramienta `save_dashboard`, guiada por la skill y por una guía de diseño integrada. Nunca contiene tus datos — busca todo en vivo en la API local de PATTY cada vez que se abre, así que siempre está actualizado. (Correr dashboards personalizados en un frame aislado/sandbox está diseñado en el [ADR-041](docs/adr/041-sandboxed-dashboards.md) y en el roadmap; hasta entonces, trata un dashboard personalizado como código de tu propio agente — porque lo es.)
 
 ## Tus datos siguen siendo tuyos
 

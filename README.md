@@ -45,7 +45,7 @@ The built-in views are just the start. PATTY ships a **`patty-dashboard` skill**
 
 *A custom dashboard built exactly that way on the demo data: the agent tagged the trip's entries and created this view. The same trick works for a wedding budget, a side business, a renovation — whatever deserves its own screen.*
 
-Under the hood, a custom dashboard is a small HTML fragment your AI authors through the `save_dashboard` tool, guided by the skill and a built-in design guide. It never contains your data — it fetches it live from PATTY's local API every time it opens, so it's always current and safe to share. (Sandboxing custom dashboards in an isolated frame is designed in [ADR-041](docs/adr/041-sandboxed-dashboards.md) and on the roadmap; until then, treat a custom dashboard like code from your own agent — because it is.)
+Under the hood, a custom dashboard is a small HTML fragment your AI authors through the `save_dashboard` tool, guided by the skill and a built-in design guide. It never contains your data — it fetches it live from PATTY's local API every time it opens, so it's always current. (Sandboxing custom dashboards in an isolated frame is designed in [ADR-041](docs/adr/041-sandboxed-dashboards.md) and on the roadmap; until then, treat a custom dashboard like code from your own agent — because it is.)
 
 ## Your data stays yours
 
