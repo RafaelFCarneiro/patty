@@ -178,14 +178,15 @@ const deleteInvestmentEventTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete investment event',
-    description:
+    description: withUntrustedRecords(
       `Delete an event by id, of any type; the position is recomputed (an opening's disappears from ` +
-      `${T.get_portfolio}), and a deletion that leaves a later sell short is refused, with the date and the ` +
-      'shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the ' +
-      "account's LAST investment event gives back, in the same write, the cash it held before its holdings " +
-      '(`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or ' +
-      'sell takes its cash leg with it. Adjust the cash afterwards with ' +
-      `${T.update_account} if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).`,
+        `${T.get_portfolio}), and a deletion that leaves a later sell short is refused, with the date and the ` +
+        'shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the ' +
+        "account's LAST investment event gives back, in the same write, the cash it held before its holdings " +
+        '(`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or ' +
+        'sell takes its cash leg with it. Adjust the cash afterwards with ' +
+        `${T.update_account} if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).`,
+    ),
     inputSchema: DeleteInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

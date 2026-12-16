@@ -41,19 +41,43 @@ describe('assess', () => {
   });
 
   describe('auth', () => {
-    it('fails when sign-in is off, naming the fix', () => {
-      const check = itemOf(assess(facts({ setup: { authRequired: false, proxy: PROXY } })), HostingItem.enum.auth);
+    it.each([
+      ['with a proxy listener', { authRequired: false, proxy: PROXY }],
+      ['without one', { authRequired: false }],
+    ])('fails when sign-in is off %s, saying hosting needs it on', (_case, setup) => {
+      const check = itemOf(assess(facts({ setup })), HostingItem.enum.auth);
       expect(check).toEqual({
         item: HostingItem.enum.auth,
         status: HostingStatus.enum.fail,
         message: MESSAGES.authDisabled,
         remedy: HostingRemedy.enum.require_auth,
       });
+      expect(check.message).toContain('Hosting needs it on');
+      expect(check.message).toContain('act as its owner');
     });
 
-    it('fails when no owner login exists', () => {
+    it('with no owner and a proxy listener, says where to create it, to restart in http mode, and why', () => {
       const check = itemOf(assess(facts({ ownerClaimed: false })), HostingItem.enum.auth);
-      expect(check).toMatchObject({ status: HostingStatus.enum.fail, remedy: HostingRemedy.enum.claim_owner });
+      expect(check).toEqual({
+        item: HostingItem.enum.auth,
+        status: HostingStatus.enum.fail,
+        message: MESSAGES.ownerMissingWithProxy,
+        remedy: HostingRemedy.enum.claim_owner,
+      });
+      expect(check.message).toContain('/ui on the main port');
+      expect(check.message).toContain('then restart PATTY in http mode');
+      expect(check.message).toContain('proxy listener stays closed');
+    });
+
+    it('with no owner and no proxy listener, says where to create it, with no restart and no listener', () => {
+      const check = itemOf(
+        assess(facts({ ownerClaimed: false, setup: { authRequired: true } })),
+        HostingItem.enum.auth,
+      );
+      expect(check).toMatchObject({ message: MESSAGES.ownerMissing, remedy: HostingRemedy.enum.claim_owner });
+      expect(check.message).toContain('/ui on the main port');
+      expect(check.message).not.toContain('restart');
+      expect(check.message).not.toContain('proxy listener');
     });
   });
 

@@ -29,7 +29,7 @@ const createTagTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Create tag',
-    description: createTagDescription,
+    description: withUntrustedRecords(createTagDescription),
     inputSchema: CreateTagSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -43,7 +43,9 @@ const deleteTagTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete tag',
-    description: 'Delete a tag by id. Removes the tag and all its associations with transactions.',
+    description: withUntrustedRecords(
+      'Delete a tag by id. Removes the tag and all its associations with transactions.',
+    ),
     inputSchema: { id: z.string().min(1) },
   },
   handle: async (args, { deps, runEffects }) => {

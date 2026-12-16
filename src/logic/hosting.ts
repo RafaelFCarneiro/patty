@@ -13,17 +13,23 @@ import {
   WriteCondition,
 } from '../models/hosting.js';
 import { hostnameOfHostHeader, isLoopbackHost } from '../common/net.js';
+import { AUTH_ENV_VAR } from '../models/auth/mode.js';
+import { UI_ROOT_PATH } from '../models/auth/origin.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
 
 const ASK_REMOTE = 'Ask again through the remote connection to check';
 const ASK_REMOTE_IF_OPEN = `${ASK_REMOTE} that it is open.`;
 
+const NO_OWNER = 'No owner login exists yet';
+const CREATE_OWNER = `Create it on ${PRODUCT_NAME}'s sign-in page on this computer (${UI_ROOT_PATH} on the main port)`;
+
 export const MESSAGES = {
   authDisabled:
-    'Sign-in is off (PATTY_AUTH=disabled): anyone who reaches this instance acts as its owner. Remove PATTY_AUTH.',
-  ownerMissing:
-    'No owner login exists yet, so the proxy listener stays closed. Create it on this computer, then restart.',
+    `Sign-in is off (${AUTH_ENV_VAR}=disabled). Hosting needs it on: anything that reaches this instance from ` +
+    `another device would act as its owner. Remove ${AUTH_ENV_VAR}.`,
+  ownerMissing: `${NO_OWNER}. ${CREATE_OWNER}.`,
+  ownerMissingWithProxy: `${NO_OWNER}, so the proxy listener stays closed. ${CREATE_OWNER}, then restart ${PRODUCT_NAME} in http mode.`,
   authOk: 'Sign-in is required and the owner login exists.',
   noProxy:
     `No proxy listener is configured (${PROXY_PORT_ENV_VAR}). A proxy in front of the main port would reach all of ` +
@@ -65,7 +71,10 @@ const fail = (item: HostingItem, message: string, remedy: HostingRemedy): Hostin
 const authCheck = ({ setup, ownerClaimed }: HostingFacts): HostingCheck => {
   const item = HostingItem.enum.auth;
   if (!setup.authRequired) return fail(item, MESSAGES.authDisabled, Remedy.enum.require_auth);
-  if (!ownerClaimed) return fail(item, MESSAGES.ownerMissing, Remedy.enum.claim_owner);
+  if (!ownerClaimed) {
+    const message = setup.proxy === undefined ? MESSAGES.ownerMissing : MESSAGES.ownerMissingWithProxy;
+    return fail(item, message, Remedy.enum.claim_owner);
+  }
   return ok(item, MESSAGES.authOk);
 };
 
