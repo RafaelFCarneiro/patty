@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { ToolName } from '../../../src/diplomat/mcp/tool-name.js';
+import { toolDefinitions } from '../../../src/diplomat/mcp/tools/index.js';
 import { MCP_PRM_PATH } from '../../../src/models/auth/bearer.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
@@ -417,7 +417,7 @@ describe('MCP scopes over HTTP', () => {
     const writing = await connect(writer.token);
     const created = await writing.callTool({ name: 'create_account', arguments: ACCOUNT });
     expect(created.isError).toBeFalsy();
-    expect((await writing.listTools()).tools).toHaveLength(ToolName.options.length);
+    expect((await writing.listTools()).tools).toHaveLength(toolDefinitions.length);
     await writing.close();
 
     const reading = await connect(reader.token);
