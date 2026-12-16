@@ -1,5 +1,7 @@
 # PATTY — Personal Agent Tracking for Treasure and Yield
 
+![PATTY — Habla con tu dinero](docs/assets/banner-es.png)
+
 [English](README.md) | [Português](README.pt-BR.md) | **Español**
 
 **Habla con tu dinero.** PATTY es un gestor de finanzas personales cuya interfaz principal es una conversación: conéctalo a tu asistente de IA (Claude, Copilot, Codex…) mediante el [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), un protocolo abierto, y simplemente pregunta — *"¿cuánto gasté en restaurantes el mes pasado?"*, *"¿estoy dentro del presupuesto?"*, *"¿qué sigue pendiente este mes?"* — en español, inglés o portugués.
