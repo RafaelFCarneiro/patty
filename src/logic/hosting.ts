@@ -40,8 +40,9 @@ export const MESSAGES = {
     `The proxy listener is configured on port ${port}, but a stdio process never opens it; a process serving HTTP ` +
     `does. ${ASK_REMOTE_IF_OPEN}`,
   surfaceFromMain: (port: number) =>
-    `The proxy listener is configured on port ${port}. It opens at start only once the owner login exists, so a ` +
-    `claim made after start needs a restart. ${ASK_REMOTE_IF_OPEN}`,
+    `The proxy listener is configured on port ${port}. Only PATTY started in http mode opens it, never a stdio ` +
+    'process or its sidecar, and only at start once the owner login exists: a claim made after start needs a ' +
+    `restart in http mode. ${ASK_REMOTE_IF_OPEN}`,
   arrivedThrough: (publicUrl: string) => `This request arrived through PUBLIC_URL (${publicUrl}).`,
   arrivedAs: (seen: string, publicUrl: string) =>
     `This request arrived as ${seen}, but PUBLIC_URL is ${publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,

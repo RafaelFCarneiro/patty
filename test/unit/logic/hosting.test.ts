@@ -190,6 +190,7 @@ describe('assess', () => {
     ])('over %s reports the listener configured but unverified, never serving', (via, message) => {
       expect(message).toContain('Ask again through the remote connection');
       expect(message).not.toContain('serves MCP');
+      expect(message).toContain('stdio');
       expect(itemOf(assess(facts({ connection: { via } })), HostingItem.enum.proxy_surface)).toEqual({
         item: HostingItem.enum.proxy_surface,
         status: HostingStatus.enum.warn,
