@@ -45,7 +45,7 @@ As visões embutidas são só o começo. O PATTY traz uma **skill `patty-dashboa
 
 *Um dashboard customizado criado exatamente assim sobre os dados do demo: o agente tagueou os lançamentos da viagem e criou esta visão. O mesmo truque funciona para o orçamento de um casamento, um negócio paralelo, uma reforma — o que merecer a própria tela.*
 
-Por baixo dos panos, um dashboard customizado é um pequeno fragmento HTML que a sua IA escreve pela ferramenta `save_dashboard`, guiada pela skill e por um guia de design embutido. Ele nunca contém os seus dados — busca tudo ao vivo na API local do PATTY cada vez que abre, então está sempre atual. (Rodar dashboards customizados num frame isolado/sandbox está desenhado no [ADR-041](docs/adr/041-sandboxed-dashboards.md) e no roadmap; até lá, trate um dashboard customizado como código do seu próprio agente — porque é.)
+Por baixo dos panos, um dashboard customizado é um pequeno fragmento HTML que a sua IA escreve pela ferramenta `save_dashboard`, guiada pela skill e por um guia de design embutido. Ele nunca contém os seus dados — busca tudo ao vivo na API local do PATTY cada vez que abre, então está sempre atual.
 
 ## Seus dados continuam seus
 
