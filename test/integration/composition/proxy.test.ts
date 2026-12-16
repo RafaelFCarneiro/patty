@@ -1,7 +1,11 @@
 import { createServer, type AddressInfo, type Server } from 'node:net';
-import type { FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildProxyApp, openProxyListener, type ProxyListenerConfig } from '../../../src/composition/proxy.js';
+import { registerAuthHook } from '../../../src/diplomat/http/hooks/auth.js';
+import { registerMcpRoute } from '../../../src/diplomat/mcp/route.js';
+import { MESSAGES } from '../../../src/logic/hosting.js';
+import { HostingVia } from '../../../src/models/hosting.js';
 import { MCP_PRM_PATH, PRM_WELL_KNOWN_PATH } from '../../../src/models/auth/bearer.js';
 import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
@@ -177,7 +181,11 @@ describe('the proxy listener is read-only while its write conditions are open', 
 });
 
 describe('check_hosting through the proxy listener', () => {
-  type Report = { via: string; checks: { item: string; status: string }[]; openWriteConditions: string[] };
+  type Report = {
+    via: string;
+    checks: { item: string; status: string; message: string }[];
+    openWriteConditions: string[];
+  };
   const hostingOver = async (base: string, token: string, headers: Record<string, string> = {}): Promise<Report> => {
     const res = await fetch(`${base}/mcp`, {
       method: 'POST',
@@ -200,9 +208,37 @@ describe('check_hosting through the proxy listener', () => {
     expect(report.openWriteConditions).toEqual(['dashboards_sandboxed', 'deletes_bound_to_preview']);
   });
 
-  it('warns when the request did not arrive through PUBLIC_URL', async () => {
+  it('warns when the proxy forwarded another host than PUBLIC_URL', async () => {
     const { base, token } = await ownerWithToken('read');
-    expect(statusOf(await hostingOver(base, token), 'public_url')).toBe('warn');
+    const report = await hostingOver(base, token, { 'x-forwarded-host': 'other.example' });
+    expect(statusOf(report, 'public_url')).toBe('warn');
+  });
+
+  it('is ok when the proxy forwarded no host, so the request names only the loopback listener', async () => {
+    const { base, token } = await ownerWithToken('read');
+    // `base` is the listener's own 127.0.0.1 address, which is what a proxy that forwards no Host leaves behind.
+    const check = (await hostingOver(base, token)).checks.find(({ item }) => item === 'public_url');
+    expect(check).toMatchObject({ status: 'ok', message: MESSAGES.arrivalUnknown('127.0.0.1', PUBLIC_URL) });
+  });
+
+  it('reports a proxy route as the proxy even when it accepts writes, and runs the arrival check', async () => {
+    const { ctx, token } = await ownerWithToken('write');
+    const app = Fastify({ logger: false, trustProxy: LISTENER.trustProxy });
+    opened.push(app);
+    registerAuthHook(app, requiredAuthOf(ctx));
+    registerMcpRoute(app, ctx.runtime, ctx.version, {
+      publicUrl: PUBLIC_URL,
+      via: HostingVia.enum.proxy,
+      readOnly: false,
+      hosting: { authRequired: true, proxy: LISTENER },
+    });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const report = await hostingOver(base, token, { 'x-forwarded-host': 'other.example' });
+    expect(report.via).toBe('proxy');
+    expect(statusOf(report, 'public_url')).toBe('warn');
+    const listed = await postMcp(base, token, { jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
+    expect(listed.text).toContain('"create_account"');
   });
 
   it('answers on the main port over MCP as the main port, which still lists write tools', async () => {

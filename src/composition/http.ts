@@ -6,7 +6,7 @@ import type { Config } from '../config.js';
 import { boot } from './boot.js';
 import { openProxyListener } from './proxy.js';
 import { hostingSetupOf } from './hosting.js';
-import { LOCAL_HOSTING_SETUP, type HostingSetup } from '../models/hosting.js';
+import { HostingVia, LOCAL_HOSTING_SETUP, type HostingSetup } from '../models/hosting.js';
 import { httpLoggerOptions, type HttpSurface } from './http-surface.js';
 import type { Runtime } from './runtime.js';
 import type { ChangeRelay } from '@rfc0/effect-runner';
@@ -64,6 +64,7 @@ export const registerHttpApp = (
   registerRoutes(app, { ...surface, version, hosting }, surface.changeBus.subscribe, auth);
   registerMcpRoute(app, surface, version, {
     publicUrl: auth.mode === AuthMode.enum.required ? auth.publicUrl : undefined,
+    via: HostingVia.enum.main,
     hosting,
   });
 };

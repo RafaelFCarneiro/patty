@@ -35,8 +35,11 @@ import { toolScopesOf } from './scopes.js';
 const instanceForInitialize = async (tenancy: Tenancy, body: unknown): Promise<InstanceFacts | undefined> =>
   [body].flat().some(isInitializeRequest) ? instanceFactsOf(tenancy) : undefined;
 
+/** The listeners that serve this route; stdio has its own transport. */
+type HttpVia = typeof HostingVia.enum.main | typeof HostingVia.enum.proxy;
+
 /** `readOnly`: the connection refuses every write tool whatever the caller's scopes; its tools see read scope only. */
-export type McpRouteOptions = { publicUrl?: string; readOnly?: boolean; hosting?: HostingSetup };
+export type McpRouteOptions = { publicUrl?: string; via: HttpVia; readOnly?: boolean; hosting?: HostingSetup };
 
 type ToolScopes = ReturnType<typeof toolScopesOf>;
 
@@ -54,14 +57,9 @@ const scopeCheck =
 const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
   principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
 
-const originOf = (url: string): string | undefined => (URL.canParse(url) ? new URL(url).origin : undefined);
-
-/** The proxy listener is read-only and names the origin the request arrived through; the main port is local. */
-const hostingOf = (req: FastifyRequest, { readOnly = false, hosting = LOCAL_HOSTING_SETUP }: McpRouteOptions) => ({
+const hostingOf = (req: FastifyRequest, { via, readOnly = false, hosting = LOCAL_HOSTING_SETUP }: McpRouteOptions) => ({
   setup: hosting,
-  connection: readOnly
-    ? { via: HostingVia.enum.proxy, requestOrigin: originOf(`${req.protocol}://${req.host}`) }
-    : MAIN_CONNECTION,
+  connection: via === HostingVia.enum.proxy ? { via, requestHost: req.host } : MAIN_CONNECTION,
   readOnly,
 });
 
@@ -69,7 +67,7 @@ export const registerMcpRoute = (
   app: FastifyInstance,
   tenancy: Tenancy,
   version: string,
-  options: McpRouteOptions = {},
+  options: McpRouteOptions,
 ): void => {
   const scopeGuard = { gate: authInfoGate };
   // Built once, only to learn which scope each tool needs; the per-request server below is identical.

@@ -726,7 +726,7 @@ No input. Checks how this instance is reached from other devices. Returns
   | `item` | `ok` when | otherwise (`remedy`) |
   |---|---|---|
   | `auth` | sign-in is required and the owner login exists | `fail`: `require_auth`, or `claim_owner` |
-  | `public_url` | through the proxy, the request arrived through `PUBLIC_URL` | `warn`: `set_public_url`; on this computer `check_through_remote`; with no proxy listener `set_proxy_port` |
+  | `public_url` | through the proxy, the request's host is `PUBLIC_URL`'s (hostnames compared), or the proxy forwarded no host so the request names only the loopback listener | `warn`: `set_public_url`; on this computer `check_through_remote`; with no proxy listener `set_proxy_port` |
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
   | `proxy_surface` | the proxy listener serves MCP and its discovery documents only | `warn`: `set_proxy_port` when there is none |
   | `version` | always: the server's version | — |

@@ -98,8 +98,9 @@ to. The main port keeps serving the person on this computer exactly as before.
   and `TRUST_PROXY` off its sidecar.
 
 `check_hosting` (and `GET /api/hosting` on this computer) reports each of these as `ok`, `warn` or `fail` with
-its fix; called through the remote connection, it also checks that the request arrived through `PUBLIC_URL`
-(`docs/mcp-tools.md` § check_hosting).
+its fix; called through the remote connection, it also checks that the request's host is `PUBLIC_URL`'s. A proxy
+that forwards no host (the request names only `127.0.0.1`) is reported `ok`, saying the address couldn't be
+compared (`docs/mcp-tools.md` § check_hosting).
 
 Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
 the reverse-proxy setup of this guide.

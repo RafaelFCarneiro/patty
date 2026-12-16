@@ -15,7 +15,7 @@ const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as bo
 
 const facts = (overrides: Partial<HostingFacts> = {}): HostingFacts => ({
   setup: { authRequired: true, proxy: PROXY },
-  connection: { via: HostingVia.enum.proxy, requestOrigin: PUBLIC_URL },
+  connection: { via: HostingVia.enum.proxy, requestHost: new URL(PUBLIC_URL).host },
   ownerClaimed: true,
   version: '1.2.3',
   ...overrides,
@@ -57,13 +57,62 @@ describe('assess', () => {
   });
 
   describe('public_url', () => {
-    it('warns when the request named another origin than PUBLIC_URL', () => {
-      const report = assess(
-        facts({ connection: { via: HostingVia.enum.proxy, requestOrigin: 'https://other.example' } }),
+    const arrivedAs = (requestHost?: string) =>
+      itemOf(assess(facts({ connection: { via: HostingVia.enum.proxy, requestHost } })), HostingItem.enum.public_url);
+
+    it.each([
+      ['the forwarded host alone', 'patty.tailnet.ts.net'],
+      ['the forwarded host with a port, in another case', 'PATTY.tailnet.ts.net:443'],
+    ])('is ok when the request arrived as PUBLIC_URL’s host: %s', (_case, host) => {
+      expect(arrivedAs(host)).toMatchObject({ status: HostingStatus.enum.ok });
+      expect(arrivedAs(host).message).toBe(MESSAGES.arrivedThrough(PUBLIC_URL));
+    });
+
+    it('compares hostnames only, so a port on either side does not matter', () => {
+      const setup = { authRequired: true, proxy: { ...PROXY, publicUrl: 'https://patty.tailnet.ts.net:8443' } };
+      const arrived = (requestHost: string) =>
+        itemOf(
+          assess(facts({ setup, connection: { via: HostingVia.enum.proxy, requestHost } })),
+          HostingItem.enum.public_url,
+        );
+      expect(arrived('patty.tailnet.ts.net:8443').status).toBe(HostingStatus.enum.ok);
+      expect(arrived('patty.tailnet.ts.net').status).toBe(HostingStatus.enum.ok);
+    });
+
+    it('takes a loopback host as not compared even when PUBLIC_URL is loopback itself', () => {
+      const setup = { authRequired: true, proxy: { ...PROXY, publicUrl: 'http://127.0.0.1:51738' } };
+      const check = itemOf(
+        assess(facts({ setup, connection: { via: HostingVia.enum.proxy, requestHost: '127.0.0.1:51738' } })),
+        HostingItem.enum.public_url,
       );
-      const check = itemOf(report, HostingItem.enum.public_url);
+      expect(check).toMatchObject({
+        status: HostingStatus.enum.ok,
+        message: MESSAGES.arrivalUnknown('127.0.0.1', 'http://127.0.0.1:51738'),
+      });
+    });
+
+    it('warns when the forwarded host differs from PUBLIC_URL’s', () => {
+      const check = arrivedAs('other.example');
       expect(check).toMatchObject({ status: HostingStatus.enum.warn, remedy: HostingRemedy.enum.set_public_url });
-      expect(check.message).toContain('https://other.example');
+      expect(check.message).toBe(MESSAGES.arrivedAs('other.example', PUBLIC_URL));
+    });
+
+    it.each(['127.0.0.1:51738', 'localhost:51738', '[::1]:51738'])(
+      'is ok, never a mismatch, when the proxy forwarded only the loopback host %s',
+      (host) => {
+        const check = arrivedAs(host);
+        expect(check).toMatchObject({ status: HostingStatus.enum.ok });
+        expect(check.remedy).toBeUndefined();
+        expect(check.message).toContain("didn't say which address");
+        expect(check.message).toContain(PUBLIC_URL);
+      },
+    );
+
+    it.each([undefined, 'user@host/path'])('warns when the request names no usable host (%s)', (host) => {
+      expect(arrivedAs(host)).toMatchObject({
+        status: HostingStatus.enum.warn,
+        remedy: HostingRemedy.enum.set_public_url,
+      });
     });
 
     it.each([HostingVia.enum.stdio, HostingVia.enum.main])(

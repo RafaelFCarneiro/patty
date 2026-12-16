@@ -8,7 +8,8 @@ export type HostingProxy = { port: number; publicUrl?: string; trustProxy: boole
 /** What the configuration says about reaching this instance from elsewhere, independent of any request. */
 export type HostingSetup = { authRequired: boolean; proxy?: HostingProxy };
 
-export type HostingConnection = { via: HostingVia; requestOrigin?: string };
+/** `requestHost`: the Host a proxied request names (`host[:port]`), as the proxy forwarded it. */
+export type HostingConnection = { via: HostingVia; requestHost?: string };
 
 export const HostingItem = z.enum(['auth', 'public_url', 'proxy_trust', 'proxy_surface', 'version', 'proxy_writes']);
 export type HostingItem = z.infer<typeof HostingItem>;

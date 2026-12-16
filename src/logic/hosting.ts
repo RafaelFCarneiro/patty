@@ -11,6 +11,7 @@ import {
   WRITE_CONDITIONS_MET,
   WriteCondition,
 } from '../models/hosting.js';
+import { hostnameOfHostHeader, isLoopbackHost } from '../common/net.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
 
@@ -24,7 +25,15 @@ export const MESSAGES = {
   noPublicUrl: 'The proxy listener has no PUBLIC_URL, the address the proxy publishes.',
   trustTrue: 'TRUST_PROXY=true believes any forwarding header, so a forged one escapes the rate limit.',
   trustOff: "TRUST_PROXY is off, so every client shares the proxy's address and one rate-limit bucket.",
+  arrivedThrough: (publicUrl: string) => `This request arrived through PUBLIC_URL (${publicUrl}).`,
+  arrivedAs: (seen: string, publicUrl: string) =>
+    `This request arrived as ${seen}, but PUBLIC_URL is ${publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,
+  arrivalUnknown: (seen: string, publicUrl: string) =>
+    `The proxy didn't say which address it was reached through (the request names ${seen}), so PUBLIC_URL ` +
+    `(${publicUrl}) can't be compared; it stays as configured.`,
 } as const;
+
+const UNKNOWN_HOST = 'an unknown host';
 
 const result = (item: HostingItem, status: HostingStatus, message: string, remedy?: HostingRemedy): HostingCheck =>
   remedy === undefined ? { item, status, message } : { item, status, message, remedy };
@@ -42,6 +51,20 @@ const authCheck = ({ setup, ownerClaimed }: HostingFacts): HostingCheck => {
   return ok(item, MESSAGES.authOk);
 };
 
+/** The hostname a URL names, normalised as a Host header's is (lowercase, IPv6 without brackets). */
+const hostnameOf = (url: string): string | null => (URL.canParse(url) ? hostnameOfHostHeader(new URL(url).host) : null);
+
+/** Hostnames only: the proxy may forward neither scheme nor host, and PUBLIC_URL is already required to be https. */
+const arrivalCheck = (publicUrl: string, requestHost: string | undefined): HostingCheck => {
+  const item = HostingItem.enum.public_url;
+  const seen = requestHost === undefined ? null : hostnameOfHostHeader(requestHost);
+  if (seen === null) return warn(item, MESSAGES.arrivedAs(UNKNOWN_HOST, publicUrl), Remedy.enum.set_public_url);
+  if (isLoopbackHost(seen)) return ok(item, MESSAGES.arrivalUnknown(seen, publicUrl));
+  return seen === hostnameOf(publicUrl)
+    ? ok(item, MESSAGES.arrivedThrough(publicUrl))
+    : warn(item, MESSAGES.arrivedAs(seen, publicUrl), Remedy.enum.set_public_url);
+};
+
 const publicUrlCheck = (proxy: HostingProxy, { connection }: HostingFacts): HostingCheck => {
   const item = HostingItem.enum.public_url;
   if (proxy.publicUrl === undefined) return fail(item, MESSAGES.noPublicUrl, Remedy.enum.set_public_url);
@@ -53,14 +76,7 @@ const publicUrlCheck = (proxy: HostingProxy, { connection }: HostingFacts): Host
       Remedy.enum.check_through_remote,
     );
   }
-  return connection.requestOrigin === proxy.publicUrl
-    ? ok(item, `This request arrived through PUBLIC_URL (${proxy.publicUrl}).`)
-    : warn(
-        item,
-        `This request arrived as ${connection.requestOrigin ?? 'an unknown origin'}, but PUBLIC_URL is ` +
-          `${proxy.publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,
-        Remedy.enum.set_public_url,
-      );
+  return arrivalCheck(proxy.publicUrl, connection.requestHost);
 };
 
 const trustMessage = (trustProxy: HostingProxy['trustProxy']): string => {

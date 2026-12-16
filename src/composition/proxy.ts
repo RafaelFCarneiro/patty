@@ -10,6 +10,7 @@ import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { AuthMode } from '../models/auth/mode.js';
+import { HostingVia } from '../models/hosting.js';
 import {
   proxyClosedWithoutOwnerMessage,
   proxyListenerBanner,
@@ -54,6 +55,7 @@ export const buildProxyApp = (
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
   registerMcpRoute(app, surface, version, {
     publicUrl: listener.publicUrl,
+    via: HostingVia.enum.proxy,
     readOnly: openWriteConditions().length > 0,
     hosting: { authRequired: true, proxy: listener },
   });
