@@ -54,11 +54,13 @@ const scopeCheck =
 const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
   principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
 
+const originOf = (url: string): string | undefined => (URL.canParse(url) ? new URL(url).origin : undefined);
+
 /** The proxy listener is read-only and names the origin the request arrived through; the main port is local. */
 const hostingOf = (req: FastifyRequest, { readOnly = false, hosting = LOCAL_HOSTING_SETUP }: McpRouteOptions) => ({
   setup: hosting,
   connection: readOnly
-    ? { via: HostingVia.enum.proxy, requestOrigin: new URL(`${req.protocol}://${req.host}`).origin }
+    ? { via: HostingVia.enum.proxy, requestOrigin: originOf(`${req.protocol}://${req.host}`) }
     : MAIN_CONNECTION,
   readOnly,
 });

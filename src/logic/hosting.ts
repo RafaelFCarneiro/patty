@@ -4,7 +4,7 @@ import {
   HostingItem,
   type HostingRemedy,
   type HostingReport,
-  type HostingSetup,
+  type HostingProxy,
   HostingRemedy as Remedy,
   HostingStatus,
   HostingVia,
@@ -13,8 +13,6 @@ import {
 } from '../models/hosting.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
-
-type Proxy = NonNullable<HostingSetup['proxy']>;
 
 export const MESSAGES = {
   authDisabled:
@@ -28,14 +26,14 @@ export const MESSAGES = {
   trustOff: "TRUST_PROXY is off, so every client shares the proxy's address and one rate-limit bucket.",
 } as const;
 
-const check = (item: HostingItem, status: HostingStatus, message: string, remedy?: HostingRemedy): HostingCheck =>
+const result = (item: HostingItem, status: HostingStatus, message: string, remedy?: HostingRemedy): HostingCheck =>
   remedy === undefined ? { item, status, message } : { item, status, message, remedy };
 
-const ok = (item: HostingItem, message: string): HostingCheck => check(item, HostingStatus.enum.ok, message);
+const ok = (item: HostingItem, message: string): HostingCheck => result(item, HostingStatus.enum.ok, message);
 const warn = (item: HostingItem, message: string, remedy: HostingRemedy): HostingCheck =>
-  check(item, HostingStatus.enum.warn, message, remedy);
+  result(item, HostingStatus.enum.warn, message, remedy);
 const fail = (item: HostingItem, message: string, remedy: HostingRemedy): HostingCheck =>
-  check(item, HostingStatus.enum.fail, message, remedy);
+  result(item, HostingStatus.enum.fail, message, remedy);
 
 const authCheck = ({ setup, ownerClaimed }: HostingFacts): HostingCheck => {
   const item = HostingItem.enum.auth;
@@ -44,7 +42,7 @@ const authCheck = ({ setup, ownerClaimed }: HostingFacts): HostingCheck => {
   return ok(item, MESSAGES.authOk);
 };
 
-const publicUrlCheck = (proxy: Proxy, { connection }: HostingFacts): HostingCheck => {
+const publicUrlCheck = (proxy: HostingProxy, { connection }: HostingFacts): HostingCheck => {
   const item = HostingItem.enum.public_url;
   if (proxy.publicUrl === undefined) return fail(item, MESSAGES.noPublicUrl, Remedy.enum.set_public_url);
   if (connection.via !== HostingVia.enum.proxy) {
@@ -65,18 +63,18 @@ const publicUrlCheck = (proxy: Proxy, { connection }: HostingFacts): HostingChec
       );
 };
 
-const trustMessage = (trustProxy: Proxy['trustProxy']): string => {
+const trustMessage = (trustProxy: HostingProxy['trustProxy']): string => {
   if (trustProxy === true) return MESSAGES.trustTrue;
-  if (trustProxy === false || trustProxy === undefined) return MESSAGES.trustOff;
+  if (trustProxy === false) return MESSAGES.trustOff;
   return `TRUST_PROXY=${trustProxy}: for a proxy on this machine, such as Tailscale Serve, use ${DEFAULT_PROXY_TRUST}.`;
 };
 
-const proxyTrustCheck = ({ trustProxy }: Proxy): HostingCheck =>
+const proxyTrustCheck = ({ trustProxy }: HostingProxy): HostingCheck =>
   trustProxy === DEFAULT_PROXY_TRUST
     ? ok(HostingItem.enum.proxy_trust, `The proxy listener trusts ${DEFAULT_PROXY_TRUST} only.`)
     : warn(HostingItem.enum.proxy_trust, trustMessage(trustProxy), Remedy.enum.set_trust_proxy_loopback);
 
-const proxySurfaceCheck = ({ port }: Proxy): HostingCheck =>
+const proxySurfaceCheck = ({ port }: HostingProxy): HostingCheck =>
   ok(HostingItem.enum.proxy_surface, `The proxy listener (port ${port}) serves MCP and its discovery documents only.`);
 
 export const openWriteConditions = (): WriteCondition[] =>
@@ -100,7 +98,6 @@ const proxyChecks = (facts: HostingFacts): HostingCheck[] => {
   return [publicUrlCheck(proxy, facts), proxyTrustCheck(proxy), proxySurfaceCheck(proxy)];
 };
 
-/** Each hosting item as `ok`, `warn` or `fail`, with the fix as data. */
 export const assess = (facts: HostingFacts): HostingReport => {
   const open = openWriteConditions();
   return {

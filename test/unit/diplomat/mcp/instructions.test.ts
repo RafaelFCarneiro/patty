@@ -39,7 +39,12 @@ describe('serverInstructions', () => {
 });
 
 const RECORD_TOOLS = [
+  ToolName.enum.add_account_expense,
+  ToolName.enum.add_account_income,
+  ToolName.enum.add_card_purchase,
   ToolName.enum.aggregate_spending,
+  ToolName.enum.apply_due_recurring,
+  ToolName.enum.confirm_transaction,
   ToolName.enum.find_correlations,
   ToolName.enum.get_bill,
   ToolName.enum.import_account_statement,
@@ -49,6 +54,8 @@ const RECORD_TOOLS = [
   ToolName.enum.list_tags,
   ToolName.enum.list_top_merchants,
   ToolName.enum.search_transactions,
+  ToolName.enum.update_account_transaction,
+  ToolName.enum.update_card_transaction,
 ];
 
 describe('the untrusted-records notice in tool descriptions', () => {

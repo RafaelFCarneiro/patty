@@ -129,6 +129,8 @@ describe('the proxy listener is read-only while its write conditions are open', 
     const tools = (JSON.parse(res.text) as { result: { tools: { name: string; annotations: unknown }[] } }).result
       .tools;
     expect(tools.map(({ name }) => name)).toContain('check_hosting');
+    expect(tools.map(({ name }) => name)).not.toContain('create_account');
+    expect(tools.map(({ name }) => name)).not.toContain('set_locale');
     expect(tools.filter(({ annotations }) => (annotations as { readOnlyHint: boolean }).readOnlyHint !== true)).toEqual(
       [],
     );
@@ -201,6 +203,15 @@ describe('check_hosting through the proxy listener', () => {
   it('warns when the request did not arrive through PUBLIC_URL', async () => {
     const { base, token } = await ownerWithToken('read');
     expect(statusOf(await hostingOver(base, token), 'public_url')).toBe('warn');
+  });
+
+  it('answers on the main port over MCP as the main port, which still lists write tools', async () => {
+    const { ctx, token } = await ownerWithToken('read');
+    await ctx.app.listen({ port: 0, host: '127.0.0.1' });
+    const main = `http://127.0.0.1:${(ctx.app.server.address() as AddressInfo).port}`;
+    expect((await hostingOver(main, token)).via).toBe('main');
+    const listed = await postMcp(main, token, { jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
+    expect(listed.text).toContain('"create_account"');
   });
 
   it('answers on the main port from the configuration only, over REST', async () => {

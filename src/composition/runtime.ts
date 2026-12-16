@@ -26,7 +26,6 @@ import { merchantApplier, merchantCategoryApplier, merchantsRepo } from '../dipl
 import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurring.js';
 import { settingsRepo, userSettingsApplier } from '../diplomat/db/repos/settings.js';
 import { usersRepo } from '../diplomat/db/repos/users.js';
-import { isClaimed } from '../logic/auth/owner.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { subCategoriesRepo } from '../diplomat/db/repos/sub-categories.js';
 import { tagApplier, tagsRepo } from '../diplomat/db/repos/tags.js';
@@ -166,7 +165,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     publicDeps: { health },
     instanceKind: instance.kind,
     instanceLocale: instance.locale,
-    ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
+    owner: () => users.findById(OWNER_USER_ID),
     depsFor,
     ...runnersOn(createEngineContext(db, onChangeError), changeBus),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),

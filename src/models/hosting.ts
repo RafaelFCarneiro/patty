@@ -1,16 +1,13 @@
 import { z } from 'zod';
 
-/** Which surface a request reached: a stdio process, the main HTTP port, or the proxy listener. */
 export const HostingVia = z.enum(['stdio', 'main', 'proxy']);
 export type HostingVia = z.infer<typeof HostingVia>;
 
-/** What the configuration says about reaching this instance from elsewhere, independent of any request. */
-export type HostingSetup = {
-  authRequired: boolean;
-  proxy?: { port: number; publicUrl?: string; trustProxy?: boolean | string };
-};
+export type HostingProxy = { port: number; publicUrl?: string; trustProxy: boolean | string };
 
-/** What the edge knows of the request asking: where it arrived and, through the proxy, the origin it named. */
+/** What the configuration says about reaching this instance from elsewhere, independent of any request. */
+export type HostingSetup = { authRequired: boolean; proxy?: HostingProxy };
+
 export type HostingConnection = { via: HostingVia; requestOrigin?: string };
 
 export const HostingItem = z.enum(['auth', 'public_url', 'proxy_trust', 'proxy_surface', 'version', 'proxy_writes']);

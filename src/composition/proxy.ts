@@ -1,3 +1,4 @@
+import { openWriteConditions } from '../logic/hosting.js';
 import type { AddressInfo } from 'node:net';
 import { err, ok, type Result } from 'neverthrow';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -53,7 +54,7 @@ export const buildProxyApp = (
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
   registerMcpRoute(app, surface, version, {
     publicUrl: listener.publicUrl,
-    readOnly: true,
+    readOnly: openWriteConditions().length > 0,
     hosting: { authRequired: true, proxy: listener },
   });
   return app;

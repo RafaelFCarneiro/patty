@@ -35,13 +35,12 @@ const hostingRoute = (ctx: HttpContext): RouteDefinition => ({
   scope: READ_SCOPE,
   path: '/api/hosting',
   tags: [SYSTEM_TAG],
-  summary: 'Hosting check, from this computer: the configuration only (the route is checked over the proxy listener)',
+  summary: 'Hosting check, from this computer: the configuration only',
   responses: { 200: okResponse('Hosting check', HostingOut) },
   handler: async () => hostingControllers.check(ctx, ctx.hosting, MAIN_CONNECTION, ctx.version),
 });
 
-/** The one module that needs the context: health is public (no principal), status reports the version, and the
- *  hosting check reads the setup. */
+/** The one module that needs the context: health is public (no principal), status reports the version. */
 export const systemRoutes = (ctx: HttpContext): RouteDefinition[] => [
   healthRoute(ctx.publicDeps),
   statusRoute(ctx.version),

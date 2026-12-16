@@ -48,7 +48,7 @@ describe('registerDefinitions', () => {
     openApiDocument: {} as McpContext['openApiDocument'],
     dashboardGuide: async () => '',
     as: () => scoped,
-    tenancy: { ownerClaimed: async () => true },
+    tenancy: { owner: async () => null },
     hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
   };
   const extra = { authInfo: authInfoOf(OWNER_PRINCIPAL) };

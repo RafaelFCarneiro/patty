@@ -20,7 +20,7 @@ const ctx = {
   openApiDocument,
   dashboardGuide: async () => GUIDE,
   as: () => scoped,
-  tenancy: { ownerClaimed: async () => true },
+  tenancy: { owner: async () => null },
   hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
 } as McpContext;
 const scoped = { deps: { clock: () => new Date('2026-03-15T12:00:00Z') } } as unknown as Scoped;

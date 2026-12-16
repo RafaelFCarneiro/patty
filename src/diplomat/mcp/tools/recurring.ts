@@ -53,7 +53,7 @@ const applyDueRecurringTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Apply due recurring rules',
-    description: applyDueRecurringDescription,
+    description: withUntrustedRecords(applyDueRecurringDescription),
     inputSchema: {
       through: IsoDate.optional().describe(
         'YYYY-MM-DD horizon (default: today). Pass a future date to pre-create upcoming occurrences as pending.',

@@ -91,7 +91,6 @@ describe('assess', () => {
     it.each([
       [true, MESSAGES.trustTrue],
       [false, MESSAGES.trustOff],
-      [undefined, MESSAGES.trustOff],
     ])('warns when TRUST_PROXY is %s', (trustProxy, message) => {
       const setup = { authRequired: true, proxy: { ...PROXY, trustProxy } };
       expect(itemOf(assess(facts({ setup })), HostingItem.enum.proxy_trust)).toEqual({

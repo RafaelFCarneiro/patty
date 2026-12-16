@@ -21,7 +21,7 @@ export const documentationContext = (version: string): HttpContext => ({
   hosting: LOCAL_HOSTING_SETUP,
   instanceKind: DOCUMENTATION_ONLY,
   instanceLocale: DOCUMENTATION_ONLY,
-  ownerClaimed: DOCUMENTATION_ONLY,
+  owner: DOCUMENTATION_ONLY,
   depsFor: DOCUMENTATION_ONLY,
   runEffectsFor: DOCUMENTATION_ONLY,
   runEffectsSequenceFor: DOCUMENTATION_ONLY,

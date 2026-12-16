@@ -54,7 +54,7 @@ const addAccountExpenseTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Add account expense',
-    description: addAccountMovementDescription('expense'),
+    description: withUntrustedRecords(addAccountMovementDescription('expense')),
     inputSchema: AddAccountMovementSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -69,7 +69,7 @@ const addAccountIncomeTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Add account income',
-    description: addAccountMovementDescription('income'),
+    description: withUntrustedRecords(addAccountMovementDescription('income')),
     inputSchema: AddAccountMovementSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -120,7 +120,7 @@ const updateAccountTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Update account transaction',
-    description: updateAccountTransactionDescription,
+    description: withUntrustedRecords(updateAccountTransactionDescription),
     inputSchema: UpdateAccountTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

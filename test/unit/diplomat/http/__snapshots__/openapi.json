@@ -111,7 +111,7 @@
         "tags": [
           "System"
         ],
-        "summary": "Hosting check, from this computer: the configuration only (the route is checked over the proxy listener)",
+        "summary": "Hosting check, from this computer: the configuration only",
         "responses": {
           "200": {
             "description": "Hosting check",

@@ -26,7 +26,7 @@ const confirmTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Confirm (clear) a pending transaction',
-    description: confirmTransactionDescription,
+    description: withUntrustedRecords(confirmTransactionDescription),
     inputSchema: ConfirmTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

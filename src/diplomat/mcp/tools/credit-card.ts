@@ -83,7 +83,7 @@ const addCardPurchaseTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Add credit-card purchase',
-    description: addCardPurchaseDescription,
+    description: withUntrustedRecords(addCardPurchaseDescription),
     inputSchema: AddCardPurchaseSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -265,7 +265,7 @@ const updateCardTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Update credit-card transaction',
-    description: updateCardTransactionDescription,
+    description: withUntrustedRecords(updateCardTransactionDescription),
     inputSchema: UpdateCardTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
