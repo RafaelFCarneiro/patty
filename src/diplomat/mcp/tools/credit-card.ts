@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import { getBill, payBill, revertBillPayment } from '../../../controllers/credit-card/bill.js';
@@ -53,7 +54,7 @@ const importCardStatementTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Import a credit-card statement',
-    description: importCardStatementDescription,
+    description: withUntrustedRecords(importCardStatementDescription),
     inputSchema: ImportCardStatementSchema.shape,
   },
   // Orchestration (plan → run each item → bulk result) that belongs in a controller; kept as one named step here.
@@ -182,9 +183,10 @@ const getBillTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'Get credit card bill (fatura)',
-    description:
+    description: withUntrustedRecords(
       'Get a card bill for a month: status (open/closed/paid), close/due dates, total, what is paid and what ' +
-      'remains (`paidAmount`, `remaining`, `partiallyPaid`), its payments (oldest first) and its transactions.',
+        'remains (`paidAmount`, `remaining`, `partiallyPaid`), its payments (oldest first) and its transactions.',
+    ),
     inputSchema: BillQuerySchema.shape,
   },
   handle: async (args, { deps }) => {

@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { topMerchants } from '../../../controllers/merchants.js';
 import { READ_ONLY } from '../annotations.js';
 import { defineTool } from '../definition.js';
@@ -10,7 +11,7 @@ const listTopMerchantsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List top merchants',
-    description: merchantsTopDescription,
+    description: withUntrustedRecords(merchantsTopDescription),
     inputSchema: {},
   },
   handle: async (_args, { deps }) => json(await topMerchants(deps)),

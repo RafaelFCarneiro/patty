@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { confirmTransaction } from '../../../controllers/transaction/core.js';
 import { searchTransactions } from '../../../controllers/transaction/read.js';
@@ -48,7 +49,7 @@ const searchTransactionsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'Search transactions',
-    description: searchTransactionsDescription,
+    description: withUntrustedRecords(searchTransactionsDescription),
     inputSchema: {
       ...SearchTransactionsSchema.shape,
       limit: SearchTransactionsSchema.shape.limit.optional().default(50),

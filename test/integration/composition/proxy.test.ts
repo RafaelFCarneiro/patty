@@ -79,7 +79,7 @@ describe('the proxy listener serves MCP and its discovery only', () => {
   it('answers what the proxy forwards: its published Host and forwarding headers', async () => {
     const { base, token } = await ownerWithToken();
     const forwarded = {
-      host: new URL(PUBLIC_URL).host,
+      'x-forwarded-host': new URL(PUBLIC_URL).host,
       'x-forwarded-for': '100.101.102.103',
       'x-forwarded-proto': 'https',
     };
@@ -123,6 +123,17 @@ describe('the proxy listener serves MCP and its discovery only', () => {
 });
 
 describe('the proxy listener is read-only while its write conditions are open', () => {
+  it('lists read tools only, check_hosting among them', async () => {
+    const { base, token } = await ownerWithToken('write');
+    const res = await postMcp(base, token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+    const tools = (JSON.parse(res.text) as { result: { tools: { name: string; annotations: unknown }[] } }).result
+      .tools;
+    expect(tools.map(({ name }) => name)).toContain('check_hosting');
+    expect(tools.filter(({ annotations }) => (annotations as { readOnlyHint: boolean }).readOnlyHint !== true)).toEqual(
+      [],
+    );
+  });
+
   it.each(['create_account', 'delete_account', 'set_locale', 'save_dashboard', 'no_such_tool'])(
     'refuses %s with a write token, naming the rule, before the tool runs',
     async (name) => {
@@ -163,6 +174,45 @@ describe('the proxy listener is read-only while its write conditions are open', 
   });
 });
 
+describe('check_hosting through the proxy listener', () => {
+  type Report = { via: string; checks: { item: string; status: string }[]; openWriteConditions: string[] };
+  const hostingOver = async (base: string, token: string, headers: Record<string, string> = {}): Promise<Report> => {
+    const res = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...MCP_HEADERS, ...bearer(token), ...headers },
+      body: JSON.stringify(toolCall('check_hosting')),
+    });
+    const body = JSON.parse(await res.text()) as { result: { content: { text: string }[] } };
+    return JSON.parse(body.result.content[0]?.text ?? '') as Report;
+  };
+  const statusOf = (report: Report, item: string) => report.checks.find((check) => check.item === item)?.status;
+
+  it('is all ok when the request arrives through PUBLIC_URL, as Tailscale Serve forwards it', async () => {
+    const { base, token } = await ownerWithToken('read');
+    const report = await hostingOver(base, token, {
+      'x-forwarded-host': new URL(PUBLIC_URL).host,
+      'x-forwarded-proto': 'https',
+    });
+    expect(report.via).toBe('proxy');
+    expect(report.checks.map(({ status }) => status)).toEqual(report.checks.map(() => 'ok'));
+    expect(report.openWriteConditions).toEqual(['dashboards_sandboxed', 'deletes_bound_to_preview']);
+  });
+
+  it('warns when the request did not arrive through PUBLIC_URL', async () => {
+    const { base, token } = await ownerWithToken('read');
+    expect(statusOf(await hostingOver(base, token), 'public_url')).toBe('warn');
+  });
+
+  it('answers on the main port from the configuration only, over REST', async () => {
+    const { ctx, token } = await ownerWithToken('read');
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/hosting', headers: bearer(token) });
+    expect(res.statusCode).toBe(200);
+    const report = res.json() as Report;
+    expect(report.via).toBe('main');
+    expect(statusOf(report, 'auth')).toBe('ok');
+  });
+});
+
 describe('opening the proxy listener', () => {
   const config = (port: number) => ({ PROXY_LISTENER: { ...LISTENER, port } });
 
@@ -200,31 +250,6 @@ describe('opening the proxy listener', () => {
     opened.push(listener);
     expect((listener.server.address() as AddressInfo).address).toBe('127.0.0.1');
     expect(logged.mock.calls.flat().join('\n')).toContain(`${PUBLIC_URL}/mcp`);
-  });
-
-  it('warns once it opens without TRUST_PROXY, naming the value for a proxy on this machine', async () => {
-    const ctx = await createApp();
-    await claimOwner(ctx);
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const untrusted = { PROXY_LISTENER: { ...LISTENER, trustProxy: undefined } };
-    const listener = (
-      await openProxyListener(ctx.runtime, ctx.version, ctx.auth, untrusted, LOOPBACK_ORIGIN)
-    )._unsafeUnwrap();
-    if (listener === null) throw new Error('the proxy listener did not open');
-    opened.push(listener);
-    expect(logged.mock.calls.flat().join('\n')).toContain('TRUST_PROXY=loopback');
-  });
-
-  it('does not warn when TRUST_PROXY is set', async () => {
-    const ctx = await createApp();
-    await claimOwner(ctx);
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const listener = (
-      await openProxyListener(ctx.runtime, ctx.version, ctx.auth, config(0), LOOPBACK_ORIGIN)
-    )._unsafeUnwrap();
-    if (listener === null) throw new Error('the proxy listener did not open');
-    opened.push(listener);
-    expect(logged.mock.calls.flat().join('\n')).not.toContain('TRUST_PROXY is unset');
   });
 
   it('refuses a port that is taken, naming the port and the setting', async () => {

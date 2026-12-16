@@ -1,11 +1,13 @@
 import { AuthMode } from '../../models/auth/mode.js';
 import type { AuthDeps, Deps, RunEffects, Tenancy } from '../../controllers/deps.js';
 import { LOG_PREFIX } from '../../models/package.js';
+import { LOCAL_HOSTING_SETUP, type HostingSetup } from '../../models/hosting.js';
 
 /** Shared HTTP edge context, built once in `routes.ts`; per-user dependencies are asked for per request instead. */
 export type HttpContext = Tenancy & {
   version: string;
   publicDeps: Pick<Deps, 'health'>;
+  hosting: HostingSetup;
 };
 
 const DOCUMENTATION_ONLY = (): never => {
@@ -16,8 +18,10 @@ const DOCUMENTATION_ONLY = (): never => {
 export const documentationContext = (version: string): HttpContext => ({
   version,
   publicDeps: { health: { reachable: DOCUMENTATION_ONLY } },
+  hosting: LOCAL_HOSTING_SETUP,
   instanceKind: DOCUMENTATION_ONLY,
   instanceLocale: DOCUMENTATION_ONLY,
+  ownerClaimed: DOCUMENTATION_ONLY,
   depsFor: DOCUMENTATION_ONLY,
   runEffectsFor: DOCUMENTATION_ONLY,
   runEffectsSequenceFor: DOCUMENTATION_ONLY,

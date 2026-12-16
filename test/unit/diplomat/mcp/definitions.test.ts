@@ -15,6 +15,7 @@ import { toolDefinitions } from '../../../../src/diplomat/mcp/tools/index.js';
 import { OWNER_PRINCIPAL } from '../../../../src/models/auth/principal.js';
 import { PromptName } from '../../../../src/models/prompts.js';
 import { ToolName } from '../../../../src/diplomat/mcp/tool-name.js';
+import { LOCAL_CONNECTION, LOCAL_HOSTING_SETUP } from '../../../../src/models/hosting.js';
 
 const sorted = (names: readonly string[]) => [...names].sort();
 
@@ -47,6 +48,8 @@ describe('registerDefinitions', () => {
     openApiDocument: {} as McpContext['openApiDocument'],
     dashboardGuide: async () => '',
     as: () => scoped,
+    tenancy: { ownerClaimed: async () => true },
+    hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
   };
   const extra = { authInfo: authInfoOf(OWNER_PRINCIPAL) };
 

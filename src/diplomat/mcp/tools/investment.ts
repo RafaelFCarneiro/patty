@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { WEEKDAY_HOURS_NOTE } from '../../../models/timestamp.js';
 import { ToolName } from '../tool-name.js';
 import * as assetAdapters from '../../../adapters/assets.js';
@@ -141,10 +142,11 @@ const listInvestmentEventsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List investment events',
-    description:
+    description: withUntrustedRecords(
       'The events that make up the positions (openings, buys, sells and splits), oldest first, optionally for one ' +
-      `account and/or asset. Each carries its id, for ${T.update_investment_event} / ${T.delete_investment_event}. ` +
-      'A buy or sell shows its fees and cash account; a split its ratio.',
+        `account and/or asset. Each carries its id, for ${T.update_investment_event} / ${T.delete_investment_event}. ` +
+        'A buy or sell shows its fees and cash account; a split its ratio.',
+    ),
     inputSchema: ListInvestmentEventsSchema.shape,
   },
   handle: async (args, { deps }) => fromResult(await listInvestmentEvents(deps, args)),

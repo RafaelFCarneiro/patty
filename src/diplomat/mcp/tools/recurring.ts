@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { applyDueRecurring, createRecurring, listRecurring } from '../../../controllers/recurring.js';
 import { CreateRecurringSchema } from '../../../wire/in/recurring.js';
@@ -33,7 +34,7 @@ const listRecurringTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List recurring rules',
-    description: 'List all recurring rules with next due dates.',
+    description: withUntrustedRecords('List all recurring rules with next due dates.'),
     inputSchema: {},
   },
   handle: async (_args, { deps }) => {

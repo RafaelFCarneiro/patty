@@ -7,6 +7,7 @@ export const ToolName = z.enum([
   'add_card_purchase',
   'aggregate_spending',
   'apply_due_recurring',
+  'check_hosting',
   'buy_asset',
   'confirm_transaction',
   'create_account',

@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import {
@@ -89,7 +90,7 @@ const importAccountStatementTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Import an account statement',
-    description: importAccountStatementDescription,
+    description: withUntrustedRecords(importAccountStatementDescription),
     inputSchema: ImportAccountStatementSchema.shape,
   },
   // Orchestration (plan → run each item → bulk result) that belongs in a controller; kept as one named step here.

@@ -8,7 +8,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { sql } from 'drizzle-orm';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEMO_SERVER_INSTRUCTIONS } from '../../../src/diplomat/mcp/instructions.js';
+import { DEMO_SERVER_INSTRUCTIONS, UNTRUSTED_RECORDS_NOTICE } from '../../../src/diplomat/mcp/instructions.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { InstanceKind } from '../../../src/models/instance.js';
@@ -51,18 +51,22 @@ const instructionsOverMemory = async (ctx: AppContext): Promise<string | undefin
   return instructions;
 };
 
+const withNotice = (demo: string): string => `${demo} ${UNTRUSTED_RECORDS_NOTICE}`;
+
 describe('MCP server instructions', () => {
   it('a demo database sends the demo instructions at initialize, in English by default', async () => {
-    expect(await instructionsOverMemory(await appOf(InstanceKind.enum.demo))).toBe(DEMO_SERVER_INSTRUCTIONS.en);
+    expect(await instructionsOverMemory(await appOf(InstanceKind.enum.demo))).toBe(
+      withNotice(DEMO_SERVER_INSTRUCTIONS.en),
+    );
   });
 
   it.each(Object.values(Locale.enum))('a demo database speaks the owner’s language (%s)', async (locale) => {
     const ctx = await appOf(InstanceKind.enum.demo, {}, locale);
-    expect(await instructionsOverMemory(ctx)).toBe(DEMO_SERVER_INSTRUCTIONS[locale]);
+    expect(await instructionsOverMemory(ctx)).toBe(withNotice(DEMO_SERVER_INSTRUCTIONS[locale]));
   });
 
-  it('a standard database sends none', async () => {
-    expect(await instructionsOverMemory(await appOf(InstanceKind.enum.standard))).toBeUndefined();
+  it('a standard database sends the untrusted-records notice alone', async () => {
+    expect(await instructionsOverMemory(await appOf(InstanceKind.enum.standard))).toBe(UNTRUSTED_RECORDS_NOTICE);
   });
 });
 
@@ -80,11 +84,11 @@ describe('MCP server instructions over streamable HTTP /mcp', () => {
 
   it('is sent for a demo database, in the owner’s language', async () => {
     const ctx = await appOf(InstanceKind.enum.demo, {}, Locale.enum.pt);
-    expect(await instructionsOverHttp(ctx)).toBe(DEMO_SERVER_INSTRUCTIONS.pt);
+    expect(await instructionsOverHttp(ctx)).toBe(withNotice(DEMO_SERVER_INSTRUCTIONS.pt));
   });
 
-  it('is omitted for a standard database', async () => {
-    expect(await instructionsOverHttp(await appOf(InstanceKind.enum.standard))).toBeUndefined();
+  it('is the untrusted-records notice alone for a standard database', async () => {
+    expect(await instructionsOverHttp(await appOf(InstanceKind.enum.standard))).toBe(UNTRUSTED_RECORDS_NOTICE);
   });
 });
 

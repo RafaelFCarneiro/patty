@@ -106,6 +106,101 @@
         }
       }
     },
+    "/api/hosting": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Hosting check, from this computer: the configuration only (the route is checked over the proxy listener)",
+        "responses": {
+          "200": {
+            "description": "Hosting check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "via": {
+                      "type": "string",
+                      "enum": [
+                        "stdio",
+                        "main",
+                        "proxy"
+                      ],
+                      "description": "Where this request arrived: stdio, the main port, or the proxy listener"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "item": {
+                            "type": "string",
+                            "enum": [
+                              "auth",
+                              "public_url",
+                              "proxy_trust",
+                              "proxy_surface",
+                              "version",
+                              "proxy_writes"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "warn",
+                              "fail"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "remedy": {
+                            "type": "string",
+                            "enum": [
+                              "require_auth",
+                              "claim_owner",
+                              "set_proxy_port",
+                              "set_public_url",
+                              "set_trust_proxy_loopback",
+                              "check_through_remote"
+                            ],
+                            "description": "The fix for an item that is not ok"
+                          }
+                        },
+                        "required": [
+                          "item",
+                          "status",
+                          "message"
+                        ]
+                      }
+                    },
+                    "openWriteConditions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "dashboards_sandboxed",
+                          "deletes_bound_to_preview",
+                          "records_marked_untrusted"
+                        ]
+                      },
+                      "description": "What must hold before the proxy listener accepts writes; empty once it does"
+                    }
+                  },
+                  "required": [
+                    "via",
+                    "checks",
+                    "openWriteConditions"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts": {
       "get": {
         "tags": [

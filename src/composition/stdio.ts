@@ -4,6 +4,7 @@ import { version } from '../common/build-version.js';
 import { httpOrigin } from '../common/net.js';
 import type { Config } from '../config.js';
 import { proxyListenerHttpOnlyMessage } from '../models/proxy-listener.js';
+import { hostingSetupOf } from './hosting.js';
 import { connectStdio, type StdioAuth, type StdioConnection } from '../diplomat/mcp/stdio.js';
 import { signInOrigin } from '../logic/auth/origin.js';
 import type { StartupRefusal } from '../models/startup.js';
@@ -20,7 +21,11 @@ import { loadHttpModule } from './lazy-modules.js';
 const maybeStartSidecar = async (config: Config, runtime: Runtime, auth: HttpAuth): Promise<HttpSidecar | null> => {
   if (!config.PATTY_HTTP) return null;
   const { startHttpSidecar } = await loadHttpModule();
-  return startHttpSidecar(runtime, version, config.PORT, config.HOST, { auth, trustProxy: config.TRUST_PROXY });
+  return startHttpSidecar(runtime, version, config.PORT, config.HOST, {
+    auth,
+    trustProxy: config.TRUST_PROXY,
+    hosting: hostingSetupOf(config),
+  });
 };
 
 const signInLink = (config: Config) => {
@@ -88,7 +93,12 @@ export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
     const { runtime, prepared } = yield* boot(config);
     const link = signInLink(config);
-    const connection = await connectStdio(runtime, version, stdioAuthFor(config, prepared.stdio, link.origin));
+    const connection = await connectStdio(
+      runtime,
+      version,
+      stdioAuthFor(config, prepared.stdio, link.origin),
+      hostingSetupOf(config),
+    );
 
     noteIgnoredProxyListener(config);
     const sidecar = await maybeStartSidecar(config, runtime, prepared.auth);

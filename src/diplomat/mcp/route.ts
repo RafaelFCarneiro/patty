@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Tenancy } from '../../controllers/deps.js';
 import { instanceFactsOf } from '../../controllers/instance.js';
 import type { InstanceFacts } from '../../models/instance.js';
+import { HostingVia, LOCAL_HOSTING_SETUP, MAIN_CONNECTION, type HostingSetup } from '../../models/hosting.js';
 import type { Principal } from '../../models/auth/principal.js';
 import { hasScope, isReadOnlyAllowed, narrowToRead, requiredMcpScope } from '../../logic/auth/scope.js';
 import { MCP_PATH } from '../../models/auth/bearer.js';
@@ -35,7 +36,7 @@ const instanceForInitialize = async (tenancy: Tenancy, body: unknown): Promise<I
   [body].flat().some(isInitializeRequest) ? instanceFactsOf(tenancy) : undefined;
 
 /** `readOnly`: the connection refuses every write tool whatever the caller's scopes; its tools see read scope only. */
-export type McpRouteOptions = { publicUrl?: string; readOnly?: boolean };
+export type McpRouteOptions = { publicUrl?: string; readOnly?: boolean; hosting?: HostingSetup };
 
 type ToolScopes = ReturnType<typeof toolScopesOf>;
 
@@ -52,6 +53,15 @@ const scopeCheck =
 
 const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
   principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
+
+/** The proxy listener is read-only and names the origin the request arrived through; the main port is local. */
+const hostingOf = (req: FastifyRequest, { readOnly = false, hosting = LOCAL_HOSTING_SETUP }: McpRouteOptions) => ({
+  setup: hosting,
+  connection: readOnly
+    ? { via: HostingVia.enum.proxy, requestOrigin: new URL(`${req.protocol}://${req.host}`).origin }
+    : MAIN_CONNECTION,
+  readOnly,
+});
 
 export const registerMcpRoute = (
   app: FastifyInstance,
@@ -71,7 +81,8 @@ export const registerMcpRoute = (
       preHandler: scopeCheck(toolScopes, options),
     },
     async (req, reply) => {
-      const server = buildMcpServer(tenancy, version, scopeGuard, await instanceForInitialize(tenancy, req.body));
+      const instance = await instanceForInitialize(tenancy, req.body);
+      const server = buildMcpServer(tenancy, version, scopeGuard, instance, hostingOf(req, options));
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

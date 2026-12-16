@@ -188,6 +188,19 @@ describe('PATTY_PROXY_PORT', () => {
     expect(withEnv({ PATTY_PROXY_PORT: '' }).PROXY_LISTENER).toBeUndefined();
   });
 
+  it('trusts loopback by default, the value for a proxy on this machine', () => {
+    expect(withEnv({ PATTY_PROXY_PORT: PROXY_PORT, PUBLIC_URL }).PROXY_LISTENER?.trustProxy).toBe('loopback');
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['10.0.0.0/8', '10.0.0.0/8'],
+  ])('lets TRUST_PROXY=%s override the loopback default', (raw, expected) => {
+    const config = withEnv({ PATTY_PROXY_PORT: PROXY_PORT, PUBLIC_URL, TRUST_PROXY: raw });
+    expect(config.PROXY_LISTENER?.trustProxy).toBe(expected);
+  });
+
   it('refuses the main port', () => {
     process.env['PORT'] = PROXY_PORT;
     process.env['PATTY_PROXY_PORT'] = PROXY_PORT;

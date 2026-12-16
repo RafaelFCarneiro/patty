@@ -13,7 +13,6 @@ import {
   proxyClosedWithoutOwnerMessage,
   proxyListenerBanner,
   proxyListenerErrors,
-  proxyTrustUnsetMessage,
   type ProxyPortUnavailable,
 } from '../models/proxy-listener.js';
 import { isSecureOrigin } from './auth.js';
@@ -52,7 +51,11 @@ export const buildProxyApp = (
   };
   registerAuthHook(app, proxyAuth);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
-  registerMcpRoute(app, surface, version, { publicUrl: listener.publicUrl, readOnly: true });
+  registerMcpRoute(app, surface, version, {
+    publicUrl: listener.publicUrl,
+    readOnly: true,
+    hosting: { authRequired: true, proxy: listener },
+  });
   return app;
 };
 
@@ -84,6 +87,5 @@ export const openProxyListener = async (
   }
   const localOrigin = httpOrigin(LOOPBACK_HOST, (app.server.address() as AddressInfo).port);
   console.error(proxyListenerBanner(localOrigin, listener.publicUrl));
-  if (listener.trustProxy === undefined) console.error(proxyTrustUnsetMessage(listener.port));
   return ok(app);
 };

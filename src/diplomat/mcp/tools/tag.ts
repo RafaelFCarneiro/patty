@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import { createTag, deleteTag, listTags } from '../../../controllers/tags.js';
@@ -12,7 +13,7 @@ const listTagsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List tags',
-    description: 'List all tags.',
+    description: withUntrustedRecords('List all tags.'),
     inputSchema: {},
   },
   handle: async (_args, { deps }) => {

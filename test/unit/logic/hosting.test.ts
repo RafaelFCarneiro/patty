@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { assess, MESSAGES, openWriteConditions } from '../../../src/logic/hosting.js';
+import {
+  type HostingCheck,
+  type HostingFacts,
+  HostingItem,
+  HostingRemedy,
+  HostingStatus,
+  HostingVia,
+  WriteCondition,
+} from '../../../src/models/hosting.js';
+
+const PUBLIC_URL = 'https://patty.tailnet.ts.net';
+const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as boolean | string };
+
+const facts = (overrides: Partial<HostingFacts> = {}): HostingFacts => ({
+  setup: { authRequired: true, proxy: PROXY },
+  connection: { via: HostingVia.enum.proxy, requestOrigin: PUBLIC_URL },
+  ownerClaimed: true,
+  version: '1.2.3',
+  ...overrides,
+});
+
+const itemOf = (report: ReturnType<typeof assess>, item: HostingItem): HostingCheck => {
+  const found = report.checks.find((check) => check.item === item);
+  if (found === undefined) throw new Error(`no ${item} check`);
+  return found;
+};
+
+describe('assess', () => {
+  it('answers every item once, in order, and says where the request arrived', () => {
+    const report = assess(facts());
+    expect(report.via).toBe(HostingVia.enum.proxy);
+    expect(report.checks.map(({ item }) => item)).toEqual(HostingItem.options);
+  });
+
+  it('is all ok for the documented shape, reached through its PUBLIC_URL', () => {
+    expect(assess(facts()).checks.every(({ status }) => status === HostingStatus.enum.ok)).toBe(true);
+    expect(assess(facts()).checks.every(({ remedy }) => remedy === undefined)).toBe(true);
+  });
+
+  describe('auth', () => {
+    it('fails when sign-in is off, naming the fix', () => {
+      const check = itemOf(assess(facts({ setup: { authRequired: false, proxy: PROXY } })), HostingItem.enum.auth);
+      expect(check).toEqual({
+        item: HostingItem.enum.auth,
+        status: HostingStatus.enum.fail,
+        message: MESSAGES.authDisabled,
+        remedy: HostingRemedy.enum.require_auth,
+      });
+    });
+
+    it('fails when no owner login exists', () => {
+      const check = itemOf(assess(facts({ ownerClaimed: false })), HostingItem.enum.auth);
+      expect(check).toMatchObject({ status: HostingStatus.enum.fail, remedy: HostingRemedy.enum.claim_owner });
+    });
+  });
+
+  describe('public_url', () => {
+    it('warns when the request named another origin than PUBLIC_URL', () => {
+      const report = assess(
+        facts({ connection: { via: HostingVia.enum.proxy, requestOrigin: 'https://other.example' } }),
+      );
+      const check = itemOf(report, HostingItem.enum.public_url);
+      expect(check).toMatchObject({ status: HostingStatus.enum.warn, remedy: HostingRemedy.enum.set_public_url });
+      expect(check.message).toContain('https://other.example');
+    });
+
+    it.each([HostingVia.enum.stdio, HostingVia.enum.main])(
+      'over %s checks the configuration only, and says to ask through the remote connection',
+      (via) => {
+        const check = itemOf(assess(facts({ connection: { via } })), HostingItem.enum.public_url);
+        expect(check).toMatchObject({
+          status: HostingStatus.enum.warn,
+          remedy: HostingRemedy.enum.check_through_remote,
+        });
+        expect(check.message).toContain(PUBLIC_URL);
+      },
+    );
+
+    it('fails when the proxy listener has no PUBLIC_URL', () => {
+      const setup = { authRequired: true, proxy: { ...PROXY, publicUrl: undefined } };
+      expect(itemOf(assess(facts({ setup })), HostingItem.enum.public_url)).toMatchObject({
+        status: HostingStatus.enum.fail,
+        remedy: HostingRemedy.enum.set_public_url,
+      });
+    });
+  });
+
+  describe('proxy_trust', () => {
+    it.each([
+      [true, MESSAGES.trustTrue],
+      [false, MESSAGES.trustOff],
+      [undefined, MESSAGES.trustOff],
+    ])('warns when TRUST_PROXY is %s', (trustProxy, message) => {
+      const setup = { authRequired: true, proxy: { ...PROXY, trustProxy } };
+      expect(itemOf(assess(facts({ setup })), HostingItem.enum.proxy_trust)).toEqual({
+        item: HostingItem.enum.proxy_trust,
+        status: HostingStatus.enum.warn,
+        message,
+        remedy: HostingRemedy.enum.set_trust_proxy_loopback,
+      });
+    });
+
+    it('warns about another address list, naming it and loopback', () => {
+      const setup = { authRequired: true, proxy: { ...PROXY, trustProxy: '10.0.0.0/8' } };
+      const check = itemOf(assess(facts({ setup })), HostingItem.enum.proxy_trust);
+      expect(check.status).toBe(HostingStatus.enum.warn);
+      expect(check.message).toContain('10.0.0.0/8');
+      expect(check.message).toContain('loopback');
+    });
+  });
+
+  it.each([HostingItem.enum.public_url, HostingItem.enum.proxy_trust, HostingItem.enum.proxy_surface])(
+    'warns at %s when no proxy listener is configured',
+    (item) => {
+      const report = assess(facts({ setup: { authRequired: true }, connection: { via: HostingVia.enum.stdio } }));
+      expect(itemOf(report, item)).toEqual({
+        item,
+        status: HostingStatus.enum.warn,
+        message: MESSAGES.noProxy,
+        remedy: HostingRemedy.enum.set_proxy_port,
+      });
+    },
+  );
+
+  it('names the port the proxy listener serves MCP on', () => {
+    expect(itemOf(assess(facts()), HostingItem.enum.proxy_surface).message).toContain('51738');
+  });
+
+  it('reports the version', () => {
+    expect(itemOf(assess(facts()), HostingItem.enum.version).message).toContain('1.2.3');
+  });
+
+  it('reports the write conditions still open, and that writes through the proxy are refused until they hold', () => {
+    const report = assess(facts());
+    expect(report.openWriteConditions).toEqual([
+      WriteCondition.enum.dashboards_sandboxed,
+      WriteCondition.enum.deletes_bound_to_preview,
+    ]);
+    const check = itemOf(report, HostingItem.enum.proxy_writes);
+    expect(check.status).toBe(HostingStatus.enum.ok);
+    report.openWriteConditions.forEach((condition) => expect(check.message).toContain(condition));
+  });
+});
+
+describe('openWriteConditions', () => {
+  it('counts records as marked untrusted', () => {
+    expect(openWriteConditions()).not.toContain(WriteCondition.enum.records_marked_untrusted);
+  });
+});

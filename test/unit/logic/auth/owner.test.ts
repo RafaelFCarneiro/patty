@@ -6,6 +6,7 @@ import {
   formatSetupCode,
   hasCredentials,
   isSetupCodeUsable,
+  isClaimed,
   isUnclaimed,
   normalizeSetupCode,
   planOwnerClaim,
@@ -76,6 +77,12 @@ describe('owner state', () => {
     expect(isUnclaimed(owner())).toBe(true);
     expect(isUnclaimed(claimed())).toBe(false);
     expect(isUnclaimed(null)).toBe(false);
+  });
+
+  it('is claimed only for an existing owner with credentials', () => {
+    expect(isClaimed(claimed())).toBe(true);
+    expect(isClaimed(owner())).toBe(false);
+    expect(isClaimed(null)).toBe(false);
   });
 
   it('issues a setup code only when auth is required AND the owner is unclaimed', () => {

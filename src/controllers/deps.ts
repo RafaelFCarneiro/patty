@@ -202,6 +202,8 @@ export type Tenancy = {
   instanceKind: () => Promise<InstanceKind>;
   /** The language a demo database speaks (its owner's locale) — read only when the database is a demo. */
   instanceLocale: () => Promise<Locale>;
+  /** Whether the owner login exists — instance-wide, like the kind. */
+  ownerClaimed: () => Promise<boolean>;
   depsFor: (principal: Principal) => Deps;
   runEffectsFor: (principal: Principal) => RunEffects;
   runEffectsSequenceFor: (principal: Principal) => RunEffectsSequence;

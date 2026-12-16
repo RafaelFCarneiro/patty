@@ -9,7 +9,7 @@ import { DEFAULT_CRYPTO_RATE_STALE_HOURS, DEFAULT_FIAT_RATE_STALE_HOURS } from '
 import { DEFAULT_MANUAL_PRICE_STALE_DAYS, DEFAULT_PRICE_STALE_HOURS } from './models/investment/asset.js';
 import { EncryptionKey } from './models/encryption-key.js';
 import { Locale } from './models/locale.js';
-import { PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
+import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
 
 export const McpTransport = z.enum(['stdio', 'http']);
 
@@ -180,7 +180,11 @@ const Env = z
           ...env,
           PUBLIC_URL: undefined,
           TRUST_PROXY: undefined,
-          PROXY_LISTENER: { port: proxyPort, publicUrl: env.PUBLIC_URL, trustProxy: env.TRUST_PROXY },
+          PROXY_LISTENER: {
+            port: proxyPort,
+            publicUrl: env.PUBLIC_URL,
+            trustProxy: env.TRUST_PROXY ?? DEFAULT_PROXY_TRUST,
+          },
         },
   );
 

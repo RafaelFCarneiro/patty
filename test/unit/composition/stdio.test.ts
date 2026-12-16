@@ -101,7 +101,9 @@ describe('runStdio — startup', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const started = await runStdio(
-      configWith({ PROXY_LISTENER: { port: 51738, publicUrl: 'https://patty.tailnet.ts.net', trustProxy: undefined } }),
+      configWith({
+        PROXY_LISTENER: { port: 51738, publicUrl: 'https://patty.tailnet.ts.net', trustProxy: 'loopback' },
+      }),
     );
 
     expect(started.isOk()).toBe(true);
@@ -117,7 +119,12 @@ describe('runStdio — startup', () => {
     const started = await runStdio(configWith());
 
     expect(started.isOk()).toBe(true);
-    expect(mocks.connectStdio).toHaveBeenCalledWith(runtime, expect.any(String), { mode: 'disabled' });
+    expect(mocks.connectStdio).toHaveBeenCalledWith(
+      runtime,
+      expect.any(String),
+      { mode: 'disabled' },
+      expect.anything(),
+    );
     expect(mocks.startHttpSidecar).not.toHaveBeenCalled();
     expect(announce).not.toHaveBeenCalled();
   });
@@ -147,6 +154,7 @@ describe('runStdio — startup', () => {
     expect(mocks.startHttpSidecar).toHaveBeenCalledWith(runtime, expect.any(String), 51737, '127.0.0.1', {
       auth: { tag: 'auth' },
       trustProxy: false,
+      hosting: { authRequired: false },
     });
     expect(announce).toHaveBeenCalledWith('http://127.0.0.1:51737');
   });
