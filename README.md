@@ -1,22 +1,66 @@
 # PATTY — Personal Agent Tracking for Treasure and Yield
 
-AI-first personal finance manager. The primary interface is natural language through an **MCP server** — connect it to Claude or VS Code Copilot and talk to your finances directly. REST is a secondary surface.
+**English** | [Português](README.pt-BR.md)
 
-**What's built:** transactions (expense/income/transfer), accounts, credit cards & bills, recurring rules, bulk import, auto-classification by merchant, sub-categories, and tags. Summaries group per currency; amounts are never converted implicitly.
+**Talk to your money.** PATTY is a personal finance manager whose main interface is a conversation: connect it to your AI assistant (Claude, Copilot, Codex…) through the open [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) and just ask — *"How much did I spend on restaurants last month?"*, *"Am I within budget?"*, *"What's still pending this month?"* — in English, Portuguese or Spanish.
 
-**Local-first by design:** no database server, no containers, no cloud. Data lives in a single **encrypted libSQL (SQLite) file** on your machine; the encryption key is held in your OS keychain.
+The complexity is the agent's problem, not yours. Getting data in can be as simple as sending your AI a **screenshot** of a statement, dropping a **CSV file**, saying *"paid 32.50 for an Uber yesterday"* in plain conversation — or letting the agent pull transactions through your **bank's own MCP server**, as banks start offering them ([Nubank](https://nu.com/pt/sala-de-imprensa/companhia/clientes-do-nubank-ja-podem-usar-agentes-de-ia-para-consultar-a-conta-e-preparar-pagamentos-online) 💜 and [BTG Pactual](https://tecnoblog.net/noticias/depois-do-nubank-btg-pactual-tambem-libera-acesso-de-agentes-de-ia/) both announced theirs). Classification, deduplication, installments, recurring rules: the agent absorbs all of it. What you get back is a clear picture of your money, in dashboards built for people — and it all stays **on your machine**, in a single encrypted database file whose key lives in your operating system's keychain. No forms, no spreadsheets, no uploading your financial life to someone else's cloud.
 
-Stack: TypeScript · Fastify · zod · neverthrow · remeda · libSQL + Drizzle ORM.
+![PATTY overview dashboard — monthly income, expenses, balance and card bills at a glance](docs/assets/en/overview.png)
 
----
+*The overview dashboard on demo data (US data set; the UI speaks English, Portuguese and Spanish — [versão em português](README.pt-BR.md)). Every screen below is from the built-in demo. Getting started is [installing the plugin from the marketplace](#get-started--install-from-the-marketplace), just below.*
 
-## Install
+## See your money clearly
 
-PATTY needs **Node.js 26** (with npm 11+) on the machine, from [nodejs.org](https://nodejs.org/) or your version
-manager (`node -v` checks it), until a standalone build exists.
+Ten built-in dashboards turn the conversation into pictures. The ones you'll live in:
 
-Each client adds the [PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace), then installs `patty`
-(the server and its two skills).
+- 📅 **Your month on a calendar** — income, expenses and transfers day by day, so you see *when* money moves, not just how much. Click a day to see its entries.
+- ⏳ **What's still pending** — expected income and bills that haven't settled yet, with the projected net for the month. When one lands, confirm it with a tap (or just tell your AI).
+- ⚖️ **Income vs. expenses, by category** — the monthly comparative: settled vs. pending, donut charts per category, and the resulting balance, so "where did it go?" takes five seconds.
+- 🎯 **Budget vs. reality** — monthly limits per category that already count what's committed and pending, plus a forecast of planned income against budgeted expenses. "Am I over budget?" stays honest mid-month.
+- 🔮 **Six months ahead** — recurring bills and installments projected over the next six months: a category heatmap and income/expense/net curves, so you can check whether the coming months stay in the black before they arrive.
+- 🏦 **Everything you own, in one number** — checking and savings accounts, investment accounts with holdings priced by quote, crypto (BTC, USDC…), and balances in several currencies, consolidated into a net-worth figure in your home currency — while each account still shows its own currency, never converted behind your back.
+
+| Month calendar | Pending transactions |
+|---|---|
+| ![Daily-flow calendar with income and expenses per day](docs/assets/en/calendar.png) | ![Pending transactions with confirmation actions](docs/assets/en/pending.png) |
+
+| Income vs. expenses by category | Budget forecast |
+|---|---|
+| ![Monthly comparative of income and expenses by category](docs/assets/en/comparative.png) | ![Monthly budget: planned income vs. budgeted expenses](docs/assets/en/budget.png) |
+
+| Six-month projection heatmap and curves | Accounts and net worth |
+|---|---|
+| ![Projected cash-flow curves and recurring/installment heatmap](docs/assets/en/projections.png) | ![Accounts with consolidated net worth across currencies](docs/assets/en/accounts.png) |
+
+Credit cards get their own view too: open, closed and paid bills, installments, and "what's on my bill?" answered before the due date, not after.
+
+## Build your own dashboard
+
+The built-in views are just the start. PATTY ships a **`patty-dashboard` skill** (installed with the plugin) that teaches your AI how to create a dashboard for *your* question — you describe it in conversation, the agent tags the data, builds the view, and it appears in the same UI, live-updating:
+
+> *"Tag everything from my trip as travel, then build me a travel dashboard."*
+
+![A custom travel-expenses dashboard, created by asking the AI — trip total, category breakdown and entries](docs/assets/en/travel.png)
+
+*A custom dashboard built exactly that way on the demo data: the agent tagged the trip's entries and created this view. The same trick works for a wedding budget, a side business, a renovation — whatever deserves its own screen.*
+
+Under the hood, a custom dashboard is a small HTML fragment your AI authors through the `save_dashboard` tool, guided by the skill and a built-in design guide. It never contains your data — it fetches it live from PATTY's local API every time it opens, so it's always current and safe to share. (Sandboxing custom dashboards in an isolated frame is designed in [ADR-041](docs/adr/041-sandboxed-dashboards.md) and on the roadmap; until then, treat a custom dashboard like code from your own agent — because it is.)
+
+## Your data stays yours
+
+PATTY is **local-first by design**: no database server, no containers required, no cloud account. Everything lives in one encrypted libSQL (SQLite) file on your machine; the encryption key is held in your OS keychain, so a copied file is useless on its own. Your AI assistant reaches PATTY through MCP with a sign-in you control — read-only or read-and-write, with an expiry you choose, revocable at any time. As banks expose account data to AI agents over MCP, PATTY is the private, long-term layer on your side that organizes it all — across banks and currencies, under your rules.
+
+## Get started — install from the marketplace
+
+The easy way in is the way your AI client already installs plugins: add the
+[PATTY marketplace](https://github.com/RafaelFCarneiro/patty-marketplace) and install `patty` — the server and its
+two skills come together, and the client launches everything for you. No config files to edit, no ports to manage.
+
+> **One requirement:** PATTY runs on **Node.js 26** (with npm 11+), from [nodejs.org](https://nodejs.org/) or your
+> version manager (`node -v` checks it), until a standalone build exists. Under the hood it's an **MCP server** —
+> the primary interface — with REST as a secondary surface. Stack: TypeScript · Fastify · zod · neverthrow ·
+> remeda · libSQL + Drizzle ORM.
 
 ### Claude Code
 
@@ -96,25 +140,35 @@ same username and password.
 A restart of the client signs in silently until the chosen duration ends (a "this session only" sign-in ends with the
 session); list and revoke sign-ins at `/ui/access/tokens`. When a sign-in has ended, the answer holds a link and a
 code: open it, log in, check the code and approve. Details: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio).
-Then talk to your finances naturally: see [Sample usage](#sample-usage).
+Then talk to your finances naturally: see [Talk to your finances](#talk-to-your-finances) below.
 
 > **Updating:** the plugin and the config entries run `@rfc0/patty@latest`, so a restart of the client fetches the newest published version.
 
 ---
 
-## Try the demo
+## Talk to your finances
 
-See PATTY on sample data — no install of your own data, no login, nothing touches your real finances:
+Once connected, natural language is the interface — however the data reaches the agent:
+
+- **Just say it** — "Paguei 32,50 de Uber ontem"
+- **Send a screenshot or a file** — "Here's a screenshot of my card statement / the CSV from my bank — import it"
+- **Use your bank's MCP** — "Pull this week's transactions from my bank and organize them"
+- **Monthly summary** — "What did I spend in June? Break it down by category."
+- **What's coming** — "What's still pending this month, and do the next six months stay positive?"
+- **Credit card bill** — "What's on my Itaú card bill for June? Mark it as paid."
+- **Build a dashboard** — "Tag everything from my trip as travel, then build me a travel dashboard."
+
+---
+
+## Just looking? Try the demo
+
+Prefer to look before installing? If you already have Node, one command serves PATTY on four months of sample finances, no login — nothing touches your real data:
 
 ```bash
 npx @rfc0/patty@latest demo
 ```
 
-It seeds four months of sample finances (pick a data set with `--country br|us|mx|co`) and serves the dashboards on
-`http://127.0.0.1:51738`. To talk to it from your AI client, run `npx @rfc0/patty@latest setup <client> --demo`
-and ask for the **`tour`** prompt on the `patty-demo` server. Details in [`docs/demo.md`](docs/demo.md).
-
----
+It serves the dashboards on `http://127.0.0.1:51738` with no login (pick a data set with `--country br|us|mx|co`). To also talk to the demo from your AI client, run `npx @rfc0/patty@latest setup <client> --demo` and ask for the **`tour`** prompt: a guided walk through balances, spending, budgets and building a dashboard. Details in [`docs/demo.md`](docs/demo.md).
 
 ## Other ways to connect
 
@@ -234,19 +288,6 @@ Run `npx ntl` for an interactive, described list of all scripts. On first run (a
 
 ---
 
-## Sample usage
-
-Once connected, talk to Claude naturally:
-
-- **Log a transaction** — "Paguei 32,50 de Uber ontem"
-- **Bulk import a statement** — "Here's my bank statement for May: [paste]"
-- **Monthly summary** — "What did I spend in June? Break it down by category."
-- **Tag and search** — "Tag last week's restaurant transactions as 'work-dinner', then show me everything tagged work-dinner this month."
-- **Credit card bill** — "What's on my Itaú card bill for June? Mark it as paid."
-- **Recurring rule** — "I pay R$59 for Spotify every month on the 10th. Set that up as a recurring expense."
-
----
-
 ## Testing
 
 ```bash
@@ -270,7 +311,7 @@ Integration tests run against an ephemeral in-process libSQL database, exercise 
 | [`docs/mcp-clients.md`](docs/mcp-clients.md) | Connecting to Claude, VS Code, ChatGPT, Ollama |
 | [`docs/releasing.md`](docs/releasing.md) | Publishing, installing the private package, updating, ports |
 | [`docs/canonical/`](docs/canonical/) | Agnostic principles: diplomatic architecture, functional core / imperative shell, code quality, code style |
-| [`docs/adr/`](docs/adr/) | Architecture Decision Records |
+| [`docs/adr/`](docs/adr/041-sandboxed-dashboards.md) | Architecture Decision Records |
 | [`CLAUDE.md`](CLAUDE.md) | Agent and contributor conventions |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute: issues, designs, the gate, PRs and reviews |
 | [`docs/process/workflow.md`](docs/process/workflow.md) | The development loop: roles, review checks, when to stop |
