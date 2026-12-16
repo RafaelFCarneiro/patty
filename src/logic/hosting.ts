@@ -8,6 +8,7 @@ import {
   HostingRemedy as Remedy,
   HostingStatus,
   HostingVia,
+  type LocalHostingVia,
   WRITE_CONDITIONS_MET,
   WriteCondition,
 } from '../models/hosting.js';
@@ -15,16 +16,32 @@ import { hostnameOfHostHeader, isLoopbackHost } from '../common/net.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
 
+const ASK_REMOTE = 'Ask again through the remote connection to check';
+const ASK_REMOTE_IF_OPEN = `${ASK_REMOTE} that it is open.`;
+
 export const MESSAGES = {
   authDisabled:
     'Sign-in is off (PATTY_AUTH=disabled): anyone who reaches this instance acts as its owner. Remove PATTY_AUTH.',
   ownerMissing:
     'No owner login exists yet, so the proxy listener stays closed. Create it on this computer, then restart.',
   authOk: 'Sign-in is required and the owner login exists.',
-  noProxy: `No proxy listener is configured (${PROXY_PORT_ENV_VAR}), so nothing here is reachable through a proxy.`,
+  noProxy:
+    `No proxy listener is configured (${PROXY_PORT_ENV_VAR}). A proxy in front of the main port would reach all of ` +
+    'it, sign-in pages and REST included; the proxy listener serves MCP only.',
   noPublicUrl: 'The proxy listener has no PUBLIC_URL, the address the proxy publishes.',
-  trustTrue: 'TRUST_PROXY=true believes any forwarding header, so a forged one escapes the rate limit.',
-  trustOff: "TRUST_PROXY is off, so every client shares the proxy's address and one rate-limit bucket.",
+  trustTrue:
+    'TRUST_PROXY=true believes any forwarding header, so a forged one sets the client address PATTY logs and the ' +
+    'host the PUBLIC_URL check reads.',
+  trustOff:
+    "TRUST_PROXY is off, so every request is logged with the proxy's address and the PUBLIC_URL check sees only " +
+    "the listener's own host.",
+  surfaceServing: (port: number) => `The proxy listener (port ${port}) serves MCP and its discovery documents only.`,
+  surfaceFromStdio: (port: number) =>
+    `The proxy listener is configured on port ${port}, but a stdio process never opens it; a process serving HTTP ` +
+    `does. ${ASK_REMOTE_IF_OPEN}`,
+  surfaceFromMain: (port: number) =>
+    `The proxy listener is configured on port ${port}. It opens at start only once the owner login exists, so a ` +
+    `claim made after start needs a restart. ${ASK_REMOTE_IF_OPEN}`,
   arrivedThrough: (publicUrl: string) => `This request arrived through PUBLIC_URL (${publicUrl}).`,
   arrivedAs: (seen: string, publicUrl: string) =>
     `This request arrived as ${seen}, but PUBLIC_URL is ${publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,
@@ -71,8 +88,7 @@ const publicUrlCheck = (proxy: HostingProxy, { connection }: HostingFacts): Host
   if (connection.via !== HostingVia.enum.proxy) {
     return warn(
       item,
-      `Checked from this computer: PUBLIC_URL is ${proxy.publicUrl}. Ask again through the remote connection to ` +
-        'check that requests arrive through it.',
+      `Checked from this computer: PUBLIC_URL is ${proxy.publicUrl}. ${ASK_REMOTE} that requests arrive through it.`,
       Remedy.enum.check_through_remote,
     );
   }
@@ -90,8 +106,15 @@ const proxyTrustCheck = ({ trustProxy }: HostingProxy): HostingCheck =>
     ? ok(HostingItem.enum.proxy_trust, `The proxy listener trusts ${DEFAULT_PROXY_TRUST} only.`)
     : warn(HostingItem.enum.proxy_trust, trustMessage(trustProxy), Remedy.enum.set_trust_proxy_loopback);
 
-const proxySurfaceCheck = ({ port }: HostingProxy): HostingCheck =>
-  ok(HostingItem.enum.proxy_surface, `The proxy listener (port ${port}) serves MCP and its discovery documents only.`);
+const SURFACE_UNVERIFIED = {
+  [HostingVia.enum.stdio]: MESSAGES.surfaceFromStdio,
+  [HostingVia.enum.main]: MESSAGES.surfaceFromMain,
+} satisfies Record<LocalHostingVia, (port: number) => string>;
+
+const proxySurfaceCheck = ({ port }: HostingProxy, { connection }: HostingFacts): HostingCheck =>
+  connection.via === HostingVia.enum.proxy
+    ? ok(HostingItem.enum.proxy_surface, MESSAGES.surfaceServing(port))
+    : warn(HostingItem.enum.proxy_surface, SURFACE_UNVERIFIED[connection.via](port), Remedy.enum.check_through_remote);
 
 export const openWriteConditions = (): WriteCondition[] =>
   WriteCondition.options.filter((condition) => !WRITE_CONDITIONS_MET[condition]);
@@ -111,7 +134,7 @@ const proxyChecks = (facts: HostingFacts): HostingCheck[] => {
       warn(item, MESSAGES.noProxy, Remedy.enum.set_proxy_port),
     );
   }
-  return [publicUrlCheck(proxy, facts), proxyTrustCheck(proxy), proxySurfaceCheck(proxy)];
+  return [publicUrlCheck(proxy, facts), proxyTrustCheck(proxy), proxySurfaceCheck(proxy, facts)];
 };
 
 export const assess = (facts: HostingFacts): HostingReport => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROXY_PORT_ENV_VAR } from '../../../src/models/proxy-listener.js';
 import { assess, MESSAGES, openWriteConditions } from '../../../src/logic/hosting.js';
 import {
   type HostingCheck,
@@ -140,7 +141,9 @@ describe('assess', () => {
     it.each([
       [true, MESSAGES.trustTrue],
       [false, MESSAGES.trustOff],
-    ])('warns when TRUST_PROXY is %s', (trustProxy, message) => {
+    ])('warns when TRUST_PROXY is %s, naming its real effect and no rate limit', (trustProxy, message) => {
+      expect(message).not.toMatch(/rate/i);
+      expect(message).toContain('PUBLIC_URL check');
       const setup = { authRequired: true, proxy: { ...PROXY, trustProxy } };
       expect(itemOf(assess(facts({ setup })), HostingItem.enum.proxy_trust)).toEqual({
         item: HostingItem.enum.proxy_trust,
@@ -172,8 +175,36 @@ describe('assess', () => {
     },
   );
 
-  it('names the port the proxy listener serves MCP on', () => {
-    expect(itemOf(assess(facts()), HostingItem.enum.proxy_surface).message).toContain('51738');
+  describe('proxy_surface', () => {
+    it('is ok through the proxy listener, the one place that proves it open', () => {
+      expect(itemOf(assess(facts()), HostingItem.enum.proxy_surface)).toEqual({
+        item: HostingItem.enum.proxy_surface,
+        status: HostingStatus.enum.ok,
+        message: MESSAGES.surfaceServing(PROXY.port),
+      });
+    });
+
+    it.each([
+      [HostingVia.enum.stdio, MESSAGES.surfaceFromStdio(PROXY.port)],
+      [HostingVia.enum.main, MESSAGES.surfaceFromMain(PROXY.port)],
+    ])('over %s reports the listener configured but unverified, never serving', (via, message) => {
+      expect(message).toContain('Ask again through the remote connection');
+      expect(message).not.toContain('serves MCP');
+      expect(itemOf(assess(facts({ connection: { via } })), HostingItem.enum.proxy_surface)).toEqual({
+        item: HostingItem.enum.proxy_surface,
+        status: HostingStatus.enum.warn,
+        message,
+        remedy: HostingRemedy.enum.check_through_remote,
+      });
+    });
+  });
+
+  it('without the proxy listener, names the setting and says a proxy on the main port reaches all of it', () => {
+    const report = assess(facts({ setup: { authRequired: true }, connection: { via: HostingVia.enum.main } }));
+    const message = itemOf(report, HostingItem.enum.proxy_surface).message;
+    expect(message).toContain(PROXY_PORT_ENV_VAR);
+    expect(message).toContain('reach all of it');
+    expect(message).not.toMatch(/nothing/i);
   });
 
   it('reports the version', () => {

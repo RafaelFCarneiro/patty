@@ -143,7 +143,7 @@ const deleteAccountTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete account transaction',
-    description: deleteAccountTransactionDescription,
+    description: withUntrustedRecords(deleteAccountTransactionDescription),
     inputSchema: DeleteTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

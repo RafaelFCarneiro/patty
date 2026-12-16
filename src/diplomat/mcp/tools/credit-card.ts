@@ -289,7 +289,7 @@ const deleteCardTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete credit-card transaction',
-    description: deleteCardTransactionDescription,
+    description: withUntrustedRecords(deleteCardTransactionDescription),
     inputSchema: DeleteTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

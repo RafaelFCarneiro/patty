@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const HostingVia = z.enum(['stdio', 'main', 'proxy']);
 export type HostingVia = z.infer<typeof HostingVia>;
+/** The connections made on this computer, which can read the configuration but not prove the proxy route. */
+export type LocalHostingVia = Exclude<HostingVia, typeof HostingVia.enum.proxy>;
 
 export type HostingProxy = { port: number; publicUrl?: string; trustProxy: boolean | string };
 

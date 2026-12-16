@@ -116,19 +116,20 @@ const openPositionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Open position',
-    description:
+    description: withUntrustedRecords(
       'Convert a static investment account into a holding: record the quantity of an asset held in an ' +
-      'investment account, at an average cost (default: the latest price, with a warning that P&L starts there; ' +
-      'with no price either the call is refused — set a price or give avgCost). `remainingCash` (default 0) ' +
-      "is the account's cash balance AFTER the conversion: the account's starting balance is set in the SAME " +
-      'write so that balance equals it, whatever activity the account already has (existing transactions are ' +
-      'offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market ' +
-      'moves (e.g. "Rendimentos" adjustments) BEFORE converting: they are not money and would stay in ' +
-      'cash-flow reports. The account remembers its earlier starting balance, which comes back with its last ' +
-      'event. One opening ' +
-      `per account and asset (enforced by the database): edit it with ${T.update_investment_event}. Not a ` +
-      'transaction — nothing here touches spending summaries. Positions are derived from events, never stored; ' +
-      `read them with ${T.get_portfolio}.`,
+        'investment account, at an average cost (default: the latest price, with a warning that P&L starts there; ' +
+        'with no price either the call is refused — set a price or give avgCost). `remainingCash` (default 0) ' +
+        "is the account's cash balance AFTER the conversion: the account's starting balance is set in the SAME " +
+        'write so that balance equals it, whatever activity the account already has (existing transactions are ' +
+        'offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market ' +
+        'moves (e.g. "Rendimentos" adjustments) BEFORE converting: they are not money and would stay in ' +
+        'cash-flow reports. The account remembers its earlier starting balance, which comes back with its last ' +
+        'event. One opening ' +
+        `per account and asset (enforced by the database): edit it with ${T.update_investment_event}. Not a ` +
+        'transaction — nothing here touches spending summaries. Positions are derived from events, never stored; ' +
+        `read them with ${T.get_portfolio}.`,
+    ),
     inputSchema: OpenPositionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -157,12 +158,13 @@ const updateInvestmentEventTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Update investment event',
-    description:
+    description: withUntrustedRecords(
       'Change an event by id, of any type (its type never changes). Only provided fields change, and only the ' +
-      'ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, ' +
-      'cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is ' +
-      'refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, ' +
-      'with the date and the shortfall.',
+        'ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, ' +
+        'cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is ' +
+        'refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, ' +
+        'with the date and the shortfall.',
+    ),
     inputSchema: UpdateInvestmentEventSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -205,11 +207,12 @@ const buyAssetTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Buy asset',
-    description:
+    description: withUntrustedRecords(
       'Record a purchase in an investment account: quantity at price, plus fees, on a date. It raises the ' +
-      'position and its average cost ((held × avg + quantity × price + fees) / new quantity) and takes ' +
-      `quantity × price + fees out of the cash account. Bonus shares are a buy at price 0. ${TRADE_NOTE} ` +
-      'Returns the event, the position after and `created`.',
+        'position and its average cost ((held × avg + quantity × price + fees) / new quantity) and takes ' +
+        `quantity × price + fees out of the cash account. Bonus shares are a buy at price 0. ${TRADE_NOTE} ` +
+        'Returns the event, the position after and `created`.',
+    ),
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -223,12 +226,13 @@ const sellAssetTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Sell asset',
-    description:
+    description: withUntrustedRecords(
       'Record a sale in an investment account: quantity at price, minus fees, on a date. The average cost does ' +
-      'not change; `realizedPnl` is quantity × price − fees − quantity × average cost, in the asset currency, ' +
-      'and quantity × price − fees comes into the cash account. A sale of more than the position held at that ' +
-      `date is refused with the date and the shortfall. ${TRADE_NOTE} Returns the event, the position after, ` +
-      '`realizedPnl` and `created`.',
+        'not change; `realizedPnl` is quantity × price − fees − quantity × average cost, in the asset currency, ' +
+        'and quantity × price − fees comes into the cash account. A sale of more than the position held at that ' +
+        `date is refused with the date and the shortfall. ${TRADE_NOTE} Returns the event, the position after, ` +
+        '`realizedPnl` and `created`.',
+    ),
     inputSchema: TradeSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -242,14 +246,15 @@ const recordSplitTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Record split',
-    description:
+    description: withUntrustedRecords(
       'Record a stock split or reverse split as a ratio from:to (1:2 doubles the units, 10:1 is a reverse split). ' +
-      'Units are multiplied by to/from and the average cost divided by it, so the position value is unchanged; ' +
-      'no cash moves. On a date shared with other events, the split applies after an opening and before trades. ' +
-      'Idempotent on account, asset, date and the gcd-reduced ratio: 2:4 after 1:2 on the same day, account and ' +
-      'asset is a replay (`created: false`, the stored event). A position held through a split must record that ' +
-      "split in its own account: the asset's splits normalize the quote for every position. " +
-      'Returns the event, the position after and `created`.',
+        'Units are multiplied by to/from and the average cost divided by it, so the position value is unchanged; ' +
+        'no cash moves. On a date shared with other events, the split applies after an opening and before trades. ' +
+        'Idempotent on account, asset, date and the gcd-reduced ratio: 2:4 after 1:2 on the same day, account and ' +
+        'asset is a replay (`created: false`, the stored event). A position held through a split must record that ' +
+        "split in its own account: the asset's splits normalize the quote for every position. " +
+        'Returns the event, the position after and `created`.',
+    ),
     inputSchema: RecordSplitSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -263,14 +268,15 @@ const recordDividendTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Record dividend',
-    description:
+    description: withUntrustedRecords(
       'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
-      `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
-      `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. ` +
-      'It counts in cash flow and spending summaries. The ' +
-      'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
-      '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
-      'same day stay apart, a replay returns the stored transaction with created: false.',
+        `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
+        `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. ` +
+        'It counts in cash flow and spending summaries. The ' +
+        'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
+        '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
+        'same day stay apart, a replay returns the stored transaction with created: false.',
+    ),
     inputSchema: RecordDividendSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

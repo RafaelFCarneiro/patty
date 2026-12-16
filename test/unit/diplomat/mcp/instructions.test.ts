@@ -44,7 +44,12 @@ const RECORD_TOOLS = [
   ToolName.enum.add_card_purchase,
   ToolName.enum.aggregate_spending,
   ToolName.enum.apply_due_recurring,
+  ToolName.enum.buy_asset,
   ToolName.enum.confirm_transaction,
+  ToolName.enum.create_recurring,
+  ToolName.enum.create_transfer,
+  ToolName.enum.delete_account_transaction,
+  ToolName.enum.delete_card_transaction,
   ToolName.enum.find_correlations,
   ToolName.enum.get_bill,
   ToolName.enum.import_account_statement,
@@ -53,9 +58,14 @@ const RECORD_TOOLS = [
   ToolName.enum.list_recurring,
   ToolName.enum.list_tags,
   ToolName.enum.list_top_merchants,
+  ToolName.enum.open_position,
+  ToolName.enum.record_dividend,
+  ToolName.enum.record_split,
   ToolName.enum.search_transactions,
+  ToolName.enum.sell_asset,
   ToolName.enum.update_account_transaction,
   ToolName.enum.update_card_transaction,
+  ToolName.enum.update_investment_event,
 ];
 
 describe('the untrusted-records notice in tool descriptions', () => {

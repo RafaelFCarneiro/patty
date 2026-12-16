@@ -82,7 +82,8 @@ to. The main port keeps serving the person on this computer exactly as before.
 - **https only.** A plain `http://` `PUBLIC_URL` is refused with the proxy port, unless it names a loopback host, so
   the listener never publishes MCP unencrypted. Tailscale Serve terminates TLS.
 - **Trusts `loopback` by default.** With `TRUST_PROXY` unset, the listener trusts `loopback`, the value for a proxy on
-  the same machine such as Tailscale Serve, so each client keeps its own address. A `TRUST_PROXY` value overrides it,
+  the same machine such as Tailscale Serve, so the logs show each client's own address and the `PUBLIC_URL` check
+sees the host the proxy forwarded. The proxy listener has no rate limiter; login rate limiting is on the main port. A `TRUST_PROXY` value overrides it,
   and `check_hosting` warns about any value other than `loopback`.
 - **Read-only for now.** Its tool list names read tools only. Every write tool called through it anyway gets `403`
   `{ "error": { "code": "proxy_writes_closed", "hint": "…" } }`, whatever the token's scope, until dashboards run
@@ -100,7 +101,9 @@ to. The main port keeps serving the person on this computer exactly as before.
 `check_hosting` (and `GET /api/hosting` on this computer) reports each of these as `ok`, `warn` or `fail` with
 its fix; called through the remote connection, it also checks that the request's host is `PUBLIC_URL`'s. A proxy
 that forwards no host (the request names only `127.0.0.1`) is reported `ok`, saying the address couldn't be
-compared (`docs/mcp-tools.md` § check_hosting).
+compared. Only a call through the remote connection proves the proxy listener open; on this computer
+`proxy_surface` reports it configured, not verified, and says to ask through the remote connection
+(`docs/mcp-tools.md` § check_hosting).
 
 Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
 the reverse-proxy setup of this guide.

@@ -20,7 +20,7 @@ const createRecurringTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Create recurring rule',
-    description: createRecurringDescription,
+    description: withUntrustedRecords(createRecurringDescription),
     inputSchema: CreateRecurringSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
