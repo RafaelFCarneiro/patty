@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { LOG_PREFIX, PRODUCT_NAME } from './package.js';
+import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from './package.js';
 import { isPublicOrigin } from './proxy-listener.js';
+
+export const PUBLIC_URL_FLAG = 'public-url';
+export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
+/** The one way back from a manifest that cannot be read: nothing can rebuild the unit without it. */
+export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_COMMAND} install --${PUBLIC_URL_FLAG} <https://…>\` again`;
 
 /** The OS facility that runs the background service: a launchd LaunchAgent, a systemd user unit, a logon task. */
 export const ServicePlatform = z.enum(['launchd', 'systemd', 'task']);

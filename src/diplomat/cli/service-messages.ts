@@ -1,12 +1,9 @@
 import { NPX_COMMAND, LOG_PREFIX } from '../../models/package.js';
 import { KEY_FILE_FLAG, LINGER_FLAG, NO_LINGER_FLAG, PROXY_PORT_FLAG } from '../../wire/in/cli.js';
 import { UI_ROOT_PATH } from '../../models/auth/origin.js';
-import { ServiceErrorCode, type ServiceError } from '../../models/service.js';
+import { SERVICE_COMMAND, SERVICE_REINSTALL_STEP, ServiceErrorCode, type ServiceError } from '../../models/service.js';
 
-export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
 export const SERVICE_UPDATE_COMMAND = `${SERVICE_COMMAND} update`;
-/** The one way back from a manifest that cannot be read: nothing can rebuild the unit without it. */
-export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_COMMAND} install\` again`;
 const KEY_EXPORT_COMMAND = `${NPX_COMMAND} key export --to <file>`;
 
 type Messages = { [C in ServiceError['code']]: (error: Extract<ServiceError, { code: C }>) => string };

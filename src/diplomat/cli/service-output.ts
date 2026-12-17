@@ -2,6 +2,9 @@ import { MCP_PATH } from '../../models/auth/bearer.js';
 import { UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { httpOrigin, LOOPBACK_HOST } from '../../common/net.js';
 import {
+  PUBLIC_URL_FLAG,
+  SERVICE_COMMAND,
+  SERVICE_REINSTALL_STEP,
   ServicePlatform,
   ServiceState,
   UpdateStep,
@@ -9,8 +12,7 @@ import {
   type ServiceStatus,
   type ServiceUpdate,
 } from '../../models/service.js';
-import { PUBLIC_URL_FLAG } from '../../wire/in/cli.js';
-import { SERVICE_COMMAND, SERVICE_REINSTALL_STEP, SERVICE_UPDATE_COMMAND } from './service-messages.js';
+import { SERVICE_UPDATE_COMMAND } from './service-messages.js';
 
 const portsLine = (manifest: ServiceManifest): string =>
   `Main port ${manifest.port} (this computer: ${httpOrigin(LOOPBACK_HOST, manifest.port)}${UI_ROOT_PATH}) · ` +

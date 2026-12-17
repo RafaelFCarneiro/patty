@@ -112,7 +112,7 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   next start never finds the port held. A stop the platform refuses is fine when the service was not running.
   `update`, `remove` and following hold the same lock, so two of them never overlap.
 - **A broken manifest.** If `service/manifest.json` cannot be read, nothing throws: `service status` and
-  `check_hosting` say so, a stdio start logs one line and carries on, `update` and `install` refuse, and
+  `check_hosting` say so (its remedy is `reinstall_service`), a stdio start logs one line and carries on, `update` and `install` refuse, and
   `service remove` then `service install` rebuilds it (nothing else can: the unit needs the manifest's address and ports).
 - **Windows is experimental.** The Scheduled Task service works but has known gaps: a console window may show; it is
   not restarted after a crash (the Task Scheduler restarts only a task that fails to start); a `%` in a path is not

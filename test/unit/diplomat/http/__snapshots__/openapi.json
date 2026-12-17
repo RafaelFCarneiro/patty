@@ -167,7 +167,8 @@
                               "set_trust_proxy_loopback",
                               "check_through_remote",
                               "install_service",
-                              "update_service"
+                              "update_service",
+                              "reinstall_service"
                             ],
                             "description": "The fix for an item that is not ok"
                           }

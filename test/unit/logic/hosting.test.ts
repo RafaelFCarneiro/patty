@@ -12,6 +12,7 @@ import {
   MAIN_CONNECTION,
   WriteCondition,
 } from '../../../src/models/hosting.js';
+import { SERVICE_REINSTALL_STEP } from '../../../src/models/service.js';
 import { manifestAt, NO_SERVICE } from '../fixtures/service.js';
 
 const PUBLIC_URL = 'https://patty.tailnet.ts.net';
@@ -320,12 +321,14 @@ describe('the service item', () => {
     expect(check.message).toContain('updating it restarts it');
   });
 
-  it('warns about an unreadable manifest, with the update as the fix', () => {
-    expect(serviceOf({ service: { installed: true, manifest: null, reason: 'not JSON' } })).toEqual({
+  it('warns about an unreadable manifest, with removing and installing again as the fix', () => {
+    const check = serviceOf({ service: { installed: true, manifest: null, reason: 'not JSON' } });
+    expect(check).toEqual({
       item: HostingItem.enum.service,
       status: HostingStatus.enum.warn,
       message: MESSAGES.serviceUnreadable('not JSON'),
-      remedy: HostingRemedy.enum.update_service,
+      remedy: HostingRemedy.enum.reinstall_service,
     });
+    expect(check.message).toContain(SERVICE_REINSTALL_STEP);
   });
 });

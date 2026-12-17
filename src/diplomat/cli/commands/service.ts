@@ -1,13 +1,12 @@
 import * as serviceControllers from '../../../controllers/service.js';
 import type { ServiceDeps } from '../../../controllers/deps.js';
 import { NPX_COMMAND, PRODUCT_NAME } from '../../../models/package.js';
-import type { ServiceError } from '../../../models/service.js';
+import { PUBLIC_URL_FLAG, type ServiceError } from '../../../models/service.js';
 import {
   KEY_FILE_FLAG,
   LINGER_FLAG,
   NO_LINGER_FLAG,
   PROXY_PORT_FLAG,
-  PUBLIC_URL_FLAG,
   SERVICE_INSTALL_FLAGS,
   SERVICE_POSITIONALS,
   NoServiceOptionsSchema,

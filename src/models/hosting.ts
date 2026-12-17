@@ -38,6 +38,7 @@ export const HostingRemedy = z.enum([
   'check_through_remote',
   'install_service',
   'update_service',
+  'reinstall_service',
 ]);
 export type HostingRemedy = z.infer<typeof HostingRemedy>;
 

@@ -17,7 +17,7 @@ import { AUTH_ENV_VAR } from '../models/auth/mode.js';
 import { UI_ROOT_PATH } from '../models/auth/origin.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
-import { ServiceState, type InstalledServiceState } from '../models/service.js';
+import { SERVICE_REINSTALL_STEP, ServiceState, type InstalledServiceState } from '../models/service.js';
 import { installedStandingOf } from './service/state.js';
 
 const ASK_REMOTE = 'Ask again through the remote connection to check';
@@ -65,7 +65,8 @@ export const MESSAGES = {
   serviceStopped: (version: string) =>
     `The background service (${version}) is installed but not running; updating it restarts it.`,
   serviceUnreadable: (reason: string) =>
-    `A background service is installed, but its manifest cannot be read (${reason}), so its version and state are unknown.`,
+    `A background service is installed, but its manifest cannot be read (${reason}), so its version and state are ` +
+    `unknown: ${SERVICE_REINSTALL_STEP}.`,
   arrivalUnknown: (seen: string, publicUrl: string) =>
     `The proxy didn't say which address it was reached through (the request names ${seen}), so PUBLIC_URL ` +
     `(${publicUrl}) can't be compared; it stays as configured.`,
@@ -160,7 +161,11 @@ const serviceCheck = (facts: HostingFacts): HostingCheck => {
   const observation = facts.service;
   if (!observation.installed) return absentServiceCheck(facts);
   if (observation.manifest === null) {
-    return warn(HostingItem.enum.service, MESSAGES.serviceUnreadable(observation.reason), Remedy.enum.update_service);
+    return warn(
+      HostingItem.enum.service,
+      MESSAGES.serviceUnreadable(observation.reason),
+      Remedy.enum.reinstall_service,
+    );
   }
   return INSTALLED_SERVICE_CHECKS[installedStandingOf(observation)](observation.manifest.version);
 };
