@@ -7,6 +7,10 @@ import {
   SERVICE_REINSTALL_STEP,
   ServicePlatform,
   ServiceState,
+  ServiceUpdateCheck,
+  SERVICE_UPDATE_CHECK_ENV_VAR,
+  SERVICE_WAITING_SENTENCE,
+  type ServiceInstalled,
   type ServiceManifest,
   type ServiceStatus,
 } from '../../models/service.js';
@@ -19,10 +23,18 @@ export const WINDOWS_EXPERIMENTAL =
   'The Windows service is experimental: it has not been tried on every Windows setup. Check it with ' +
   `\`${SERVICE_COMMAND} status\`, and tell us what you find.`;
 
+const UPDATES = {
+  [ServiceUpdateCheck.enum.on]: 'It updates itself.',
+  [ServiceUpdateCheck.enum.off]:
+    `It does not check npm for updates (${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.off}, the default ` +
+    'for the Windows task): it moves to the latest version when it starts again.',
+} as const satisfies Record<ServiceUpdateCheck, string>;
+
 export const SERVICE_OUTPUT = {
-  installed: (manifest: ServiceManifest): string =>
+  installed: ({ manifest, updateCheck }: ServiceInstalled): string =>
     [
-      `The background service is installed and started: ${manifest.unitName}, on npm's latest version. It updates itself.`,
+      `The background service is installed and started: ${manifest.unitName}, on npm's latest version. ` +
+        UPDATES[updateCheck],
       portsLine(manifest),
       `Point your proxy at port ${manifest.proxyPort}, never at the main port.`,
       ...(manifest.platform === ServicePlatform.enum.task ? [WINDOWS_EXPERIMENTAL] : []),
@@ -33,6 +45,7 @@ export const SERVICE_OUTPUT = {
 const FIXES = {
   [ServiceState.enum.not_installed]: `Install it with \`${SERVICE_INSTALL_COMMAND}\`.`,
   [ServiceState.enum.running]: 'Nothing to fix.',
+  [ServiceState.enum.waiting_for_newer]: `It started older than its database. ${SERVICE_WAITING_SENTENCE}`,
   [ServiceState.enum.not_running]: `It is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
 } as const satisfies Record<ServiceState, string>;
 

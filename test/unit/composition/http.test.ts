@@ -1,5 +1,6 @@
 import { connect, Server, type AddressInfo } from 'node:net';
-import { ok, okAsync } from 'neverthrow';
+import { errAsync, ok, okAsync } from 'neverthrow';
+import { databaseErrors } from '../../../src/models/database.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../../../src/config.js';
 import {
@@ -14,12 +15,16 @@ const mocks = vi.hoisted(() => ({
   startServingRelay: vi.fn(),
   openProxyListener: vi.fn(),
   watchIfService: vi.fn<(...args: unknown[]) => unknown>(() => null),
+  waitIfServiceBehind: vi.fn<(config: Config) => boolean>((config) => config.PATTY_SERVICE !== undefined),
 }));
 
 vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
 vi.mock('../../../src/composition/proxy.js', () => ({ openProxyListener: mocks.openProxyListener }));
-vi.mock('../../../src/composition/service-watch.js', () => ({ watchIfService: mocks.watchIfService }));
+vi.mock('../../../src/composition/service-watch.js', () => ({
+  watchIfService: mocks.watchIfService,
+  waitIfServiceBehind: mocks.waitIfServiceBehind,
+}));
 // Routes, hooks and the MCP route are the edges' business; this suite is about the process lifecycle around them.
 vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: vi.fn() }));
 vi.mock('../../../src/diplomat/http/hooks/demo-marker.js', () => ({ registerDemoMarkerHook: vi.fn() }));
@@ -245,6 +250,38 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     expect(exit.mock.calls).toEqual([[SERVICE_RESTART_EXIT_CODE]]);
     expect(order).toEqual(['watch', 'proxy-close', 'server']);
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a newer version instead of exiting when its database is ahead, opening no listener', async () => {
+    mocks.boot.mockReturnValue(errAsync(databaseErrors.ahead('2.0.0')));
+    expect((await runHttp(SERVICE)).isOk()).toBe(true);
+    expect(mocks.waitIfServiceBehind).toHaveBeenCalledExactlyOnceWith(SERVICE);
+    expect(mocks.openProxyListener).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('guards writes on the proxy listener in the service only, through the watch', async () => {
+    booted(async () => undefined);
+    const isWriteRefused = vi.fn(async () => true);
+    mocks.watchIfService.mockReturnValue({ stop: vi.fn(), isWriteRefused });
+    await runHttp({ ...SERVICE, PORT: 0 });
+    const guard = mocks.openProxyListener.mock.calls[0]?.[5] as () => Promise<boolean>;
+    expect(await guard()).toBe(true);
+    expect(isWriteRefused).toHaveBeenCalledOnce();
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+
+    mocks.openProxyListener.mockClear();
+    exit.mockClear();
+    await runHttp({ ...CONFIG, PORT: 0 });
+    expect(mocks.openProxyListener.mock.calls[0]?.[5]).toBeUndefined();
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+  });
+
+  it('refuses a database ahead outside the service, as before', async () => {
+    mocks.boot.mockReturnValue(errAsync(databaseErrors.ahead('2.0.0')));
+    expect((await runHttp(CONFIG))._unsafeUnwrapErr()).toEqual(databaseErrors.ahead('2.0.0'));
   });
 
   it('is still fatal on a taken port outside the service', async () => {

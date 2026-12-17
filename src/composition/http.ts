@@ -3,7 +3,9 @@ import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
-import { boot } from './boot.js';
+import { boot, type Booted } from './boot.js';
+import { registerWriteGuard, type WriteGuard } from '../diplomat/http/hooks/write-guard.js';
+import { DatabaseAheadCode } from '../models/database.js';
 import { openProxyListener } from './proxy.js';
 import { hostingSetupOf } from './hosting.js';
 import { HostingVia, LOCAL_HOSTING_SETUP, type HostingSetup } from '../models/hosting.js';
@@ -26,7 +28,7 @@ import {
   SERVICE_RESTART_EXIT_CODE,
   serviceMainPortWaitingMessage,
 } from '../models/service.js';
-import { watchIfService, type ServiceWatch } from './service-watch.js';
+import { waitIfServiceBehind, watchIfService, type ServiceWatch } from './service-watch.js';
 import { sleep } from '../common/time.js';
 export type HttpOptions = {
   logger?: boolean;
@@ -34,6 +36,7 @@ export type HttpOptions = {
   trustProxy?: boolean | string;
   auth?: HttpAuth;
   hosting?: HostingSetup;
+  writeGuard?: WriteGuard;
 };
 
 /**
@@ -51,7 +54,7 @@ export const buildHttpApp = (surface: HttpSurface, version: string, opts?: HttpO
     trustProxy: opts?.trustProxy,
     forceCloseConnections: true,
   });
-  registerHttpApp(app, surface, version, opts?.auth, opts?.hosting);
+  registerHttpApp(app, surface, version, opts?.auth, opts?.hosting, opts?.writeGuard);
   return app;
 };
 
@@ -64,10 +67,12 @@ export const registerHttpApp = (
   version: string,
   auth: HttpAuth = DISABLED_AUTH,
   hosting: HostingSetup = LOCAL_HOSTING_SETUP,
+  writeGuard?: WriteGuard,
 ): void => {
   // Ordering is wiring: the auth hook goes on first, so it runs ahead of every route registered below and
   // also guards a request no route matches.
   registerAuthHook(app, auth);
+  registerWriteGuard(app, writeGuard);
   registerDemoMarkerHook(app, surface);
   registerRoutes(app, { ...surface, version, hosting }, surface.changeBus.subscribe, auth);
   registerMcpRoute(app, surface, version, {
@@ -120,6 +125,10 @@ type Running = {
   watch: ServiceWatch | null;
   closing: boolean;
 };
+
+/** In the background service, every write on both listeners first asks the watch, which checks the database. */
+const serviceWriteGuard = (config: Pick<Config, typeof SERVICE_ENV_VAR>, running: Running): WriteGuard | undefined =>
+  config[SERVICE_ENV_VAR] === undefined ? undefined : async () => (await running.watch?.isWriteRefused()) ?? false;
 
 /** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
  *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log
@@ -209,14 +218,24 @@ const waitForMainPort = (
  */
 export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
-    const { db, runtime, prepared } = yield* boot(config);
+    const booted = await boot(config);
+    if (booted.isErr() && booted.error.code === DatabaseAheadCode.enum.database_ahead && waitIfServiceBehind(config)) {
+      return ok(undefined);
+    }
+    return serveHttp(config, yield* booted);
+  });
+
+const serveHttp = (config: Config, { db, runtime, prepared }: Booted): ResultAsync<void, StartupRefusal> =>
+  safeTry(async function* () {
+    const running: Running = { relay: null, proxy: null, watch: null, closing: false };
+    const writeGuard = serviceWriteGuard(config, running);
     const app = buildHttpApp(runtime, version, {
       auth: prepared.auth,
       trustProxy: config.TRUST_PROXY,
       hosting: hostingSetupOf(config, { servesProxyListener: true }),
+      writeGuard,
     });
 
-    const running: Running = { relay: null, proxy: null, watch: null, closing: false };
     const shutdown = shutdownOf(app, runtime, running);
     process.on('SIGINT', () => shutdown(EXIT_OK));
     process.on('SIGTERM', () => shutdown(EXIT_OK));
@@ -228,7 +247,7 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     else console.error(serviceMainPortWaitingMessage(config.PORT));
     // Unbound, the main port is the configured one: a service never asks for port 0.
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
-    running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin);
+    running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin, writeGuard);
     if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, prepared, config.HOST));
     running.watch = watchIfService(config, db, () => shutdown(SERVICE_RESTART_EXIT_CODE));
     return ok(undefined);

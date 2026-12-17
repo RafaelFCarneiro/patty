@@ -4,8 +4,16 @@ import {
   SERVICE_DATABASE_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_JITTER_MS,
   SERVICE_LATEST_FIRST_CHECK_MS,
+  SERVICE_RESTART_EXIT_CODE,
+  SERVICE_WAITING_CHECK_INTERVAL_MS,
 } from '../../../src/models/service.js';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { version } from '../../../src/common/build-version.js';
 import type { Db } from '../../../src/diplomat/db/driver.js';
+import { serviceStore } from '../../../src/diplomat/service/store.js';
+import { EXIT_OK } from '../../../src/models/startup.js';
 
 const mocks = vi.hoisted(() => ({
   checkDatabaseNotAhead: vi.fn<(...args: unknown[]) => unknown>(),
@@ -15,10 +23,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../src/diplomat/db/version-guard.js', () => ({ checkDatabaseNotAhead: mocks.checkDatabaseNotAhead }));
 vi.mock('../../../src/diplomat/service/npm.js', () => ({ latestPublished: mocks.latestPublished }));
 
-const { watchIfService } = await import('../../../src/composition/service-watch.js');
+const { waitIfServiceBehind, watchIfService } = await import('../../../src/composition/service-watch.js');
 
 const DB = {} as Db;
-const SERVICE = { PATTY_SERVICE: 'systemd', PATTY_SERVICE_UPDATE_CHECK: undefined } as const;
+const SERVICE_DIRECTORY = '/nonexistent/patty-service';
+const SERVICE = { PATTY_SERVICE: 'systemd', PATTY_SERVICE_UPDATE_CHECK: undefined, SERVICE_DIRECTORY } as const;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 0 });
@@ -32,10 +41,69 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const tempServiceDirectory = (): string => mkdtempSync(join(tmpdir(), 'patty-service-wait-'));
+
+describe('waitIfServiceBehind', () => {
+  it('does not wait outside the background service', () => {
+    expect(waitIfServiceBehind({ PATTY_SERVICE: undefined, SERVICE_DIRECTORY })).toBe(false);
+  });
+
+  it('leaves its version for status, and a signal ends the wait cleanly, taking it back', async () => {
+    const directory = tempServiceDirectory();
+    const handlers: Record<string, () => void> = {};
+    vi.spyOn(process, 'on').mockImplementation(((event: string, handler: () => void) => {
+      handlers[event] = handler;
+      return process;
+    }) as never);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    try {
+      expect(waitIfServiceBehind({ PATTY_SERVICE: 'systemd', SERVICE_DIRECTORY: directory })).toBe(true);
+      await vi.waitFor(() => expect(existsSync(join(directory, 'waiting.json'))).toBe(true));
+      expect(await serviceStore(directory).readWaiting()).toBe(version);
+      handlers.SIGTERM?.();
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(EXIT_OK));
+      expect(existsSync(join(directory, 'waiting.json'))).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('asks npm every interval, exits only once a newer version is out, taking its version back first', async () => {
+    const directory = tempServiceDirectory();
+    vi.spyOn(process, 'on').mockImplementation((() => process) as never);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    mocks.latestPublished.mockResolvedValueOnce(ok(version)).mockResolvedValue(ok('999.0.0'));
+    try {
+      waitIfServiceBehind({ PATTY_SERVICE: 'systemd', SERVICE_DIRECTORY: directory });
+      await vi.waitFor(async () => expect(await serviceStore(directory).readWaiting()).toBe(version));
+      await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+      expect(mocks.latestPublished).toHaveBeenCalledOnce();
+      expect(exit).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledExactlyOnceWith(SERVICE_RESTART_EXIT_CODE));
+      expect(existsSync(join(directory, 'waiting.json'))).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('is forgotten when the service next starts to serve', async () => {
+    const directory = tempServiceDirectory();
+    try {
+      await serviceStore(directory).writeWaiting('1.0.0');
+      const watch = watchIfService({ ...SERVICE, SERVICE_DIRECTORY: directory }, DB, vi.fn());
+      await vi.waitFor(async () => expect(await serviceStore(directory).readWaiting()).toBeUndefined());
+      watch?.stop();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('watchIfService', () => {
   it('watches nothing outside the background service', async () => {
     const restart = vi.fn();
-    expect(watchIfService({ PATTY_SERVICE: undefined, PATTY_SERVICE_UPDATE_CHECK: undefined }, DB, restart)).toBeNull();
+    expect(watchIfService({ ...SERVICE, PATTY_SERVICE: undefined }, DB, restart)).toBeNull();
     await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS);
     expect(mocks.checkDatabaseNotAhead).not.toHaveBeenCalled();
     expect(mocks.latestPublished).not.toHaveBeenCalled();

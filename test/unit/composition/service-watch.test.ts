@@ -1,16 +1,23 @@
 import { err, ok, type Result } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startServiceWatch, type ServiceWatchDeps } from '../../../src/composition/service-watch.js';
+import {
+  startServiceWatch,
+  waitForNewerVersion,
+  type ServiceWaitDeps,
+  type ServiceWatchDeps,
+} from '../../../src/composition/service-watch.js';
 import {
   latestCheckFailedMessage,
   serviceDatabaseAheadMessage,
   serviceNewerPublishedMessage,
+  serviceWaitingMessage,
 } from '../../../src/diplomat/cli/service-messages.js';
 import {
   SERVICE_DATABASE_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_JITTER_MS,
   SERVICE_LATEST_FIRST_CHECK_MS,
+  SERVICE_WAITING_CHECK_INTERVAL_MS,
   ServiceUpdateCheck,
 } from '../../../src/models/service.js';
 
@@ -176,6 +183,42 @@ describe('the background service watch', () => {
     });
   });
 
+  describe('before a write', () => {
+    it('lets it through while the database is in step', async () => {
+      const { watch, restart } = watchWith();
+      expect(await watch.isWriteRefused()).toBe(false);
+      expect(restart).not.toHaveBeenCalled();
+    });
+
+    it('refuses it and hands over at once once a newer version migrated the database, then every write', async () => {
+      const isDatabaseAhead = vi.fn(async () => true);
+      const { watch, restart, logged } = watchWith({ isDatabaseAhead });
+      expect(await watch.isWriteRefused()).toBe(true);
+      expect(restart).toHaveBeenCalledOnce();
+      expect(logged).toEqual([serviceDatabaseAheadMessage(OWN)]);
+      expect(await watch.isWriteRefused()).toBe(true);
+      expect(isDatabaseAhead).toHaveBeenCalledOnce();
+      expect(restart).toHaveBeenCalledOnce();
+    });
+
+    it('hands over once when two writes find the database ahead together', async () => {
+      const { watch, restart, logged } = watchWith({ isDatabaseAhead: async () => true });
+      expect(await Promise.all([watch.isWriteRefused(), watch.isWriteRefused()])).toEqual([true, true]);
+      expect(restart).toHaveBeenCalledOnce();
+      expect(logged).toHaveLength(1);
+    });
+
+    it('lets a write through when the database read throws', async () => {
+      const { watch, restart } = watchWith({
+        isDatabaseAhead: async () => {
+          throw new Error('busy');
+        },
+      });
+      expect(await watch.isWriteRefused()).toBe(false);
+      expect(restart).not.toHaveBeenCalled();
+    });
+  });
+
   it('checks nothing once stopped', async () => {
     const isDatabaseAhead = vi.fn(async () => false);
     const { watch, asked } = watchWith({ isDatabaseAhead });
@@ -183,6 +226,99 @@ describe('the background service watch', () => {
     await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS + SERVICE_LATEST_CHECK_INTERVAL_MS);
     expect(isDatabaseAhead).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
+  });
+});
+
+/** A wait over fakes: `answers` is what npm says at each check, the last one repeating. */
+const waitWith = (answers: Result<string, string>[]) => {
+  const logged: string[] = [];
+  const asked: number[] = [];
+  const events: string[] = [];
+  const deps: ServiceWaitDeps = {
+    version: OWN,
+    latestVersion: async () => {
+      asked.push(Date.now());
+      return answers[Math.min(asked.length, answers.length) - 1]!;
+    },
+    log: (line) => logged.push(line),
+    remember: async () => void events.push('remember'),
+    forget: async () => void events.push('forget'),
+    exit: () => void events.push('exit'),
+  };
+  return { wait: waitForNewerVersion(deps), logged, asked, events };
+};
+
+describe('a service that started older than its database', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 0 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('says so in one line and leaves its version for status', () => {
+    const { logged, events, wait } = waitWith([ok(OWN)]);
+    expect(logged).toEqual([serviceWaitingMessage(OWN)]);
+    expect(events).toEqual(['remember']);
+    wait.stop();
+  });
+
+  it.each([
+    ['the same', OWN],
+    ['an older', '1.9.9'],
+  ])('never exits while npm publishes %s version, asking every ten minutes', async (_name, published) => {
+    const { asked, events, wait } = waitWith([ok(published)]);
+    await vi.advanceTimersByTimeAsync(3 * SERVICE_WAITING_CHECK_INTERVAL_MS);
+    expect(asked).toEqual([1, 2, 3].map((n) => n * SERVICE_WAITING_CHECK_INTERVAL_MS));
+    expect(events).toEqual(['remember']);
+    wait.stop();
+  });
+
+  it('exits with the restart code once npm publishes a newer version, forgetting its wait first', async () => {
+    const { asked, events, logged } = waitWith([ok(OWN), ok(NEWER)]);
+    await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+    expect(events).toEqual(['remember']);
+    await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+    expect(events).toEqual(['remember', 'forget', 'exit']);
+    expect(logged.at(-1)).toBe(serviceNewerPublishedMessage(OWN, NEWER));
+    await vi.advanceTimersByTimeAsync(2 * SERVICE_WAITING_CHECK_INTERVAL_MS);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('exits once even when a slow answer lands after the next check started', async () => {
+    let answer: (latest: Result<string, string>) => void = () => undefined;
+    const slow = new Promise<Result<string, string>>((resolve) => (answer = resolve));
+    const events: string[] = [];
+    waitForNewerVersion({
+      version: OWN,
+      latestVersion: () => slow,
+      log: () => undefined,
+      remember: async () => undefined,
+      forget: async () => undefined,
+      exit: () => void events.push('exit'),
+    });
+    await vi.advanceTimersByTimeAsync(2 * SERVICE_WAITING_CHECK_INTERVAL_MS);
+    answer(ok(NEWER));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual(['exit']);
+  });
+
+  it('logs a registry failure once per streak and keeps waiting', async () => {
+    const failing = err(REGISTRY_DOWN);
+    const { events, logged, wait } = waitWith([failing, failing, ok(OWN), failing]);
+    await vi.advanceTimersByTimeAsync(4 * SERVICE_WAITING_CHECK_INTERVAL_MS);
+    expect(events).toEqual(['remember']);
+    expect(logged.slice(1)).toEqual([latestCheckFailedMessage(REGISTRY_DOWN), latestCheckFailedMessage(REGISTRY_DOWN)]);
+    wait.stop();
+  });
+
+  it('keeps the process alive while it waits, since no listener does', () => {
+    const interval = vi.spyOn(globalThis, 'setInterval');
+    const { wait } = waitWith([ok(OWN)]);
+    const timer = interval.mock.results[0]?.value as NodeJS.Timeout;
+    expect(timer.hasRef()).toBe(true);
+    wait.stop();
   });
 });
 

@@ -34,6 +34,7 @@ describe('check — the service', () => {
         manifest: manifestWith(),
         running: false,
         version: undefined,
+        waiting: false,
       }) as const;
     const report = await check(
       { ownerClaimed: async () => true, service },

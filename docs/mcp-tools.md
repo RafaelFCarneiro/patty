@@ -32,6 +32,10 @@ The split is pinned by a unit test (`test/unit/diplomat/mcp/scopes.test.ts`), so
 
 **Whose data a tool sees.** Every tool, resource and prompt acts as the authenticated user: it reads only that user's own rows plus the shared defaults, and writes only that user's rows. Another user's id or name is reported exactly as one that does not exist (`unknown_*`, or `{ deleted: false }` for the idempotent deletes) — never "forbidden" — and the candidate lists in not-found/ambiguous errors name only your own rows and the defaults. The **shared defaults** — the seeded categories, the bundled dashboards — are the same for everyone and **read-only**: `delete_category`, `delete_sub_category`'s targets, `delete_dashboard` and `rename_dashboard` on one answer a `validation` error with one message. Names and idempotency keys are unique **per user**, so two users may each have an account called "Checking", and the same statement imports for each of them. `set_exchange_rate(s)` writes shared market data.
 
+In the [background service](setup.md#run-as-a-background-service) only, a tool call (or a REST write) that arrives
+after a newer PATTY migrated the database gets HTTP `503` with `{ "error": { "code": "restarting", "message": … } }`
+before it runs: the service is moving to the newer version, so retry in a moment.
+
 Error codes added by token authentication (HTTP only, not tool results): `invalid_token` (`401`), `insufficient_scope`
 (`403`, carries the `scope` needed), and `proxy_writes_closed` (`403`, with a `hint`): a write tool called through the
 [proxy listener](auth.md#the-proxy-listener), which is read-only for now whatever the token's scope. The refusal
@@ -734,7 +738,7 @@ No input. Checks how this instance is reached from other devices. Returns
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
   | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP, its discovery documents and the health probe only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
   | `version` | always: the server's version | — |
-  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports; it updates itself); or none is installed and either no proxy listener is configured or this http process serves it | `warn`: `reinstall_service` (installed but not running: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
+  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports; it updates itself); or none is installed and either no proxy listener is configured or this http process serves it | `warn` with no remedy: started older than its database, it waits with its listeners closed until npm publishes a newer version and then moves to it by itself; `warn`: `reinstall_service` (installed but not running: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,

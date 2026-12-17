@@ -249,6 +249,10 @@ export type ServiceStore = {
   readManifest: () => Promise<ManifestRead>;
   writeManifest: (manifest: ServiceManifest) => Promise<void>;
   removeManifest: () => Promise<void>;
+  /** The version a service that started older than its database left while it waits; undefined when none waits. */
+  readWaiting: () => Promise<string | undefined>;
+  writeWaiting: (version: string) => Promise<void>;
+  removeWaiting: () => Promise<void>;
   places: UnitPlaces;
   logFile: string;
 };
@@ -261,7 +265,8 @@ export type ServiceDeps = {
   /** This Node, which the unit runs, and the npx that came with it: null when none sits beside it. */
   nodePath: string;
   npxCli: string | null;
-  updateCheck: ServiceUpdateCheck;
+  /** The person's choice from the environment; unset, the platform decides. */
+  updateCheck: ServiceUpdateCheck | undefined;
   port: number;
   dbPath: string;
   /** Read with the key file the install names, when it names one: the service will open the database with it. */

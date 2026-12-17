@@ -43,7 +43,7 @@ const install = (args: readonly string[], io: CliIo): Promise<number> => {
   if ('error' in parsed) return Promise.resolve(exitCodeOf(fail(io, parsed.error)));
   return withDeps(io, async (deps) =>
     (await serviceControllers.install(deps, parsed.options)).match(
-      (manifest) => (io.out(SERVICE_OUTPUT.installed(manifest)), EXIT_OK),
+      (installed) => (io.out(SERVICE_OUTPUT.installed(installed)), EXIT_OK),
       (error) => reportError(io, error),
     ),
   );

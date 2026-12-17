@@ -8,9 +8,6 @@ export const EXIT_OK = 0;
 /** A start that could not go on exits with this, unless a more specific code applies. */
 export const EXIT_FAILURE = 1;
 
-/** How a refused start ends: the line it prints and the status it exits with. */
-export type StartupExit = { code: number; message: string };
-
 type Messages = { [C in StartupRefusal['code']]: (refusal: Extract<StartupRefusal, { code: C }>) => string };
 
 const MESSAGES: Messages = {

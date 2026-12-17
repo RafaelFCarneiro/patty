@@ -10,12 +10,15 @@ import { PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '../../models/export.j
 import {
   ManifestReadKind,
   ServiceManifestSchema,
+  ServiceVersion,
   type ManifestRead,
   type ServiceManifest,
 } from '../../models/service.js';
 
 const MANIFEST_FILE = 'manifest.json';
 const LOG_FILE = 'service.log';
+const WAITING_FILE = 'waiting.json';
+const WaitingSchema = z.object({ version: ServiceVersion });
 const INCOMING_SUFFIX = '.incoming-';
 const MANIFEST_INDENT = 2;
 
@@ -50,13 +53,32 @@ const readManifestAt = async (manifestPath: string): Promise<ManifestRead> => {
   }));
 };
 
-/** The service's files in PATTY's data folder: `manifest.json` and `service.log`. */
+/** Never throws: no file, or one that does not decode, is no service waiting. */
+const readWaitingAt = async (waitingPath: string): Promise<string | undefined> => {
+  try {
+    const decoded = WaitingSchema.safeParse(JSON.parse(await readFile(waitingPath, 'utf8')));
+    return decoded.success ? decoded.data.version : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const writeWaitingAt = async (waitingPath: string, version: string): Promise<void> => {
+  await mkdir(dirname(waitingPath), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  await writeFile(waitingPath, `${JSON.stringify({ version })}\n`, { mode: PRIVATE_FILE_MODE });
+};
+
+/** The service's files in PATTY's data folder: `manifest.json`, `waiting.json` and `service.log`. */
 export const serviceStore = (serviceDirectory: string): ServiceStore => {
   const manifestPath = join(serviceDirectory, MANIFEST_FILE);
+  const waitingPath = join(serviceDirectory, WAITING_FILE);
   return {
     readManifest: () => readManifestAt(manifestPath),
     writeManifest: (manifest) => writeManifestAt(manifestPath, manifest),
     removeManifest: () => rm(manifestPath, { force: true }),
+    readWaiting: () => readWaitingAt(waitingPath),
+    writeWaiting: (version) => writeWaitingAt(waitingPath, version),
+    removeWaiting: () => rm(waitingPath, { force: true }),
     places: {
       home: homedir(),
       serviceDirectory,

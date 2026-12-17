@@ -13,6 +13,7 @@ import {
   ServicePlatform,
   ServiceState,
   type InstallFacts,
+  type ServiceObservation,
 } from '../../../../src/models/service.js';
 import { manifestWith, NO_SERVICE } from '../../fixtures/service.js';
 
@@ -33,12 +34,21 @@ describe('compareVersions', () => {
   });
 });
 
+const INSTALLED = {
+  installed: true,
+  manifest: manifestWith(),
+  running: false,
+  version: undefined,
+  waiting: false,
+} as const satisfies ServiceObservation;
+
 describe('standingOf', () => {
   it.each([
     [NO_SERVICE, ServiceState.enum.not_installed],
-    [{ installed: true, manifest: manifestWith(), running: true, version: '2.0.0' }, ServiceState.enum.running],
-    [{ installed: true, manifest: null, running: true, version: undefined }, ServiceState.enum.running],
-    [{ installed: true, manifest: manifestWith(), running: false, version: undefined }, ServiceState.enum.not_running],
+    [{ ...INSTALLED, running: true, version: '2.0.0' }, ServiceState.enum.running],
+    [{ ...INSTALLED, manifest: null, running: true }, ServiceState.enum.running],
+    [{ ...INSTALLED, running: true, version: '2.0.0', waiting: true }, ServiceState.enum.waiting_for_newer],
+    [INSTALLED, ServiceState.enum.not_running],
   ] as const)('%o is %s', (observation, state) => {
     expect(standingOf(observation)).toBe(state);
   });

@@ -95,10 +95,16 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   in flight, closes the proxy listener first, and exits with a restart code (75); the unit starts it again and `npx`
   brings the new version. If npm cannot be reached, it logs one line and tries again at the next check. To update by
   hand instead, install with `PATTY_SERVICE_UPDATE_CHECK=off` in the environment: the service then never asks npm, and a
-  restart (or `service remove` then `service install`) brings the latest.
-- **It never runs behind its database.** Every minute it checks whether a newer PATTY (an AI client's) has migrated the
-  database; if so it restarts the same way. A service that starts older than its database exits with that code too.
-  This check stays on even with the update check off, because it protects the data.
+  restart (or `service remove` then `service install`) brings the latest. On Windows the check is off unless you
+  install with `PATTY_SERVICE_UPDATE_CHECK=on`, since the Scheduled Task does not start again after that exit;
+  `install` says so.
+- **It never runs behind its database.** Every minute, and before every write (a REST request that is not a read, or
+  an MCP tool call), it checks whether a newer PATTY (an AI client's) has migrated the database. If so, the write gets
+  a `503` ("restarting, try again in a moment") and the service restarts the same way. These checks stay on even with
+  the update check off, because they protect the data.
+- **Started older than its database,** it does not serve: both listeners stay closed, one log line says so, and it
+  asks npm every 10 minutes until a newer version exists, then restarts on it. `service status` and `check_hosting`
+  say it is waiting for a newer version; nothing needs doing.
 - **The service folder.** `remove` deletes inside `service/`, so no `service` command runs while `DB_PATH` points
   inside it, and a key file there is refused.
 - **Where it is registered.** A LaunchAgent (`~/Library/LaunchAgents/dev.rfc0.patty.plist`) on macOS, a logon
@@ -110,8 +116,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   The service owns the main port. A stdio sidecar that holds it when the service starts keeps it: the service opens the
   proxy listener at once and takes the main port when the sidecar lets it go (it tries every 5 seconds). Sidecars
   started after the service find the port taken and keep their stdio session (ADR-013 Decision 7).
-- **`status`.** Whether it is installed and running, and the version the running service reports about itself (its
-  `/api/health` on the proxy port), next to this one's.
+- **`status`.** Whether it is installed and running (or waiting for a newer version), and the version the running
+  service reports about itself (its `/api/health` on the proxy port), next to this one's.
 - **Stopping.** `remove` waits up to 30 seconds for the process to be gone (launchd and Windows report a stop before
   it is). A stop the platform refuses is fine when the service was not running.
 - **A broken manifest.** If `service/manifest.json` cannot be read, nothing throws: `service status` and

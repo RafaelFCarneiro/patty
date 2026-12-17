@@ -5,6 +5,7 @@ import {
   SERVICE_COMMAND,
   SERVICE_INSTALL_COMMAND,
   SERVICE_REINSTALL_STEP,
+  SERVICE_WAITING_SENTENCE,
   ServiceErrorCode,
   type ServiceError,
 } from '../../models/service.js';
@@ -54,10 +55,16 @@ export const serviceErrorMessage = (error: ServiceError): string =>
 
 const RESTARTS = 'It stops and restarts on the latest version.';
 
+const olderThanDatabase = (own: string): string =>
+  `this background service (${own}) is older than its database, which a newer ${PRODUCT_NAME} migrated.`;
+
 /** The line the service logs before it hands over because a newer version migrated its database. */
 export const serviceDatabaseAheadMessage = (own: string): string =>
-  `${LOG_PREFIX} this background service (${own}) is older than its database, which a newer ${PRODUCT_NAME} ` +
-  `migrated. ${RESTARTS}`;
+  `${LOG_PREFIX} ${olderThanDatabase(own)} ${RESTARTS}`;
+
+/** The line a service logs when it starts older than its database and waits instead of serving. */
+export const serviceWaitingMessage = (own: string): string =>
+  `${LOG_PREFIX} ${olderThanDatabase(own)} ${SERVICE_WAITING_SENTENCE}`;
 
 /** The line the service logs before it hands over to a newer published version. */
 export const serviceNewerPublishedMessage = (own: string, latest: string): string =>

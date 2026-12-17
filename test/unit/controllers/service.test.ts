@@ -2,7 +2,7 @@ import { err, ok } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import * as serviceControllers from '../../../src/controllers/service.js';
 import { PACKAGE_SPEC } from '../../../src/models/package.js';
-import { ServiceErrorCode, ServiceState, ServiceUpdateCheck } from '../../../src/models/service.js';
+import { ServiceErrorCode, ServicePlatform, ServiceState, ServiceUpdateCheck } from '../../../src/models/service.js';
 import {
   fakeHost,
   fakeStore,
@@ -19,11 +19,26 @@ describe('install', () => {
   it('writes a unit that runs npx on npm’s latest, records the manifest and starts the service', async () => {
     const { host, calls, units } = fakeHost();
     const { store, files } = fakeStore();
-    const manifest = (await serviceControllers.install(serviceDepsWith({ host, store }), REQUEST))._unsafeUnwrap();
-    expect(manifest).toEqual(manifestWith());
+    const installed = (await serviceControllers.install(serviceDepsWith({ host, store }), REQUEST))._unsafeUnwrap();
+    expect(installed).toEqual({ manifest: manifestWith(), updateCheck: ServiceUpdateCheck.enum.on });
+    const { manifest } = installed;
     expect(files.manifest).toEqual(manifest);
     expect(calls).toEqual(['install', 'start']);
     expect(units[0]).toContain(`ExecStart="${NODE_PATH}" "${NPX_CLI}" "-y" "${PACKAGE_SPEC}"`);
+  });
+
+  it.each([
+    [ServicePlatform.enum.systemd, undefined, ServiceUpdateCheck.enum.on],
+    [ServicePlatform.enum.launchd, undefined, ServiceUpdateCheck.enum.on],
+    [ServicePlatform.enum.task, undefined, ServiceUpdateCheck.enum.off],
+    [ServicePlatform.enum.task, ServiceUpdateCheck.enum.on, ServiceUpdateCheck.enum.on],
+    [ServicePlatform.enum.systemd, ServiceUpdateCheck.enum.off, ServiceUpdateCheck.enum.off],
+  ] as const)('on %s with the switch %s, checks npm: %s', async (platform, chosen, expected) => {
+    const { host } = fakeHost();
+    const { store } = fakeStore();
+    const deps = serviceDepsWith({ host: { ...host, platform }, store, updateCheck: chosen });
+    const installed = await serviceControllers.install(deps, { ...REQUEST, linger: false });
+    expect(installed._unsafeUnwrap().updateCheck).toBe(expected);
   });
 
   it('carries the npm check switch of the shell that installs into the unit', async () => {
@@ -78,7 +93,7 @@ describe('install', () => {
     const { store } = fakeStore();
     const deps = serviceDepsWith({ host, store, keychainHoldsKey: async () => false });
     const installed = await serviceControllers.install(deps, { ...REQUEST, linger: true, keyFile: '/home/me/key' });
-    expect(installed._unsafeUnwrap().keyFile).toBe('/home/me/key');
+    expect(installed._unsafeUnwrap().manifest.keyFile).toBe('/home/me/key');
     expect(calls).toEqual(['enableLinger', 'install', 'start']);
   });
 
@@ -150,6 +165,12 @@ describe('remove', () => {
     expect(files.manifest).toBeNull();
   });
 
+  it('forgets a version a waiting service left behind', async () => {
+    const { store, files } = fakeStore(manifestWith(), { waiting: '2.0.0' });
+    await serviceControllers.remove(serviceDepsWith({ host: fakeHost().host, store }));
+    expect(files.waiting).toBeUndefined();
+  });
+
   it('removes a service that was already stopped', async () => {
     const { host } = fakeHost(['stop']);
     const { store, files } = fakeStore(manifestWith());
@@ -218,13 +239,37 @@ describe('status', () => {
     expect(asked).toEqual([]);
   });
 
+  it('reports a running service that does not answer and left its version as waiting for a newer one', async () => {
+    const { host, state } = fakeHost();
+    state.running = true;
+    const deps = serviceDepsWith({
+      host,
+      store: fakeStore(manifestWith(), { waiting: '2.0.0' }).store,
+      runningVersion: async () => undefined,
+    });
+    expect(await serviceControllers.status(deps)).toMatchObject({
+      state: ServiceState.enum.waiting_for_newer,
+      observation: { running: true, version: '2.0.0', waiting: true },
+    });
+  });
+
+  it('trusts a service that answers over a version an earlier wait left behind', async () => {
+    const { host, state } = fakeHost();
+    state.running = true;
+    const deps = serviceDepsWith({ host, store: fakeStore(manifestWith(), { waiting: '2.0.0' }).store });
+    expect(await serviceControllers.status(deps)).toMatchObject({
+      state: ServiceState.enum.running,
+      observation: { version: RUNNING_VERSION, waiting: false },
+    });
+  });
+
   it('reports a service whose manifest cannot be read by whether it runs, with no version', async () => {
     const { host, state } = fakeHost();
     state.running = true;
     const deps = serviceDepsWith({ host, store: fakeStore(null, { unreadable: 'not JSON' }).store });
     expect(await serviceControllers.status(deps)).toMatchObject({
       state: ServiceState.enum.running,
-      observation: { installed: true, manifest: null, version: undefined },
+      observation: { installed: true, manifest: null, version: undefined, waiting: false },
     });
   });
 });

@@ -17,7 +17,7 @@ import { AUTH_ENV_VAR } from '../models/auth/mode.js';
 import { UI_ROOT_PATH } from '../models/auth/origin.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
-import { SERVICE_REINSTALL_STEP } from '../models/service.js';
+import { SERVICE_REINSTALL_STEP, SERVICE_WAITING_SENTENCE } from '../models/service.js';
 
 const ASK_REMOTE = 'Ask again through the remote connection to check';
 const ASK_REMOTE_IF_OPEN = `${ASK_REMOTE} that it is open.`;
@@ -61,6 +61,9 @@ export const MESSAGES = {
   serviceRunning: (version: string | undefined) =>
     `The background service is running${version === undefined ? '' : ` ${PRODUCT_NAME} ${version}`}; it updates itself.`,
   serviceStopped: `The background service is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
+  serviceWaiting: (version: string | undefined) =>
+    `The background service${version === undefined ? '' : ` (${PRODUCT_NAME} ${version})`} is older than its ` +
+    `database. ${SERVICE_WAITING_SENTENCE}`,
   arrivalUnknown: (seen: string, publicUrl: string) =>
     `The proxy didn't say which address it was reached through (the request names ${seen}), so PUBLIC_URL ` +
     `(${publicUrl}) can't be compared; it stays as configured.`,
@@ -146,9 +149,12 @@ const absentServiceCheck = ({ setup }: HostingFacts): HostingCheck => {
 const serviceCheck = (facts: HostingFacts): HostingCheck => {
   const observation = facts.service;
   if (!observation.installed) return absentServiceCheck(facts);
-  return observation.running
-    ? ok(HostingItem.enum.service, MESSAGES.serviceRunning(observation.version))
-    : warn(HostingItem.enum.service, MESSAGES.serviceStopped, Remedy.enum.reinstall_service);
+  if (!observation.running) {
+    return warn(HostingItem.enum.service, MESSAGES.serviceStopped, Remedy.enum.reinstall_service);
+  }
+  return observation.waiting
+    ? result(HostingItem.enum.service, HostingStatus.enum.warn, MESSAGES.serviceWaiting(observation.version))
+    : ok(HostingItem.enum.service, MESSAGES.serviceRunning(observation.version));
 };
 
 export const openWriteConditions = (): WriteCondition[] =>

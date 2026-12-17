@@ -74,6 +74,28 @@ describe('serviceStore', () => {
     expect(await store.readManifest()).toEqual({ kind: 'found', manifest });
   });
 
+  it('round-trips a waiting version, owner-only, and has none once removed or never written', async () => {
+    const store = serviceStore(join(root, 'service'));
+    expect(await store.readWaiting()).toBeUndefined();
+    await store.removeWaiting();
+    await store.writeWaiting('2.0.0');
+    expect(await store.readWaiting()).toBe('2.0.0');
+    expect(statSync(join(root, 'service', 'waiting.json')).mode & 0o077).toBe(0);
+    await store.removeWaiting();
+    expect(await store.readWaiting()).toBeUndefined();
+  });
+
+  it.each([
+    ['not JSON', 'waiting'],
+    ['no version', JSON.stringify({})],
+    ['a version that is not one', JSON.stringify({ version: 'latest' })],
+  ])('reads %s as no service waiting, never a throw', async (_name, text) => {
+    const store = serviceStore(join(root, 'service'));
+    await store.writeWaiting('2.0.0');
+    writeFileSync(join(root, 'service', 'waiting.json'), text);
+    expect(await store.readWaiting()).toBeUndefined();
+  });
+
   it('keeps the log beside the manifest', () => {
     expect(serviceStore(join(root, 'service')).logFile).toBe(join(root, 'service', 'service.log'));
   });

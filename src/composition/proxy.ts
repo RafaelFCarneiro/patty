@@ -9,6 +9,7 @@ import { mountRoutes } from '../diplomat/http/openapi.js';
 import { healthRoute } from '../diplomat/http/routes/system.js';
 import type { HttpAuth } from '../diplomat/http/context.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
+import { registerWriteGuard, type WriteGuard } from '../diplomat/http/hooks/write-guard.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { AuthMode } from '../models/auth/mode.js';
@@ -38,6 +39,7 @@ export const buildProxyApp = (
   auth: RequiredAuth,
   listener: ProxyListenerConfig,
   logger = true,
+  writeGuard?: WriteGuard,
 ): FastifyInstance => {
   const app = Fastify({
     logger: httpLoggerOptions(logger),
@@ -55,6 +57,7 @@ export const buildProxyApp = (
     secureCookie: isSecureOrigin(listener.publicUrl),
   };
   registerAuthHook(app, proxyAuth);
+  registerWriteGuard(app, writeGuard);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
   // `service status` reads the background service's version here: the main port may be a stdio sidecar's.
   mountRoutes(app, [healthRoute(surface.publicDeps, version)], surface);
@@ -77,6 +80,7 @@ export const openProxyListener = async (
   auth: HttpAuth,
   config: Pick<Config, 'PROXY_LISTENER'>,
   mainOrigin: string,
+  writeGuard?: WriteGuard,
 ): Promise<Result<FastifyInstance | null, ProxyPortUnavailable>> => {
   const listener = config.PROXY_LISTENER;
   if (listener === undefined || auth.mode !== AuthMode.enum.required) return ok(null);
@@ -84,7 +88,7 @@ export const openProxyListener = async (
     console.error(proxyClosedWithoutOwnerMessage(listener.port, mainOrigin));
     return ok(null);
   }
-  const app = buildProxyApp(surface, version, auth, listener);
+  const app = buildProxyApp(surface, version, auth, listener, true, writeGuard);
   try {
     await app.listen({ port: listener.port, host: LOOPBACK_HOST });
   } catch (e) {

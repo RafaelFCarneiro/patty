@@ -1,5 +1,5 @@
 import { err, ok, okAsync, ResultAsync, safeTry, type Result } from 'neverthrow';
-import { installRefusal, ownerRefusal, standingOf } from '../logic/service/state.js';
+import { installRefusal, ownerRefusal, standingOf, updateCheckOf } from '../logic/service/state.js';
 import { fileFor, pathOf, specOf } from '../logic/service/units.js';
 import {
   ManifestReadKind,
@@ -7,6 +7,7 @@ import {
   serviceErrors,
   type ServiceError,
   type ServiceInstallRequest,
+  type ServiceInstalled,
   type ServiceManifest,
   type ServiceObservation,
   type ServiceRunner,
@@ -53,15 +54,17 @@ const acceptKeyFile = (deps: ServiceDeps, keyFile: string | undefined): ResultAs
     ? okAsync(undefined)
     : new ResultAsync(deps.proveKeyFile(keyFile)).mapErr(serviceErrors.keyFileRefused);
 
-const runnerOf = ({ nodePath, npxCli, updateCheck }: ServiceDeps): Result<ServiceRunner, ServiceError> =>
-  npxCli === null ? err(serviceErrors.npxNotFound(nodePath)) : ok({ nodePath, npxCli, updateCheck });
+const runnerOf = ({ host, nodePath, npxCli, updateCheck }: ServiceDeps): Result<ServiceRunner, ServiceError> =>
+  npxCli === null
+    ? err(serviceErrors.npxNotFound(nodePath))
+    : ok({ nodePath, npxCli, updateCheck: updateCheckOf(host.platform, updateCheck) });
 
 /** Records the manifest, registers the unit and starts it, once every choice was made. The unit runs npm's latest
  *  version through npx, so nothing is copied and no version is recorded. */
 export const install = (
   deps: ServiceDeps,
   request: ServiceInstallRequest,
-): ResultAsync<ServiceManifest, ServiceError> =>
+): ResultAsync<ServiceInstalled, ServiceError> =>
   safeTry(async function* () {
     const refusal = await checkInstall(deps, request);
     if (refusal !== null) return err(refusal);
@@ -72,7 +75,7 @@ export const install = (
     if (request.linger === true) yield* failed(deps.host.enableLinger());
     const manifest = manifestOf(deps, request);
     yield* register(deps, manifest, runner);
-    return ok(manifest);
+    return ok({ manifest, updateCheck: runner.updateCheck });
   });
 
 /** A stop the platform refuses is fine when the service is not running anyway. */
@@ -89,8 +92,21 @@ export const remove = (deps: Pick<ServiceDeps, 'host' | 'store'>): ResultAsync<v
     yield* stopUnlessStopped(deps.host);
     yield* failed(deps.host.remove(pathOf(deps.host.platform, deps.store.places)));
     await deps.store.removeManifest();
+    await deps.store.removeWaiting();
     return ok(undefined);
   });
+
+/** A running service that answers reports its version; one that does not may be waiting, its listeners closed,
+ *  and then left its version in the store. */
+const runningFactsOf = async (
+  store: Pick<ServiceStore, 'readWaiting'>,
+  manifest: ServiceManifest | null,
+  runningVersion: ServiceDeps['runningVersion'],
+): Promise<{ version: string | undefined; waiting: boolean }> => {
+  const reported = manifest === null ? undefined : await runningVersion(manifest);
+  const waitingVersion = reported === undefined ? await store.readWaiting() : undefined;
+  return { version: reported ?? waitingVersion, waiting: waitingVersion !== undefined };
+};
 
 /** The service as the OS describes it, and the version it reports about itself when it runs. */
 export const observe = async ({
@@ -99,15 +115,15 @@ export const observe = async ({
   runningVersion,
 }: {
   host: Pick<ServiceHost, 'status'>;
-  store: Pick<ServiceStore, 'readManifest'>;
+  store: Pick<ServiceStore, 'readManifest' | 'readWaiting'>;
   runningVersion: ServiceDeps['runningVersion'];
 }): Promise<ServiceObservation> => {
   const read = await store.readManifest();
   if (read.kind === ManifestReadKind.enum.absent) return { installed: false };
   const manifest = read.kind === ManifestReadKind.enum.found ? read.manifest : null;
   const { running } = await host.status();
-  const version = running && manifest !== null ? await runningVersion(manifest) : undefined;
-  return { installed: true, manifest, running, version };
+  if (!running) return { installed: true, manifest, running, version: undefined, waiting: false };
+  return { installed: true, manifest, running, ...(await runningFactsOf(store, manifest, runningVersion)) };
 };
 
 export const status = async (deps: ServiceDeps): Promise<ServiceStatus> => {

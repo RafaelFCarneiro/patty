@@ -75,9 +75,13 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
      after it starts and spread by a random jitter, whether npm publishes a newer version. Either one: one log line, a
      graceful shutdown, and a named restart exit code. The unit restarts it after a failure (launchd
      `KeepAlive.SuccessfulExit=false`, systemd `Restart=on-failure` with a delay), and `npx` brings the newer version.
-     A service that starts older than its database exits with that same code. An unreachable registry changes
-     nothing. An environment switch turns the npm check off for people who update by hand; the database check stays
-     on, because it protects the data.
+     The database check also runs before every write (a REST request that is not a read, an MCP tool call): ahead,
+     the write gets a 503 and the service hands over at once, so an older service never writes to a newer schema.
+     A service that starts older than its database doesn't exit, since npx would bring the same version back: it
+     keeps both listeners closed and asks npm every 10 minutes, exiting with the restart code once a newer version
+     exists. An unreachable registry changes nothing. An environment switch turns the npm check off for people who
+     update by hand, and it is off by default for the Windows task, which doesn't restart after that exit; the
+     database checks stay on, because they protect the data.
    - **Why not a pinned copy (revised 2026-12-17).** The first build installed a pinned copy of PATTY for the service,
      with an update command, and had stdio clients bring an older service along before they migrated. It was replaced
      because the AI clients already depend on the network and on `@latest` at every start, so the service sharing

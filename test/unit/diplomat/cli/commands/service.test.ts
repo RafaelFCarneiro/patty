@@ -8,6 +8,9 @@ import {
   serviceErrors,
   SERVICE_INSTALL_COMMAND,
   SERVICE_REINSTALL_STEP,
+  SERVICE_UPDATE_CHECK_ENV_VAR,
+  SERVICE_WAITING_SENTENCE,
+  ServiceUpdateCheck,
   ServicePlatform,
   type ServiceManifest,
 } from '../../../../../src/models/service.js';
@@ -109,6 +112,18 @@ describe('service install', () => {
     const { io } = rig(rigged.service);
     expect(await runCli(['service', 'install', ...flags], io)).toBe(EXIT_FAILURE);
     expect(rigged.host.calls).toEqual([]);
+  });
+
+  it('says the Windows task does not check npm unless asked, and the others update themselves', async () => {
+    const task = rig(
+      withDeps(null, { host: { ...fakeHost().host, platform: ServicePlatform.enum.task }, updateCheck: undefined })
+        .service,
+    );
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], task.io)).toBe(EXIT_OK);
+    expect(task.out.join('\n')).toContain(`${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.off}`);
+    const systemd = rig(withDeps(null, { updateCheck: undefined }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], systemd.io)).toBe(EXIT_OK);
+    expect(systemd.out.join('\n')).toContain('It updates itself.');
   });
 
   it('says the Windows service is experimental, and only on Windows', async () => {
@@ -232,6 +247,15 @@ describe('service remove and status', () => {
     const { io, out } = rig(rigged.service);
     await runCli(['service', 'status'], io);
     expect(out).toContain(`Versions: service ${VERSION_UNKNOWN} · this 2.0.0`);
+  });
+
+  it('status says a waiting service needs nothing, naming the version it left', async () => {
+    const rigged = withDeps(manifestWith(), { runningVersion: async () => undefined }, { waiting: '1.9.0' });
+    rigged.host.state.running = true;
+    const { io, out } = rig(rigged.service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out).toContain('Versions: service 1.9.0 · this 2.0.0');
+    expect(out.at(-1)).toContain(SERVICE_WAITING_SENTENCE);
   });
 
   it('status says how to fix a service that is not running', async () => {

@@ -260,8 +260,8 @@ describe('openWriteConditions', () => {
 });
 
 describe('the service item', () => {
-  const observed = (running: boolean, version: string | undefined = undefined) =>
-    ({ installed: true, manifest: manifestWith(), running, version }) as const;
+  const observed = (running: boolean, version: string | undefined = undefined, waiting = false) =>
+    ({ installed: true, manifest: manifestWith(), running, version, waiting }) as const;
   const serviceOf = (overrides: Partial<HostingFacts>) => itemOf(assess(facts(overrides)), HostingItem.enum.service);
 
   it('is ok with no service and no proxy listener', () => {
@@ -322,8 +322,17 @@ describe('the service item', () => {
     expect(check.message).toContain(SERVICE_REINSTALL_STEP);
   });
 
+  it('warns with nothing to do while it waits for a newer version, naming its own', () => {
+    expect(serviceOf({ service: observed(true, '2.0.0', true) })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceWaiting('2.0.0'),
+    });
+    expect(MESSAGES.serviceWaiting('2.0.0')).toContain('2.0.0');
+  });
+
   it('judges a service whose manifest cannot be read by whether it runs', () => {
-    const unreadable = { installed: true, manifest: null, running: false, version: undefined } as const;
+    const unreadable = { installed: true, manifest: null, running: false, version: undefined, waiting: false } as const;
     expect(serviceOf({ service: unreadable }).remedy).toBe(HostingRemedy.enum.reinstall_service);
   });
 });

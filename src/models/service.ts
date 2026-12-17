@@ -38,6 +38,17 @@ export const SERVICE_UNIT_NAME = {
  *  and npx then brings npm's latest. EX_TEMPFAIL: nothing is wrong, try again. */
 export const SERVICE_RESTART_EXIT_CODE = 75;
 
+/** What a write gets while the service hands over to a newer version: an answer that names no command, so any
+ *  client can retry it. */
+export const SERVICE_RESTARTING_STATUS = 503;
+
+/** Why a service that started older than its database does not serve, and that it needs nothing from anyone. */
+export const SERVICE_WAITING_SENTENCE =
+  'Its listeners stay closed until npm publishes a newer version, which it then moves to by itself; nothing to do.';
+
+export const SERVICE_RESTARTING_CODE = 'restarting';
+export const SERVICE_RESTARTING_MESSAGE = 'The server is restarting on a newer version; try again in a moment.';
+
 /** How often the running service looks at its database's migrations: a local query, so often. */
 export const SERVICE_DATABASE_CHECK_INTERVAL_MS = 60_000;
 
@@ -48,11 +59,14 @@ const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 export const SERVICE_LATEST_CHECK_INTERVAL_MS = 6 * MS_PER_HOUR;
 export const SERVICE_LATEST_FIRST_CHECK_MS = 10 * MS_PER_MINUTE;
 export const SERVICE_LATEST_CHECK_JITTER_MS = 5 * MS_PER_MINUTE;
+/** How often a service that started older than its database asks npm for a newer version, its listeners closed. */
+export const SERVICE_WAITING_CHECK_INTERVAL_MS = 10 * MS_PER_MINUTE;
 /** npm answers within this, or the check counts as failed. */
 export const SERVICE_LATEST_CHECK_TIMEOUT_MS = 30_000;
 
 /** `off` in the shell that runs `service install` turns the service's npm check off: it then moves to a newer
- *  version only when it restarts. The database check stays on, since it protects the data. */
+ *  version only when it restarts. The database check stays on, since it protects the data. Unset, it is on, except
+ *  for the Windows task, which does not restart after a restart exit. */
 export const SERVICE_UPDATE_CHECK_ENV_VAR = 'PATTY_SERVICE_UPDATE_CHECK';
 export const ServiceUpdateCheck = z.enum(['on', 'off']);
 export type ServiceUpdateCheck = z.infer<typeof ServiceUpdateCheck>;
@@ -126,13 +140,23 @@ export type ManifestRead =
   | { kind: typeof ManifestReadKind.enum.found; manifest: ServiceManifest };
 
 /** Everything `status` and `check_hosting` decide from. `manifest: null` is an installed service whose manifest
- *  cannot be read; `version` is what the running service reports about itself, when it answers. */
+ *  cannot be read; `version` is what the running service reports about itself; `waiting` is a running service that
+ *  started older than its database and waits, its listeners closed, for npm to publish a newer version. */
 export type ServiceObservation =
   | { installed: false }
-  | { installed: true; manifest: ServiceManifest | null; running: boolean; version: string | undefined };
+  | {
+      installed: true;
+      manifest: ServiceManifest | null;
+      running: boolean;
+      version: string | undefined;
+      waiting: boolean;
+    };
 
-export const ServiceState = z.enum(['not_installed', 'running', 'not_running']);
+export const ServiceState = z.enum(['not_installed', 'running', 'waiting_for_newer', 'not_running']);
 export type ServiceState = z.infer<typeof ServiceState>;
+
+/** What `service install` did: the manifest it recorded and the npm check the unit got. */
+export type ServiceInstalled = { manifest: ServiceManifest; updateCheck: ServiceUpdateCheck };
 
 /** What `service status` answers: what was observed, the one state decided from it, and this build's version. */
 export type ServiceStatus = { observation: ServiceObservation; state: ServiceState; ownVersion: string };

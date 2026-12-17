@@ -30,7 +30,6 @@ import { reasonOf } from '../models/error.js';
 import {
   SERVICE_UPDATE_CHECK_ENV_VAR,
   ServicePlatform,
-  ServiceUpdateCheck,
   serviceErrors,
   type ServiceError,
   type ServiceManifest,
@@ -149,7 +148,7 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
   version,
   nodePath: process.execPath,
   npxCli: npxCliOf(process.execPath, process.env.npm_execpath),
-  updateCheck: config[SERVICE_UPDATE_CHECK_ENV_VAR] ?? ServiceUpdateCheck.enum.on,
+  updateCheck: config[SERVICE_UPDATE_CHECK_ENV_VAR],
   port: config.PORT,
   dbPath: config.DB_PATH,
   ownerClaimed: (keyFile) => ownerClaimedWith(configOf(config, config.DB_PATH, keyFile)),

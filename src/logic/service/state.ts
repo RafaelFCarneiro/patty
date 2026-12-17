@@ -3,6 +3,7 @@ import { ListenPort } from '../../models/proxy-listener.js';
 import {
   ServicePlatform,
   ServiceState,
+  ServiceUpdateCheck,
   serviceErrors,
   ManifestReadKind,
   type InstallFacts,
@@ -57,8 +58,14 @@ export const compareVersions = (left: string, right: string): number => {
 /** The one state `status` and `check_hosting` report for the service. */
 export const standingOf = (observation: ServiceObservation): ServiceState => {
   if (!observation.installed) return ServiceState.enum.not_installed;
-  return observation.running ? ServiceState.enum.running : ServiceState.enum.not_running;
+  if (!observation.running) return ServiceState.enum.not_running;
+  return observation.waiting ? ServiceState.enum.waiting_for_newer : ServiceState.enum.running;
 };
+
+/** The npm check the unit gets: the person's choice, else on, except for the Windows task, which does not restart
+ *  after a restart exit, so a self-update would stop it until the next logon. */
+export const updateCheckOf = (platform: ServicePlatform, chosen: ServiceUpdateCheck | undefined): ServiceUpdateCheck =>
+  chosen ?? (platform === ServicePlatform.enum.task ? ServiceUpdateCheck.enum.off : ServiceUpdateCheck.enum.on);
 
 /** Whether npm's latest is newer than the running version, so the service should hand over to it. */
 export const isNewerPublished = (own: string, latest: string): boolean => compareVersions(latest, own) > 0;

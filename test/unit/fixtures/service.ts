@@ -60,8 +60,11 @@ export const fakeHost = (failing: readonly string[] = []) => {
 };
 
 /** The manifest in memory, or one that cannot be read. */
-export const fakeStore = (initial: ServiceManifest | null = null, options: { unreadable?: string } = {}) => {
-  const files = { manifest: initial, unreadable: options.unreadable ?? null };
+export const fakeStore = (
+  initial: ServiceManifest | null = null,
+  options: { unreadable?: string; waiting?: string } = {},
+) => {
+  const files = { manifest: initial, unreadable: options.unreadable ?? null, waiting: options.waiting };
   const readManifest = async (): Promise<ManifestRead> => {
     if (files.unreadable !== null) return { kind: 'unreadable', reason: files.unreadable };
     return files.manifest === null ? { kind: 'absent' } : { kind: 'found', manifest: files.manifest };
@@ -74,6 +77,13 @@ export const fakeStore = (initial: ServiceManifest | null = null, options: { unr
     removeManifest: async () => {
       files.manifest = null;
       files.unreadable = null;
+    },
+    readWaiting: async () => files.waiting,
+    writeWaiting: async (version) => {
+      files.waiting = version;
+    },
+    removeWaiting: async () => {
+      files.waiting = undefined;
     },
     places: { home: '/home/me', serviceDirectory: '/data/service', user: 'me' },
     logFile: '/data/service/service.log',
