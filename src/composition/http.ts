@@ -5,6 +5,8 @@ import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
 import { boot } from './boot.js';
 import { openProxyListener } from './proxy.js';
+import { hostingSetupOf } from './hosting.js';
+import { HostingVia, LOCAL_HOSTING_SETUP, type HostingSetup } from '../models/hosting.js';
 import { httpLoggerOptions, type HttpSurface } from './http-surface.js';
 import type { Runtime } from './runtime.js';
 import type { ChangeRelay } from '@rfc0/effect-runner';
@@ -23,6 +25,7 @@ export type HttpOptions = {
   /** Fastify `trustProxy` (`TRUST_PROXY`): lets rate limiting see the real client IP behind a proxy. */
   trustProxy?: boolean | string;
   auth?: HttpAuth;
+  hosting?: HostingSetup;
 };
 
 /**
@@ -40,7 +43,7 @@ export const buildHttpApp = (surface: HttpSurface, version: string, opts?: HttpO
     trustProxy: opts?.trustProxy,
     forceCloseConnections: true,
   });
-  registerHttpApp(app, surface, version, opts?.auth);
+  registerHttpApp(app, surface, version, opts?.auth, opts?.hosting);
   return app;
 };
 
@@ -52,14 +55,17 @@ export const registerHttpApp = (
   surface: HttpSurface,
   version: string,
   auth: HttpAuth = DISABLED_AUTH,
+  hosting: HostingSetup = LOCAL_HOSTING_SETUP,
 ): void => {
   // Ordering is wiring: the auth hook goes on first, so it runs ahead of every route registered below and
   // also guards a request no route matches.
   registerAuthHook(app, auth);
   registerDemoMarkerHook(app, surface);
-  registerRoutes(app, { ...surface, version }, surface.changeBus.subscribe, auth);
+  registerRoutes(app, { ...surface, version, hosting }, surface.changeBus.subscribe, auth);
   registerMcpRoute(app, surface, version, {
     publicUrl: auth.mode === AuthMode.enum.required ? auth.publicUrl : undefined,
+    via: HostingVia.enum.main,
+    hosting,
   });
 };
 
@@ -77,7 +83,7 @@ export const startHttpSidecar = async (
   version: string,
   port: number,
   host: string = LOOPBACK_HOST,
-  opts?: Pick<HttpOptions, 'trustProxy' | 'auth'>,
+  opts?: Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'>,
 ): Promise<HttpSidecar> => {
   const app = buildHttpApp(surface, version, { ...opts, logger: false });
   try {
@@ -130,7 +136,11 @@ const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, r
 export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
     const { runtime, prepared } = yield* boot(config);
-    const app = buildHttpApp(runtime, version, { auth: prepared.auth, trustProxy: config.TRUST_PROXY });
+    const app = buildHttpApp(runtime, version, {
+      auth: prepared.auth,
+      trustProxy: config.TRUST_PROXY,
+      hosting: hostingSetupOf(config),
+    });
 
     const running: Running = { relay: null, proxy: null };
     const shutdown = shutdownOf(app, runtime, running);

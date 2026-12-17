@@ -1,3 +1,4 @@
+import { openWriteConditions } from '../logic/hosting.js';
 import type { AddressInfo } from 'node:net';
 import { err, ok, type Result } from 'neverthrow';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -9,11 +10,11 @@ import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { AuthMode } from '../models/auth/mode.js';
+import { HostingVia } from '../models/hosting.js';
 import {
   proxyClosedWithoutOwnerMessage,
   proxyListenerBanner,
   proxyListenerErrors,
-  proxyTrustUnsetMessage,
   type ProxyPortUnavailable,
 } from '../models/proxy-listener.js';
 import { isSecureOrigin } from './auth.js';
@@ -52,7 +53,12 @@ export const buildProxyApp = (
   };
   registerAuthHook(app, proxyAuth);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
-  registerMcpRoute(app, surface, version, { publicUrl: listener.publicUrl, readOnly: true });
+  registerMcpRoute(app, surface, version, {
+    publicUrl: listener.publicUrl,
+    via: HostingVia.enum.proxy,
+    readOnly: openWriteConditions().length > 0,
+    hosting: { authRequired: true, proxy: listener },
+  });
   return app;
 };
 
@@ -84,6 +90,5 @@ export const openProxyListener = async (
   }
   const localOrigin = httpOrigin(LOOPBACK_HOST, (app.server.address() as AddressInfo).port);
   console.error(proxyListenerBanner(localOrigin, listener.publicUrl));
-  if (listener.trustProxy === undefined) console.error(proxyTrustUnsetMessage(listener.port));
   return ok(app);
 };

@@ -291,6 +291,8 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
   get_preferences: { args: () => ({}), expected: scoped() },
   set_base_currency: { args: () => ({ baseCurrency: 'BTC' }), expected: { kind: 'ok' } },
   get_status: { args: () => ({}), expected: scoped() },
+  // Instance-wide: the setup and whether the owner login exists, the same for every user.
+  check_hosting: { args: () => ({}), expected: scoped() },
   // Tool-only clients (Feature Design 024): the contract, the guide and the workflows are the same for everyone; the
   // workflows that read data (the tour, the quote refresh) read B's own.
   get_api_contract: [
@@ -310,6 +312,7 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
 const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
   'GET /api/health': { call: () => ({ url: '/api/health' }), status: 200, expected: scoped() },
   'GET /api/status': { call: () => ({ url: '/api/status' }), status: 200, expected: scoped() },
+  'GET /api/hosting': { call: () => ({ url: '/api/hosting' }), status: 200, expected: scoped() },
   'GET /api/accounts': { call: () => ({ url: '/api/accounts' }), status: 200, expected: scoped(['ZZ-B Checking']) },
   'GET /api/accounts/balances': [
     { call: () => ({ url: '/api/accounts/balances' }), status: 200, expected: scoped(['ZZ-B Checking']) },

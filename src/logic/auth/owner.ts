@@ -22,6 +22,8 @@ export const formatSetupCode = (raw: string): string =>
 export const hasCredentials = (user: UserEntity): user is ClaimedUserEntity =>
   user.username !== null && user.passwordHash !== null;
 
+export const isClaimed = (owner: UserEntity | null): boolean => owner !== null && hasCredentials(owner);
+
 export const isUnclaimed = (owner: UserEntity | null): boolean => owner !== null && !hasCredentials(owner);
 
 export const isNeverClaimed = (owner: UserEntity | null): boolean =>

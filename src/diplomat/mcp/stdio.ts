@@ -1,3 +1,4 @@
+import { LOCAL_CONNECTION, LOCAL_HOSTING_SETUP, type HostingSetup } from '../../models/hosting.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { SignInInterpreter, Tenancy } from '../../controllers/deps.js';
@@ -24,7 +25,12 @@ export type StdioConnection = { server: McpServer; session: StdioSession | undef
 
 /** Thin diplomat: connects the transport-agnostic MCP server to a stdio transport, gated by the channel's identity —
  *  a `StdioSession` that asks the connected client who it is, or the owner. */
-export const connectStdio = async (tenancy: Tenancy, version: string, auth: StdioAuth): Promise<StdioConnection> => {
+export const connectStdio = async (
+  tenancy: Tenancy,
+  version: string,
+  auth: StdioAuth,
+  setup: HostingSetup = LOCAL_HOSTING_SETUP,
+): Promise<StdioConnection> => {
   // The connected server reports who spawned it (`initialize`'s clientInfo); the session asks only when it needs to.
   const session =
     auth.mode === AuthMode.enum.required
@@ -36,7 +42,11 @@ export const connectStdio = async (tenancy: Tenancy, version: string, auth: Stdi
         })
       : undefined;
   const gate: PrincipalGate = session ? () => session.resolve() : ownerGate;
-  const server = buildMcpServer(tenancy, version, { gate }, await instanceFactsOf(tenancy));
+  const server = buildMcpServer(tenancy, version, { gate }, await instanceFactsOf(tenancy), {
+    setup,
+    connection: LOCAL_CONNECTION,
+    readOnly: false,
+  });
   await server.connect(new StdioServerTransport());
   return { server, session };
 };

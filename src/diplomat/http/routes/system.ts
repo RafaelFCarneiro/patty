@@ -1,4 +1,7 @@
 import { getHealth, getStatus } from '../../../controllers/status.js';
+import * as hostingControllers from '../../../controllers/hosting.js';
+import { MAIN_CONNECTION } from '../../../models/hosting.js';
+import { HostingOut } from '../../../wire/out/hosting.js';
 import { HealthOut, StatusOut } from '../../../wire/out/status.js';
 import type { HttpContext } from '../context.js';
 import { HEALTH_PATH } from '../auth-paths.js';
@@ -27,8 +30,19 @@ const statusRoute = (version: string): RouteDefinition => ({
   handler: async (_req, _reply, scope) => getStatus(scope().deps, version),
 });
 
+const hostingRoute = (ctx: HttpContext): RouteDefinition => ({
+  method: 'get',
+  scope: READ_SCOPE,
+  path: '/api/hosting',
+  tags: [SYSTEM_TAG],
+  summary: 'Hosting check, from this computer: the configuration only',
+  responses: { 200: okResponse('Hosting check', HostingOut) },
+  handler: async () => hostingControllers.check(ctx, ctx.hosting, MAIN_CONNECTION, ctx.version),
+});
+
 /** The one module that needs the context: health is public (no principal), status reports the version. */
-export const systemRoutes = ({ publicDeps, version }: HttpContext): RouteDefinition[] => [
-  healthRoute(publicDeps),
-  statusRoute(version),
+export const systemRoutes = (ctx: HttpContext): RouteDefinition[] => [
+  healthRoute(ctx.publicDeps),
+  statusRoute(ctx.version),
+  hostingRoute(ctx),
 ];

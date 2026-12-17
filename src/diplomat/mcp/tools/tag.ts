@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import { createTag, deleteTag, listTags } from '../../../controllers/tags.js';
@@ -12,7 +13,7 @@ const listTagsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List tags',
-    description: 'List all tags.',
+    description: withUntrustedRecords('List all tags.'),
     inputSchema: {},
   },
   handle: async (_args, { deps }) => {
@@ -28,7 +29,7 @@ const createTagTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Create tag',
-    description: createTagDescription,
+    description: withUntrustedRecords(createTagDescription),
     inputSchema: CreateTagSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -42,7 +43,9 @@ const deleteTagTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete tag',
-    description: 'Delete a tag by id. Removes the tag and all its associations with transactions.',
+    description: withUntrustedRecords(
+      'Delete a tag by id. Removes the tag and all its associations with transactions.',
+    ),
     inputSchema: { id: z.string().min(1) },
   },
   handle: async (args, { deps, runEffects }) => {

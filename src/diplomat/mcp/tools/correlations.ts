@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { findCorrelations } from '../../../controllers/correlations.js';
 import {
@@ -65,7 +66,7 @@ const findCorrelationsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'Find correlations',
-    description: findCorrelationsDescription,
+    description: withUntrustedRecords(findCorrelationsDescription),
     inputSchema: {
       ...FindCorrelationsSchema.shape,
       baselineMonths: FindCorrelationsSchema.shape.baselineMonths.default(DEFAULT_BASELINE_MONTHS),

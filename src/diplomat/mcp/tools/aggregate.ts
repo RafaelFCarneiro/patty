@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { aggregateSpending } from '../../../controllers/aggregate.js';
 import {
@@ -25,7 +26,7 @@ const aggregateSpendingTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'Aggregate spending',
-    description: aggregateSpendingDescription,
+    description: withUntrustedRecords(aggregateSpendingDescription),
     inputSchema: {
       ...AggregateSpendingSchema.shape,
       metric: AggregateSpendingSchema.shape.metric.default(AggregateMetric.enum.sum),

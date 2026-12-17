@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { createTransfer } from '../../../controllers/account/transfer.js';
 import { TransactionSource } from '../../../models/transaction.js';
@@ -20,7 +21,7 @@ const createTransferTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Transfer between accounts',
-    description: createTransferDescription,
+    description: withUntrustedRecords(createTransferDescription),
     inputSchema: CreateTransferSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

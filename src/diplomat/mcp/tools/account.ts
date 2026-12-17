@@ -1,3 +1,4 @@
+import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import {
@@ -53,7 +54,7 @@ const addAccountExpenseTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Add account expense',
-    description: addAccountMovementDescription('expense'),
+    description: withUntrustedRecords(addAccountMovementDescription('expense')),
     inputSchema: AddAccountMovementSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -68,7 +69,7 @@ const addAccountIncomeTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Add account income',
-    description: addAccountMovementDescription('income'),
+    description: withUntrustedRecords(addAccountMovementDescription('income')),
     inputSchema: AddAccountMovementSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -89,7 +90,7 @@ const importAccountStatementTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Import an account statement',
-    description: importAccountStatementDescription,
+    description: withUntrustedRecords(importAccountStatementDescription),
     inputSchema: ImportAccountStatementSchema.shape,
   },
   // Orchestration (plan → run each item → bulk result) that belongs in a controller; kept as one named step here.
@@ -119,7 +120,7 @@ const updateAccountTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Update account transaction',
-    description: updateAccountTransactionDescription,
+    description: withUntrustedRecords(updateAccountTransactionDescription),
     inputSchema: UpdateAccountTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -142,7 +143,7 @@ const deleteAccountTransactionTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete account transaction',
-    description: deleteAccountTransactionDescription,
+    description: withUntrustedRecords(deleteAccountTransactionDescription),
     inputSchema: DeleteTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

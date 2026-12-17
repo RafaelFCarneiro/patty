@@ -81,9 +81,11 @@ to. The main port keeps serving the person on this computer exactly as before.
   came through the proxy, never a header.
 - **https only.** A plain `http://` `PUBLIC_URL` is refused with the proxy port, unless it names a loopback host, so
   the listener never publishes MCP unencrypted. Tailscale Serve terminates TLS.
-- **`TRUST_PROXY=loopback`.** Without it the listener opens but logs one line: every client would share the proxy's
-  address. `loopback` is the value for a proxy on the same machine, such as Tailscale Serve.
-- **Read-only for now.** Every write tool called through it gets `403`
+- **Trusts `loopback` by default.** With `TRUST_PROXY` unset, the listener trusts `loopback`, the value for a proxy on
+  the same machine such as Tailscale Serve, so the logs show each client's own address and the `PUBLIC_URL` check
+sees the host the proxy forwarded. The proxy listener has no rate limiter; login rate limiting is on the main port. A `TRUST_PROXY` value overrides it,
+  and `check_hosting` warns about any value other than `loopback`.
+- **Read-only for now.** Its tool list names read tools only. Every write tool called through it anyway gets `403`
   `{ "error": { "code": "proxy_writes_closed", "hint": "…" } }`, whatever the token's scope, until dashboards run
   sandboxed, deletes are confirmed by their preview and financial records are marked as untrusted. The same token
   still writes on this computer, through the main port or stdio.
@@ -95,6 +97,13 @@ to. The main port keeps serving the person on this computer exactly as before.
 - **HTTP mode only.** It opens where `MCP_TRANSPORT=http` runs (Docker, a service). A stdio process that sees the
   setting logs one line saying it is ignored there and keeps its MCP session; the setting still keeps `PUBLIC_URL`
   and `TRUST_PROXY` off its sidecar.
+
+`check_hosting` (and `GET /api/hosting` on this computer) reports each of these as `ok`, `warn` or `fail` with
+its fix; called through the remote connection, it also checks that the request's host is `PUBLIC_URL`'s. A proxy
+that forwards no host (the request names only `127.0.0.1`) is reported `ok`, saying the address couldn't be
+compared. Only a call through the remote connection proves the proxy listener open; on this computer
+`proxy_surface` reports it configured, not verified, and says to ask through the remote connection
+(`docs/mcp-tools.md` § check_hosting).
 
 Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
 the reverse-proxy setup of this guide.

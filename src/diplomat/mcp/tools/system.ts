@@ -1,6 +1,7 @@
 import { ToolName } from '../tool-name.js';
 import { getPreferences, setBaseCurrency, setLocale } from '../../../controllers/settings.js';
 import { getStatus } from '../../../controllers/status.js';
+import * as hostingControllers from '../../../controllers/hosting.js';
 import { Locale, LocaleSource } from '../../../models/locale.js';
 import { CurrencyCode } from '../../../models/money.js';
 import * as settingsAdapters from '../../../adapters/settings.js';
@@ -92,4 +93,23 @@ const getStatusTool = defineTool({
   handle: async (_args, { deps }, { version }) => json(await getStatus(deps, version)),
 });
 
-export const systemTools = [setLocaleTool, getPreferencesTool, setBaseCurrencyTool, getStatusTool];
+const checkHostingDescription =
+  'Checks how this instance is reached from other devices: sign-in and the owner login, PUBLIC_URL and whether ' +
+  'this request arrived through it, the proxy trust setting, that the proxy listener serves MCP only, the version, ' +
+  'and whether writes through the proxy are refused (and which conditions are still open). Each item is ok, warn ' +
+  'or fail, with a remedy. Called on this computer it checks the configuration only; call it through the remote ' +
+  'connection to check the route.';
+
+const checkHostingTool = defineTool({
+  name: ToolName.enum.check_hosting,
+  config: {
+    annotations: READ_ONLY,
+    title: 'Check hosting',
+    description: checkHostingDescription,
+    inputSchema: {},
+  },
+  handle: async (_args, _scoped, { tenancy, hosting, version }) =>
+    json(await hostingControllers.check(tenancy, hosting.setup, hosting.connection, version)),
+});
+
+export const systemTools = [setLocaleTool, getPreferencesTool, setBaseCurrencyTool, getStatusTool, checkHostingTool];

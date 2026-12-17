@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { Tenancy } from '../../../../src/controllers/deps.js';
-import { DEMO_SERVER_INSTRUCTIONS } from '../../../../src/diplomat/mcp/instructions.js';
+import { DEMO_SERVER_INSTRUCTIONS, UNTRUSTED_RECORDS_NOTICE } from '../../../../src/diplomat/mcp/instructions.js';
 import { connectStdio } from '../../../../src/diplomat/mcp/stdio.js';
 import { AuthMode } from '../../../../src/models/auth/mode.js';
 import { InstanceKind } from '../../../../src/models/instance.js';
@@ -34,10 +34,12 @@ const instructionsOver = async (kind: InstanceKind, locale: Locale = Locale.enum
 
 describe('connectStdio — server instructions', () => {
   it.each(Object.values(Locale.enum))('sends the demo instructions in the demo’s language (%s)', async (locale) => {
-    expect(await instructionsOver(InstanceKind.enum.demo, locale)).toBe(DEMO_SERVER_INSTRUCTIONS[locale]);
+    expect(await instructionsOver(InstanceKind.enum.demo, locale)).toBe(
+      `${DEMO_SERVER_INSTRUCTIONS[locale]} ${UNTRUSTED_RECORDS_NOTICE}`,
+    );
   });
 
-  it('sends none for a standard database', async () => {
-    expect(await instructionsOver(InstanceKind.enum.standard)).toBeUndefined();
+  it('sends the untrusted-records notice alone for a standard database', async () => {
+    expect(await instructionsOver(InstanceKind.enum.standard)).toBe(UNTRUSTED_RECORDS_NOTICE);
   });
 });

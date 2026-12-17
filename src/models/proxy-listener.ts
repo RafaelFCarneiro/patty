@@ -6,6 +6,9 @@ import { LOG_PREFIX } from './package.js';
 
 export const PROXY_PORT_ENV_VAR = 'PATTY_PROXY_PORT';
 
+/** The proxy listener's `trustProxy` when `TRUST_PROXY` is unset: a proxy on this machine, such as Tailscale Serve. */
+export const DEFAULT_PROXY_TRUST = 'loopback';
+
 /** The proxy listener's port could not be bound: an expected failure that stops the server, never a wait. */
 export const ProxyPortUnavailableCode = z.enum(['proxy_port_unavailable']);
 export type ProxyPortUnavailable = {
@@ -38,7 +41,3 @@ export const proxyListenerBanner = (localOrigin: string, publicUrl: string | und
 export const proxyListenerHttpOnlyMessage = (port: number): string =>
   `${LOG_PREFIX} ${PROXY_PORT_ENV_VAR}=${port} is ignored here: the proxy listener opens only where ` +
   'MCP_TRANSPORT=http runs (Docker or a service), never beside a stdio session.';
-
-export const proxyTrustUnsetMessage = (port: number): string =>
-  `${LOG_PREFIX} TRUST_PROXY is unset for the proxy listener (${PROXY_PORT_ENV_VAR}=${port}): every client shares ` +
-  "the proxy's address. Set TRUST_PROXY=loopback for a proxy on this machine, such as Tailscale Serve.";

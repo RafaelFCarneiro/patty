@@ -139,6 +139,7 @@ describe('authInfoOf', () => {
 // scope from `annotations.readOnlyHint`, the single source (`logic/auth/scope.ts`'s `scopeOfTool`).
 const READ_TOOLS = [
   ToolName.enum.aggregate_spending,
+  ToolName.enum.check_hosting,
   ToolName.enum.find_correlations,
   ToolName.enum.get_account_balances,
   ToolName.enum.get_api_contract,

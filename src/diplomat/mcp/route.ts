@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Tenancy } from '../../controllers/deps.js';
 import { instanceFactsOf } from '../../controllers/instance.js';
 import type { InstanceFacts } from '../../models/instance.js';
+import { HostingVia, LOCAL_HOSTING_SETUP, MAIN_CONNECTION, type HostingSetup } from '../../models/hosting.js';
 import type { Principal } from '../../models/auth/principal.js';
 import { hasScope, isReadOnlyAllowed, narrowToRead, requiredMcpScope } from '../../logic/auth/scope.js';
 import { MCP_PATH } from '../../models/auth/bearer.js';
@@ -34,8 +35,11 @@ import { toolScopesOf } from './scopes.js';
 const instanceForInitialize = async (tenancy: Tenancy, body: unknown): Promise<InstanceFacts | undefined> =>
   [body].flat().some(isInitializeRequest) ? instanceFactsOf(tenancy) : undefined;
 
+/** The listeners that serve this route; stdio has its own transport. */
+type HttpVia = typeof HostingVia.enum.main | typeof HostingVia.enum.proxy;
+
 /** `readOnly`: the connection refuses every write tool whatever the caller's scopes; its tools see read scope only. */
-export type McpRouteOptions = { publicUrl?: string; readOnly?: boolean };
+export type McpRouteOptions = { publicUrl?: string; via: HttpVia; readOnly?: boolean; hosting?: HostingSetup };
 
 type ToolScopes = ReturnType<typeof toolScopesOf>;
 
@@ -53,11 +57,17 @@ const scopeCheck =
 const toolPrincipal = (principal: Principal | undefined, readOnly: boolean): Principal | undefined =>
   principal && readOnly ? { ...principal, scopes: narrowToRead(principal.scopes) } : principal;
 
+const hostingOf = (req: FastifyRequest, { via, readOnly = false, hosting = LOCAL_HOSTING_SETUP }: McpRouteOptions) => ({
+  setup: hosting,
+  connection: via === HostingVia.enum.proxy ? { via, requestHost: req.host } : MAIN_CONNECTION,
+  readOnly,
+});
+
 export const registerMcpRoute = (
   app: FastifyInstance,
   tenancy: Tenancy,
   version: string,
-  options: McpRouteOptions = {},
+  options: McpRouteOptions,
 ): void => {
   const scopeGuard = { gate: authInfoGate };
   // Built once, only to learn which scope each tool needs; the per-request server below is identical.
@@ -71,7 +81,8 @@ export const registerMcpRoute = (
       preHandler: scopeCheck(toolScopes, options),
     },
     async (req, reply) => {
-      const server = buildMcpServer(tenancy, version, scopeGuard, await instanceForInitialize(tenancy, req.body));
+      const instance = await instanceForInitialize(tenancy, req.body);
+      const server = buildMcpServer(tenancy, version, scopeGuard, instance, hostingOf(req, options));
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,
