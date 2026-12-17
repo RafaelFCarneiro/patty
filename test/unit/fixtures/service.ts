@@ -37,7 +37,7 @@ const done = async (): Promise<Result<void, string>> => ok(undefined);
 /** Records every OS step it is asked for, in order; `failing` names the steps that answer with an error. */
 export const fakeHost = (failing: readonly string[] = []) => {
   const calls: string[] = [];
-  const state = { registered: false, running: false };
+  const state = { running: false };
   const step =
     (name: string, effect: () => void = () => undefined) =>
     async (): Promise<Result<void, string>> => {
@@ -48,10 +48,10 @@ export const fakeHost = (failing: readonly string[] = []) => {
     };
   const host: ServiceHost = {
     platform: ServicePlatform.enum.systemd,
-    install: step('install', () => (state.registered = true)),
+    install: step('install'),
     start: step('start', () => (state.running = true)),
     stop: step('stop', () => (state.running = false)),
-    remove: step('remove', () => (state.registered = false)),
+    remove: step('remove'),
     status: async () => ({ ...state }),
     enableLinger: step('enableLinger'),
   };
@@ -101,7 +101,7 @@ export const serviceDepsWith = (
   port: 3000,
   dbPath: '/data/patty.db',
   ownerClaimed: async () => true,
-  keychainAvailable: async () => true,
+  keychainHoldsKey: async () => true,
   proveKeyFile: done,
   databaseAppliedMigration: async () => 100,
   withLock: (work) => work(),

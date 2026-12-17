@@ -27,6 +27,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+const QUICK_STOP = { waitMs: 1000, pollMs: 1 };
+
 const unitAt = (name: string) => ({ path: join(dir, 'units', name), contents: 'unit contents' });
 
 describe('launchdHost', () => {
@@ -40,21 +42,40 @@ describe('launchdHost', () => {
   });
 
   it('starts with kickstart and stops with SIGTERM, a clean exit KeepAlive does not restart', async () => {
-    const { exec, lines } = fakeExec();
-    const host = launchdHost(501, exec);
+    const { exec, lines } = fakeExec({ 'launchctl print': ok('\tstate = not running\n') });
+    const host = launchdHost(501, exec, QUICK_STOP);
     await host.start();
-    await host.stop();
+    expect((await host.stop()).isOk()).toBe(true);
     expect(lines).toEqual([
       'launchctl kickstart gui/501/dev.rfc0.patty',
       'launchctl kill SIGTERM gui/501/dev.rfc0.patty',
+      'launchctl print gui/501/dev.rfc0.patty',
     ]);
   });
 
-  it('reads running from launchctl print, and nothing registered when it fails', async () => {
+  it('stops only once the process has exited, so nothing migrates under it', async () => {
+    const answers = ['\tstate = running\n', '\tstate = running\n', '\tstate = not running\n'];
+    const prints: string[] = [];
+    const exec: Exec = async (_command, args) => {
+      if (args[0] !== 'print') return ok('');
+      prints.push('print');
+      return ok(answers.shift() ?? '');
+    };
+    expect((await launchdHost(501, exec, QUICK_STOP).stop()).isOk()).toBe(true);
+    expect(prints).toHaveLength(3);
+  });
+
+  it('fails a stop the process outlives', async () => {
+    const { exec } = fakeExec({ 'launchctl print': ok('\tstate = running\n') });
+    const stopped = await launchdHost(501, exec, { waitMs: 20, pollMs: 5 }).stop();
+    expect(stopped._unsafeUnwrapErr()).toContain('still running');
+  });
+
+  it('reads running from launchctl print, and not running when it fails', async () => {
     const running = fakeExec({ 'launchctl print': ok('\tstate = running\n') });
-    expect(await launchdHost(501, running.exec).status()).toEqual({ registered: true, running: true });
+    expect(await launchdHost(501, running.exec).status()).toEqual({ running: true });
     const missing = fakeExec({ 'launchctl print': err('not found') });
-    expect(await launchdHost(501, missing.exec).status()).toEqual({ registered: false, running: false });
+    expect(await launchdHost(501, missing.exec).status()).toEqual({ running: false });
   });
 
   it('removes an agent that was not loaded, deleting its file', async () => {
@@ -89,14 +110,11 @@ describe('systemdHost', () => {
     expect(lines).toEqual(['systemctl --user disable --now patty.service', 'systemctl --user daemon-reload']);
   });
 
-  it('reads enabled and active', async () => {
+  it('reads active', async () => {
     const { exec } = fakeExec({ 'systemctl --user is-active': ok('active\n') });
-    expect(await systemdHost(exec).status()).toEqual({ registered: true, running: true });
-    const stopped = fakeExec({
-      'systemctl --user is-active': err('inactive'),
-      'systemctl --user is-enabled': err('no'),
-    });
-    expect(await systemdHost(stopped.exec).status()).toEqual({ registered: false, running: false });
+    expect(await systemdHost(exec).status()).toEqual({ running: true });
+    const stopped = fakeExec({ 'systemctl --user is-active': err('inactive') });
+    expect(await systemdHost(stopped.exec).status()).toEqual({ running: false });
   });
 
   it('enables lingering for this user only when asked', async () => {
@@ -115,19 +133,24 @@ describe('taskHost', () => {
     expect(lines).toEqual([`schtasks /Create /TN PATTY /XML ${unit.path} /F`]);
   });
 
-  it('runs, ends and deletes the task by name', async () => {
-    const { exec, lines } = fakeExec();
-    const host = taskHost(exec);
+  it('runs, ends (waiting until it is no longer running) and deletes the task by name', async () => {
+    const { exec, lines } = fakeExec({ 'schtasks /Query': ok('"\\PATTY","N/A","Ready"\r\n') });
+    const host = taskHost(exec, QUICK_STOP);
     await host.start();
-    await host.stop();
+    expect((await host.stop()).isOk()).toBe(true);
     await host.remove(unitAt('PATTY.xml'));
-    expect(lines).toEqual(['schtasks /Run /TN PATTY', 'schtasks /End /TN PATTY', 'schtasks /Delete /TN PATTY /F']);
+    expect(lines).toEqual([
+      'schtasks /Run /TN PATTY',
+      'schtasks /End /TN PATTY',
+      'schtasks /Query /TN PATTY /FO CSV /NH',
+      'schtasks /Delete /TN PATTY /F',
+    ]);
   });
 
   it('reads Running from the query row', async () => {
     const { exec } = fakeExec({ 'schtasks /Query': ok('"\\PATTY","N/A","Running"\r\n') });
-    expect(await taskHost(exec).status()).toEqual({ registered: true, running: true });
+    expect(await taskHost(exec).status()).toEqual({ running: true });
     const ready = fakeExec({ 'schtasks /Query': ok('"\\PATTY","N/A","Ready"\r\n') });
-    expect(await taskHost(ready.exec).status()).toEqual({ registered: true, running: false });
+    expect(await taskHost(ready.exec).status()).toEqual({ running: false });
   });
 });

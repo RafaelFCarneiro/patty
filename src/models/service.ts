@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LOG_PREFIX, PRODUCT_NAME } from './package.js';
+import { isPublicOrigin } from './proxy-listener.js';
 
 /** The OS facility that runs the background service: a launchd LaunchAgent, a systemd user unit, a logon task. */
 export const ServicePlatform = z.enum(['launchd', 'systemd', 'task']);
@@ -18,6 +19,11 @@ export const SERVICE_LOCK_RETRY_MS = 250;
 
 /** How long the service waits before trying the main port again while a stdio sidecar holds it. */
 export const SERVICE_MAIN_PORT_RETRY_MS = 5000;
+const MS_PER_SECOND = 1000;
+
+/** How long `stop` waits for the old process to exit before the database is migrated under it. */
+export const SERVICE_STOP_WAIT_MS = 30_000;
+export const SERVICE_STOP_POLL_MS = 250;
 
 /** The name each platform registers the service under. */
 export const SERVICE_UNIT_NAME = {
@@ -37,9 +43,12 @@ export const SERVICE_OUTDATED_EXIT_CODE = {
   [ServicePlatform.enum.task]: 0,
 } as const satisfies Record<ServicePlatform, number>;
 
+/** A released version, or a checkout's: also a pinned copy's folder name, so never a path. */
+export const ServiceVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+
 /** What `service install` records, beside the pinned copies, so every later command and the service agree. */
-export const ServiceManifestSchema = z.object({
-  version: z.string().min(1),
+export const ServiceManifestSchema = z.strictObject({
+  version: ServiceVersion,
   /** The absolute Node the service runs with: the one that ran `install`, never a `PATH` lookup. */
   nodePath: z.string().min(1),
   /** The pinned copy's folder, and the entry point inside it. */
@@ -47,7 +56,7 @@ export const ServiceManifestSchema = z.object({
   entry: z.string().min(1),
   port: z.number().int().positive(),
   proxyPort: z.number().int().positive(),
-  publicUrl: z.string().min(1),
+  publicUrl: z.string().refine(isPublicOrigin),
   platform: ServicePlatform,
   unitName: z.string().min(1),
   dbPath: z.string().min(1),
@@ -57,14 +66,33 @@ export const ServiceManifestSchema = z.object({
 export type ServiceManifest = z.infer<typeof ServiceManifestSchema>;
 
 /** What `install` is asked for: the address the proxy publishes, its port, and the person's explicit choices. */
-export type ServiceInstallRequest = {
-  publicUrl: string;
-  proxyPort: number;
+export const ServiceInstallRequestSchema = z.object({
+  publicUrl: z.string(),
+  proxyPort: z.number().int(),
   /** A key file written by `key export`, agreed to with the flag that names it. */
-  keyFile?: string;
+  keyFile: z.string().optional(),
   /** systemd only: keep the service running while the person is logged out. Undefined until they choose. */
-  linger?: boolean;
+  linger: z.boolean().optional(),
+});
+export type ServiceInstallRequest = z.infer<typeof ServiceInstallRequestSchema>;
+
+/** What `install` decides from before touching anything. */
+export type InstallFacts = {
+  platform: ServicePlatform;
+  ownerClaimed: boolean;
+  installedVersion: string | null;
+  /** The main port the service will own: the proxy listener needs another. */
+  mainPort: number;
+  /** Whether the service, started without this process's environment, would find the key in the keychain. */
+  keychainHoldsKey: boolean;
 };
+
+/** What to copy into a pinned folder and where the entry point lands there. */
+export type PinLayout =
+  /** The package carries its own dependencies (a global install, a checkout): copy it whole. */
+  | { kind: 'self_contained'; packageRoot: string; entry: string }
+  /** Its dependencies sit beside it in a shared `node_modules` (npx's cache): copy that folder. */
+  | { kind: 'hoisted'; nodeModules: string; entry: string };
 
 /** What the background service needs from one start of its unit file. */
 export type ServiceUnitSpec = {
@@ -84,8 +112,7 @@ export type UnitPlaces = { home: string; serviceDirectory: string; user: string 
 /** A unit file's contents and where it belongs. */
 export type ServiceUnitFile = { path: string; contents: string };
 
-/** What the OS says about the registered service. */
-export type ServiceRuntimeState = { registered: boolean; running: boolean };
+export type ServiceRuntimeState = { running: boolean };
 
 /** Everything `status` and `check_hosting` decide from. */
 export type ServiceObservation =
@@ -101,6 +128,7 @@ export type ServiceObservation =
 
 export const ServiceState = z.enum(['not_installed', 'current', 'older_than_database', 'not_running']);
 export type ServiceState = z.infer<typeof ServiceState>;
+export type InstalledServiceState = Exclude<ServiceState, typeof ServiceState.enum.not_installed>;
 
 /** What `service status` answers: what was observed, the one state decided from it, and this build's version. */
 export type ServiceStatus = { observation: ServiceObservation; state: ServiceState; ownVersion: string };
@@ -118,6 +146,7 @@ export const ServiceErrorCode = z.enum([
   'key_choice_needed',
   'linger_choice_needed',
   'key_file_refused',
+  'proxy_port_is_main_port',
   'platform_unsupported',
   'service_failed',
 ]);
@@ -130,6 +159,7 @@ export type ServiceError =
   | { code: typeof ServiceErrorCode.enum.key_choice_needed }
   | { code: typeof ServiceErrorCode.enum.linger_choice_needed }
   | { code: typeof ServiceErrorCode.enum.key_file_refused; reason: string }
+  | { code: typeof ServiceErrorCode.enum.proxy_port_is_main_port; port: number }
   | { code: typeof ServiceErrorCode.enum.platform_unsupported; platform: string }
   | { code: typeof ServiceErrorCode.enum.service_failed; reason: string };
 
@@ -140,6 +170,7 @@ export const serviceErrors = {
   keyChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.key_choice_needed }),
   lingerChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.linger_choice_needed }),
   keyFileRefused: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.key_file_refused, reason }),
+  proxyPortIsMainPort: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.proxy_port_is_main_port, port }),
   platformUnsupported: (platform: string): ServiceError => ({
     code: ServiceErrorCode.enum.platform_unsupported,
     platform,
@@ -149,4 +180,4 @@ export const serviceErrors = {
 
 export const serviceMainPortWaitingMessage = (port: number): string =>
   `${LOG_PREFIX} port ${port} is held by another ${PRODUCT_NAME} process; the proxy listener is up, and the main ` +
-  `port is tried again every ${SERVICE_MAIN_PORT_RETRY_MS / 1000}s.`;
+  `port is tried again every ${SERVICE_MAIN_PORT_RETRY_MS / MS_PER_SECOND}s.`;

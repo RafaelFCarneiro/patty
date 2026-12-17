@@ -17,13 +17,14 @@ import { AUTH_ENV_VAR } from '../models/auth/mode.js';
 import { UI_ROOT_PATH } from '../models/auth/origin.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
-import { ServiceState } from '../models/service.js';
-import { standingOf } from './service/state.js';
+import { ServiceState, type InstalledServiceState } from '../models/service.js';
+import { installedStandingOf } from './service/state.js';
 
 const ASK_REMOTE = 'Ask again through the remote connection to check';
 const ASK_REMOTE_IF_OPEN = `${ASK_REMOTE} that it is open.`;
 
 const NO_OWNER = 'No owner login exists yet';
+const NO_SERVICE = 'No background service is installed';
 const CREATE_OWNER = `Create it on ${PRODUCT_NAME}'s sign-in page on this computer (${UI_ROOT_PATH} on the main port)`;
 
 export const MESSAGES = {
@@ -54,11 +55,9 @@ export const MESSAGES = {
   arrivedThrough: (publicUrl: string) => `This request arrived through PUBLIC_URL (${publicUrl}).`,
   arrivedAs: (seen: string, publicUrl: string) =>
     `This request arrived as ${seen}, but PUBLIC_URL is ${publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,
-  serviceAbsent: 'No background service is installed; none is needed without a proxy listener.',
-  serviceAbsentWithProxy:
-    `No background service is installed, so the proxy listener is open only while ${PRODUCT_NAME} runs in http ` +
-    'mode some other way.',
-  serviceAbsentServing: 'No background service is installed; this http process serves the proxy listener.',
+  serviceAbsent: `${NO_SERVICE}; none is needed without a proxy listener.`,
+  serviceAbsentWithProxy: `${NO_SERVICE}, so the proxy listener is open only while ${PRODUCT_NAME} runs in http mode some other way.`,
+  serviceAbsentServing: `${NO_SERVICE}; this http process serves the proxy listener.`,
   serviceCurrent: (version: string) => `The background service (${version}) is running, in step with its database.`,
   serviceOlder: (version: string) =>
     `The background service (${version}) is older than its database, which a newer version migrated, so it stays ` +
@@ -152,16 +151,12 @@ const INSTALLED_SERVICE_CHECKS = {
     fail(HostingItem.enum.service, MESSAGES.serviceOlder(version), Remedy.enum.update_service),
   [ServiceState.enum.not_running]: (version) =>
     warn(HostingItem.enum.service, MESSAGES.serviceStopped(version), Remedy.enum.update_service),
-} satisfies Record<Exclude<ServiceState, typeof ServiceState.enum.not_installed>, (version: string) => HostingCheck>;
+} satisfies Record<InstalledServiceState, (version: string) => HostingCheck>;
 
-const serviceCheck = (facts: HostingFacts): HostingCheck => {
-  const observation = facts.service;
-  if (!observation.installed) return absentServiceCheck(facts);
-  const state = standingOf(observation);
-  return state === ServiceState.enum.not_installed
-    ? absentServiceCheck(facts)
-    : INSTALLED_SERVICE_CHECKS[state](observation.manifest.version);
-};
+const serviceCheck = (facts: HostingFacts): HostingCheck =>
+  facts.service.installed
+    ? INSTALLED_SERVICE_CHECKS[installedStandingOf(facts.service)](facts.service.manifest.version)
+    : absentServiceCheck(facts);
 
 export const openWriteConditions = (): WriteCondition[] =>
   WriteCondition.options.filter((condition) => !WRITE_CONDITIONS_MET[condition]);

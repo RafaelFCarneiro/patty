@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../../../../src/diplomat/service/exec.js';
+import { readJournal } from '../../../../src/diplomat/db/migration-journal.js';
 import { serviceStore } from '../../../../src/diplomat/service/store.js';
 import { manifestAt } from '../../fixtures/service.js';
 
@@ -38,7 +39,7 @@ const fakePackage = (at: string, version: string): string => {
 
 describe('serviceStore', () => {
   it('round-trips the manifest, owner-only, and has none once removed', async () => {
-    const store = serviceStore(join(root, 'service'), noExec);
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
     expect(await store.readManifest()).toBeNull();
     const manifest = manifestAt('2.0.0', { keyFile: '/home/me/key' });
     await store.writeManifest(manifest);
@@ -49,14 +50,18 @@ describe('serviceStore', () => {
   });
 
   it('refuses a manifest that does not decode', async () => {
-    const store = serviceStore(join(root, 'service'), noExec);
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
     await store.writeManifest(manifestAt('2.0.0'));
     writeFileSync(join(root, 'service', 'manifest.json'), JSON.stringify({ version: 2 }));
     await expect(store.readManifest()).rejects.toThrow();
   });
 
   it('pins its own package without the network: its files and dependencies, under the version', async () => {
-    const store = serviceStore(join(root, 'service'), noExec, fakePackage(join(root, 'pkg'), '2.0.0'));
+    const store = serviceStore(join(root, 'service'), {
+      readJournal,
+      exec: noExec,
+      packageRoot: fakePackage(join(root, 'pkg'), '2.0.0'),
+    });
     const copy = (await store.pinOwnCopy('2.0.0'))._unsafeUnwrap();
     expect(copy).toEqual({
       version: '2.0.0',
@@ -68,6 +73,29 @@ describe('serviceStore', () => {
     expect(store.newestMigrationOf(copy.entry)).toBe(300);
   });
 
+  it('pins an npx install by its enclosing node_modules, where its dependencies were hoisted', async () => {
+    const cache = join(root, 'npx', 'node_modules');
+    const pkg = fakePackage(join(cache, '@rfc0', 'patty'), '2.0.0');
+    rmSync(join(pkg, 'node_modules'), { recursive: true });
+    mkdirSync(join(cache, 'fastify'), { recursive: true });
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec, packageRoot: pkg });
+    const copy = (await store.pinOwnCopy('2.0.0'))._unsafeUnwrap();
+    expect(copy.entry).toBe(join(copy.packageDir, 'node_modules', '@rfc0', 'patty', 'dist', 'main.js'));
+    expect(existsSync(copy.entry)).toBe(true);
+    expect(existsSync(join(copy.packageDir, 'node_modules', 'fastify'))).toBe(true);
+    expect(store.newestMigrationOf(copy.entry)).toBe(300);
+  });
+
+  it('refuses a version that is not one, so a copy never lands outside its folder', async () => {
+    const store = serviceStore(join(root, 'service'), {
+      readJournal,
+      exec: noExec,
+      packageRoot: fakePackage(join(root, 'pkg'), '2.0.0'),
+    });
+    expect((await store.pinOwnCopy('..')).isErr()).toBe(true);
+    expect(readdirSync(root)).toEqual(['pkg']);
+  });
+
   it('pins the latest version through npm into its own version folder', async () => {
     const lines: string[][] = [];
     const exec: Exec = async (command, args) => {
@@ -76,7 +104,7 @@ describe('serviceStore', () => {
       fakePackage(join(prefix, 'node_modules', '@rfc0', 'patty'), '3.1.0');
       return ok('');
     };
-    const copy = (await serviceStore(join(root, 'service'), exec).pinLatest())._unsafeUnwrap();
+    const copy = (await serviceStore(join(root, 'service'), { readJournal, exec }).pinLatest())._unsafeUnwrap();
     expect(copy.version).toBe('3.1.0');
     expect(copy.entry).toBe(
       join(root, 'service', 'versions', '3.1.0', 'node_modules', '@rfc0', 'patty', 'dist', 'main.js'),
@@ -86,7 +114,7 @@ describe('serviceStore', () => {
   });
 
   it('carries npm’s failure and leaves no half-made folder', async () => {
-    const store = serviceStore(join(root, 'service'), async () => err('npm: offline'));
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: async () => err('npm: offline') });
     expect((await store.pinLatest())._unsafeUnwrapErr()).toBe('npm: offline');
     expect(existsSync(join(root, 'service', 'versions')) ? readdirSync(join(root, 'service', 'versions')) : []).toEqual(
       [],
@@ -95,7 +123,7 @@ describe('serviceStore', () => {
 
   it('prunes every copy but the one kept, and removes them all', async () => {
     const pkg = fakePackage(join(root, 'pkg'), '1.0.0');
-    const store = serviceStore(join(root, 'service'), noExec, pkg);
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec, packageRoot: pkg });
     const old = (await store.pinOwnCopy('1.0.0'))._unsafeUnwrap();
     const kept = (await store.pinOwnCopy('2.0.0'))._unsafeUnwrap();
     await store.prune(kept.packageDir);
@@ -106,12 +134,16 @@ describe('serviceStore', () => {
   });
 
   it('reads no migration from a copy whose files are gone', () => {
-    expect(serviceStore(join(root, 'service'), noExec).newestMigrationOf(join(root, 'gone', 'dist', 'main.js'))).toBe(
-      0,
-    );
+    expect(
+      serviceStore(join(root, 'service'), { readJournal, exec: noExec }).newestMigrationOf(
+        join(root, 'gone', 'dist', 'main.js'),
+      ),
+    ).toBe(0);
   });
 
   it('keeps the log beside the manifest', () => {
-    expect(serviceStore(join(root, 'service'), noExec).logFile).toBe(join(root, 'service', 'service.log'));
+    expect(serviceStore(join(root, 'service'), { readJournal, exec: noExec }).logFile).toBe(
+      join(root, 'service', 'service.log'),
+    );
   });
 });

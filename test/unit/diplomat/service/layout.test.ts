@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { copyPlanOf, installedEntry, versionFolderName } from '../../../../src/logic/service/layout.js';
+import { copyPlanOf, installedEntry } from '../../../../src/diplomat/service/layout.js';
 
 describe('copyPlanOf', () => {
   it('copies a package with its own dependencies whole', () => {
@@ -28,12 +28,5 @@ describe('copyPlanOf', () => {
 describe('installedEntry', () => {
   it('is the package’s entry point under an npm prefix', () => {
     expect(installedEntry()).toBe(join('node_modules', '@rfc0', 'patty', 'dist', 'main.js'));
-  });
-});
-
-describe('versionFolderName', () => {
-  it('keeps a version a folder name, never a path', () => {
-    expect(versionFolderName('1.2.3')).toBe('1.2.3');
-    expect(versionFolderName('../../etc')).toBe('etc');
   });
 });

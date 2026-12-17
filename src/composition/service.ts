@@ -1,35 +1,26 @@
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { sql } from 'drizzle-orm';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
 import * as serviceControllers from '../controllers/service.js';
 import type { ServiceDeps, ServiceHost } from '../controllers/deps.js';
 import { bootstrap } from '../diplomat/db/bootstrap.js';
-import {
-  closeDatabase,
-  findEncryptionKey,
-  keychainHoldsKey,
-  openDatabase,
-  openDatabaseWithKey,
-  type Db,
-} from '../diplomat/db/driver.js';
-import { databaseExists } from '../diplomat/db/database-files.js';
+import { closeDatabase, findEncryptionKey, keychainHoldsKey, openDatabase, type Db } from '../diplomat/db/driver.js';
+import { countRowsOnCopy, databaseExists } from '../diplomat/db/database-files.js';
 import { withExclusiveLock } from '../diplomat/db/file-lock.js';
-import { lastAppliedMillis } from '../diplomat/db/migration-journal.js';
+import { lastAppliedMillis, readJournal } from '../diplomat/db/migration-journal.js';
 import { usersRepo } from '../diplomat/db/repos/users.js';
 import { launchdHost } from '../diplomat/service/launchd.js';
 import { serviceStore } from '../diplomat/service/store.js';
 import { systemdHost } from '../diplomat/service/systemd.js';
 import { taskHost } from '../diplomat/service/task.js';
 import { isClaimed } from '../logic/auth/owner.js';
-import { isOwnerOnlyMode } from '../logic/service/state.js';
+import { isOwnerOnlyMode } from '../logic/key-import.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { databaseAheadMessage } from '../models/database.js';
 import { reasonOf } from '../models/error.js';
 import { PRIVATE_DIRECTORY_MODE } from '../models/export.js';
-import { LOG_PREFIX } from '../models/package.js';
 import {
   SERVICE_ENV_VAR,
   SERVICE_LOCK_RETRY_MS,
@@ -39,7 +30,12 @@ import {
   type ServiceError,
   type ServiceObservation,
 } from '../models/service.js';
-import { serviceErrorMessage, serviceFollowFailedMessage } from '../diplomat/cli/service-messages.js';
+import {
+  keyFileSharedReason,
+  serviceErrorMessage,
+  serviceFollowFailedMessage,
+  serviceLockTimeoutMessage,
+} from '../diplomat/cli/service-messages.js';
 
 const PLATFORMS: Partial<Record<NodeJS.Platform, ServicePlatform>> = {
   darwin: ServicePlatform.enum.launchd,
@@ -56,7 +52,7 @@ const HOSTS = {
   [ServicePlatform.enum.task]: () => taskHost(),
 } as const satisfies Record<ServicePlatform, () => ServiceHost>;
 
-export const servicePlatformOf = (os: NodeJS.Platform): Result<ServicePlatform, ServiceError> => {
+const servicePlatformOf = (os: NodeJS.Platform): Result<ServicePlatform, ServiceError> => {
   const platform = PLATFORMS[os];
   return platform === undefined ? err(serviceErrors.platformUnsupported(os)) : ok(platform);
 };
@@ -83,30 +79,26 @@ const readUnmigrated = async <T>(config: ServiceConfig, read: (db: Db) => Promis
   }
 };
 
-const keychainAnswers = (): Promise<boolean> =>
-  keychainHoldsKey().then(
-    () => true,
-    () => false,
-  );
+/** The service starts with none of this process's environment, so only a key the keychain holds reaches it. */
+const keychainServesKey = (config: ServiceConfig): Promise<boolean> =>
+  config.PATTY_DB_KEY !== undefined || config.PATTY_DB_KEY_FILE !== undefined
+    ? Promise.resolve(false)
+    : keychainHoldsKey().catch(() => false);
 
-/** The key file must be this OS user's alone and must open the database. */
+/** The key file must be this OS user's alone and must open the database (on a private copy of it). */
 const proveKeyFile = async (config: ServiceConfig, path: string): Promise<Result<void, string>> => {
   try {
-    if (!isOwnerOnlyMode(statSync(path).mode))
-      return err(`${path} is readable by other users: make it owner-only (chmod 600)`);
+    if (!isOwnerOnlyMode(statSync(path).mode)) return err(keyFileSharedReason(path));
     const key = await findEncryptionKey({ ...config, PATTY_DB_KEY: undefined, PATTY_DB_KEY_FILE: path });
-    if (key === null || !databaseExists(config.DB_PATH)) return ok(undefined);
-    const db = await openDatabaseWithKey(config, key);
-    try {
-      await db.run(sql`SELECT count(*) FROM sqlite_master`);
-      return ok(undefined);
-    } finally {
-      closeDatabase(db);
-    }
+    if (key !== null && databaseExists(config.DB_PATH)) await countRowsOnCopy(config.DB_PATH, key);
+    return ok(undefined);
   } catch (cause) {
     return err(reasonOf(cause));
   }
 };
+
+const storeFor = (config: ServiceConfig) =>
+  serviceStore(config.SERVICE_DIRECTORY, { readJournal, npmCli: process.env.npm_execpath });
 
 const lockFor =
   (config: ServiceConfig) =>
@@ -117,22 +109,22 @@ const lockFor =
       {
         waitMs: SERVICE_LOCK_WAIT_MS,
         retryMs: SERVICE_LOCK_RETRY_MS,
-        timeoutMessage: `${LOG_PREFIX} another process is updating the background service (lock ${config.SERVICE_LOCK_PATH}).`,
+        timeoutMessage: serviceLockTimeoutMessage(config.SERVICE_LOCK_PATH),
       },
       work,
     );
   };
 
-export const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): ServiceDeps => ({
+const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): ServiceDeps => ({
   host: HOSTS[platform](),
-  store: serviceStore(config.SERVICE_DIRECTORY),
+  store: storeFor(config),
   version,
   nodePath: process.execPath,
   port: config.PORT,
   dbPath: config.DB_PATH,
   ownerClaimed: async () =>
     isClaimed((await readUnmigrated(config, (db) => usersRepo(db).findById(OWNER_USER_ID))) ?? null),
-  keychainAvailable: keychainAnswers,
+  keychainHoldsKey: () => keychainServesKey(config),
   proveKeyFile: (path) => proveKeyFile(config, path),
   databaseAppliedMigration: () => readUnmigrated(config, lastAppliedMillis),
   withLock: lockFor(config),
@@ -146,9 +138,11 @@ export const serviceDeps = (config: ServiceConfig): Result<ServiceDeps, ServiceE
 export const serviceObserver = (config: ServiceConfig) => (db: Db) => (): Promise<ServiceObservation> =>
   servicePlatformOf(process.platform).match(
     (platform) =>
-      serviceControllers.observe(HOSTS[platform](), serviceStore(config.SERVICE_DIRECTORY), () =>
-        lastAppliedMillis(db),
-      ),
+      serviceControllers.observe({
+        host: HOSTS[platform](),
+        store: storeFor(config),
+        databaseAppliedMigration: () => lastAppliedMillis(db),
+      }),
     () => Promise.resolve({ installed: false }),
   );
 
@@ -164,7 +158,7 @@ const migrateOnce = (config: ServiceConfig): ResultAsync<void, string> =>
   );
 
 /**
- * Before a stdio start (or a command) migrates: brings an installed, older service up to this version (ADR-040 §4).
+ * Before a stdio start (or a command) migrates: brings an installed, older service up to this version.
  * It never stops the start: a failure is one line on stderr, and `service status` and `check_hosting` say the
  * service is older than the database. The service itself never follows anyone.
  */

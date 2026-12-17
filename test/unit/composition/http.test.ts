@@ -207,6 +207,19 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 
+  it('stops waiting for the main port on shutdown, exiting cleanly once', async () => {
+    booted(async () => undefined);
+    const sidecar = await holdPort();
+    await runHttp({ ...SERVICE, PORT: sidecar.port });
+
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    await sidecar.release();
+    await new Promise((resume) => setTimeout(resume, 50));
+    expect(exit.mock.calls).toEqual([[0]]);
+    expect(mocks.startServingRelay).not.toHaveBeenCalled();
+  });
+
   it('is still fatal on a taken port outside the service', async () => {
     booted(async () => undefined);
     const held = await holdPort();

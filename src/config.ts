@@ -9,7 +9,13 @@ import { DEFAULT_CRYPTO_RATE_STALE_HOURS, DEFAULT_FIAT_RATE_STALE_HOURS } from '
 import { DEFAULT_MANUAL_PRICE_STALE_DAYS, DEFAULT_PRICE_STALE_HOURS } from './models/investment/asset.js';
 import { EncryptionKey } from './models/encryption-key.js';
 import { Locale } from './models/locale.js';
-import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
+import {
+  DEFAULT_PROXY_TRUST,
+  HTTPS_PREFIX,
+  isPublicOrigin,
+  PROXY_PORT_ENV_VAR,
+  TcpPort,
+} from './models/proxy-listener.js';
 import { McpTransport } from './models/transport.js';
 import { SERVICE_ENV_VAR, ServicePlatform } from './models/service.js';
 
@@ -54,9 +60,7 @@ export const isExposed = (env: { HOST: string; PUBLIC_URL?: string; TRUST_PROXY?
 const unsetWhenEmpty = (value: unknown): unknown => (value === '' ? undefined : value);
 const optionalEnv = <T extends z.ZodType>(schema: T) => z.preprocess(unsetWhenEmpty, schema.optional());
 
-// The external origin only — it is compared verbatim against the browser's `Origin` header (CSRF) and
-// decides the cookie `Secure` flag, so a path or trailing slash would make both silently wrong.
-const PublicUrl = z.url().refine((value) => /^https?:\/\//.test(value) && new URL(value).origin === value, {
+const PublicUrl = z.url().refine(isPublicOrigin, {
   error: 'PUBLIC_URL must be an http(s) origin with no path or trailing slash, e.g. https://patty.example.com',
 });
 
@@ -78,14 +82,11 @@ const TrustProxy = z
     return value;
   });
 
-const MIN_TCP_PORT = 1;
-const MAX_TCP_PORT = 65535;
 const PROXY_PORT_SAME_AS_PORT_MESSAGE = `${PROXY_PORT_ENV_VAR} must differ from PORT: the proxy listener is a second port, serving MCP only.`;
 const PROXY_PORT_NEEDS_PUBLIC_URL_MESSAGE =
   `${PROXY_PORT_ENV_VAR} needs PUBLIC_URL, the address the proxy publishes ` +
   '(e.g. https://your-machine.your-tailnet.ts.net).';
 const PROXY_PORT_NEEDS_HTTPS_MESSAGE = `${PROXY_PORT_ENV_VAR} needs an https PUBLIC_URL: the proxy listener must not publish MCP over plain http.`;
-const HTTPS_PREFIX = 'https://';
 
 const isEncryptedOrLocal = (origin: string): boolean =>
   origin.startsWith(HTTPS_PREFIX) || isLoopbackHost(new URL(origin).hostname);
@@ -121,13 +122,12 @@ const Env = z
     PUBLIC_URL: optionalEnv(PublicUrl),
     // Passed to Fastify so rate limiting sees the real client IP behind a reverse proxy.
     TRUST_PROXY: optionalEnv(TrustProxy),
-    [PROXY_PORT_ENV_VAR]: optionalEnv(z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT)),
+    [PROXY_PORT_ENV_VAR]: optionalEnv(TcpPort),
     [DEMO_ENV_VAR]: z
       .string()
       .optional()
       .transform((v) => v === DEMO_ENV_ON),
     MCP_TRANSPORT: McpTransport.default(McpTransport.enum.stdio),
-    // Set only in the background service's own unit file, naming its platform (ADR-040 §4).
     [SERVICE_ENV_VAR]: optionalEnv(ServicePlatform),
     // HTTP sidecar alongside stdio MCP (ADR-013 Decision 7) — on by default: the dashboard/REST
     // surface is a core feature, not an add-on. A bind failure is caught and non-fatal (stdio

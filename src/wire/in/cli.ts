@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
@@ -5,8 +6,8 @@ import { UsernameSchema, normalizeUsername } from '../../models/auth/password.js
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
+import { HTTPS_PREFIX, isPublicOrigin, TcpPort } from '../../models/proxy-listener.js';
 import { DEFAULT_SERVICE_PROXY_PORT } from '../../models/service.js';
-import { isAbsolute } from 'node:path';
 
 /** The CLI's argv grammar: the commands, their subcommands, their flags and how many positionals each takes. */
 export const PASSWORD_STDIN_FLAG = 'password-stdin';
@@ -194,9 +195,14 @@ export const KEY_FILE_FLAG = 'key-file';
 export const LINGER_FLAG = 'linger';
 export const NO_LINGER_FLAG = 'no-linger';
 
-const MIN_TCP_PORT = 1;
-const MAX_TCP_PORT = 65535;
-const HTTPS_ORIGIN = /^https:\/\/[^/]+$/;
+/** What the service's own start will accept as its proxy listener's `PUBLIC_URL`, and https only. */
+const isHttpsPublicOrigin = (value: string): boolean => value.startsWith(HTTPS_PREFIX) && isPublicOrigin(value);
+
+/** `--linger` and `--no-linger` are one choice: made, refused, or not made yet. */
+const lingerChoice = (linger: boolean | undefined, noLinger: boolean | undefined): boolean | undefined => {
+  if (linger === true) return true;
+  return noLinger === true ? false : undefined;
+};
 
 export const SERVICE_INSTALL_FLAGS = {
   [PUBLIC_URL_FLAG]: { type: 'string' },
@@ -211,10 +217,10 @@ export const ServiceInstallOptionsSchema = z
   .object({
     [PUBLIC_URL_FLAG]: z
       .string({ error: `the address the proxy publishes is required: --${PUBLIC_URL_FLAG} https://<host>` })
-      .regex(HTTPS_ORIGIN, {
+      .refine(isHttpsPublicOrigin, {
         error: `--${PUBLIC_URL_FLAG} must be an https origin with no path, e.g. https://your-machine.your-tailnet.ts.net`,
       }),
-    [PROXY_PORT_FLAG]: z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT).default(DEFAULT_SERVICE_PROXY_PORT),
+    [PROXY_PORT_FLAG]: TcpPort.default(DEFAULT_SERVICE_PROXY_PORT),
     [KEY_FILE_FLAG]: z
       .string()
       .max(PATH_MAX_LENGTH)
@@ -230,6 +236,6 @@ export const ServiceInstallOptionsSchema = z
     publicUrl: flags[PUBLIC_URL_FLAG],
     proxyPort: flags[PROXY_PORT_FLAG],
     keyFile: flags[KEY_FILE_FLAG],
-    linger: flags[LINGER_FLAG] ? true : flags[NO_LINGER_FLAG] ? false : undefined,
+    linger: lingerChoice(flags[LINGER_FLAG], flags[NO_LINGER_FLAG]),
   }));
 export type ServiceInstallOptions = z.infer<typeof ServiceInstallOptionsSchema>;

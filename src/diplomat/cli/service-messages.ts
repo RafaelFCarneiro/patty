@@ -1,5 +1,5 @@
 import { NPX_COMMAND, LOG_PREFIX } from '../../models/package.js';
-import { KEY_FILE_FLAG, LINGER_FLAG, NO_LINGER_FLAG } from '../../wire/in/cli.js';
+import { KEY_FILE_FLAG, LINGER_FLAG, NO_LINGER_FLAG, PROXY_PORT_FLAG } from '../../wire/in/cli.js';
 import { UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { ServiceErrorCode, type ServiceError } from '../../models/service.js';
 
@@ -19,7 +19,8 @@ const MESSAGES: Messages = {
     `the background service (${version}) is already installed. \`${SERVICE_UPDATE_COMMAND}\` moves it to the ` +
     `latest version; \`${SERVICE_COMMAND} remove\` takes it away.`,
   [ServiceErrorCode.enum.key_choice_needed]: () =>
-    'the service cannot read the database key from the keychain when it starts (no keychain is unlocked then). ' +
+    'the service would not find the database key in the keychain when it starts (none is unlocked then, or this ' +
+    'shell takes its key from PATTY_DB_KEY or PATTY_DB_KEY_FILE, which the service does not inherit). ' +
     `It can read it from a key file instead: write one with \`${KEY_EXPORT_COMMAND}\`, outside the database's ` +
     'folder and readable only by you, and pass it with ' +
     `--${KEY_FILE_FLAG} <file> to say yes. Anyone who can read that file can open the database.`,
@@ -28,6 +29,8 @@ const MESSAGES: Messages = {
     `which keeps it running after you log out and starts it at boot. Choose with --${LINGER_FLAG} or ` +
     `--${NO_LINGER_FLAG}. At boot no keychain is unlocked, so --${LINGER_FLAG} also needs --${KEY_FILE_FLAG}.`,
   [ServiceErrorCode.enum.key_file_refused]: ({ reason }) => `the key file was not used: ${reason}`,
+  [ServiceErrorCode.enum.proxy_port_is_main_port]: ({ port }) =>
+    `port ${port} is the main port, which the service owns: pass another --${PROXY_PORT_FLAG} for the proxy listener.`,
   [ServiceErrorCode.enum.platform_unsupported]: ({ platform }) =>
     `there is no background service on this system (${platform}): macOS, Linux and Windows only.`,
   [ServiceErrorCode.enum.service_failed]: ({ reason }) => reason,
@@ -45,3 +48,10 @@ export const serviceOutdatedMessage = (version: string): string =>
 export const serviceFollowFailedMessage = (reason: string): string =>
   `${LOG_PREFIX} could not move the background service to this version (${reason}). This session carries on; ` +
   `run \`${SERVICE_UPDATE_COMMAND}\`.`;
+
+/** Why a key file was refused before it was tried: others could read it. */
+export const keyFileSharedReason = (path: string): string =>
+  `${path} is readable by other users: make it readable only by you (chmod 600)`;
+
+export const serviceLockTimeoutMessage = (lockPath: string): string =>
+  `${LOG_PREFIX} another process is updating the background service (lock ${lockPath}).`;

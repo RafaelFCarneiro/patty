@@ -285,6 +285,7 @@ describe('the service item', () => {
   it('warns from stdio with a proxy listener and no service, which nothing then serves', () => {
     expect(serviceOf({ connection: LOCAL_CONNECTION })).toMatchObject({
       status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceAbsentWithProxy,
       remedy: HostingRemedy.enum.install_service,
     });
   });
@@ -303,6 +304,10 @@ describe('the service item', () => {
       message: MESSAGES.serviceOlder('2.0.0'),
       remedy: HostingRemedy.enum.update_service,
     });
+  });
+
+  it('fails when older than its database even while it runs', () => {
+    expect(serviceOf({ service: observed(true, 200) }).status).toBe(HostingStatus.enum.fail);
   });
 
   it('warns when installed but not running', () => {

@@ -86,7 +86,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    - **Ports:** the service owns the main port (51737). A stdio sidecar that finds it taken already yields (the HTTP
      sidecar's non-fatal bind, ADR-013 Decision 7). If a sidecar holds the port when the service starts, the service
      opens its proxy listener at once and retries the main port until it's free, so remote MCP isn't down while a
-     stdio client holds 51737.
+     stdio client holds 51737. The proxy listener defaults to 51739 (`--proxy-port`), since the demo uses 51738;
+     `--public-url` is required.
    - **The key:** the service uses the person's keychain, as stdio does. Where no keychain is unlocked at boot
      (headless Linux), `install` refuses to choose silently. It explains the option, `PATTY_DB_KEY_FILE` (a file
      readable only by this OS user), and uses it only if the person agrees.

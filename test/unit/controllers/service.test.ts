@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { err, okAsync, ResultAsync } from 'neverthrow';
+import { err, errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { sleep } from '../../../src/common/time.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as serviceControllers from '../../../src/controllers/service.js';
@@ -25,7 +25,7 @@ describe('install', () => {
   it('enables lingering and records the key file only after both were agreed to', async () => {
     const { host, calls } = fakeHost();
     const { store } = fakeStore();
-    const deps = serviceDepsWith({ host, store, keychainAvailable: async () => false });
+    const deps = serviceDepsWith({ host, store, keychainHoldsKey: async () => false });
     const installed = await serviceControllers.install(deps, { ...REQUEST, linger: true, keyFile: '/home/me/key' });
     expect(installed._unsafeUnwrap().keyFile).toBe('/home/me/key');
     expect(calls).toEqual(['enableLinger', 'install', 'start']);
@@ -35,7 +35,7 @@ describe('install', () => {
     ['no owner login exists', { ownerClaimed: async () => false }, ServiceErrorCode.enum.owner_missing],
     [
       'no keychain answers and no key file was given',
-      { keychainAvailable: async () => false },
+      { keychainHoldsKey: async () => false },
       ServiceErrorCode.enum.key_choice_needed,
     ],
   ] as const)('touches nothing when %s', async (_name, overrides, code) => {
@@ -207,5 +207,96 @@ describe('follow', () => {
       expect(migrations).toEqual(['migrate']);
       expect(calls).toEqual(['stop', 'install', 'start']);
     });
+  });
+});
+
+describe('follow — a step that fails', () => {
+  it.each([
+    ['stop', ['stop'], []],
+    ['start', ['stop', 'install', 'start'], ['migrate']],
+  ] as const)('when %s fails, it reports it and goes no further', async (step, calls, migrations) => {
+    const host = fakeHost([step]);
+    const { store, files } = fakeStore(manifestAt('1.0.0'));
+    const migrated: string[] = [];
+    const outcome = await serviceControllers.follow(serviceDepsWith({ host: host.host, store }), () => {
+      migrated.push('migrate');
+      return okAsync<void, string>(undefined);
+    });
+    expect(outcome._unsafeUnwrapErr()).toEqual({
+      code: ServiceErrorCode.enum.service_failed,
+      reason: `${step} failed`,
+    });
+    expect(host.calls).toEqual(calls);
+    expect(migrated).toEqual(migrations);
+    expect(files.manifest?.version).toBe(step === 'start' ? '2.0.0' : '1.0.0');
+  });
+
+  it('when the migration fails, pins nothing and leaves the service stopped', async () => {
+    const host = fakeHost();
+    const { store, files } = fakeStore(manifestAt('1.0.0'));
+    const outcome = await serviceControllers.follow(serviceDepsWith({ host: host.host, store }), () =>
+      errAsync('database is newer'),
+    );
+    expect(outcome._unsafeUnwrapErr()).toEqual({
+      code: ServiceErrorCode.enum.service_failed,
+      reason: 'database is newer',
+    });
+    expect(host.calls).toEqual(['stop']);
+    expect(host.state.running).toBe(false);
+    expect(files.copies.size).toBe(1);
+  });
+
+  it('when the copy fails, leaves the service stopped on its old manifest', async () => {
+    const host = fakeHost();
+    const { store } = fakeStore(manifestAt('1.0.0'), { failPin: true });
+    await serviceControllers.follow(serviceDepsWith({ host: host.host, store }), () => okAsync(undefined));
+    expect(host.calls).toEqual(['stop']);
+  });
+});
+
+describe('update and remove — a step that fails', () => {
+  it('keeps the service running when the latest version cannot be fetched', async () => {
+    const host = fakeHost();
+    const { store, files } = fakeStore(manifestAt('1.0.0'), { failPin: true });
+    expect((await serviceControllers.update(serviceDepsWith({ host: host.host, store }))).isErr()).toBe(true);
+    expect(host.calls).toEqual([]);
+    expect(files.manifest?.version).toBe('1.0.0');
+  });
+
+  it('records the new manifest even when its start fails, so status reports it not running', async () => {
+    const { store, files } = fakeStore(manifestAt('1.0.0'), { latest: '3.0.0' });
+    await serviceControllers.update(serviceDepsWith({ host: fakeHost(['start']).host, store }));
+    expect(files.manifest?.version).toBe('3.0.0');
+  });
+
+  it('keeps the manifest and copies when the OS refuses to unregister', async () => {
+    const { store, files } = fakeStore(manifestAt('1.0.0'));
+    const removed = await serviceControllers.remove({ host: fakeHost(['remove']).host, store });
+    expect(removed._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.service_failed);
+    expect(files.manifest?.version).toBe('1.0.0');
+    expect(files.copies.size).toBe(1);
+  });
+});
+
+describe('install — the main port and the key', () => {
+  it('refuses the main port as the proxy port, touching nothing', async () => {
+    const host = fakeHost();
+    const refused = await serviceControllers.install(serviceDepsWith({ host: host.host, store: fakeStore().store }), {
+      ...REQUEST,
+      proxyPort: 3000,
+    });
+    expect(refused._unsafeUnwrapErr()).toEqual({ code: ServiceErrorCode.enum.proxy_port_is_main_port, port: 3000 });
+    expect(host.calls).toEqual([]);
+  });
+
+  it('asks for the key file when the keychain would not give the service the key', async () => {
+    const deps = serviceDepsWith({
+      host: fakeHost().host,
+      store: fakeStore().store,
+      keychainHoldsKey: async () => false,
+    });
+    expect((await serviceControllers.install(deps, REQUEST))._unsafeUnwrapErr().code).toBe(
+      ServiceErrorCode.enum.key_choice_needed,
+    );
   });
 });

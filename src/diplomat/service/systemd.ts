@@ -9,6 +9,8 @@ const LOGINCTL = 'loginctl';
 const USER_FLAG = '--user';
 const UNIT = SERVICE_UNIT_NAME[ServicePlatform.enum.systemd];
 const ACTIVE = 'active';
+const IS_ACTIVE = 'is-active';
+// `systemctl stop` returns once the unit has stopped, so no wait is needed here.
 
 /** A systemd user unit: enabled for the person's session, started and stopped with `systemctl --user`. */
 export const systemdHost = (exec: Exec = execCommand): ServiceHost => {
@@ -25,12 +27,9 @@ export const systemdHost = (exec: Exec = execCommand): ServiceHost => {
       systemctl('disable', '--now', UNIT)
         .andThen(() => new ResultAsync(removeUnitFile(unit)))
         .andThen(() => systemctl('daemon-reload')),
-    status: async () => {
-      const enabled = (await exec(SYSTEMCTL, [USER_FLAG, 'is-enabled', UNIT])).isOk();
-      const active = (await exec(SYSTEMCTL, [USER_FLAG, 'is-active', UNIT])).unwrapOr('').trim() === ACTIVE;
-      return { registered: enabled, running: active };
-    },
-    // Asked for only after the person said yes to running while logged out.
+    status: async () => ({
+      running: (await exec(SYSTEMCTL, [USER_FLAG, IS_ACTIVE, UNIT])).unwrapOr('').trim() === ACTIVE,
+    }),
     enableLinger: () => succeeded(exec(LOGINCTL, ['enable-linger'])),
   };
 };

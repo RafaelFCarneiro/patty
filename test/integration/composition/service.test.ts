@@ -9,6 +9,7 @@ import { serviceFollowFailedMessage } from '../../../src/diplomat/cli/service-me
 import { standingOf } from '../../../src/logic/service/state.js';
 import { SERVICE_ENV_VAR, ServicePlatform, ServiceState } from '../../../src/models/service.js';
 import { serviceStore } from '../../../src/diplomat/service/store.js';
+import { readJournal } from '../../../src/diplomat/db/migration-journal.js';
 import { manifestAt } from '../../unit/fixtures/service.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
@@ -57,7 +58,7 @@ afterEach(() => {
 
 /** An installed service pinned at an older version, whose copy ships no migrations yet. */
 const installOlderService = () =>
-  serviceStore(config.SERVICE_DIRECTORY).writeManifest(
+  serviceStore(config.SERVICE_DIRECTORY, { readJournal }).writeManifest(
     manifestAt('0.0.1', { dbPath: config.DB_PATH, entry: join(dir, 'gone', 'dist', 'main.js') }),
   );
 

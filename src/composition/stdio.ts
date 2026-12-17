@@ -92,7 +92,6 @@ const noteIgnoredProxyListener = (config: Pick<Config, 'PROXY_LISTENER'>): void 
 
 export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
-    // Before this start migrates, an installed older service comes along to this version (ADR-040 §4).
     await followService(config);
     const { runtime, prepared } = yield* boot(config);
     const link = signInLink(config);

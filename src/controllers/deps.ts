@@ -227,7 +227,7 @@ export const scopedFor = (tenancy: Tenancy, principal: Principal): Scoped => ({
   resetLocale: () => tenancy.resetLocaleFor(principal),
 });
 
-/** The OS side of the background service (ADR-040 §4): one adapter per platform, so no flow names a tool like
+/** The OS side of the background service: one adapter per platform, so no flow names a tool like
  *  launchctl, systemctl or schtasks. `install` writes and registers the unit without starting it. */
 export type ServiceHost = {
   platform: ServicePlatform;
@@ -270,7 +270,8 @@ export type ServiceDeps = {
   port: number;
   dbPath: string;
   ownerClaimed: () => Promise<boolean>;
-  keychainAvailable: () => Promise<boolean>;
+  /** Whether the service, which starts without this process's environment, would find the key in the keychain. */
+  keychainHoldsKey: () => Promise<boolean>;
   /** Opens the database with the key in this file; the error says why it did not, never carries the key. */
   proveKeyFile: (path: string) => Promise<Result<void, string>>;
   databaseAppliedMigration: () => Promise<number | undefined>;

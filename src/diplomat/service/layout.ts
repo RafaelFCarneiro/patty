@@ -1,18 +1,12 @@
-import { basename, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { PACKAGE_NAME } from '../../models/package.js';
+import type { PinLayout } from '../../models/service.js';
 
-const NODE_MODULES = 'node_modules';
+export const NODE_MODULES = 'node_modules';
 const ENTRY = join('dist', 'main.js');
 
 /** The package's own files a pinned copy needs beside `node_modules`. */
 export const PACKAGE_FILES: readonly string[] = ['package.json', 'dist', 'drizzle', 'ui', 'skills'];
-
-/** What to copy into a pinned folder and where the entry point lands there. */
-export type PinLayout =
-  /** The package carries its own dependencies (a global install, a checkout): copy it whole. */
-  | { kind: 'self_contained'; packageRoot: string; entry: string }
-  /** Its dependencies sit beside it in a shared `node_modules` (npx's cache): copy that folder. */
-  | { kind: 'hoisted'; nodeModules: string; entry: string };
 
 const enclosingNodeModules = (packageRoot: string): string | null => {
   const parts = packageRoot.split(sep);
@@ -33,8 +27,5 @@ export const copyPlanOf = (packageRoot: string, hasOwnDependencies: boolean): Pi
   return { kind: 'hoisted', nodeModules, entry: join(NODE_MODULES, relative(nodeModules, packageRoot), ENTRY) };
 };
 
-/** Where an npm install into `prefix` puts the package's entry point. */
+/** Where an npm install into a prefix puts the package's entry point. */
 export const installedEntry = (): string => join(NODE_MODULES, PACKAGE_NAME, ENTRY);
-
-/** The version folder's name for a pinned copy: the version, never a path. */
-export const versionFolderName = (version: string): string => basename(version);

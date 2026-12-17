@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  compareVersions,
-  installRefusal,
-  isOwnerOnlyMode,
-  needsFollow,
-  standingOf,
-  type InstallFacts,
-} from '../../../../src/logic/service/state.js';
-import { ServiceErrorCode, ServicePlatform, ServiceState } from '../../../../src/models/service.js';
+import { isOwnerOnlyMode } from '../../../../src/logic/key-import.js';
+import { compareVersions, installRefusal, needsFollow, standingOf } from '../../../../src/logic/service/state.js';
+import { ServiceErrorCode, ServicePlatform, ServiceState, type InstallFacts } from '../../../../src/models/service.js';
 import { manifestAt, NO_SERVICE } from '../../fixtures/service.js';
 
 describe('compareVersions', () => {
@@ -17,6 +11,11 @@ describe('compareVersions', () => {
     ['2.0.0', '1.99.99', 1],
     ['2.0.0-beta.1', '2.0.0', -1],
     ['2.0.0', '2.0.0-beta.1', 1],
+    ['1.0.0-rc.1', '1.0.0-rc.2', -1],
+    ['1.0.0-rc.10', '1.0.0-rc.9', 1],
+    ['1.0.0-alpha', '1.0.0-alpha.1', -1],
+    ['1.0.0-1', '1.0.0-alpha', -1],
+    ['0.0.0-development', '0.0.1', -1],
   ])('orders %s against %s as %i', (left, right, expected) => {
     expect(compareVersions(left, right)).toBe(expected);
   });
@@ -64,7 +63,8 @@ describe('installRefusal', () => {
     platform: ServicePlatform.enum.launchd,
     ownerClaimed: true,
     installedVersion: null,
-    keychainAvailable: true,
+    mainPort: 51737,
+    keychainHoldsKey: true,
     ...overrides,
   });
   const request = { publicUrl: 'https://patty.tailnet.ts.net', proxyPort: 51738 };
@@ -81,13 +81,20 @@ describe('installRefusal', () => {
     });
   });
 
+  it('refuses the main port as the proxy listener’s', () => {
+    expect(installRefusal(facts(), { ...request, proxyPort: 51737 })).toEqual({
+      code: ServiceErrorCode.enum.proxy_port_is_main_port,
+      port: 51737,
+    });
+  });
+
   it('refuses without an owner login, since the proxy listener would stay closed', () => {
     expect(codeOf(facts({ ownerClaimed: false }))).toBe(ServiceErrorCode.enum.owner_missing);
   });
 
-  it('asks for the key file choice when no keychain answers', () => {
-    expect(codeOf(facts({ keychainAvailable: false }))).toBe(ServiceErrorCode.enum.key_choice_needed);
-    expect(codeOf(facts({ keychainAvailable: false }), { ...request, keyFile: '/k' })).toBeUndefined();
+  it('asks for the key file choice when the keychain holds no key the service would find', () => {
+    expect(codeOf(facts({ keychainHoldsKey: false }))).toBe(ServiceErrorCode.enum.key_choice_needed);
+    expect(codeOf(facts({ keychainHoldsKey: false }), { ...request, keyFile: '/k' })).toBeUndefined();
   });
 
   it('on systemd asks about lingering first, and lingering needs a key file', () => {

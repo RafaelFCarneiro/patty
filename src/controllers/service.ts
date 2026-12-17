@@ -14,7 +14,7 @@ import {
 } from '../models/service.js';
 import type { PinnedCopy, ServiceDeps, ServiceHost, ServiceStore } from './deps.js';
 
-const failed = (step: Promise<Result<void, string>>): ResultAsync<void, ServiceError> =>
+const failed = <T>(step: Promise<Result<T, string>>): ResultAsync<T, ServiceError> =>
   new ResultAsync(step).mapErr(serviceErrors.failed);
 
 const unitOf = (store: ServiceStore, manifest: ServiceManifest) =>
@@ -46,7 +46,8 @@ const checkInstall = async (deps: ServiceDeps, request: ServiceInstallRequest): 
       platform: deps.host.platform,
       ownerClaimed: await deps.ownerClaimed(),
       installedVersion: (await deps.store.readManifest())?.version ?? null,
-      keychainAvailable: request.keyFile !== undefined || (await deps.keychainAvailable()),
+      mainPort: deps.port,
+      keychainHoldsKey: await deps.keychainHoldsKey(),
     },
     request,
   );
@@ -66,13 +67,16 @@ export const install = (
     if (refusal !== null) return err(refusal);
     yield* acceptKeyFile(deps, request.keyFile);
     if (request.linger === true) yield* failed(deps.host.enableLinger());
-    const copy = yield* new ResultAsync(deps.store.pinOwnCopy(deps.version)).mapErr(serviceErrors.failed);
+    const copy = yield* failed(deps.store.pinOwnCopy(deps.version));
     const manifest = manifestOf(deps, copy, request);
     yield* register(deps, manifest);
     return ok(manifest);
   });
 
-const installed = (store: ServiceStore): ResultAsync<ServiceManifest, ServiceError> =>
+/** A service that is not running is the state `remove` wants anyway. */
+const stoppedAlready = () => okAsync<void, ServiceError>(undefined);
+
+const requireManifest = (store: ServiceStore): ResultAsync<ServiceManifest, ServiceError> =>
   ResultAsync.fromSafePromise(store.readManifest()).andThen((manifest) =>
     manifest === null ? errAsync(serviceErrors.notInstalled()) : okAsync(manifest),
   );
@@ -93,8 +97,8 @@ const moveTo = (
 /** Installs the latest version as the pinned copy and restarts the service onto it. */
 export const update = (deps: ServiceDeps): ResultAsync<ServiceUpdate, ServiceError> =>
   safeTry(async function* () {
-    const manifest = yield* installed(deps.store);
-    const copy = yield* new ResultAsync(deps.store.pinLatest()).mapErr(serviceErrors.failed);
+    const manifest = yield* requireManifest(deps.store);
+    const copy = yield* failed(deps.store.pinLatest());
     yield* failed(deps.host.stop());
     const to = yield* moveTo(deps, manifest, copy);
     return ok({ from: manifest.version, to });
@@ -103,9 +107,8 @@ export const update = (deps: ServiceDeps): ResultAsync<ServiceUpdate, ServiceErr
 /** Stops and unregisters the service and deletes its copies and manifest; the database and its key stay. */
 export const remove = (deps: Pick<ServiceDeps, 'host' | 'store'>): ResultAsync<ServiceManifest, ServiceError> =>
   safeTry(async function* () {
-    const manifest = yield* installed(deps.store);
-    // A service that is already stopped is fine to remove.
-    await deps.host.stop();
+    const manifest = yield* requireManifest(deps.store);
+    yield* failed(deps.host.stop()).orElse(stoppedAlready);
     yield* failed(deps.host.remove(unitOf(deps.store, manifest)));
     await deps.store.removeCopies();
     await deps.store.removeManifest();
@@ -113,11 +116,15 @@ export const remove = (deps: Pick<ServiceDeps, 'host' | 'store'>): ResultAsync<S
   });
 
 /** The service as the OS and its files describe it, beside the database. */
-export const observe = async (
-  host: Pick<ServiceHost, 'status'>,
-  store: Pick<ServiceStore, 'readManifest' | 'newestMigrationOf'>,
-  databaseAppliedMigration: () => Promise<number | undefined>,
-): Promise<ServiceObservation> => {
+export const observe = async ({
+  host,
+  store,
+  databaseAppliedMigration,
+}: {
+  host: Pick<ServiceHost, 'status'>;
+  store: Pick<ServiceStore, 'readManifest' | 'newestMigrationOf'>;
+  databaseAppliedMigration: () => Promise<number | undefined>;
+}): Promise<ServiceObservation> => {
   const manifest = await store.readManifest();
   if (manifest === null) return { installed: false };
   return {
@@ -130,7 +137,7 @@ export const observe = async (
 };
 
 export const status = async (deps: ServiceDeps): Promise<ServiceStatus> => {
-  const observation = await observe(deps.host, deps.store, deps.databaseAppliedMigration);
+  const observation = await observe(deps);
   return { observation, state: standingOf(observation), ownVersion: deps.version };
 };
 
@@ -141,13 +148,13 @@ const followLocked = (deps: ServiceDeps, migrate: () => ResultAsync<void, string
     if (!needsFollow(manifest, deps)) return ok<FollowOutcome, ServiceError>(FollowOutcome.enum.current);
     yield* failed(deps.host.stop());
     yield* migrate().mapErr(serviceErrors.failed);
-    const copy = yield* new ResultAsync(deps.store.pinOwnCopy(deps.version)).mapErr(serviceErrors.failed);
+    const copy = yield* failed(deps.store.pinOwnCopy(deps.version));
     yield* moveTo(deps, manifest, copy);
     return ok<FollowOutcome, ServiceError>(FollowOutcome.enum.followed);
   });
 
 /**
- * What a stdio start does before migrating (ADR-040 §4): an installed service older than this version is stopped,
+ * What a stdio start does before migrating: an installed service older than this version is stopped,
  * the database migrated, this version's own files pinned for it, and the service started again. Only the holder of
  * the service lock does it; a start that waited finds the service current and does nothing.
  */

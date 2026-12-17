@@ -13,14 +13,13 @@ import type { ChangeRelay } from '@rfc0/effect-runner';
 import { startServingRelay } from './change-log.js';
 import { DASHBOARD_PATH, httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
 import { DISABLED_AUTH, type HttpAuth } from '../diplomat/http/context.js';
-import type { StartupRefusal } from '../models/startup.js';
 import { AuthMode } from '../models/auth/mode.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerDemoMarkerHook } from '../diplomat/http/hooks/demo-marker.js';
 import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
-import { EXIT_FAILURE } from '../diplomat/cli/io.js';
+import { EXIT_FAILURE, type StartupRefusal } from '../models/startup.js';
 import { SERVICE_ENV_VAR, SERVICE_MAIN_PORT_RETRY_MS, serviceMainPortWaitingMessage } from '../models/service.js';
 import { sleep } from '../common/time.js';
 export type HttpOptions = {
@@ -108,7 +107,8 @@ export const startHttpSidecar = async (
   }
 };
 
-type Running = { relay: ChangeRelay | null; proxy: FastifyInstance | null };
+/** `closing` is set by the shutdown, so a service still waiting for the main port stops waiting. */
+type Running = { relay: ChangeRelay | null; proxy: FastifyInstance | null; closing: boolean };
 
 /** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
  *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log
@@ -123,6 +123,7 @@ const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, r
   return (): void => {
     if (shuttingDown) return;
     shuttingDown = true;
+    running.closing = true;
     void stage(() => running.relay?.stop())
       .then(() => stage(() => running.proxy?.close()))
       .then(() => stage(() => app.close()))
@@ -138,9 +139,9 @@ const originOf = (app: FastifyInstance, host: string): string =>
   // The port may be 0 (OS-assigned): read back the address actually bound.
   httpOrigin(host, (app.server.address() as AddressInfo).port);
 
-/** Binds the main port. A background service that finds it held by a stdio sidecar answers `false` and waits for it
- *  (ADR-040 §4); any other start keeps a taken port fatal. */
-export const bindMainPort = async (app: FastifyInstance, config: MainPortConfig): Promise<boolean> => {
+/** Binds the main port. A background service that finds it held by a stdio sidecar answers `false` and waits for
+ *  it; any other start keeps a taken port fatal. */
+const bindMainPort = async (app: FastifyInstance, config: MainPortConfig): Promise<boolean> => {
   try {
     await app.listen({ port: config.PORT, host: config.HOST });
     return true;
@@ -150,12 +151,13 @@ export const bindMainPort = async (app: FastifyInstance, config: MainPortConfig)
   }
 };
 
-export const retryMainPort = async (
-  app: FastifyInstance,
-  config: MainPortConfig,
-  intervalMs = SERVICE_MAIN_PORT_RETRY_MS,
-): Promise<void> => {
-  while (!(await bindMainPort(app, config))) await sleep(intervalMs);
+/** Answers whether it bound: a shutdown while it waits ends the wait unbound. */
+const retryMainPort = async (app: FastifyInstance, config: MainPortConfig, running: Running): Promise<boolean> => {
+  while (!running.closing) {
+    await sleep(SERVICE_MAIN_PORT_RETRY_MS);
+    if (!running.closing && (await bindMainPort(app, config))) return true;
+  }
+  return false;
 };
 
 const serveMainPort = async (
@@ -177,6 +179,19 @@ const failStart = (e: unknown): never => {
   process.exit(EXIT_FAILURE);
 };
 
+/** In the background: once the sidecar lets the main port go, serve it; a failure other than a held port ends the
+ *  process, since the service has nothing to fall back to. */
+const waitForMainPort = (
+  app: FastifyInstance,
+  config: MainPortConfig,
+  running: Running,
+  serve: () => Promise<void>,
+): void => {
+  void retryMainPort(app, config, running)
+    .then((bound) => (bound ? serve() : undefined))
+    .catch(failStart);
+};
+
 /**
  * The pure-HTTP start (`MCP_TRANSPORT=http`): Fastify with REST + streamable HTTP MCP. Unlike the sidecar, this is the
  * only surface running — a bind failure here is fatal by design (there is no stdio fallback to keep the process alive),
@@ -192,7 +207,7 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
       hosting: hostingSetupOf(config),
     });
 
-    const running: Running = { relay: null, proxy: null };
+    const running: Running = { relay: null, proxy: null, closing: false };
     const shutdown = shutdownOf(app, runtime, running);
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
@@ -200,11 +215,10 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     const bound = await bindMainPort(app, config);
     if (bound) await serveMainPort(app, runtime, running, prepared, config.HOST);
     else console.error(serviceMainPortWaitingMessage(config.PORT));
+    // Unbound, the main port is the configured one: a service never asks for port 0.
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
     running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin);
     if (!bound)
-      void retryMainPort(app, config)
-        .then(() => serveMainPort(app, runtime, running, prepared, config.HOST))
-        .catch(failStart);
+      waitForMainPort(app, config, running, () => serveMainPort(app, runtime, running, prepared, config.HOST));
     return ok(undefined);
   });

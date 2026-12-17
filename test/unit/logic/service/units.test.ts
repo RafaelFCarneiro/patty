@@ -123,3 +123,24 @@ describe('fileFor', () => {
     expect(unit.contents).toContain(marker);
   });
 });
+
+describe('quoting', () => {
+  const awkward = manifestAt('2.0.0', { dbPath: '/data/my dir/a"b\\c.db', keyFile: '/home/me/key file' });
+
+  it('quotes systemd values with spaces, quotes and backslashes', () => {
+    const unit = systemdFile(specOf(awkward, LOG));
+    expect(unit).toContain('Environment="DB_PATH=/data/my dir/a\\"b\\\\c.db"');
+    expect(unit).toContain('Environment="PATTY_DB_KEY_FILE=/home/me/key file"');
+  });
+
+  it('carries the key file and the service marker into the LaunchAgent', () => {
+    const plist = launchdPlist(specOf({ ...awkward, platform: ServicePlatform.enum.launchd }, LOG));
+    expect(plist).toContain('<key>PATTY_DB_KEY_FILE</key>\n      <string>/home/me/key file</string>');
+    expect(plist).toContain(`<key>${SERVICE_ENV_VAR}</key>\n      <string>${ServicePlatform.enum.launchd}</string>`);
+    expect(plist).toContain('<string>/data/my dir/a&quot;b\\c.db</string>');
+  });
+
+  it('escapes the user in the task XML', () => {
+    expect(scheduledTaskXml(specOf(awkward, LOG), 'A&B')).toContain('<UserId>A&amp;B</UserId>');
+  });
+});

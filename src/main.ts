@@ -2,8 +2,9 @@
 import type { Result } from 'neverthrow';
 import { isPortInUse, portInUseMessage } from './common/net.js';
 import { loadHttpModule } from './composition/lazy-modules.js';
-import { loadConfig, McpTransport } from './config.js';
-import type { StartupRefusal } from './models/startup.js';
+import { loadConfig } from './config.js';
+import { McpTransport } from './models/transport.js';
+import { EXIT_FAILURE, type StartupRefusal } from './models/startup.js';
 import { SERVICE_ENV_VAR, type ServicePlatform } from './models/service.js';
 import { startupExitOf } from './composition/startup-exit.js';
 import { version } from './common/build-version.js';
@@ -12,9 +13,6 @@ import { version } from './common/build-version.js';
 // loads Fastify (the stdio module loads it itself only when the sidecar is on), and an HTTP start never loads the CLI.
 const loadCliModule = () => import('./composition/cli.js');
 const loadStdioModule = () => import('./composition/stdio.js');
-
-/** The exit status of a process that could not start. */
-const EXIT_FAILURE = 1;
 
 const refuseIfNotStarted = (started: Result<void, StartupRefusal>, service?: ServicePlatform): void => {
   if (started.isOk()) return;

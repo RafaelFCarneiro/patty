@@ -8,25 +8,17 @@ import * as R from 'remeda';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 import { z } from 'zod';
 import type { PinnedCopy, ServiceStore } from '../../controllers/deps.js';
-import {
-  installedEntry,
-  PACKAGE_FILES,
-  copyPlanOf,
-  versionFolderName,
-  type PinLayout,
-} from '../../logic/service/layout.js';
 import { reasonOf } from '../../models/error.js';
 import { PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '../../models/export.js';
 import { PACKAGE_NAME, PACKAGE_SPEC } from '../../models/package.js';
-import { ServiceManifestSchema, type ServiceManifest } from '../../models/service.js';
-import { readJournal } from '../db/migration-journal.js';
+import { ServiceManifestSchema, ServiceVersion, type PinLayout, type ServiceManifest } from '../../models/service.js';
 import { execCommand, type Exec } from './exec.js';
+import { copyPlanOf, installedEntry, NODE_MODULES, PACKAGE_FILES } from './layout.js';
 
 const MANIFEST_FILE = 'manifest.json';
 const VERSIONS_FOLDER = 'versions';
 const LOG_FILE = 'service.log';
 const INCOMING_PREFIX = '.incoming-';
-const NODE_MODULES = 'node_modules';
 /** A dependency every install of the package has: present in its own `node_modules` only when nothing is hoisted. */
 const OWN_DEPENDENCY_PROBE = 'fastify';
 const MANIFEST_INDENT = 2;
@@ -34,7 +26,17 @@ const MANIFEST_INDENT = 2;
 /** This module sits at `<package>/{dist,src}/diplomat/service/`, so the package root is three folders up. */
 const PACKAGE_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
-const PackageVersion = z.object({ version: z.string().min(1) });
+const PackageVersion = z.object({ version: ServiceVersion });
+
+/** What the store needs from outside: how to run a command, where this package is, and how to read a journal. */
+export type ServiceStoreOptions = {
+  /** Reads a migrations folder's journal: the newest entry is what a pinned copy ships. */
+  readJournal: (migrationsFolder: string) => readonly { when: number }[];
+  /** The npm CLI npx was started with (`npm_execpath`); without it, `npm` from the person's PATH. */
+  npmCli?: string;
+  exec?: Exec;
+  packageRoot?: string;
+};
 
 /** The migrations folder of a pinned copy, found from its entry point (`<package>/dist/main.js`). */
 const migrationsOf = (entry: string): string => join(dirname(dirname(entry)), 'drizzle');
@@ -57,7 +59,7 @@ const placeAtomically = async (
   fill: (folder: string) => Promise<void>,
 ): Promise<string> => {
   const incoming = join(versions, `${INCOMING_PREFIX}${randomUUID()}`);
-  const final = join(versions, versionFolderName(version));
+  const final = join(versions, ServiceVersion.parse(version));
   await mkdir(versions, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   try {
     await fill(incoming);
@@ -72,17 +74,19 @@ const placeAtomically = async (
 const readVersion = async (packageJson: string): Promise<string> =>
   PackageVersion.parse(JSON.parse(await readFile(packageJson, 'utf8'))).version;
 
-/** `npm` as the running Node knows it: the CLI npx was started with, else the one on the person's PATH. */
-const npmInstall = (exec: Exec, prefix: string) => {
-  const npmCli = process.env.npm_execpath;
+const npmInstall = (exec: Exec, npmCli: string | undefined, prefix: string) => {
   const args = ['install', '--prefix', prefix, '--no-save', '--omit=dev', '--no-audit', '--no-fund', PACKAGE_SPEC];
   return npmCli === undefined ? exec('npm', args) : exec(process.execPath, [npmCli, ...args]);
 };
 
-const pinLatestInto = async (versions: string, exec: Exec): Promise<Result<PinnedCopy, string>> => {
+const pinLatestInto = async (
+  versions: string,
+  exec: Exec,
+  npmCli: string | undefined,
+): Promise<Result<PinnedCopy, string>> => {
   const prefix = join(versions, `${INCOMING_PREFIX}${randomUUID()}`);
   try {
-    const installed = await npmInstall(exec, prefix);
+    const installed = await npmInstall(exec, npmCli, prefix);
     if (installed.isErr()) return err(installed.error);
     const version = await readVersion(join(prefix, NODE_MODULES, PACKAGE_NAME, 'package.json'));
     const packageDir = await placeAtomically(versions, version, (folder) => rename(prefix, folder));
@@ -110,7 +114,7 @@ const pruneVersions = async (versions: string, keep: string): Promise<void> => {
   );
 };
 
-const newestMigrationOf = (entry: string): number => {
+const newestMigrationOf = (readJournal: ServiceStoreOptions['readJournal'], entry: string): number => {
   try {
     return R.firstBy(readJournal(migrationsOf(entry)), [({ when }) => when, 'desc'])?.when ?? 0;
   } catch {
@@ -120,11 +124,8 @@ const newestMigrationOf = (entry: string): number => {
 };
 
 /** The service's files in PATTY's data folder: `manifest.json`, `versions/<version>/` and `service.log`. */
-export const serviceStore = (
-  serviceDirectory: string,
-  exec: Exec = execCommand,
-  packageRoot: string = PACKAGE_ROOT,
-): ServiceStore => {
+export const serviceStore = (serviceDirectory: string, options: ServiceStoreOptions): ServiceStore => {
+  const { exec = execCommand, packageRoot = PACKAGE_ROOT, npmCli, readJournal } = options;
   const manifestPath = join(serviceDirectory, MANIFEST_FILE);
   const versions = join(serviceDirectory, VERSIONS_FOLDER);
   return {
@@ -138,10 +139,10 @@ export const serviceStore = (
     },
     removeManifest: () => rm(manifestPath, { force: true }),
     pinOwnCopy: async (version) => ResultAsync.fromPromise(pinOwnCopyInto(versions, packageRoot, version), reasonOf),
-    pinLatest: () => pinLatestInto(versions, exec),
+    pinLatest: () => pinLatestInto(versions, exec, npmCli),
     prune: (keep) => pruneVersions(versions, keep),
     removeCopies: () => rm(versions, { recursive: true, force: true }),
-    newestMigrationOf,
+    newestMigrationOf: (entry) => newestMigrationOf(readJournal, entry),
     places: { home: homedir(), serviceDirectory, user: userInfo().username },
     logFile: join(serviceDirectory, LOG_FILE),
   };

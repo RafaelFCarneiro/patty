@@ -73,6 +73,9 @@ describe('service install', () => {
     ['no PUBLIC_URL', ['--no-linger']],
     ['a PUBLIC_URL that is not https', ['--public-url', 'http://patty.local']],
     ['a PUBLIC_URL with a path', ['--public-url', `${PUBLIC_URL}/mcp`]],
+    ['a PUBLIC_URL naming its default port', ['--public-url', `${PUBLIC_URL}:443`]],
+    ['a PUBLIC_URL in capitals, which is not its own origin', ['--public-url', 'https://Patty.Tailnet.ts.net']],
+    ['a PUBLIC_URL with credentials', ['--public-url', 'https://me@patty.tailnet.ts.net']],
     ['a port out of range', ['--public-url', PUBLIC_URL, '--proxy-port', '70000']],
     ['a relative key file', ['--public-url', PUBLIC_URL, '--key-file', 'key']],
     ['both linger choices', ['--public-url', PUBLIC_URL, '--linger', '--no-linger']],
@@ -94,7 +97,7 @@ describe('service install', () => {
     const linger = rig(withDeps(null, { host: { ...fakeHost().host, platform: 'systemd' } }).service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], linger.io)).toBe(EXIT_FAILURE);
     expect(linger.errors.join('\n')).toContain('--linger or --no-linger');
-    const key = rig(withDeps(null, { keychainAvailable: async () => false }).service);
+    const key = rig(withDeps(null, { keychainHoldsKey: async () => false }).service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], key.io)).toBe(EXIT_FAILURE);
     expect(key.errors.join('\n')).toContain('key export --to <file>');
   });
@@ -131,6 +134,36 @@ describe('service update, remove and status', () => {
       'Installed: no (this version: 2.0.0)',
       expect.stringContaining('service install --public-url'),
     ]);
+  });
+
+  it('status says a running, current service needs nothing', async () => {
+    const rigged = withDeps(manifestAt('2.0.0'));
+    rigged.host.state.running = true;
+    const { io, out } = rig(rigged.service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out).toContain('Running: yes');
+    expect(out).toContain('Versions: service 2.0.0 · this 2.0.0 · database in step');
+    expect(out.at(-1)).toBe('Nothing to fix.');
+  });
+
+  it('status says how to start a service that is not running', async () => {
+    const { io, out } = rig(withDeps(manifestAt('2.0.0')).service);
+    await runCli(['service', 'status'], io);
+    expect(out.at(-1)).toContain('installed but not running');
+  });
+
+  it('reports a step the OS refused, with its reason', async () => {
+    const { io, errors } = rig(withDeps(manifestAt('1.0.0'), { host: fakeHost(['stop']).host }).service);
+    expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('stop failed');
+  });
+
+  it('install refuses the main port as the proxy port', async () => {
+    const { io, errors } = rig(withDeps().service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--proxy-port', '3000'], io)).toBe(
+      EXIT_FAILURE,
+    );
+    expect(errors.join('\n')).toContain('port 3000 is the main port');
   });
 
   it('status gives versions, ports, PUBLIC_URL and the fix for a service older than its database', async () => {
