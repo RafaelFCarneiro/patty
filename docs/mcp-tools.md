@@ -738,7 +738,7 @@ No input. Checks how this instance is reached from other devices. Returns
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
   | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP, its discovery documents and the health probe only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
   | `version` | always: the server's version | — |
-  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports; it updates itself); or none is installed and either no proxy listener is configured or this http process serves it | `warn` with no remedy: started older than its database, it waits with its listeners closed until npm publishes a newer version and then moves to it by itself; `warn`: `reinstall_service` (installed but not running, or its manifest cannot be read, running or not: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
+  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports); or none is installed and either no proxy listener is configured or this http process serves it | `warn` with no remedy: started older than its database, it waits with its listeners closed until npm publishes a newer version and then moves to it by itself; `warn`: `reinstall_service` (installed but not running, or its manifest cannot be read, running or not: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,
@@ -758,7 +758,7 @@ reach all of it. Example, through the proxy listener:
     { "item": "proxy_trust", "status": "ok", "message": "The proxy listener trusts loopback only." },
     { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP, its discovery documents and the health probe only." },
     { "item": "version", "status": "ok", "message": "PATTY 1.2.3." },
-    { "item": "service", "status": "ok", "message": "The background service is running PATTY 1.2.3; it updates itself." },
+    { "item": "service", "status": "ok", "message": "The background service is running PATTY 1.2.3." },
     { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed, deletes_bound_to_preview." }
   ],
   "openWriteConditions": ["dashboards_sandboxed", "deletes_bound_to_preview"]

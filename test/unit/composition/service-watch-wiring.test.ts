@@ -37,6 +37,7 @@ const SERVICE = { PATTY_SERVICE: 'systemd', PATTY_SERVICE_UPDATE_CHECK: undefine
 beforeEach(() => {
   mocks.newestKnownMigration.mockClear();
   mocks.checkDatabaseNotAheadOf.mockClear();
+  mocks.latestPublished.mockClear();
   vi.useFakeTimers({ now: 0 });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   mocks.checkDatabaseNotAheadOf.mockReturnValue(okAsync(undefined));

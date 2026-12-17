@@ -21,7 +21,7 @@ const MESSAGES: Messages = {
   [ServiceErrorCode.enum.not_installed]: () =>
     `no background service is installed. Run \`${SERVICE_INSTALL_COMMAND}\`.`,
   [ServiceErrorCode.enum.already_installed]: () =>
-    `a background service is already installed; it updates itself. \`${SERVICE_COMMAND} remove\` takes it away.`,
+    `a background service is already installed. \`${SERVICE_COMMAND} remove\` takes it away.`,
   [ServiceErrorCode.enum.key_choice_needed]: () =>
     'the service would not find the database key in the keychain when it starts (none is unlocked then, or this ' +
     'shell takes its key from PATTY_DB_KEY or PATTY_DB_KEY_FILE, which the service does not inherit). ' +

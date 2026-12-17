@@ -75,7 +75,8 @@ claim the owner at `/ui/setup`. MCP clients and scripts use `Authorization: Bear
 To reach PATTY from your phone or another computer on your private network (Tailscale Serve, for example), something
 has to keep serving it while no AI client is open. The background service is that: PATTY in HTTP mode with the
 [proxy listener](auth.md#the-proxy-listener), started by your computer when you log in. It runs the way your AI clients
-do, on `npx @rfc0/patty@latest`, and it updates itself. You never pick a version or a port for it.
+do, on `npx @rfc0/patty@latest`, and it updates itself (on Windows only when you ask, see below). You never pick a
+version or a port for it.
 
 ```bash
 npx @rfc0/patty@latest service install --public-url https://<machine>.<tailnet>.ts.net
@@ -91,8 +92,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   name, the ports, `PUBLIC_URL`, the key file and the database path) for `status` and `remove`. Its log is
   `service/service.log`.
 - **It updates itself.** Every 6 hours (the first check 10 minutes after it starts, each with a few minutes of random
-  spread) it asks npm for the latest version. A newer one: it logs one line naming both versions, finishes the requests
-  in flight, closes the proxy listener first, and exits with a restart code (75); the unit starts it again and `npx`
+  spread) it asks npm for the latest version. A newer one: it logs one line naming both versions, closes the proxy listener
+  first (a request still in flight is cut; its write is one transaction), and exits with a restart code (75); the unit starts it again and `npx`
   brings the new version. If npm cannot be reached, it logs one line and tries again at the next check. To update by
   hand instead, install with `PATTY_SERVICE_UPDATE_CHECK=off` in the environment: the service then never asks npm, and a
   restart (or `service remove` then `service install`) brings the latest. On Windows the check is off unless you

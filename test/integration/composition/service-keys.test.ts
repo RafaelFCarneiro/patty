@@ -95,6 +95,16 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
     );
   });
 
+  it('refuse a key file beside the database a linked database path leads to', async () => {
+    mkdirSync(join(dir, 'links'), { recursive: true });
+    symlinkSync(config.DB_PATH, join(dir, 'links', 'patty.db'));
+    const linked = { ...config, DB_PATH: join(dir, 'links', 'patty.db') };
+    const keyFile = keyFileAt(join(dir, 'data', 'patty.key'), KEY);
+    expect((await serviceDeps(linked)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
+      CLI_MESSAGES.keyBesideData(dirname(keyFile)),
+    );
+  });
+
   it('refuse a key file that links to a file inside the service folder', async () => {
     const target = keyFileAt(join(dir, 'data', 'service', 'nested', 'k'), KEY);
     mkdirSync(join(dir, 'keys'), { recursive: true });

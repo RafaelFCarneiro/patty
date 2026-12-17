@@ -155,10 +155,11 @@ describe('service install', () => {
     expect(rigged.host.calls).toEqual([]);
   });
 
-  it('refuses a second install and says it updates itself', async () => {
+  it('refuses a second install, naming remove and promising no update the install may have turned off', async () => {
     const { io, errors } = rig(withDeps(manifestWith()).service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_FAILURE);
-    expect(errors.join('\n')).toContain('updates itself');
+    expect(errors.join('\n')).toContain('service remove');
+    expect(errors.join('\n')).not.toContain('updates itself');
   });
 
   it('explains the key file and lingering instead of choosing', async () => {

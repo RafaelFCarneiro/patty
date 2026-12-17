@@ -135,21 +135,26 @@ const ignoreFailure = (): undefined => undefined;
 /** A service that started older than its database: its listeners stay closed, and it asks npm on a timer that keeps
  *  the process alive until a newer version exists, then exits with the restart code. */
 export const waitForNewerVersion = (deps: ServiceWaitDeps): ServiceWait => {
-  const streak = { failing: false, handingOver: false };
+  const state = { failing: false, handingOver: false, stopped: false };
   deps.log(serviceWaitingMessage(deps.version));
   const remembered = deps.remember().catch(ignoreFailure);
   const forgotten = (): Promise<void> => remembered.then(deps.forget).catch(ignoreFailure);
   const timer = setInterval(() => {
-    void newerPublished(deps, streak).then(async (newer) => {
-      if (newer === undefined || streak.handingOver) return;
-      streak.handingOver = true;
+    void newerPublished(deps, state).then(async (newer) => {
+      if (newer === undefined || state.handingOver || state.stopped) return;
+      state.handingOver = true;
       clearInterval(timer);
       deps.log(serviceNewerPublishedMessage(deps.version, newer));
       await forgotten();
-      deps.exit();
+      if (!state.stopped) deps.exit();
     });
   }, SERVICE_WAITING_CHECK_INTERVAL_MS);
-  return { stop: () => clearInterval(timer), forgotten };
+  // A stop (a signal) wins over a pending answer or cleanup: the unit must not restart a service being stopped.
+  const stop = (): void => {
+    state.stopped = true;
+    clearInterval(timer);
+  };
+  return { stop, forgotten };
 };
 
 const npmLatest = (): Promise<Result<string, string>> =>

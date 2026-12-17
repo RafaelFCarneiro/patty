@@ -302,6 +302,7 @@ describe('the service item', () => {
       message: MESSAGES.serviceRunning('2.1.0'),
     });
     expect(MESSAGES.serviceRunning('2.1.0')).toContain('2.1.0');
+    expect(MESSAGES.serviceRunning('2.1.0')).not.toContain('updates itself');
   });
 
   it('is ok when running even if it did not say its version', () => {

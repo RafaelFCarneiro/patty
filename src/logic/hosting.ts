@@ -59,7 +59,7 @@ export const MESSAGES = {
   serviceAbsentWithProxy: `${NO_SERVICE}, so the proxy listener is open only while ${PRODUCT_NAME} runs in http mode some other way.`,
   serviceAbsentServing: `${NO_SERVICE}; this http process serves the proxy listener.`,
   serviceRunning: (version: string | undefined) =>
-    `The background service is running${version === undefined ? '' : ` ${PRODUCT_NAME} ${version}`}; it updates itself.`,
+    `The background service is running${version === undefined ? '' : ` ${PRODUCT_NAME} ${version}`}.`,
   serviceStopped: `The background service is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
   serviceUnreadable: `The background service's manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`,
   serviceWaiting: (version: string | undefined) =>

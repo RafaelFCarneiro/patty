@@ -316,6 +316,44 @@ describe('a service that started older than its database', () => {
     expect(events).toEqual(['exit']);
   });
 
+  it('never exits with the restart code when stopped while npm has not answered yet', async () => {
+    let answer: (latest: Result<string, string>) => void = () => undefined;
+    const pending = new Promise<Result<string, string>>((resolve) => (answer = resolve));
+    const events: string[] = [];
+    const wait = waitForNewerVersion({
+      version: OWN,
+      latestVersion: () => pending,
+      log: () => undefined,
+      remember: async () => undefined,
+      forget: async () => void events.push('forget'),
+      exit: () => void events.push('exit'),
+    });
+    await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+    wait.stop();
+    answer(ok(NEWER));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual([]);
+  });
+
+  it('never exits with the restart code when stopped while its cleanup is pending', async () => {
+    let finishForget: () => void = () => undefined;
+    const forgetting = new Promise<void>((resolve) => (finishForget = resolve));
+    const events: string[] = [];
+    const wait = waitForNewerVersion({
+      version: OWN,
+      latestVersion: async () => ok(NEWER),
+      log: () => undefined,
+      remember: async () => undefined,
+      forget: () => forgetting,
+      exit: () => void events.push('exit'),
+    });
+    await vi.advanceTimersByTimeAsync(SERVICE_WAITING_CHECK_INTERVAL_MS);
+    wait.stop();
+    finishForget();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events).toEqual([]);
+  });
+
   it('logs a registry failure once per streak and keeps waiting', async () => {
     const failing = err(REGISTRY_DOWN);
     const { events, logged, wait } = waitWith([failing, failing, ok(OWN), failing]);

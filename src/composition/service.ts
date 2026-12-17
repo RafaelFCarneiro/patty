@@ -106,7 +106,8 @@ const isUnder = (directory: string, path: string): boolean =>
 
 /** Why the key file may not sit where it is, beside the database or among the service's files; null when it may. */
 const keyPlacementReason = (config: ServiceConfig, keyFile: string): string | null => {
-  if (isUnder(dirname(config.DB_PATH), keyFile)) return CLI_MESSAGES.keyBesideData(dirname(keyFile));
+  const dataFolders = [dirname(config.DB_PATH), dirname(realOrSelf(config.DB_PATH))];
+  if (dataFolders.some((folder) => isUnder(folder, keyFile))) return CLI_MESSAGES.keyBesideData(dirname(keyFile));
   return isUnder(config.SERVICE_DIRECTORY, keyFile) ? keyFileInServiceReason(dirname(keyFile)) : null;
 };
 

@@ -28,7 +28,7 @@ Commands:
 
 The service runs ${NPX_COMMAND} with this computer's Node, like your AI clients do, and updates itself: it restarts
 on a newer version when npm publishes one (set ${SERVICE_UPDATE_CHECK_ENV_VAR}=off before install to only update on a
-restart) or when a newer ${PRODUCT_NAME} has migrated the database.
+restart; on Windows it is off unless set to on) or when a newer ${PRODUCT_NAME} has migrated the database.
 `.trimStart();
 
 const withDeps = async (io: CliIo, work: (deps: ServiceDeps) => Promise<number>): Promise<number> => {
