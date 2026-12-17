@@ -76,8 +76,9 @@ const checkDatabase = async (deps: ServiceWatchDeps, state: WatchState): Promise
   return ahead;
 };
 
+/** A hand-over that began while this check waited for the database refuses the write too. */
 const isWriteRefused = async (deps: ServiceWatchDeps, state: WatchState): Promise<boolean> =>
-  state.handedOver || (await checkDatabase(deps, state));
+  state.handedOver || (await checkDatabase(deps, state)) || state.handedOver;
 
 const askLatest = (deps: Pick<ServiceWatchDeps, 'latestVersion'>): Promise<Result<string, string>> =>
   Promise.resolve()

@@ -208,6 +208,18 @@ describe('the background service watch', () => {
       expect(logged).toHaveLength(1);
     });
 
+    it('refuses a write whose check answers in step after another check began the hand-over', async () => {
+      let answerLate: (ahead: boolean) => void = () => undefined;
+      const late = new Promise<boolean>((resolve) => (answerLate = resolve));
+      const isDatabaseAhead = vi.fn().mockReturnValueOnce(late).mockResolvedValueOnce(true);
+      const { watch, restart } = watchWith({ isDatabaseAhead });
+      const slow = watch.isWriteRefused();
+      expect(await watch.isWriteRefused()).toBe(true);
+      answerLate(false);
+      expect(await slow).toBe(true);
+      expect(restart).toHaveBeenCalledOnce();
+    });
+
     it('lets a write through when the database read throws', async () => {
       const { watch, restart } = watchWith({
         isDatabaseAhead: async () => {

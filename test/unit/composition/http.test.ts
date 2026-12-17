@@ -252,6 +252,17 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it('starts the watch before either listener binds, so the first write is already checked', async () => {
+    booted(async () => undefined);
+    mocks.watchIfService.mockImplementation(() => (order.push('watch-start'), { stop: vi.fn() }));
+    mocks.startServingRelay.mockImplementation(async () => (order.push('relay'), null));
+    mocks.openProxyListener.mockImplementation(async () => (order.push('proxy-open'), ok(null)));
+    await runHttp({ ...SERVICE, PORT: 0 });
+    expect(order).toEqual(['watch-start', 'relay', 'proxy-open']);
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+  });
+
   it('waits for a newer version instead of exiting when its database is ahead, opening no listener', async () => {
     mocks.boot.mockReturnValue(errAsync(databaseErrors.ahead('2.0.0')));
     expect((await runHttp(SERVICE)).isOk()).toBe(true);

@@ -239,6 +239,8 @@ const serveHttp = (config: Config, { db, runtime, prepared }: Booted): ResultAsy
     const shutdown = shutdownOf(app, runtime, running);
     process.on('SIGINT', () => shutdown(EXIT_OK));
     process.on('SIGTERM', () => shutdown(EXIT_OK));
+    // The watch starts before either listener binds, so the first write is already checked.
+    running.watch = watchIfService(config, db, () => shutdown(SERVICE_RESTART_EXIT_CODE));
 
     // Both listeners serve this runtime, so its caches follow other processes' writes from the start.
     running.relay = await startServingRelay(runtime);
@@ -249,6 +251,5 @@ const serveHttp = (config: Config, { db, runtime, prepared }: Booted): ResultAsy
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
     running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin, writeGuard);
     if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, prepared, config.HOST));
-    running.watch = watchIfService(config, db, () => shutdown(SERVICE_RESTART_EXIT_CODE));
     return ok(undefined);
   });
