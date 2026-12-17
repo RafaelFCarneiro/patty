@@ -141,12 +141,12 @@ const proxySurfaceCheck = ({ port }: HostingProxy, { connection }: HostingFacts)
     ? ok(HostingItem.enum.proxy_surface, MESSAGES.surfaceServing(port))
     : warn(HostingItem.enum.proxy_surface, SURFACE_UNVERIFIED[connection.via](port), Remedy.enum.check_through_remote);
 
-const absentServiceCheck = ({ setup, connection }: HostingFacts): HostingCheck => {
+const absentServiceCheck = ({ setup }: HostingFacts): HostingCheck => {
   const item = HostingItem.enum.service;
   if (setup.proxy === undefined) return ok(item, MESSAGES.serviceAbsent);
-  return connection.via === HostingVia.enum.stdio
-    ? warn(item, MESSAGES.serviceAbsentWithProxy, Remedy.enum.install_service)
-    : ok(item, MESSAGES.serviceAbsentServing);
+  return setup.servesProxyListener === true
+    ? ok(item, MESSAGES.serviceAbsentServing)
+    : warn(item, MESSAGES.serviceAbsentWithProxy, Remedy.enum.install_service);
 };
 
 const INSTALLED_SERVICE_CHECKS = {

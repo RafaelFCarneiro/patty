@@ -126,11 +126,11 @@ const installedRefusal = (read: ManifestRead): ServiceError | null => {
 export const installRefusal = (facts: InstallFacts, request: ServiceInstallRequest): ServiceError | null => {
   const installed = installedRefusal(facts.manifest);
   if (installed !== null) return installed;
-  if (!facts.ownerClaimed) return serviceErrors.ownerMissing();
   if (!ListenPort.safeParse(facts.mainPort).success) return serviceErrors.mainPortInvalid(facts.mainPort);
   if (request.proxyPort === facts.mainPort) return serviceErrors.proxyPortIsMainPort(facts.mainPort);
   if (facts.platform === ServicePlatform.enum.systemd && request.linger === undefined) {
     return serviceErrors.lingerChoiceNeeded();
   }
-  return keyChoiceError(facts, request);
+  // Without a key the service can use, whether an owner exists cannot be read: the key choice comes first.
+  return keyChoiceError(facts, request) ?? (facts.ownerClaimed ? null : serviceErrors.ownerMissing());
 };

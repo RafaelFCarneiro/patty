@@ -1,7 +1,13 @@
 import { NPX_COMMAND, LOG_PREFIX } from '../../models/package.js';
 import { KEY_FILE_FLAG, LINGER_FLAG, NO_LINGER_FLAG, PROXY_PORT_FLAG } from '../../wire/in/cli.js';
 import { UI_ROOT_PATH } from '../../models/auth/origin.js';
-import { SERVICE_COMMAND, SERVICE_REINSTALL_STEP, ServiceErrorCode, type ServiceError } from '../../models/service.js';
+import {
+  SERVICE_COMMAND,
+  SERVICE_INSTALL_COMMAND,
+  SERVICE_REINSTALL_STEP,
+  ServiceErrorCode,
+  type ServiceError,
+} from '../../models/service.js';
 
 export const SERVICE_UPDATE_COMMAND = `${SERVICE_COMMAND} update`;
 const KEY_EXPORT_COMMAND = `${NPX_COMMAND} key export --to <file>`;
@@ -13,7 +19,7 @@ const MESSAGES: Messages = {
     `no owner login exists yet, so the proxy listener would stay closed. Create it first on this computer ` +
     `(${UI_ROOT_PATH} on the main port, or \`${NPX_COMMAND} setup <client>\`), then run install again.`,
   [ServiceErrorCode.enum.not_installed]: () =>
-    `no background service is installed. Run \`${SERVICE_COMMAND} install\`.`,
+    `no background service is installed. Run \`${SERVICE_INSTALL_COMMAND}\`.`,
   [ServiceErrorCode.enum.already_installed]: ({ version }) =>
     `the background service (${version}) is already installed. \`${SERVICE_UPDATE_COMMAND}\` moves it to the ` +
     `latest version; \`${SERVICE_COMMAND} remove\` takes it away.`,

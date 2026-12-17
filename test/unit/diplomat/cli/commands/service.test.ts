@@ -6,6 +6,7 @@ import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../../../src/diplomat/c
 import {
   DEFAULT_SERVICE_PROXY_PORT,
   serviceErrors,
+  SERVICE_INSTALL_COMMAND,
   ServicePlatform,
   type ServiceManifest,
 } from '../../../../../src/models/service.js';
@@ -115,7 +116,7 @@ describe('service install', () => {
 
   it('stops with the owner step when no owner login exists', async () => {
     const { io, errors } = rig(withDeps(null, { ownerClaimed: async () => false }).service);
-    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], io)).toBe(EXIT_FAILURE);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_FAILURE);
     expect(errors.join('\n')).toContain('no owner login exists yet');
   });
 
@@ -163,6 +164,13 @@ describe('service update, remove and status', () => {
     expect(out).toEqual(['The background service is stopped and removed. The database and its key are untouched.']);
   });
 
+  it('status says the database is unknown when it cannot be read from here, never in step', async () => {
+    const { io, out } = rig(withDeps(manifestAt('1.0.0'), { databaseAppliedMigration: async () => undefined }).service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out.join('\n')).toContain('database unknown');
+    expect(out.join('\n')).not.toContain('in step');
+  });
+
   it('status reports an unreadable manifest with its reason and the fix', async () => {
     const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
     expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
@@ -170,10 +178,11 @@ describe('service update, remove and status', () => {
     expect(out.at(-1)).toContain('remove');
   });
 
-  it.each(['update', 'remove'])('%s says nothing is installed', async (subcommand) => {
+  it.each(['update', 'remove'])('%s says nothing is installed, with the whole install command', async (subcommand) => {
     const { io, errors } = rig(withDeps().service);
     expect(await runCli(['service', subcommand], io)).toBe(EXIT_FAILURE);
     expect(errors.join('\n')).toContain('no background service is installed');
+    expect(errors.join('\n')).toContain(SERVICE_INSTALL_COMMAND);
   });
 
   it.each(['update', 'remove', 'status'])('%s takes no arguments', async (subcommand) => {

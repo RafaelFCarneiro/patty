@@ -111,7 +111,8 @@ the reverse-proxy setup of this guide.
 ### The background service: key file and lingering
 
 `service install` ([`setup.md`](setup.md#run-as-a-background-service)) runs the proxy listener in the background. It
-needs the owner login first: without it, it stops and says to create it on this computer. Two choices are the
+needs the owner login first: without it, it stops and says to create it on this computer. The choices below come
+first, since whether an owner exists can only be read with a key the service can use. Two choices are the
 person's, and `install` never makes them silently; it stops, explains, and waits for the flag that answers:
 
 - **The key file.** The service reads the database key from the keychain, like stdio, and starts without this
@@ -119,8 +120,10 @@ person's, and `install` never makes them silently; it stops, explains, and waits
   a key this shell takes from `PATTY_DB_KEY` or `PATTY_DB_KEY_FILE`), it stops and explains `PATTY_DB_KEY_FILE`:
   write the key with `key export --to <file>` ([Moving an npm install to Docker](#moving-an-npm-install-to-docker)),
   outside the database's folder and readable only by this OS user, then pass `--key-file <file>`. That flag is the
-  yes. `install` checks the file is owner-only and opens a copy of the database with it before using it; the unit
-  names only the file's path, never the key. Anyone who can read the file can open the database.
+  yes. `install` refuses a file inside the database's folder or PATTY's `service` folder, checks the file is
+  owner-only, and opens a copy of the database with it before anything else reads the database with it (the owner
+  check included); the unit names only the file's path, never the key. Anyone who can read the file can open the
+  database. Checking the database never creates a keychain key: a probe without one finds no key and says so.
 - **Lingering (Linux).** A systemd user unit runs only while the person is logged in, unless lingering is on, which
   keeps it running after logout and starts it at boot. `install` asks for `--linger` or `--no-linger`; only
   `--linger` runs `loginctl enable-linger`. At boot no keychain is unlocked, so `--linger` also needs `--key-file`.

@@ -4,8 +4,9 @@ import { isHttpsPublicOrigin, ListenPort } from './proxy-listener.js';
 
 export const PUBLIC_URL_FLAG = 'public-url';
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
+export const SERVICE_INSTALL_COMMAND = `${SERVICE_COMMAND} install --${PUBLIC_URL_FLAG} <https://…>`;
 /** The one way back from a manifest that cannot be read: nothing can rebuild the unit without it. */
-export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_COMMAND} install --${PUBLIC_URL_FLAG} <https://…>\` again`;
+export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_INSTALL_COMMAND}\` again`;
 
 /** The OS facility that runs the background service: a launchd LaunchAgent, a systemd user unit, a logon task. */
 export const ServicePlatform = z.enum(['launchd', 'systemd', 'task']);
@@ -52,22 +53,24 @@ export const SERVICE_OUTDATED_EXIT_CODE = {
 export const ServiceVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
 /** What `service install` records, beside the pinned copies, so every later command and the service agree. */
-export const ServiceManifestSchema = z.object({
-  version: ServiceVersion,
-  /** The absolute Node the service runs with: the one that ran `install`, never a `PATH` lookup. */
-  nodePath: z.string().min(1),
-  /** The pinned copy's folder, and the entry point inside it. */
-  packageDir: z.string().min(1),
-  entry: z.string().min(1),
-  port: ListenPort,
-  proxyPort: ListenPort,
-  publicUrl: z.string().refine(isHttpsPublicOrigin),
-  platform: ServicePlatform,
-  unitName: z.string().min(1),
-  dbPath: z.string().min(1),
-  /** Present only after the person agreed to it: the service then reads the key from this file. */
-  keyFile: z.string().min(1).optional(),
-});
+export const ServiceManifestSchema = z
+  .object({
+    version: ServiceVersion,
+    /** The absolute Node the service runs with: the one that ran `install`, never a `PATH` lookup. */
+    nodePath: z.string().min(1),
+    /** The pinned copy's folder, and the entry point inside it. */
+    packageDir: z.string().min(1),
+    entry: z.string().min(1),
+    port: ListenPort,
+    proxyPort: ListenPort,
+    publicUrl: z.string().refine(isHttpsPublicOrigin),
+    platform: ServicePlatform,
+    unitName: z.string().min(1),
+    dbPath: z.string().min(1),
+    /** Present only after the person agreed to it: the service then reads the key from this file. */
+    keyFile: z.string().min(1).optional(),
+  })
+  .refine((manifest) => manifest.port !== manifest.proxyPort, { error: 'the proxy port is the main port' });
 export type ServiceManifest = z.infer<typeof ServiceManifestSchema>;
 
 /** What `install` is asked for: the address the proxy publishes, its port, and the person's explicit choices. */

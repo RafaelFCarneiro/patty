@@ -54,6 +54,19 @@ describe('install', () => {
     expect(files.pins).toEqual([]);
   });
 
+  it('proves the key file before anything reads the database with it', async () => {
+    const reads: string[] = [];
+    const deps = serviceDepsWith({
+      host: fakeHost().host,
+      store: fakeStore().store,
+      ownerClaimed: async () => (reads.push('owner'), true),
+      proveKeyFile: async () => err('readable by other users'),
+    });
+    const refused = await serviceControllers.install(deps, { ...REQUEST, keyFile: '/home/me/patty.key' });
+    expect(refused._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.key_file_refused);
+    expect(reads).toEqual([]);
+  });
+
   it('checks the owner with the key file the install names', async () => {
     const keyFiles: (string | undefined)[] = [];
     const ownerClaimed = async (keyFile: string | undefined) => (keyFiles.push(keyFile), true);

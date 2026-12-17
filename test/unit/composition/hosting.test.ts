@@ -21,8 +21,17 @@ describe('hostingSetupOf', () => {
     expect(hostingSetupOf(configWith({}))).toEqual({ authRequired: true });
   });
 
+  it('says whether this process opens the proxy listener: only http mode does', () => {
+    const env = { PATTY_PROXY_PORT: '51738', PUBLIC_URL: 'https://patty.tailnet.ts.net' };
+    expect(hostingSetupOf(configWith(env)).servesProxyListener).toBe(false);
+    expect(hostingSetupOf(configWith(env), true).servesProxyListener).toBe(true);
+  });
+
   it('carries the proxy listener, whose unset TRUST_PROXY the check finds ok', () => {
-    const setup = hostingSetupOf(configWith({ PATTY_PROXY_PORT: '51738', PUBLIC_URL: 'https://patty.tailnet.ts.net' }));
+    const setup = hostingSetupOf(
+      configWith({ PATTY_PROXY_PORT: '51738', PUBLIC_URL: 'https://patty.tailnet.ts.net' }),
+      true,
+    );
     expect(setup.proxy).toEqual({ port: 51738, publicUrl: 'https://patty.tailnet.ts.net', trustProxy: 'loopback' });
     const report = assess({
       setup,

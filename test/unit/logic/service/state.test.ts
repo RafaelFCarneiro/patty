@@ -161,6 +161,12 @@ describe('installRefusal', () => {
     expect(codeOf(facts({ ownerClaimed: false }))).toBe(ServiceErrorCode.enum.owner_missing);
   });
 
+  it('asks for the key choice before the owner, which cannot be read without a key', () => {
+    expect(codeOf(facts({ ownerClaimed: false, keychainHoldsKey: false }))).toBe(
+      ServiceErrorCode.enum.key_choice_needed,
+    );
+  });
+
   it('asks for the key file choice when the keychain holds no key the service would find', () => {
     expect(codeOf(facts({ keychainHoldsKey: false }))).toBe(ServiceErrorCode.enum.key_choice_needed);
     expect(codeOf(facts({ keychainHoldsKey: false }), { ...request, keyFile: '/k' })).toBeUndefined();

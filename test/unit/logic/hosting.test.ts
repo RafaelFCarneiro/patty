@@ -19,7 +19,7 @@ const PUBLIC_URL = 'https://patty.tailnet.ts.net';
 const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as boolean | string };
 
 const facts = (overrides: Partial<HostingFacts> = {}): HostingFacts => ({
-  setup: { authRequired: true, proxy: PROXY },
+  setup: { authRequired: true, proxy: PROXY, servesProxyListener: true },
   connection: { via: HostingVia.enum.proxy, requestHost: new URL(PUBLIC_URL).host },
   ownerClaimed: true,
   version: '1.2.3',
@@ -278,13 +278,23 @@ describe('the service item', () => {
     });
   });
 
-  it('is ok with no service when an http process is serving the proxy listener', () => {
+  it('is ok with no service when this http process serves the proxy listener', () => {
     expect(serviceOf({})).toMatchObject({ status: HostingStatus.enum.ok, message: MESSAGES.serviceAbsentServing });
     expect(serviceOf({ connection: MAIN_CONNECTION }).status).toBe(HostingStatus.enum.ok);
   });
 
+  it('warns through a stdio sidecar with a proxy listener and no service: the sidecar never opens it', () => {
+    const sidecar = { authRequired: true, proxy: PROXY, servesProxyListener: false };
+    expect(serviceOf({ setup: sidecar, connection: MAIN_CONNECTION })).toMatchObject({
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceAbsentWithProxy,
+      remedy: HostingRemedy.enum.install_service,
+    });
+  });
+
   it('warns from stdio with a proxy listener and no service, which nothing then serves', () => {
-    expect(serviceOf({ connection: LOCAL_CONNECTION })).toMatchObject({
+    const stdio = { authRequired: true, proxy: PROXY, servesProxyListener: false };
+    expect(serviceOf({ setup: stdio, connection: LOCAL_CONNECTION })).toMatchObject({
       status: HostingStatus.enum.warn,
       message: MESSAGES.serviceAbsentWithProxy,
       remedy: HostingRemedy.enum.install_service,

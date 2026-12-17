@@ -1,12 +1,20 @@
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
 import * as serviceControllers from '../controllers/service.js';
 import type { ServiceDeps, ServiceHost } from '../controllers/deps.js';
+import { CLI_MESSAGES } from '../diplomat/cli/messages.js';
 import { bootstrap } from '../diplomat/db/bootstrap.js';
-import { closeDatabase, findEncryptionKey, keychainHoldsKey, openDatabase, type Db } from '../diplomat/db/driver.js';
+import {
+  closeDatabase,
+  findEncryptionKey,
+  keychainHoldsKey,
+  openDatabase,
+  openDatabaseWithKey,
+  type Db,
+} from '../diplomat/db/driver.js';
 import { countRowsOnCopy, databaseExists } from '../diplomat/db/database-files.js';
 import { withExclusiveLock } from '../diplomat/db/file-lock.js';
 import { lastAppliedMillis, readJournal } from '../diplomat/db/migration-journal.js';
@@ -17,6 +25,7 @@ import { waitForPortFree } from '../diplomat/service/stopped.js';
 import { systemdHost } from '../diplomat/service/systemd.js';
 import { taskHost } from '../diplomat/service/task.js';
 import { isClaimed } from '../logic/auth/owner.js';
+import { isBesideData } from '../logic/export-destination.js';
 import { isOwnerOnlyMode } from '../logic/key-import.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { databaseAheadMessage } from '../models/database.js';
@@ -75,7 +84,10 @@ type ServiceConfig = Pick<
 /** Reads from the database as it is — never migrated, so a service command changes nothing a service still uses. */
 const readUnmigrated = async <T>(config: ServiceConfig, read: (db: Db) => Promise<T>): Promise<T | undefined> => {
   if (!databaseExists(config.DB_PATH)) return undefined;
-  const db = await openDatabase(config);
+  // Finds a key, never makes one: a probe must not leave a new keychain key that a later key import would refuse.
+  const key = await findEncryptionKey(config);
+  if (key === null) return undefined;
+  const db = await openDatabaseWithKey(config, key);
   try {
     return await read(db);
   } finally {
@@ -103,9 +115,20 @@ const keychainServesKey = (config: ServiceConfig): Promise<boolean> =>
     ? Promise.resolve(false)
     : keychainHoldsKey().catch(() => false);
 
-/** The key file must be this OS user's alone and must open the database (on a private copy of it). */
+const realOrSelf = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
+
+/** Beside the database, or among the service's own files that prune and remove delete: never where a key may live. */
+const isKeyBesideData = (config: ServiceConfig, keyFile: string): boolean => {
+  const keyDirectory = realOrSelf(dirname(keyFile));
+  return [dirname(config.DB_PATH), config.SERVICE_DIRECTORY].some((data) =>
+    isBesideData(realOrSelf(data), keyDirectory),
+  );
+};
+
+/** The key file must be this OS user's alone, away from the data, and must open the database (on a private copy). */
 const proveKeyFile = async (config: ServiceConfig, path: string): Promise<Result<void, string>> => {
   try {
+    if (isKeyBesideData(config, path)) return err(CLI_MESSAGES.keyBesideData(dirname(path)));
     if (!isOwnerOnlyMode(statSync(path).mode)) return err(keyFileSharedReason(path));
     const key = await findEncryptionKey({ ...config, PATTY_DB_KEY: undefined, PATTY_DB_KEY_FILE: path });
     if (key !== null && databaseExists(config.DB_PATH)) await countRowsOnCopy(config.DB_PATH, key);
@@ -166,16 +189,17 @@ export const serviceObserver = (config: ServiceConfig) => (db: Db) => (): Promis
     () => Promise.resolve({ installed: false }),
   );
 
+/** Closed however the migration ends, a thrown failure included: the start that follows opens its own. */
+const migrateAndClose = async (db: Db): Promise<Result<void, string>> => {
+  try {
+    return (await bootstrap(db)).mapErr(({ version: newer }) => databaseAheadMessage(newer)).map(() => undefined);
+  } finally {
+    closeDatabase(db);
+  }
+};
+
 const migrateOnce = (config: ServiceConfig): ResultAsync<void, string> =>
-  ResultAsync.fromPromise(openDatabase(config), reasonOf).andThen((db) =>
-    bootstrap(db)
-      .mapErr(({ version: newer }) => databaseAheadMessage(newer))
-      .map(() => closeDatabase(db))
-      .orElse((reason) => {
-        closeDatabase(db);
-        return err(reason);
-      }),
-  );
+  ResultAsync.fromPromise(openDatabase(config), reasonOf).andThen((db) => new ResultAsync(migrateAndClose(db)));
 
 /**
  * Before a stdio start (or a command) migrates: brings an installed, older service up to this version.

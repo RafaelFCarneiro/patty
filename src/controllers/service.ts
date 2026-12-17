@@ -69,9 +69,9 @@ const acceptKeyFile = (deps: ServiceDeps, keyFile: string | undefined): ResultAs
 
 const installLocked = (deps: ServiceDeps, request: ServiceInstallRequest): ResultAsync<ServiceManifest, ServiceError> =>
   safeTry(async function* () {
+    yield* acceptKeyFile(deps, request.keyFile);
     const refusal = await checkInstall(deps, request);
     if (refusal !== null) return err(refusal);
-    yield* acceptKeyFile(deps, request.keyFile);
     if (request.linger === true) yield* failed(deps.host.enableLinger());
     const copy = yield* failed(deps.store.pinOwnCopy(deps.version));
     const manifest = manifestOf(deps, copy, request);

@@ -197,7 +197,7 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     const app = buildHttpApp(runtime, version, {
       auth: prepared.auth,
       trustProxy: config.TRUST_PROXY,
-      hosting: hostingSetupOf(config),
+      hosting: hostingSetupOf(config, true),
     });
 
     const running: Running = { relay: null, proxy: null, closing: false };

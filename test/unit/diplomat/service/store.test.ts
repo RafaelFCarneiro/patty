@@ -85,6 +85,7 @@ describe('serviceStore', () => {
     ['a public address that is not https', { publicUrl: 'http://patty.tailnet.ts.net' }],
     ['a main port no listener can bind', { port: 70000 }],
     ['a fractional port', { port: 1.5 }],
+    ['the main port as its proxy port', { proxyPort: 3000 }],
     ['a public address with a path', { publicUrl: 'https://patty.tailnet.ts.net/mcp' }],
   ])('reads a manifest with %s as unreadable, as install would refuse it', async (_case, damage) => {
     const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });

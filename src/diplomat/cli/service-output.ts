@@ -2,7 +2,7 @@ import { MCP_PATH } from '../../models/auth/bearer.js';
 import { UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { httpOrigin, LOOPBACK_HOST } from '../../common/net.js';
 import {
-  PUBLIC_URL_FLAG,
+  SERVICE_INSTALL_COMMAND,
   SERVICE_COMMAND,
   SERVICE_REINSTALL_STEP,
   ServicePlatform,
@@ -40,7 +40,7 @@ export const SERVICE_OUTPUT = {
 };
 
 const FIXES = {
-  [ServiceState.enum.not_installed]: `Install it with \`${SERVICE_COMMAND} install --${PUBLIC_URL_FLAG} <https://…>\`.`,
+  [ServiceState.enum.not_installed]: `Install it with \`${SERVICE_INSTALL_COMMAND}\`.`,
   [ServiceState.enum.manifest_unreadable]: `Its manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`,
   [ServiceState.enum.current]: 'Nothing to fix.',
   [ServiceState.enum.older_than_database]:
@@ -49,6 +49,11 @@ const FIXES = {
     `It is installed but not running: run \`${SERVICE_UPDATE_COMMAND}\` to start it again.`,
 } as const satisfies Record<ServiceState, string>;
 
+const databaseStanding = (state: ServiceState, appliedMigration: number | undefined): string => {
+  if (state === ServiceState.enum.older_than_database) return 'newer than the service';
+  return appliedMigration === undefined ? 'unknown (not readable from here)' : 'in step';
+};
+
 const yesNo = (value: boolean): string => (value ? 'yes' : 'no');
 
 export const statusLines = ({ observation, state, ownVersion }: ServiceStatus): string[] => {
@@ -56,7 +61,7 @@ export const statusLines = ({ observation, state, ownVersion }: ServiceStatus): 
   if (observation.manifest === null)
     return [`Installed: yes, manifest unreadable (${observation.reason})`, FIXES[state]];
   const { manifest, running } = observation;
-  const database = state === ServiceState.enum.older_than_database ? 'newer than the service' : 'in step';
+  const database = databaseStanding(state, observation.databaseAppliedMigration);
   return [
     `Installed: yes (${manifest.platform}, ${manifest.unitName})`,
     `Running: ${yesNo(running)}`,

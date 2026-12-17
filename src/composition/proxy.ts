@@ -57,7 +57,7 @@ export const buildProxyApp = (
     publicUrl: listener.publicUrl,
     via: HostingVia.enum.proxy,
     readOnly: openWriteConditions().length > 0,
-    hosting: { authRequired: true, proxy: listener },
+    hosting: { authRequired: true, proxy: listener, servesProxyListener: true },
   });
   return app;
 };

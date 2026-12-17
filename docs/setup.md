@@ -103,7 +103,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   older service, migrates, copies its own files as the service's new version and starts it again: no network, one
   process at a time (a lock in the data folder). If that fails, the AI client's session carries on, one line explains,
   and `service status` and `check_hosting` say the service is older than its database. A service older than its
-  database stops at start with that message and is not restarted; `service update` fixes it.
+  database stops at start with that message and is not restarted; `service update` fixes it. Where this shell cannot
+  open the database (no key it would find), `service status` says the database's standing is unknown.
 - **`update`.** It asks npm for the latest version first. The same version as installed: it only restarts the service.
   An older one: it refuses, naming both, and changes nothing. A newer one: it installs exactly that version into its own
   folder beside the running one,
