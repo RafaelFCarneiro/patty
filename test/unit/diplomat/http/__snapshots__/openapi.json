@@ -26245,14 +26245,19 @@
                             },
                             "initialBalance": {
                               "type": "number",
-                              "description": "The initialBalance the account was given back"
+                              "description": "The initialBalance the account gets back"
+                            },
+                            "replaces": {
+                              "type": "number",
+                              "description": "The initialBalance it has now, which the restore overwrites"
                             }
                           },
                           "required": [
                             "account",
-                            "initialBalance"
+                            "initialBalance",
+                            "replaces"
                           ],
-                          "description": "Present when deleting the account’s last investment event gave back the cash it held before its holdings"
+                          "description": "Present when deleting the account’s last investment event gives back the cash it held before"
                         }
                       },
                       "required": [

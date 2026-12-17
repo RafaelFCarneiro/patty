@@ -345,6 +345,20 @@ describe('cards.html deletes a charge and reverts a payment in two steps, the pr
     expect(asked[0]).toContain(CREDIT_CARD.name);
   });
 
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('asks before reopening a paid bill with no payment to undo (yes: %s)', async (approves, writes) => {
+    const { fragment, api } = pageWith('en-US');
+    const asked: string[] = [];
+    fragment.sandbox.confirm = (question: string) => asked.push(question) > 0 && approves;
+    api.serve('POST', PATH.revert, SETTLED_BILL);
+    await fragment.scope.submitRevert(undefined);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(CREDIT_CARD.name);
+    expect(api.writes).toHaveLength(writes);
+  });
+
   it('a no to the preview sends nothing more and says nothing', async () => {
     const { api, fragment } = await twoSteps(
       deleteCharge,

@@ -428,6 +428,32 @@ describe('a confirmation binds what its preview showed', () => {
   });
 });
 
+describe('the cash an investment event delete gives back', () => {
+  it('previews the balance the restore overwrites, and refuses once that balance changed', async () => {
+    await ok('create_account', { name: 'Broker restore', type: 'investment', currency: 'USD', initialBalance: 700 });
+    const opened = await ok('open_position', {
+      account: 'Broker restore',
+      asset: 'DCF',
+      quantity: 1,
+      avgCost: 10,
+      remainingCash: 85,
+    });
+    const args = { id: opened.id };
+    const { confirmation, wouldDelete } = await preview(caller, 'delete_investment_event', args);
+    expect(wouldDelete).toMatchObject({
+      restoredCash: { account: 'Broker restore', initialBalance: 700, replaces: 85 },
+    });
+    await ok('update_account', { name: 'Broker restore', initialBalance: 200 });
+
+    expect(refusalCode(await call(caller, 'delete_investment_event', { ...args, confirmation }))).toBe(
+      ConfirmationErrorCode.enum.record_changed,
+    );
+    expect((await preview(caller, 'delete_investment_event', args)).wouldDelete).toMatchObject({
+      restoredCash: { initialBalance: 700, replaces: 200 },
+    });
+  });
+});
+
 describe('an edit that lands while a confirmed delete is being written', () => {
   it('conflicts with the batch; the re-run reads the new version and refuses, and the record stays', async () => {
     const tag = (await ok('create_tag', { name: 'tag-raced' })) as { id: string };

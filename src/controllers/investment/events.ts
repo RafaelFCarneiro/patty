@@ -182,12 +182,13 @@ const removeExisting = (
       ...cashSnapshots,
     ]);
     const restoredCash = after.restored ? { account: account.name, initialBalance: after.initialBalance } : undefined;
+    const restoring = restoredCash && { ...restoredCash, replaces: account.initialBalance };
     const cash = R.find([account, ...cashSnapshots], (candidate) => candidate.id === event.cashAccountId);
     const deletion = yield* previewOrDelete(deps, {
       subject: { target: DeleteTarget.enum.investment_event, id: event.id, version: event.version },
       entity: INVESTMENT_EVENT_ENTITY_TAG,
       confirmation,
-      wouldDelete: { event: investmentEvents.view(event, account, asset, cash), restoredCash },
+      wouldDelete: { event: investmentEvents.view(event, account, asset, cash), restoredCash: restoring },
       removal: { persist: [...update, deletionOf(event)], response: { deleted: true, restoredCash } },
     });
     return ok(deletion);

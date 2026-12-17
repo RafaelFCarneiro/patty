@@ -3446,6 +3446,9 @@ window.cardsPage = {
             const b = currentBill.bill || {};
             const revert = { card: activeCard.name, month: b.month, year: b.year, ...(paymentId ? { paymentId } : {}) };
             const currency = activeCard.currency;
+            const hasPayment = paymentId !== undefined;
+            const reopen = { card: activeCard.name, month: b.month, year: b.year };
+            if (!hasPayment && !confirm(text.fill('revert_reopen_confirm_text', reopen))) return;
 
             billLoading.classList.add('active');
             const isActiveFragment = window.PATTY.current();
@@ -3697,6 +3700,7 @@ const TRANSLATIONS = {
         pay_error_fallback: "Payment error",
         pay_error_toast: "Error paying the bill: {message}",
         revert_confirm_text: "Undo the payment of {amount} on {date} on the {card} bill ({month}/{year})?",
+        revert_reopen_confirm_text: "The {card} bill ({month}/{year}) has no payment to undo. Mark it as not paid again?",
         revert_error_fallback: "Error reverting",
         revert_error_toast: "Error reverting: {message}",
         revert_success: "Bill payment reverted!",
@@ -3999,6 +4003,7 @@ const TRANSLATIONS = {
         pay_error_fallback: "Erro no pagamento",
         pay_error_toast: "Erro ao pagar fatura: {message}",
         revert_confirm_text: "Desfazer o pagamento de {amount} em {date} da fatura de {card} ({month}/{year})?",
+        revert_reopen_confirm_text: "A fatura de {card} ({month}/{year}) não tem pagamento para desfazer. Marcá-la de novo como não paga?",
         revert_error_fallback: "Erro ao reverter",
         revert_error_toast: "Erro ao reverter: {message}",
         revert_success: "Pagamento da fatura revertido com sucesso!",
@@ -4301,6 +4306,7 @@ const TRANSLATIONS = {
         pay_error_fallback: "Error en el pago",
         pay_error_toast: "Error al pagar la factura: {message}",
         revert_confirm_text: "¿Deshacer el pago de {amount} del {date} de la factura de {card} ({month}/{year})?",
+        revert_reopen_confirm_text: "La factura de {card} ({month}/{year}) no tiene pago que deshacer. ¿Marcarla de nuevo como no pagada?",
         revert_error_fallback: "Error al revertir",
         revert_error_toast: "Error al revertir: {message}",
         revert_success: "¡Pago de la factura revertido con éxito!",

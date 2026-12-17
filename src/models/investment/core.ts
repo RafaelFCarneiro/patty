@@ -198,7 +198,14 @@ export type InvestmentEventView = z.infer<typeof InvestmentEventViewSchema>;
 
 export const InvestmentEventDeletionPreviewSchema = z.object({
   event: InvestmentEventViewSchema,
-  restoredCash: DeleteInvestmentEventResultSchema.shape.restoredCash,
+  restoredCash: z
+    .object({
+      account: z.string().describe('Account name'),
+      initialBalance: z.number().describe('The initialBalance the account gets back'),
+      replaces: z.number().describe('The initialBalance it has now, which the restore overwrites'),
+    })
+    .optional()
+    .describe('Present when deleting the account’s last investment event gives back the cash it held before'),
 });
 export type InvestmentEventDeletionPreview = z.infer<typeof InvestmentEventDeletionPreviewSchema>;
 export type InvestmentEventDeletion = Deletion<InvestmentEventDeletionPreview, DeleteInvestmentEventResult>;

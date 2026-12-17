@@ -71,8 +71,9 @@ export type DeletePreviewStatus = z.infer<typeof DeletePreviewStatus>;
 
 /** The two steps of every delete, as a tool description and a preview's hint say them. */
 export const DELETE_STEPS =
-  'Show what would be deleted to the person, then call again with the confirmation value before it expires; ' +
-  'a confirmation for a record that changed since is refused, and a new preview is needed.';
+  'Show what would be deleted to the person and ask them; only after their explicit yes, call again with the ' +
+  'confirmation value before it expires. A confirmation for a record that changed since is refused, and a new ' +
+  'preview is needed.';
 export const DELETE_PREVIEW_HINT = `Nothing was deleted. ${DELETE_STEPS}`;
 
 const PreviewMarkerSchema = z.looseObject({ status: z.literal(DeletePreviewStatus.enum.needs_confirmation) });

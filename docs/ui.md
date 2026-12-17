@@ -269,7 +269,8 @@ every guide class against `ui/app.css`):
     again with `confirmation` added to its body and returns that reply, on no it returns `null` and nothing is
     deleted. `tags.html`, `dashboards.html`, `pending.html`, `cards.html` (a charge, a bill payment's revert),
     `accounts.html` (a transaction) and `categories.html` (a category or sub-category) delete this way; the dialogs
-    show the preview's counts (a tag's transactions, a category's merchant rules, the payment's amount and date).
+    show the preview's counts (a tag's transactions, a category's merchant rules, the payment's amount and date). A revert of a paid bill with
+    no payment deletes nothing and only reopens the bill, so `cards.html` asks for that in its own dialog first.
   - A refused confirmation (`confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`,
     `record_changed`, all in `window.PATTY.errorCode`) reads in the shell's own words, in en, pt and es, through
     `refusal`, unless the page's `words` name the code: nothing was deleted, try again.
