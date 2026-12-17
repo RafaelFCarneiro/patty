@@ -184,11 +184,14 @@ describe('service remove and status', () => {
     expect(out).toEqual([SERVICE_OUTPUT.removed]);
   });
 
-  it('status reports an unreadable manifest with the fix', async () => {
-    const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
+  it.each([true, false])('status ends an unreadable manifest with the repair, running: %s', async (running) => {
+    const rigged = withDeps(null, {}, { unreadable: 'not JSON' });
+    rigged.host.state.running = running;
+    const { io, out } = rig(rigged.service);
     expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
     expect(out[0]).toBe(`Installed: yes, manifest unreadable (${SERVICE_REINSTALL_STEP})`);
     expect(out.at(-1)).toContain(SERVICE_REINSTALL_STEP);
+    expect(out.at(-1)).not.toContain('Nothing to fix');
   });
 
   it('remove says nothing is installed, with the whole install command', async () => {

@@ -61,6 +61,7 @@ export const MESSAGES = {
   serviceRunning: (version: string | undefined) =>
     `The background service is running${version === undefined ? '' : ` ${PRODUCT_NAME} ${version}`}; it updates itself.`,
   serviceStopped: `The background service is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
+  serviceUnreadable: `The background service's manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`,
   serviceWaiting: (version: string | undefined) =>
     `The background service${version === undefined ? '' : ` (${PRODUCT_NAME} ${version})`} is older than its ` +
     `database. ${SERVICE_WAITING_SENTENCE}`,
@@ -149,6 +150,9 @@ const absentServiceCheck = ({ setup }: HostingFacts): HostingCheck => {
 const serviceCheck = (facts: HostingFacts): HostingCheck => {
   const observation = facts.service;
   if (!observation.installed) return absentServiceCheck(facts);
+  if (observation.manifest === null) {
+    return warn(HostingItem.enum.service, MESSAGES.serviceUnreadable, Remedy.enum.reinstall_service);
+  }
   if (!observation.running) {
     return warn(HostingItem.enum.service, MESSAGES.serviceStopped, Remedy.enum.reinstall_service);
   }

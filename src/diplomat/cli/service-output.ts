@@ -49,6 +49,8 @@ const FIXES = {
   [ServiceState.enum.not_running]: `It is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
 } as const satisfies Record<ServiceState, string>;
 
+const UNREADABLE_FIX = `Its manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`;
+
 /** Said when the running service did not answer on its proxy port, or is not running. */
 export const VERSION_UNKNOWN = 'unknown';
 
@@ -64,6 +66,6 @@ export const statusLines = ({ observation, state, ownVersion }: ServiceStatus): 
     `Running: ${yesNo(running)}`,
     `Versions: service ${version ?? VERSION_UNKNOWN} · this ${ownVersion}`,
     ...(manifest === null ? [] : [portsLine(manifest)]),
-    FIXES[state],
+    manifest === null ? UNREADABLE_FIX : FIXES[state],
   ];
 };

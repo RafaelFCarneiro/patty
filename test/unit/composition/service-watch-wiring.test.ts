@@ -15,12 +15,17 @@ import type { Db } from '../../../src/diplomat/db/driver.js';
 import { serviceStore } from '../../../src/diplomat/service/store.js';
 import { EXIT_OK } from '../../../src/models/startup.js';
 
+const NEWEST_KNOWN = vi.hoisted(() => 1_700_000_000_000);
 const mocks = vi.hoisted(() => ({
-  checkDatabaseNotAhead: vi.fn<(...args: unknown[]) => unknown>(),
+  checkDatabaseNotAheadOf: vi.fn<(...args: unknown[]) => unknown>(),
+  newestKnownMigration: vi.fn(() => NEWEST_KNOWN),
   latestPublished: vi.fn<(...args: unknown[]) => unknown>(),
 }));
 
-vi.mock('../../../src/diplomat/db/version-guard.js', () => ({ checkDatabaseNotAhead: mocks.checkDatabaseNotAhead }));
+vi.mock('../../../src/diplomat/db/version-guard.js', () => ({
+  checkDatabaseNotAheadOf: mocks.checkDatabaseNotAheadOf,
+  newestKnownMigration: mocks.newestKnownMigration,
+}));
 vi.mock('../../../src/diplomat/service/npm.js', () => ({ latestPublished: mocks.latestPublished }));
 
 const { waitIfServiceBehind, watchIfService } = await import('../../../src/composition/service-watch.js');
@@ -30,9 +35,11 @@ const SERVICE_DIRECTORY = '/nonexistent/patty-service';
 const SERVICE = { PATTY_SERVICE: 'systemd', PATTY_SERVICE_UPDATE_CHECK: undefined, SERVICE_DIRECTORY } as const;
 
 beforeEach(() => {
+  mocks.newestKnownMigration.mockClear();
+  mocks.checkDatabaseNotAheadOf.mockClear();
   vi.useFakeTimers({ now: 0 });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  mocks.checkDatabaseNotAhead.mockReturnValue(okAsync(undefined));
+  mocks.checkDatabaseNotAheadOf.mockReturnValue(okAsync(undefined));
   mocks.latestPublished.mockResolvedValue(ok('0.0.0'));
 });
 
@@ -105,14 +112,16 @@ describe('watchIfService', () => {
     const restart = vi.fn();
     expect(watchIfService({ ...SERVICE, PATTY_SERVICE: undefined }, DB, restart)).toBeNull();
     await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS);
-    expect(mocks.checkDatabaseNotAhead).not.toHaveBeenCalled();
+    expect(mocks.checkDatabaseNotAheadOf).not.toHaveBeenCalled();
     expect(mocks.latestPublished).not.toHaveBeenCalled();
   });
 
   it('asks npm by default, through the version guard and npm view', async () => {
     const watch = watchIfService(SERVICE, DB, vi.fn());
     await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS + SERVICE_LATEST_CHECK_JITTER_MS);
-    expect(mocks.checkDatabaseNotAhead).toHaveBeenCalledWith(DB, expect.any(String));
+    expect(mocks.checkDatabaseNotAheadOf).toHaveBeenCalledWith(DB, NEWEST_KNOWN);
+    // Read once at start: a newer install may replace the journal on disk while this version runs.
+    expect(mocks.newestKnownMigration).toHaveBeenCalledOnce();
     expect(mocks.latestPublished).toHaveBeenCalledOnce();
     watch?.stop();
   });
@@ -125,7 +134,7 @@ describe('watchIfService', () => {
   });
 
   it('restarts when the version guard refuses the database', async () => {
-    mocks.checkDatabaseNotAhead.mockReturnValue(errAsync({ code: 'database_ahead' }));
+    mocks.checkDatabaseNotAheadOf.mockReturnValue(errAsync({ code: 'database_ahead' }));
     const restart = vi.fn();
     watchIfService({ ...SERVICE, PATTY_SERVICE_UPDATE_CHECK: 'off' }, DB, restart);
     await vi.advanceTimersByTimeAsync(SERVICE_DATABASE_CHECK_INTERVAL_MS);
@@ -133,7 +142,7 @@ describe('watchIfService', () => {
   });
 
   it('keeps running when the version guard cannot read the database', async () => {
-    mocks.checkDatabaseNotAhead.mockImplementation(() => {
+    mocks.checkDatabaseNotAheadOf.mockImplementation(() => {
       throw new Error('locked');
     });
     const restart = vi.fn();

@@ -9,7 +9,7 @@ import {
 } from '../diplomat/cli/service-messages.js';
 import { DEFAULT_MIGRATIONS_FOLDER } from '../diplomat/db/bootstrap.js';
 import type { Db } from '../diplomat/db/driver.js';
-import { checkDatabaseNotAhead } from '../diplomat/db/version-guard.js';
+import { checkDatabaseNotAheadOf, newestKnownMigration } from '../diplomat/db/version-guard.js';
 import { execCommandWithin } from '../diplomat/service/exec.js';
 import { latestPublished } from '../diplomat/service/npm.js';
 import { serviceStore } from '../diplomat/service/store.js';
@@ -185,11 +185,12 @@ export const watchIfService = (
 ): ServiceWatch | null => {
   if (config[SERVICE_ENV_VAR] === undefined) return null;
   void serviceStore(config.SERVICE_DIRECTORY).removeWaiting().catch(ignoreFailure);
+  const newestKnown = newestKnownMigration(DEFAULT_MIGRATIONS_FOLDER);
   return startServiceWatch({
     version,
     updateCheck: config[SERVICE_UPDATE_CHECK_ENV_VAR] ?? ServiceUpdateCheck.enum.on,
     isDatabaseAhead: () =>
-      checkDatabaseNotAhead(db, DEFAULT_MIGRATIONS_FOLDER).match(
+      checkDatabaseNotAheadOf(db, newestKnown).match(
         () => false,
         () => true,
       ),

@@ -331,8 +331,13 @@ describe('the service item', () => {
     expect(MESSAGES.serviceWaiting('2.0.0')).toContain('2.0.0');
   });
 
-  it('judges a service whose manifest cannot be read by whether it runs', () => {
-    const unreadable = { installed: true, manifest: null, running: false, version: undefined, waiting: false } as const;
-    expect(serviceOf({ service: unreadable }).remedy).toBe(HostingRemedy.enum.reinstall_service);
+  it.each([true, false])('warns of a manifest that cannot be read, running: %s, with the repair', (running) => {
+    const unreadable = { installed: true, manifest: null, running, version: undefined, waiting: false } as const;
+    expect(serviceOf({ service: unreadable })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceUnreadable,
+      remedy: HostingRemedy.enum.reinstall_service,
+    });
   });
 });

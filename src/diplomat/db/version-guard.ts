@@ -13,7 +13,14 @@ import { lastAppliedMillis, readJournal } from './migration-journal.js';
  * seeded (`bootstrap` calls it first), so a refusal writes nothing.
  */
 export const checkDatabaseNotAhead = (db: Db, migrationsFolder: string): ResultAsync<void, DatabaseAhead> =>
-  ResultAsync.fromSafePromise(lastAppliedMillis(db)).andThen((applied) => {
-    const newestKnown = R.firstBy(readJournal(migrationsFolder), [({ when }) => when, 'desc'])?.when ?? 0;
-    return isDatabaseAhead(applied, newestKnown) ? errAsync(databaseErrors.ahead(version)) : okAsync(undefined);
-  });
+  checkDatabaseNotAheadOf(db, newestKnownMigration(migrationsFolder));
+
+/** The newest migration this build ships, read once: a long-running process keeps it, since a newer install may
+ *  replace the files on disk (npx reuses one cache folder for `@latest`). */
+export const newestKnownMigration = (migrationsFolder: string): number =>
+  R.firstBy(readJournal(migrationsFolder), [({ when }) => when, 'desc'])?.when ?? 0;
+
+export const checkDatabaseNotAheadOf = (db: Db, newestKnown: number): ResultAsync<void, DatabaseAhead> =>
+  ResultAsync.fromSafePromise(lastAppliedMillis(db)).andThen((applied) =>
+    isDatabaseAhead(applied, newestKnown) ? errAsync(databaseErrors.ahead(version)) : okAsync(undefined),
+  );
