@@ -2,6 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { err, ok, type Result } from 'neverthrow';
 import { version } from '../common/build-version.js';
+import { httpOrigin, LOOPBACK_HOST } from '../common/net.js';
 import type { Config } from '../config.js';
 import * as serviceControllers from '../controllers/service.js';
 import type { ServiceDeps, ServiceHost } from '../controllers/deps.js';
@@ -15,6 +16,7 @@ import {
 } from '../diplomat/db/driver.js';
 import { countRowsOnCopy, databaseExists } from '../diplomat/db/database-files.js';
 import { usersRepo } from '../diplomat/db/repos/users.js';
+import { HEALTH_PATH } from '../diplomat/http/auth-paths.js';
 import { reportedVersion } from '../diplomat/service/health.js';
 import { launchdHost } from '../diplomat/service/launchd.js';
 import { serviceStore } from '../diplomat/service/store.js';
@@ -31,6 +33,7 @@ import {
   ServiceUpdateCheck,
   serviceErrors,
   type ServiceError,
+  type ServiceManifest,
   type ServiceObservation,
 } from '../models/service.js';
 import { keyFileInServiceReason, keyFileSharedReason } from '../diplomat/cli/service-messages.js';
@@ -136,6 +139,10 @@ const npxCliOf = (nodePath: string, npmCli: string | undefined): string | null =
   return candidates.find((candidate) => existsSync(candidate)) ?? null;
 };
 
+/** Asked on the proxy port, which only the service serves: the main port may be a stdio sidecar's. */
+const runningVersionOf = (manifest: ServiceManifest): Promise<string | undefined> =>
+  reportedVersion(`${httpOrigin(LOOPBACK_HOST, manifest.proxyPort)}${HEALTH_PATH}`);
+
 const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): ServiceDeps => ({
   host: HOSTS[platform](),
   store: serviceStore(config.SERVICE_DIRECTORY),
@@ -148,7 +155,7 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
   ownerClaimed: (keyFile) => ownerClaimedWith(configOf(config, config.DB_PATH, keyFile)),
   keychainHoldsKey: () => keychainServesKey(config),
   proveKeyFile: (path) => proveKeyFile(config, path),
-  runningVersion: (manifest) => reportedVersion(manifest.proxyPort),
+  runningVersion: runningVersionOf,
 });
 
 /** The service commands' dependencies on this OS, or why there is no service here. `remove` deletes inside
@@ -165,7 +172,7 @@ export const serviceObserver = (config: Pick<Config, 'SERVICE_DIRECTORY'>) => ()
       serviceControllers.observe({
         host: HOSTS[platform](),
         store: serviceStore(config.SERVICE_DIRECTORY),
-        runningVersion: (manifest) => reportedVersion(manifest.proxyPort),
+        runningVersion: runningVersionOf,
       }),
     () => Promise.resolve({ installed: false }),
   );

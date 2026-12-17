@@ -4,6 +4,7 @@ import { proxyPortUnavailableMessage, ProxyPortUnavailableCode, type ProxyPortUn
 
 export type StartupRefusal = DatabaseAhead | DemoNotReady | ProxyPortUnavailable;
 
+export const EXIT_OK = 0;
 /** A start that could not go on exits with this, unless a more specific code applies. */
 export const EXIT_FAILURE = 1;
 

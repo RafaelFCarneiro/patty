@@ -4,7 +4,7 @@ import {
   compareVersions,
   installRefusal,
   ownerRefusal,
-  restartReasonOf,
+  isNewerPublished,
   standingOf,
 } from '../../../../src/logic/service/state.js';
 import {
@@ -12,7 +12,6 @@ import {
   ServiceErrorCode,
   ServicePlatform,
   ServiceState,
-  ServiceRestartReason,
   type InstallFacts,
 } from '../../../../src/models/service.js';
 import { manifestWith, NO_SERVICE } from '../../fixtures/service.js';
@@ -45,21 +44,13 @@ describe('standingOf', () => {
   });
 });
 
-describe('restartReasonOf', () => {
-  it('hands over when a newer version migrated the database, whatever npm says', () => {
-    expect(restartReasonOf({ databaseAhead: true, own: '2.0.0', latest: undefined })).toBe(
-      ServiceRestartReason.enum.database_ahead,
-    );
-  });
-
+describe('isNewerPublished', () => {
   it('hands over when npm publishes a newer version', () => {
-    expect(restartReasonOf({ databaseAhead: false, own: '2.0.0', latest: '2.1.0' })).toBe(
-      ServiceRestartReason.enum.newer_published,
-    );
+    expect(isNewerPublished('2.0.0', '2.1.0')).toBe(true);
   });
 
-  it.each([['2.0.0'], ['1.9.9'], ['2.0.0-rc.1'], [undefined]])('stays on npm’s %s', (latest) => {
-    expect(restartReasonOf({ databaseAhead: false, own: '2.0.0', latest })).toBeNull();
+  it.each([['2.0.0'], ['1.9.9'], ['2.0.0-rc.1']])('stays on npm’s %s', (latest) => {
+    expect(isNewerPublished('2.0.0', latest)).toBe(false);
   });
 });
 

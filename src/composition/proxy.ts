@@ -5,8 +5,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
 import { httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
 import { claimedOwnerOf } from '../controllers/auth/owner.js';
-import { getHealth } from '../controllers/status.js';
-import { HEALTH_PATH } from '../diplomat/http/auth-paths.js';
+import { mountRoutes } from '../diplomat/http/openapi.js';
+import { healthRoute } from '../diplomat/http/routes/system.js';
 import type { HttpAuth } from '../diplomat/http/context.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
@@ -57,7 +57,7 @@ export const buildProxyApp = (
   registerAuthHook(app, proxyAuth);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
   // `service status` reads the background service's version here: the main port may be a stdio sidecar's.
-  app.get(HEALTH_PATH, async () => getHealth(surface.publicDeps, version));
+  mountRoutes(app, [healthRoute(surface.publicDeps, version)], surface);
   registerMcpRoute(app, surface, version, {
     publicUrl: listener.publicUrl,
     via: HostingVia.enum.proxy,

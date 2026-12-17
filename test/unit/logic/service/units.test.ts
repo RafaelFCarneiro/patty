@@ -76,6 +76,19 @@ describe('launchdPlist', () => {
     expect(plist).toContain('<key>WorkingDirectory</key>\n  <string>/data/service</string>');
   });
 
+  it('carries the npm check switch and the PATH with this Node first', () => {
+    expect(plist).toMatch(
+      new RegExp(`<key>${SERVICE_UPDATE_CHECK_ENV_VAR}</key>\\s*<string>${ServiceUpdateCheck.enum.on}</string>`),
+    );
+    expect(plist).toMatch(/<key>PATH<\/key>\s*<string>\/usr\/local\/bin:\/usr\/bin:\/bin<\/string>/);
+    const off = launchdPlist(
+      specFor(manifestFor(ServicePlatform.enum.launchd), { ...RUNNER, updateCheck: ServiceUpdateCheck.enum.off }),
+    );
+    expect(off).toMatch(
+      new RegExp(`<key>${SERVICE_UPDATE_CHECK_ENV_VAR}</key>\\s*<string>${ServiceUpdateCheck.enum.off}</string>`),
+    );
+  });
+
   it('escapes XML in every value', () => {
     const escaped = launchdPlist(specFor(manifestWith({ dbPath: '/data/a&b<c>.db' })));
     expect(escaped).toContain('<string>/data/a&amp;b&lt;c&gt;.db</string>');
@@ -140,6 +153,17 @@ describe('the Scheduled Task', () => {
     expect(line).toContain(
       `"${WINDOWS_RUNNER.nodePath}" "${WINDOWS_RUNNER.npxCli}" "-y" "${PACKAGE_SPEC}" >> "${LOG}" 2>&1"`,
     );
+  });
+
+  it('carries the npm check switch', () => {
+    expect(taskCommandLine(spec)).toContain(`set "${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.on}"`);
+    const off = specOf(
+      manifestFor(ServicePlatform.enum.task),
+      { ...WINDOWS_RUNNER, updateCheck: ServiceUpdateCheck.enum.off },
+      WINDOWS_PLACES,
+      LOG,
+    );
+    expect(taskCommandLine(off)).toContain(`set "${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.off}"`);
   });
 
   it('puts this Node first on Windows’ own PATH', () => {

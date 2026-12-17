@@ -1,26 +1,29 @@
-import type { Result } from 'neverthrow';
+import { err, type Result } from 'neverthrow';
 import { version } from '../common/build-version.js';
 import type { Config } from '../config.js';
+import {
+  latestCheckFailedMessage,
+  serviceDatabaseAheadMessage,
+  serviceNewerPublishedMessage,
+} from '../diplomat/cli/service-messages.js';
 import { DEFAULT_MIGRATIONS_FOLDER } from '../diplomat/db/bootstrap.js';
 import type { Db } from '../diplomat/db/driver.js';
 import { checkDatabaseNotAhead } from '../diplomat/db/version-guard.js';
 import { execCommandWithin } from '../diplomat/service/exec.js';
 import { latestPublished } from '../diplomat/service/npm.js';
-import { restartReasonOf } from '../logic/service/state.js';
+import { isNewerPublished } from '../logic/service/state.js';
+import { reasonOf } from '../models/error.js';
 import {
   SERVICE_DATABASE_CHECK_INTERVAL_MS,
   SERVICE_ENV_VAR,
-  SERVICE_LATEST_CHECK_TIMEOUT_MS,
-  SERVICE_UPDATE_CHECK_ENV_VAR,
   SERVICE_LATEST_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_JITTER_MS,
+  SERVICE_LATEST_CHECK_TIMEOUT_MS,
   SERVICE_LATEST_FIRST_CHECK_MS,
+  SERVICE_UPDATE_CHECK_ENV_VAR,
   ServiceUpdateCheck,
-  type ServiceRestartReason,
 } from '../models/service.js';
-import { latestCheckFailedMessage, serviceRestartMessage } from '../diplomat/cli/service-messages.js';
 
-/** What the running service watches, and what it does once a newer version should take over. */
 export type ServiceWatchDeps = {
   version: string;
   updateCheck: ServiceUpdateCheck;
@@ -35,65 +38,64 @@ export type ServiceWatchDeps = {
 
 export type ServiceWatch = { stop: () => void };
 
-type Timers = { database?: NodeJS.Timeout; latest?: NodeJS.Timeout; stopped: boolean; failing: boolean };
+type WatchState = { database?: NodeJS.Timeout; latest?: NodeJS.Timeout; stopped: boolean; failing: boolean };
 
-const unref = (timer: NodeJS.Timeout): NodeJS.Timeout => timer.unref();
-
-const stopAll = (timers: Timers): void => {
-  timers.stopped = true;
-  clearInterval(timers.database);
-  clearTimeout(timers.latest);
+const stopAll = (state: WatchState): void => {
+  state.stopped = true;
+  clearInterval(state.database);
+  clearTimeout(state.latest);
 };
 
-const handOver = (deps: ServiceWatchDeps, timers: Timers, reason: ServiceRestartReason, latest?: string): void => {
-  if (timers.stopped) return;
-  stopAll(timers);
-  deps.log(serviceRestartMessage(reason, deps.version, latest));
+const handOver = (deps: ServiceWatchDeps, state: WatchState, message: string): void => {
+  if (state.stopped) return;
+  stopAll(state);
+  deps.log(message);
   deps.restart();
 };
 
-const checkDatabase = async (deps: ServiceWatchDeps, timers: Timers): Promise<void> => {
-  const reason = restartReasonOf({ databaseAhead: await deps.isDatabaseAhead(), own: deps.version, latest: undefined });
-  if (reason !== null) handOver(deps, timers, reason);
+/** A database read that throws says nothing about its version: the next tick asks again. */
+const checkDatabase = async (deps: ServiceWatchDeps, state: WatchState): Promise<void> => {
+  const ahead = await Promise.resolve()
+    .then(deps.isDatabaseAhead)
+    .catch(() => false);
+  if (ahead) handOver(deps, state, serviceDatabaseAheadMessage(deps.version));
 };
 
-/** A failure is logged once per streak, never per tick; the next success ends the streak. */
-const checkLatest = async (deps: ServiceWatchDeps, timers: Timers): Promise<void> => {
-  const latest = await deps.latestVersion();
+const askLatest = (deps: ServiceWatchDeps): Promise<Result<string, string>> =>
+  Promise.resolve()
+    .then(deps.latestVersion)
+    .catch((e: unknown) => err(reasonOf(e)));
+
+const checkLatest = async (deps: ServiceWatchDeps, state: WatchState): Promise<void> => {
+  const latest = await askLatest(deps);
   if (latest.isErr()) {
-    if (!timers.failing) deps.log(latestCheckFailedMessage(latest.error));
-    timers.failing = true;
+    if (!state.failing) deps.log(latestCheckFailedMessage(latest.error));
+    state.failing = true;
     return;
   }
-  timers.failing = false;
-  const reason = restartReasonOf({ databaseAhead: false, own: deps.version, latest: latest.value });
-  if (reason !== null) handOver(deps, timers, reason, latest.value);
+  state.failing = false;
+  if (isNewerPublished(deps.version, latest.value)) {
+    handOver(deps, state, serviceNewerPublishedMessage(deps.version, latest.value));
+  }
 };
 
-const scheduleLatest = (deps: ServiceWatchDeps, timers: Timers, delayMs: number): void => {
+const scheduleLatest = (deps: ServiceWatchDeps, state: WatchState, delayMs: number): void => {
   const jitter = Math.floor(deps.random() * SERVICE_LATEST_CHECK_JITTER_MS);
-  timers.latest = unref(
-    setTimeout(() => {
-      void checkLatest(deps, timers).finally(() => {
-        if (!timers.stopped) scheduleLatest(deps, timers, SERVICE_LATEST_CHECK_INTERVAL_MS);
-      });
-    }, delayMs + jitter),
-  );
+  state.latest = setTimeout(() => {
+    void checkLatest(deps, state).finally(() => {
+      if (!state.stopped) scheduleLatest(deps, state, SERVICE_LATEST_CHECK_INTERVAL_MS);
+    });
+  }, delayMs + jitter).unref();
 };
 
-/**
- * In the background service only: every minute, whether a newer version migrated the database; every six hours
- * (unless turned off), whether npm publishes a newer version. Either hands over to the unit, which restarts the
- * service on npm's latest. The timers never keep the process alive, and `stop` ends them.
- */
+/** The service's two checks, on timers that never keep the process alive; `stop` ends them. */
 export const startServiceWatch = (deps: ServiceWatchDeps): ServiceWatch => {
-  const timers: Timers = { stopped: false, failing: false };
-  timers.database = unref(setInterval(() => void checkDatabase(deps, timers), SERVICE_DATABASE_CHECK_INTERVAL_MS));
-  if (deps.updateCheck === ServiceUpdateCheck.enum.on) scheduleLatest(deps, timers, SERVICE_LATEST_FIRST_CHECK_MS);
-  return { stop: () => stopAll(timers) };
+  const state: WatchState = { stopped: false, failing: false };
+  state.database = setInterval(() => void checkDatabase(deps, state), SERVICE_DATABASE_CHECK_INTERVAL_MS).unref();
+  if (deps.updateCheck === ServiceUpdateCheck.enum.on) scheduleLatest(deps, state, SERVICE_LATEST_FIRST_CHECK_MS);
+  return { stop: () => stopAll(state) };
 };
 
-/** Starts the watch when this process is the background service; any other http start watches nothing. */
 export const watchIfService = (
   config: Pick<Config, typeof SERVICE_ENV_VAR | typeof SERVICE_UPDATE_CHECK_ENV_VAR>,
   db: Db,
@@ -104,14 +106,11 @@ export const watchIfService = (
     : startServiceWatch({
         version,
         updateCheck: config[SERVICE_UPDATE_CHECK_ENV_VAR] ?? ServiceUpdateCheck.enum.on,
-        // A read that fails says nothing about the database's version: the next tick asks again.
         isDatabaseAhead: () =>
-          checkDatabaseNotAhead(db, DEFAULT_MIGRATIONS_FOLDER)
-            .match(
-              () => false,
-              () => true,
-            )
-            .catch(() => false),
+          checkDatabaseNotAhead(db, DEFAULT_MIGRATIONS_FOLDER).match(
+            () => false,
+            () => true,
+          ),
         latestVersion: () =>
           latestPublished(process.env.npm_execpath, execCommandWithin(SERVICE_LATEST_CHECK_TIMEOUT_MS)),
         restart,

@@ -23,7 +23,7 @@ export const DEFAULT_SERVICE_PROXY_PORT = 51739;
 export const SERVICE_MAIN_PORT_RETRY_MS = 5000;
 const MS_PER_SECOND = 1000;
 
-/** How long `remove` waits for the process to exit once it was asked to stop. */
+/** How long a stop waits for the process to exit, since launchd and the Task report a stop before it is. */
 export const SERVICE_STOP_WAIT_MS = 30_000;
 export const SERVICE_STOP_POLL_MS = 250;
 
@@ -56,13 +56,6 @@ export const SERVICE_LATEST_CHECK_TIMEOUT_MS = 30_000;
 export const SERVICE_UPDATE_CHECK_ENV_VAR = 'PATTY_SERVICE_UPDATE_CHECK';
 export const ServiceUpdateCheck = z.enum(['on', 'off']);
 export type ServiceUpdateCheck = z.infer<typeof ServiceUpdateCheck>;
-
-/** Why a running service hands over to a newer version. */
-export const ServiceRestartReason = z.enum(['database_ahead', 'newer_published']);
-export type ServiceRestartReason = z.infer<typeof ServiceRestartReason>;
-
-/** What the running service checks on its timer. `latest` is undefined when npm was not asked or did not answer. */
-export type ServiceRestartFacts = { databaseAhead: boolean; own: string; latest: string | undefined };
 
 /** A released version, or a checkout's, as the running service and npm report it. */
 export const ServiceVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);

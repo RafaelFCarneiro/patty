@@ -19,13 +19,13 @@ const answering = async (status: number, body: string) => {
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { port: (server.address() as AddressInfo).port, paths };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}${HEALTH_PATH}`, paths };
 };
 
-describe('the version a running service reports', () => {
+describe('the version a health probe reports', () => {
   it('is read from its health route', async () => {
-    const { port, paths } = await answering(200, JSON.stringify({ status: 'ok', version: '2.1.0' }));
-    expect(await reportedVersion(port)).toBe('2.1.0');
+    const { url, paths } = await answering(200, JSON.stringify({ status: 'ok', version: '2.1.0' }));
+    expect(await reportedVersion(url)).toBe('2.1.0');
     expect(paths).toEqual([HEALTH_PATH]);
   });
 
@@ -35,13 +35,13 @@ describe('the version a running service reports', () => {
     ['a version that is not one', 200, JSON.stringify({ version: 'latest' })],
     ['a body that is not JSON', 200, 'up'],
   ])('is unknown on %s', async (_name, status, body) => {
-    const { port } = await answering(status, body);
-    expect(await reportedVersion(port)).toBeUndefined();
+    const { url } = await answering(status, body);
+    expect(await reportedVersion(url)).toBeUndefined();
   });
 
   it('is unknown when nothing listens', async () => {
-    const { port } = await answering(200, '{}');
+    const { url } = await answering(200, '{}');
     await new Promise((resolve) => servers.pop()!.close(resolve));
-    expect(await reportedVersion(port)).toBeUndefined();
+    expect(await reportedVersion(url)).toBeUndefined();
   });
 });

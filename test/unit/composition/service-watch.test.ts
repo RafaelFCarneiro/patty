@@ -1,13 +1,16 @@
 import { err, ok, type Result } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startServiceWatch, type ServiceWatchDeps } from '../../../src/composition/service-watch.js';
-import { latestCheckFailedMessage, serviceRestartMessage } from '../../../src/diplomat/cli/service-messages.js';
+import {
+  latestCheckFailedMessage,
+  serviceDatabaseAheadMessage,
+  serviceNewerPublishedMessage,
+} from '../../../src/diplomat/cli/service-messages.js';
 import {
   SERVICE_DATABASE_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_INTERVAL_MS,
   SERVICE_LATEST_CHECK_JITTER_MS,
   SERVICE_LATEST_FIRST_CHECK_MS,
-  ServiceRestartReason,
   ServiceUpdateCheck,
 } from '../../../src/models/service.js';
 
@@ -82,7 +85,7 @@ describe('the background service watch', () => {
       const { restart, logged, asked } = watchWith({}, [ok(NEWER)]);
       await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS);
       expect(restart).toHaveBeenCalledTimes(1);
-      expect(logged).toEqual([serviceRestartMessage(ServiceRestartReason.enum.newer_published, OWN, NEWER)]);
+      expect(logged).toEqual([serviceNewerPublishedMessage(OWN, NEWER)]);
       expect(logged[0]).toContain(OWN);
       expect(logged[0]).toContain(NEWER);
       await vi.advanceTimersByTimeAsync(2 * SERVICE_LATEST_CHECK_INTERVAL_MS);
@@ -109,6 +112,25 @@ describe('the background service watch', () => {
       expect(logged).toEqual([latestCheckFailedMessage(REGISTRY_DOWN), latestCheckFailedMessage(REGISTRY_DOWN)]);
     });
 
+    it('takes a mid-window jitter as it is, never scaled past the window', async () => {
+      const { asked } = watchWith({ random: () => 0.5 });
+      await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS + SERVICE_LATEST_CHECK_JITTER_MS);
+      expect(asked).toEqual([SERVICE_LATEST_FIRST_CHECK_MS + Math.floor(0.5 * SERVICE_LATEST_CHECK_JITTER_MS)]);
+    });
+
+    it('treats a check that throws as a failed one: no restart, and it asks again at the next interval', async () => {
+      const { restart, logged, asked } = watchWith({
+        latestVersion: async () => {
+          asked.push(Date.now());
+          throw new Error(REGISTRY_DOWN);
+        },
+      });
+      await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS + SERVICE_LATEST_CHECK_INTERVAL_MS);
+      expect(asked).toHaveLength(2);
+      expect(restart).not.toHaveBeenCalled();
+      expect(logged).toEqual([latestCheckFailedMessage(REGISTRY_DOWN)]);
+    });
+
     it('never asks npm when the update check is off', async () => {
       const { asked } = watchWith({ updateCheck: ServiceUpdateCheck.enum.off }, [ok(NEWER)]);
       await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS + SERVICE_LATEST_CHECK_INTERVAL_MS);
@@ -125,7 +147,26 @@ describe('the background service watch', () => {
       ahead = true;
       await vi.advanceTimersByTimeAsync(SERVICE_DATABASE_CHECK_INTERVAL_MS);
       expect(restart).toHaveBeenCalledTimes(1);
-      expect(logged).toEqual([serviceRestartMessage(ServiceRestartReason.enum.database_ahead, OWN)]);
+      expect(logged).toEqual([serviceDatabaseAheadMessage(OWN)]);
+      await vi.advanceTimersByTimeAsync(2 * SERVICE_DATABASE_CHECK_INTERVAL_MS);
+      expect(restart).toHaveBeenCalledTimes(1);
+      expect(logged).toHaveLength(1);
+    });
+
+    it('keeps ticking when a database read throws', async () => {
+      const reads = vi.fn<() => Promise<boolean>>().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(true);
+      const { restart } = watchWith({ isDatabaseAhead: reads });
+      await vi.advanceTimersByTimeAsync(SERVICE_DATABASE_CHECK_INTERVAL_MS);
+      expect(restart).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(SERVICE_DATABASE_CHECK_INTERVAL_MS);
+      expect(restart).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands over once when both checks find a reason in the same tick', async () => {
+      const { restart, logged } = watchWith({ isDatabaseAhead: async () => true }, [ok(NEWER)]);
+      await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS);
+      expect(restart).toHaveBeenCalledTimes(1);
+      expect(logged).toHaveLength(1);
     });
 
     it('stays on when the update check is off, because it protects the data', async () => {
@@ -148,6 +189,19 @@ describe('the background service watch', () => {
 describe('the background service watch timers', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('never keep the process alive, the npm check rescheduled after its first run included', async () => {
+    vi.useFakeTimers({ now: 0 });
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+    const { watch, asked } = watchWith();
+    await vi.advanceTimersByTimeAsync(SERVICE_LATEST_FIRST_CHECK_MS);
+    expect(asked).toHaveLength(1);
+    const scheduled = timeout.mock.results.map(({ value }) => value as NodeJS.Timeout);
+    watch.stop();
+    expect(scheduled.length).toBeGreaterThanOrEqual(2);
+    expect(scheduled.every((timer) => !timer.hasRef())).toBe(true);
   });
 
   it('never keep the process alive on their own', () => {

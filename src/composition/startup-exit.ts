@@ -1,6 +1,6 @@
-import { serviceRestartMessage } from '../diplomat/cli/service-messages.js';
+import { serviceDatabaseAheadMessage } from '../diplomat/cli/service-messages.js';
 import { DatabaseAheadCode } from '../models/database.js';
-import { SERVICE_RESTART_EXIT_CODE, ServiceRestartReason, type ServicePlatform } from '../models/service.js';
+import { SERVICE_RESTART_EXIT_CODE, type ServicePlatform } from '../models/service.js';
 import { EXIT_FAILURE, startupRefusalMessage, type StartupExit, type StartupRefusal } from '../models/startup.js';
 
 /**
@@ -15,6 +15,6 @@ export const startupExitOf = (
   service !== undefined && refusal.code === DatabaseAheadCode.enum.database_ahead
     ? {
         code: SERVICE_RESTART_EXIT_CODE,
-        message: serviceRestartMessage(ServiceRestartReason.enum.database_ahead, version),
+        message: serviceDatabaseAheadMessage(version),
       }
     : { code: EXIT_FAILURE, message: startupRefusalMessage(refusal) };

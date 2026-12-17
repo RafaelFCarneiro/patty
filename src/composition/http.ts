@@ -19,7 +19,7 @@ import { registerDemoMarkerHook } from '../diplomat/http/hooks/demo-marker.js';
 import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
-import { EXIT_FAILURE, type StartupRefusal } from '../models/startup.js';
+import { EXIT_FAILURE, EXIT_OK, type StartupRefusal } from '../models/startup.js';
 import {
   SERVICE_ENV_VAR,
   SERVICE_MAIN_PORT_RETRY_MS,
@@ -120,9 +120,6 @@ type Running = {
   watch: ServiceWatch | null;
   closing: boolean;
 };
-
-/** The exit status of a shutdown asked for by a signal. */
-const EXIT_OK = 0;
 
 /** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
  *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log

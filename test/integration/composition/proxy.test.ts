@@ -110,7 +110,7 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     const res = await fetch(`${base}${HEALTH_PATH}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ version: ctx.version });
-    expect(await reportedVersion(Number(new URL(base).port))).toBe(ctx.version);
+    expect(await reportedVersion(`${base}${HEALTH_PATH}`)).toBe(ctx.version);
   });
 
   it('challenges a call with no credential, pointing at PUBLIC_URL', async () => {

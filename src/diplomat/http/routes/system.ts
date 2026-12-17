@@ -10,7 +10,7 @@ import { READ_SCOPE } from '../../../models/auth/scope.js';
 
 const SYSTEM_TAG = 'System';
 
-const healthRoute = (publicDeps: HttpContext['publicDeps'], version: string): RouteDefinition => ({
+export const healthRoute = (publicDeps: HttpContext['publicDeps'], version: string): RouteDefinition => ({
   method: 'get',
   scope: READ_SCOPE,
   path: HEALTH_PATH,

@@ -2,7 +2,6 @@ import * as R from 'remeda';
 import { ListenPort } from '../../models/proxy-listener.js';
 import {
   ServicePlatform,
-  ServiceRestartReason,
   ServiceState,
   serviceErrors,
   ManifestReadKind,
@@ -11,7 +10,6 @@ import {
   type ServiceError,
   type ServiceInstallRequest,
   type ServiceObservation,
-  type ServiceRestartFacts,
 } from '../../models/service.js';
 
 const PRERELEASE_SEPARATOR = '-';
@@ -62,14 +60,8 @@ export const standingOf = (observation: ServiceObservation): ServiceState => {
   return observation.running ? ServiceState.enum.running : ServiceState.enum.not_running;
 };
 
-/** Why the running service should hand over to a newer version, if it should: a newer one migrated its database,
- *  or npm publishes a newer one. */
-export const restartReasonOf = (facts: ServiceRestartFacts): ServiceRestartReason | null => {
-  if (facts.databaseAhead) return ServiceRestartReason.enum.database_ahead;
-  return facts.latest !== undefined && compareVersions(facts.latest, facts.own) > 0
-    ? ServiceRestartReason.enum.newer_published
-    : null;
-};
+/** Whether npm's latest is newer than the running version, so the service should hand over to it. */
+export const isNewerPublished = (own: string, latest: string): boolean => compareVersions(latest, own) > 0;
 
 /**
  * A systemd user unit runs at boot only with lingering on, and no keychain is unlocked then; with lingering off it

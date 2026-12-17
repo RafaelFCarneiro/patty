@@ -21,8 +21,9 @@ import { CLI_MESSAGES } from './messages.js';
 import { isPromptEnded, PROMPT_MESSAGES, type PromptFailure } from './prompt.js';
 import { PROMPT_ABORTED_MESSAGE, PromptEnd, type Terminal } from './terminal.js';
 
-export const EXIT_OK = 0;
-export const EXIT_FAILURE = 1;
+import { EXIT_FAILURE, EXIT_OK } from '../../models/startup.js';
+
+export { EXIT_FAILURE, EXIT_OK };
 /** The conventional status of a process stopped by Ctrl-C (128 + SIGINT). */
 export const EXIT_INTERRUPTED = 130;
 

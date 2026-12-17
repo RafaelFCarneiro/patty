@@ -701,7 +701,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo }`:
 
 A convenience for tool-only callers (AI agent / chat user). The MCP protocol already exposes version via the `initialize` handshake `serverInfo` and liveness via `ping` — this tool complements those for callers that can only invoke tools.
 
-REST mirror: `GET /api/status` returns the same payload (and, over HTTP with auth `required`, needs a session). `GET /api/health` is the one public probe: liveness plus the database check (`{ status: "ok", db: "ok" | "error" }`).
+REST mirror: `GET /api/status` returns the same payload (and, over HTTP with auth `required`, needs a session). `GET /api/health` is the one public probe: liveness plus the database check and the running version (`{ status: "ok", db: "ok" | "error", version }`), on the main port and on the proxy listener.
 
 ## Untrusted records
 

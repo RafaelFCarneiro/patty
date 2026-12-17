@@ -6,7 +6,6 @@ import {
   SERVICE_INSTALL_COMMAND,
   SERVICE_REINSTALL_STEP,
   ServiceErrorCode,
-  ServiceRestartReason,
   type ServiceError,
 } from '../../models/service.js';
 
@@ -53,16 +52,16 @@ const MESSAGES: Messages = {
 export const serviceErrorMessage = (error: ServiceError): string =>
   (MESSAGES[error.code] as (error: ServiceError) => string)(error);
 
-const RESTART_REASONS = {
-  [ServiceRestartReason.enum.database_ahead]: (own: string) =>
-    `this background service (${own}) is older than its database, which a newer ${PRODUCT_NAME} migrated`,
-  [ServiceRestartReason.enum.newer_published]: (own: string, latest: string | undefined) =>
-    `npm publishes ${PRODUCT_NAME} ${latest ?? ''}, newer than this background service (${own})`,
-} as const satisfies Record<ServiceRestartReason, (own: string, latest: string | undefined) => string>;
+const RESTARTS = 'It stops and restarts on the latest version.';
 
-/** The one line the service logs before it hands over: it stops, and its unit starts npm's latest through npx. */
-export const serviceRestartMessage = (reason: ServiceRestartReason, own: string, latest?: string): string =>
-  `${LOG_PREFIX} ${RESTART_REASONS[reason](own, latest)}. It stops and restarts on the latest version.`;
+/** The line the service logs before it hands over because a newer version migrated its database. */
+export const serviceDatabaseAheadMessage = (own: string): string =>
+  `${LOG_PREFIX} this background service (${own}) is older than its database, which a newer ${PRODUCT_NAME} ` +
+  `migrated. ${RESTARTS}`;
+
+/** The line the service logs before it hands over to a newer published version. */
+export const serviceNewerPublishedMessage = (own: string, latest: string): string =>
+  `${LOG_PREFIX} npm publishes ${PRODUCT_NAME} ${latest}, newer than this background service (${own}). ${RESTARTS}`;
 
 /** The one line a streak of failed npm checks logs: the service keeps its version and asks again later. */
 export const latestCheckFailedMessage = (reason: string): string =>

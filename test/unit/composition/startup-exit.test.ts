@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { startupExitOf } from '../../../src/composition/startup-exit.js';
-import { serviceRestartMessage } from '../../../src/diplomat/cli/service-messages.js';
+import { serviceDatabaseAheadMessage } from '../../../src/diplomat/cli/service-messages.js';
 import { databaseErrors } from '../../../src/models/database.js';
 import { demoNotReady } from '../../../src/models/demo/core.js';
-import { SERVICE_RESTART_EXIT_CODE, ServicePlatform, ServiceRestartReason } from '../../../src/models/service.js';
+import { SERVICE_RESTART_EXIT_CODE, ServicePlatform } from '../../../src/models/service.js';
 import { EXIT_FAILURE, startupRefusalMessage } from '../../../src/models/startup.js';
 
 const AHEAD = databaseErrors.ahead('3.0.0');
@@ -14,7 +14,7 @@ describe('startupExitOf', () => {
     (platform) => {
       expect(startupExitOf(AHEAD, platform, '2.0.0')).toEqual({
         code: SERVICE_RESTART_EXIT_CODE,
-        message: serviceRestartMessage(ServiceRestartReason.enum.database_ahead, '2.0.0'),
+        message: serviceDatabaseAheadMessage('2.0.0'),
       });
     },
   );
