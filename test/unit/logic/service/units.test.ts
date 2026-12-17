@@ -10,23 +10,26 @@ import {
 } from '../../../../src/logic/service/units.js';
 import { McpTransport } from '../../../../src/models/transport.js';
 import { PROXY_PORT_ENV_VAR } from '../../../../src/models/proxy-listener.js';
+import { LOOPBACK_HOST } from '../../../../src/common/net.js';
 import {
   SERVICE_ENV_VAR,
   SERVICE_OUTDATED_EXIT_CODE,
   SERVICE_UNIT_NAME,
   ServicePlatform,
+  type ServiceManifest,
 } from '../../../../src/models/service.js';
 import { manifestAt } from '../../fixtures/service.js';
 
 const LOG = '/data/service/service.log';
 const PLACES = { home: '/home/me', serviceDirectory: 'C:\\Users\\me\\.patty\\service', user: 'me' };
-const manifestFor = (platform: ServicePlatform) =>
-  manifestAt('2.0.0', { platform, unitName: SERVICE_UNIT_NAME[platform] });
+const manifestFor = (platform: ServicePlatform, overrides: Partial<ServiceManifest> = {}) =>
+  manifestAt('2.0.0', { platform, unitName: SERVICE_UNIT_NAME[platform], ...overrides });
 
 describe('environmentOf', () => {
   it('starts the pinned copy in http mode with the proxy listener, its database and its platform', () => {
     expect(environmentOf(manifestAt('2.0.0'))).toEqual({
       MCP_TRANSPORT: McpTransport.enum.http,
+      HOST: LOOPBACK_HOST,
       PORT: '3000',
       [PROXY_PORT_ENV_VAR]: '51738',
       PUBLIC_URL: 'https://patty.tailnet.ts.net',
@@ -73,6 +76,27 @@ describe('systemdFile', () => {
   it('runs the absolute Node path on the pinned entry with the environment quoted', () => {
     expect(unit).toContain('ExecStart="/usr/local/bin/node" "/data/service/versions/2.0.0/dist/main.js"');
     expect(unit).toContain(`Environment="${SERVICE_ENV_VAR}=${ServicePlatform.enum.systemd}"`);
+  });
+
+  it('names the working directory unquoted, since systemd takes the rest of the line as the path', () => {
+    expect(unit).toContain('WorkingDirectory=/data/service/versions/2.0.0\n');
+  });
+
+  it('keeps a literal % and $ in every value, which systemd would otherwise expand', () => {
+    const odd = systemdFile(
+      specOf(
+        manifestFor(ServicePlatform.enum.systemd, {
+          nodePath: '/opt/n$ode%u/bin/node',
+          packageDir: '/data/100%/versions/2.0.0',
+          entry: '/data/100%/versions/2.0.0/dist/$main.js',
+          dbPath: '/data/100%h/$HOME.db',
+        }),
+        LOG,
+      ),
+    );
+    expect(odd).toContain('ExecStart="/opt/n$$ode%%u/bin/node" "/data/100%%/versions/2.0.0/dist/$$main.js"');
+    expect(odd).toContain('WorkingDirectory=/data/100%%/versions/2.0.0\n');
+    expect(odd).toContain('Environment="DB_PATH=/data/100%%h/$HOME.db"');
   });
 
   it('restarts on failure except on the outdated exit code', () => {

@@ -189,20 +189,21 @@ const isListeningOn = (port: number): Promise<boolean> =>
 describe('runHttp — as the background service (ADR-040 §4)', () => {
   const SERVICE = { ...CONFIG, [SERVICE_ENV_VAR]: ServicePlatform.enum.systemd } as Config;
 
-  it('opens the proxy listener at once while a sidecar holds the main port, then takes the port later', async () => {
+  it('opens the proxy listener and the relay at once while a sidecar holds the main port', async () => {
     booted(async () => undefined);
     mocks.startServingRelay.mockImplementation(async () => (order.push('relay-start'), null));
     mocks.openProxyListener.mockImplementation(async () => (order.push('proxy'), ok(null)));
     const sidecar = await holdPort();
 
     expect((await runHttp({ ...SERVICE, PORT: sidecar.port })).isOk()).toBe(true);
-    expect(order).toEqual(['proxy']);
+    expect(order).toEqual(['relay-start', 'proxy']);
     expect(console.error).toHaveBeenCalledWith(serviceMainPortWaitingMessage(sidecar.port));
 
     // The sidecar's socket closing shows in the order too: the service takes the port only after it.
     await sidecar.release();
-    await vi.waitFor(() => expect(order).toEqual(['proxy', 'server', 'relay-start']));
-    expect(await isListeningOn(sidecar.port)).toBe(true);
+    await vi.waitFor(async () => expect(await isListeningOn(sidecar.port)).toBe(true), { timeout: 5000 });
+    expect(order).toEqual(['relay-start', 'proxy', 'server']);
+    expect(mocks.startServingRelay).toHaveBeenCalledOnce();
     handlers.SIGTERM?.();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
@@ -217,7 +218,7 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await sidecar.release();
     await new Promise((resume) => setTimeout(resume, 50));
     expect(exit.mock.calls).toEqual([[0]]);
-    expect(mocks.startServingRelay).not.toHaveBeenCalled();
+    expect(mocks.startServingRelay).toHaveBeenCalledOnce();
   });
 
   it('is still fatal on a taken port outside the service', async () => {

@@ -94,6 +94,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
 - **Where it is registered.** A LaunchAgent (`~/Library/LaunchAgents/dev.rfc0.patty.plist`) on macOS, a logon
   Scheduled Task (`PATTY`) on Windows, a systemd user unit (`~/.config/systemd/user/patty.service`) on Linux.
 - **Ports.** `--proxy-port` defaults to `51739` (the demo uses `51738`); point your proxy at it, never at the main port (`PORT`, `51737`).
+  `install` refuses a `PORT` outside 1–65535, and the unit always binds the main port to `127.0.0.1`, whatever `HOST`
+  your shell or service manager has.
   The service owns the main port. A stdio sidecar that holds it when the service starts keeps it: the service opens the
   proxy listener at once and takes the main port when the sidecar lets it go (it tries every 5 seconds). Sidecars
   started after the service find the port taken and keep their stdio session (ADR-013 Decision 7).
@@ -110,7 +112,7 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
 - **Stopping.** Every stop (`update`, `remove`, following a newer version) waits up to 30 seconds for the process to
   be gone (launchd and Windows report a stop before it is) and up to 30 seconds for its proxy port to be free, so the
   next start never finds the port held. A stop the platform refuses is fine when the service was not running.
-  `update`, `remove` and following hold the same lock, so two of them never overlap.
+  `install`, `update`, `remove` and following hold the same lock, so two of them never overlap.
 - **A broken manifest.** If `service/manifest.json` cannot be read, nothing throws: `service status` and
   `check_hosting` say so (its remedy is `reinstall_service`), a stdio start logs one line and carries on, `update` and `install` refuse, and
   `service remove` then `service install` rebuilds it (nothing else can: the unit needs the manifest's address and ports).

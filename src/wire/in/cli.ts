@@ -6,7 +6,7 @@ import { UsernameSchema, normalizeUsername } from '../../models/auth/password.js
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
-import { HTTPS_PREFIX, isPublicOrigin, TcpPort } from '../../models/proxy-listener.js';
+import { isHttpsPublicOrigin, TcpPort } from '../../models/proxy-listener.js';
 import { DEFAULT_SERVICE_PROXY_PORT, PUBLIC_URL_FLAG } from '../../models/service.js';
 
 /** The CLI's argv grammar: the commands, their subcommands, their flags and how many positionals each takes. */
@@ -193,9 +193,6 @@ export const PROXY_PORT_FLAG = 'proxy-port';
 export const KEY_FILE_FLAG = 'key-file';
 export const LINGER_FLAG = 'linger';
 export const NO_LINGER_FLAG = 'no-linger';
-
-/** What the service's own start will accept as its proxy listener's `PUBLIC_URL`, and https only. */
-const isHttpsPublicOrigin = (value: string): boolean => value.startsWith(HTTPS_PREFIX) && isPublicOrigin(value);
 
 /** `--linger` and `--no-linger` are one choice: made, refused, or not made yet. */
 const lingerChoice = (linger: boolean | undefined, noLinger: boolean | undefined): boolean | undefined => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from './package.js';
-import { isPublicOrigin } from './proxy-listener.js';
+import { isHttpsPublicOrigin, ListenPort } from './proxy-listener.js';
 
 export const PUBLIC_URL_FLAG = 'public-url';
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
@@ -59,9 +59,9 @@ export const ServiceManifestSchema = z.object({
   /** The pinned copy's folder, and the entry point inside it. */
   packageDir: z.string().min(1),
   entry: z.string().min(1),
-  port: z.number().int().positive(),
-  proxyPort: z.number().int().positive(),
-  publicUrl: z.string().refine(isPublicOrigin),
+  port: ListenPort,
+  proxyPort: ListenPort,
+  publicUrl: z.string().refine(isHttpsPublicOrigin),
   platform: ServicePlatform,
   unitName: z.string().min(1),
   dbPath: z.string().min(1),
@@ -176,6 +176,7 @@ export const ServiceErrorCode = z.enum([
   'linger_choice_needed',
   'key_file_refused',
   'proxy_port_is_main_port',
+  'main_port_invalid',
   'manifest_unreadable',
   'latest_is_older',
   'platform_unsupported',
@@ -191,6 +192,7 @@ export type ServiceError =
   | { code: typeof ServiceErrorCode.enum.linger_choice_needed }
   | { code: typeof ServiceErrorCode.enum.key_file_refused; reason: string }
   | { code: typeof ServiceErrorCode.enum.proxy_port_is_main_port; port: number }
+  | { code: typeof ServiceErrorCode.enum.main_port_invalid; port: number }
   | { code: typeof ServiceErrorCode.enum.manifest_unreadable; reason: string }
   | { code: typeof ServiceErrorCode.enum.latest_is_older; installed: string; latest: string }
   | { code: typeof ServiceErrorCode.enum.platform_unsupported; platform: string }
@@ -204,6 +206,7 @@ export const serviceErrors = {
   lingerChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.linger_choice_needed }),
   keyFileRefused: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.key_file_refused, reason }),
   proxyPortIsMainPort: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.proxy_port_is_main_port, port }),
+  mainPortInvalid: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.main_port_invalid, port }),
   manifestUnreadable: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.manifest_unreadable, reason }),
   latestIsOlder: (installed: string, latest: string): ServiceError => ({
     code: ServiceErrorCode.enum.latest_is_older,

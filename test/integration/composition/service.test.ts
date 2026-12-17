@@ -111,4 +111,20 @@ describe.skipIf(process.platform === 'win32')('followService', () => {
       closeDatabase(db);
     }
   });
+
+  it('reports an unknown migration, not a failure, for a service database this process cannot open', async () => {
+    const elsewhere = join(dir, 'elsewhere.db');
+    writeFileSync(elsewhere, 'not a database');
+    await serviceStore(config.SERVICE_DIRECTORY, { readJournal }).writeManifest(
+      manifestAt('2.0.0', { dbPath: elsewhere }),
+    );
+    const db = await openDatabase(config);
+    try {
+      (await bootstrap(db))._unsafeUnwrap();
+      const observation = await serviceObserver(config)(db)();
+      expect(observation).toMatchObject({ installed: true, databaseAppliedMigration: undefined });
+    } finally {
+      closeDatabase(db);
+    }
+  });
 });

@@ -274,12 +274,14 @@ export type ServiceDeps = {
   nodePath: string;
   port: number;
   dbPath: string;
-  ownerClaimed: () => Promise<boolean>;
+  /** Read with the key file the install names, when it names one: the service will open the database with it. */
+  ownerClaimed: (keyFile: string | undefined) => Promise<boolean>;
   /** Whether the service, which starts without this process's environment, would find the key in the keychain. */
   keychainHoldsKey: () => Promise<boolean>;
   /** Opens the database with the key in this file; the error says why it did not, never carries the key. */
   proveKeyFile: (path: string) => Promise<Result<void, string>>;
-  databaseAppliedMigration: () => Promise<number | undefined>;
+  /** On the database the manifest records, opened with its key source. */
+  databaseAppliedMigration: (manifest: ServiceManifest) => Promise<number | undefined>;
   /** Runs `work` holding the one service lock in PATTY's data folder, waiting for another holder. */
   withLock: <T>(work: () => Promise<T>) => Promise<T>;
   /** Resolves once nothing listens on this loopback port any more, or says it still does after the stop wait. */

@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../../../../src/diplomat/service/exec.js';
 import { readJournal } from '../../../../src/diplomat/db/migration-journal.js';
 import { serviceStore } from '../../../../src/diplomat/service/store.js';
-import { npmInstalledOtherReason } from '../../../../src/models/service.js';
+import { ManifestReadKind, npmInstalledOtherReason } from '../../../../src/models/service.js';
 import { manifestAt } from '../../fixtures/service.js';
 
 let root: string;
@@ -66,6 +66,38 @@ describe('serviceStore', () => {
     expect(await store.readManifest()).toMatchObject({ kind: 'unreadable' });
     writeFileSync(join(root, 'service', 'manifest.json'), '{not json');
     expect(await store.readManifest()).toMatchObject({ kind: 'unreadable' });
+  });
+
+  it('replaces the manifest whole, owner-only, leaving no partial file beside it', async () => {
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
+    await store.writeManifest(manifestAt('1.0.0'));
+    const first = statSync(join(root, 'service', 'manifest.json')).ino;
+    await store.writeManifest(manifestAt('2.0.0'));
+    const replaced = statSync(join(root, 'service', 'manifest.json'));
+    expect(replaced.ino).not.toBe(first);
+    expect(replaced.mode & 0o077).toBe(0);
+    expect(readdirSync(join(root, 'service'))).toEqual(['manifest.json']);
+    expect(await store.readManifest()).toEqual({ kind: ManifestReadKind.enum.found, manifest: manifestAt('2.0.0') });
+  });
+
+  it.each([
+    ['a port no listener can bind', { proxyPort: 70000 }],
+    ['a public address that is not https', { publicUrl: 'http://patty.tailnet.ts.net' }],
+    ['a main port no listener can bind', { port: 70000 }],
+    ['a fractional port', { port: 1.5 }],
+    ['a public address with a path', { publicUrl: 'https://patty.tailnet.ts.net/mcp' }],
+  ])('reads a manifest with %s as unreadable, as install would refuse it', async (_case, damage) => {
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
+    await store.writeManifest(manifestAt('2.0.0'));
+    writeFileSync(join(root, 'service', 'manifest.json'), JSON.stringify({ ...manifestAt('2.0.0'), ...damage }));
+    expect((await store.readManifest()).kind).toBe(ManifestReadKind.enum.unreadable);
+  });
+
+  it('reads a manifest at the port range’s edges', async () => {
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
+    const edges = manifestAt('2.0.0', { port: 1, proxyPort: 65535 });
+    await store.writeManifest(edges);
+    expect(await store.readManifest()).toEqual({ kind: ManifestReadKind.enum.found, manifest: edges });
   });
 
   it('reads a manifest that carries a field it does not know, dropping that field', async () => {

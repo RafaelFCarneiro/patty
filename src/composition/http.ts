@@ -160,14 +160,7 @@ const retryMainPort = async (app: FastifyInstance, config: MainPortConfig, runni
   return false;
 };
 
-const serveMainPort = async (
-  app: FastifyInstance,
-  runtime: Runtime,
-  running: Running,
-  prepared: Prepared,
-  host: string,
-) => {
-  running.relay = await startServingRelay(runtime);
+const serveMainPort = async (app: FastifyInstance, prepared: Prepared, host: string) => {
   const origin = originOf(app, host);
   // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
   console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
@@ -212,13 +205,14 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
 
+    // Both listeners serve this runtime, so its caches follow other processes' writes from the start.
+    running.relay = await startServingRelay(runtime);
     const bound = await bindMainPort(app, config);
-    if (bound) await serveMainPort(app, runtime, running, prepared, config.HOST);
+    if (bound) await serveMainPort(app, prepared, config.HOST);
     else console.error(serviceMainPortWaitingMessage(config.PORT));
     // Unbound, the main port is the configured one: a service never asks for port 0.
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
     running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin);
-    if (!bound)
-      waitForMainPort(app, config, running, () => serveMainPort(app, runtime, running, prepared, config.HOST));
+    if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, prepared, config.HOST));
     return ok(undefined);
   });

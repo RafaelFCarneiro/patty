@@ -18,6 +18,7 @@ import {
   ServiceVersion,
   type ManifestRead,
   type PinLayout,
+  type ServiceManifest,
 } from '../../models/service.js';
 import { execCommand, type Exec } from './exec.js';
 import { copyPlanOf, installedEntry, NODE_MODULES, PACKAGE_FILES } from './layout.js';
@@ -152,6 +153,18 @@ const decodeManifest = (text: string): ManifestRead => {
   }
 };
 
+/** Readers take no lock, so the manifest is replaced whole: written beside it, then renamed over it. */
+const writeManifestAt = async (manifestPath: string, manifest: ServiceManifest): Promise<void> => {
+  await mkdir(dirname(manifestPath), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  const incoming = `${manifestPath}${INCOMING_PREFIX}${randomUUID()}`;
+  try {
+    await writeFile(incoming, `${JSON.stringify(manifest, null, MANIFEST_INDENT)}\n`, { mode: PRIVATE_FILE_MODE });
+    await rename(incoming, manifestPath);
+  } finally {
+    await rm(incoming, { force: true });
+  }
+};
+
 const readManifestAt = async (manifestPath: string): Promise<ManifestRead> => {
   if (!existsSync(manifestPath)) return { kind: ManifestReadKind.enum.absent };
   return readFile(manifestPath, 'utf8').then(decodeManifest, (cause: unknown) => ({
@@ -173,12 +186,7 @@ export const serviceStore = (serviceDirectory: string, options: ServiceStoreOpti
   const versions = join(serviceDirectory, VERSIONS_FOLDER);
   return {
     readManifest: () => readManifestAt(manifestPath),
-    writeManifest: async (manifest) => {
-      await mkdir(serviceDirectory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
-      await writeFile(manifestPath, `${JSON.stringify(manifest, null, MANIFEST_INDENT)}\n`, {
-        mode: PRIVATE_FILE_MODE,
-      });
-    },
+    writeManifest: (manifest) => writeManifestAt(manifestPath, manifest),
     removeManifest: () => rm(manifestPath, { force: true }),
     pinOwnCopy: async (version) => ResultAsync.fromPromise(pinOwnCopyInto(versions, packageRoot, version), reasonOf),
     pinVersion: (version) => pinVersionInto(versions, version, { exec, npmCli }),
@@ -186,7 +194,14 @@ export const serviceStore = (serviceDirectory: string, options: ServiceStoreOpti
     prune: (keep) => pruneVersions(versions, keep),
     removeCopies: () => rm(versions, { recursive: true, force: true }),
     newestMigrationOf: (entry) => newestMigrationOf(readJournal, entry),
-    places: { home: homedir(), serviceDirectory, user: userInfo().username },
+    places: {
+      home: homedir(),
+      serviceDirectory,
+      // Only the Scheduled Task names the user; a uid with no account entry must not fail every other command.
+      get user() {
+        return userInfo().username;
+      },
+    },
     logFile: join(serviceDirectory, LOG_FILE),
   };
 };

@@ -1,6 +1,7 @@
 import * as R from 'remeda';
 import { err, ok, type Result } from 'neverthrow';
 import { isDatabaseAhead } from '../migration.js';
+import { ListenPort } from '../../models/proxy-listener.js';
 import {
   ServicePlatform,
   ServiceState,
@@ -126,6 +127,7 @@ export const installRefusal = (facts: InstallFacts, request: ServiceInstallReque
   const installed = installedRefusal(facts.manifest);
   if (installed !== null) return installed;
   if (!facts.ownerClaimed) return serviceErrors.ownerMissing();
+  if (!ListenPort.safeParse(facts.mainPort).success) return serviceErrors.mainPortInvalid(facts.mainPort);
   if (request.proxyPort === facts.mainPort) return serviceErrors.proxyPortIsMainPort(facts.mainPort);
   if (facts.platform === ServicePlatform.enum.systemd && request.linger === undefined) {
     return serviceErrors.lingerChoiceNeeded();

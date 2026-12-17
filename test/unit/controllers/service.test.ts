@@ -23,6 +23,45 @@ describe('install', () => {
     expect(calls).toEqual(['install', 'start']);
   });
 
+  it('runs under the service lock: a second install that waited finds the first and refuses', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'patty-service-lock-'));
+    try {
+      const { host } = fakeHost();
+      const { store, files } = fakeStore();
+      const lock = <T>(work: () => Promise<T>) =>
+        withExclusiveLock(join(dir, 'service.lock'), { waitMs: 5000, retryMs: 10, timeoutMessage: 'timed out' }, work);
+      const deps = serviceDepsWith({ host, store, withLock: lock });
+      const outcomes = await Promise.all([
+        serviceControllers.install(deps, REQUEST),
+        serviceControllers.install(deps, REQUEST),
+      ]);
+      expect(outcomes.filter((outcome) => outcome.isOk())).toHaveLength(1);
+      expect(outcomes.flatMap((outcome) => (outcome.isErr() ? [outcome.error.code] : []))).toEqual([
+        ServiceErrorCode.enum.already_installed,
+      ]);
+      expect(files.pins).toEqual(['2.0.0']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([0, -1, 65536, 1.5])('refuses a main port no service can own (%s), touching nothing', async (port) => {
+    const { host, calls } = fakeHost();
+    const { store, files } = fakeStore();
+    const refused = await serviceControllers.install(serviceDepsWith({ host, store, port }), REQUEST);
+    expect(refused._unsafeUnwrapErr()).toEqual({ code: ServiceErrorCode.enum.main_port_invalid, port });
+    expect(calls).toEqual([]);
+    expect(files.pins).toEqual([]);
+  });
+
+  it('checks the owner with the key file the install names', async () => {
+    const keyFiles: (string | undefined)[] = [];
+    const ownerClaimed = async (keyFile: string | undefined) => (keyFiles.push(keyFile), true);
+    const deps = serviceDepsWith({ host: fakeHost().host, store: fakeStore().store, ownerClaimed });
+    await serviceControllers.install(deps, { ...REQUEST, keyFile: '/home/me/patty.key' });
+    expect(keyFiles).toEqual(['/home/me/patty.key']);
+  });
+
   it('enables lingering and records the key file only after both were agreed to', async () => {
     const { host, calls } = fakeHost();
     const { store } = fakeStore();
@@ -329,6 +368,17 @@ describe('status', () => {
       state: ServiceState.enum.manifest_unreadable,
       observation: { installed: true, manifest: null, reason: 'not JSON' },
     });
+  });
+
+  it('reads the applied migration from the database the manifest records', async () => {
+    const asked: string[] = [];
+    const deps = serviceDepsWith({
+      host: fakeHost().host,
+      store: fakeStore(manifestAt('1.0.0', { dbPath: '/other/patty.db' })).store,
+      databaseAppliedMigration: async (manifest) => (asked.push(manifest.dbPath), 100),
+    });
+    await serviceControllers.status(deps);
+    expect(asked).toEqual(['/other/patty.db']);
   });
 
   it('compares the pinned copy with the database', async () => {

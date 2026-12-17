@@ -54,7 +54,7 @@ const checkInstall = async (deps: ServiceDeps, request: ServiceInstallRequest): 
   installRefusal(
     {
       platform: deps.host.platform,
-      ownerClaimed: await deps.ownerClaimed(),
+      ownerClaimed: await deps.ownerClaimed(request.keyFile),
       manifest: await deps.store.readManifest(),
       mainPort: deps.port,
       keychainHoldsKey: await deps.keychainHoldsKey(),
@@ -67,11 +67,7 @@ const acceptKeyFile = (deps: ServiceDeps, keyFile: string | undefined): ResultAs
     ? okAsync(undefined)
     : new ResultAsync(deps.proveKeyFile(keyFile)).mapErr(serviceErrors.keyFileRefused);
 
-/** Pins this version, records the manifest, registers the unit and starts it — once every choice was made. */
-export const install = (
-  deps: ServiceDeps,
-  request: ServiceInstallRequest,
-): ResultAsync<ServiceManifest, ServiceError> =>
+const installLocked = (deps: ServiceDeps, request: ServiceInstallRequest): ResultAsync<ServiceManifest, ServiceError> =>
   safeTry(async function* () {
     const refusal = await checkInstall(deps, request);
     if (refusal !== null) return err(refusal);
@@ -82,6 +78,13 @@ export const install = (
     yield* register(deps, manifest);
     return ok(manifest);
   });
+
+/** Pins this version, records the manifest, registers the unit and starts it — once every choice was made. */
+export const install = (
+  deps: ServiceDeps,
+  request: ServiceInstallRequest,
+): ResultAsync<ServiceManifest, ServiceError> =>
+  new ResultAsync(deps.withLock(async () => installLocked(deps, request)));
 
 const requireManifest = (store: ServiceStore): ResultAsync<ServiceManifest, ServiceError> =>
   ResultAsync.fromSafePromise(store.readManifest()).andThen(requiredManifestOf);
@@ -157,7 +160,7 @@ export const observe = async ({
 }: {
   host: Pick<ServiceHost, 'status'>;
   store: Pick<ServiceStore, 'readManifest' | 'newestMigrationOf'>;
-  databaseAppliedMigration: () => Promise<number | undefined>;
+  databaseAppliedMigration: ServiceDeps['databaseAppliedMigration'];
 }): Promise<ServiceObservation> => {
   const read = await store.readManifest();
   if (read.kind === ManifestReadKind.enum.absent) return { installed: false };
@@ -168,7 +171,7 @@ export const observe = async ({
     manifest,
     running: (await host.status()).running,
     pinnedNewestMigration: store.newestMigrationOf(manifest.entry),
-    databaseAppliedMigration: await databaseAppliedMigration(),
+    databaseAppliedMigration: await databaseAppliedMigration(manifest),
   };
 };
 

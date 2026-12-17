@@ -4,6 +4,7 @@ import * as R from 'remeda';
 import { PRODUCT_NAME } from '../../models/package.js';
 import { McpTransport } from '../../models/transport.js';
 import { PROXY_PORT_ENV_VAR } from '../../models/proxy-listener.js';
+import { LOOPBACK_HOST } from '../../common/net.js';
 import {
   SERVICE_ENV_VAR,
   SERVICE_OUTDATED_EXIT_CODE,
@@ -23,6 +24,7 @@ const TASK_RESTART_INTERVAL = 'PT1M';
 /** The environment the service starts with: HTTP mode, the proxy listener, and the key file only when agreed. */
 export const environmentOf = (manifest: ServiceManifest): Record<string, string> => ({
   MCP_TRANSPORT: McpTransport.enum.http,
+  HOST: LOOPBACK_HOST,
   PORT: String(manifest.port),
   [PROXY_PORT_ENV_VAR]: String(manifest.proxyPort),
   PUBLIC_URL: manifest.publicUrl,
@@ -93,7 +95,13 @@ export const launchdPlist = (spec: ServiceUnitSpec): string =>
     '',
   ].join('\n');
 
-const systemdQuote = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** systemd expands `%` specifiers in every value, so a literal one is doubled. */
+const systemdLiteral = (value: string): string => value.replace(/%/g, '%%');
+const systemdQuote = (value: string): string =>
+  `"${systemdLiteral(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** ExecStart also expands `$NAME`, so its arguments double a literal `$`. */
+const ESCAPED_DOLLAR = '$$$$'; // a replacement pattern: `$$` in it writes one `$`
+const systemdArgument = (value: string): string => systemdQuote(value).replace(/\$/g, ESCAPED_DOLLAR);
 
 /** A user unit that restarts after a failure, except on the outdated service's exit code. */
 export const systemdFile = (spec: ServiceUnitSpec): string =>
@@ -103,8 +111,8 @@ export const systemdFile = (spec: ServiceUnitSpec): string =>
     '',
     '[Service]',
     'Type=simple',
-    `ExecStart=${systemdQuote(spec.nodePath)} ${systemdQuote(spec.entry)}`,
-    `WorkingDirectory=${systemdQuote(spec.workingDirectory)}`,
+    `ExecStart=${systemdArgument(spec.nodePath)} ${systemdArgument(spec.entry)}`,
+    `WorkingDirectory=${systemdLiteral(spec.workingDirectory)}`,
     ...R.entries(spec.environment).map(([name, value]) => `Environment=${systemdQuote(`${name}=${value}`)}`),
     'Restart=on-failure',
     `RestartSec=${SYSTEMD_RESTART_SECONDS}`,

@@ -74,7 +74,8 @@ starts it only where a dashboard is served. A process whose HTTP sidecar is up (
   on the local bus only (never appended again, so rows do not echo between processes).
 - `/ui/events` is unchanged: it already filters each event by the stream's user and `SHARED_ENTITY_TAGS`.
 
-A process without a sidecar (`PATTY_HTTP=false`, or the port was taken) runs no relay; every process also prunes once
+A stdio process without a sidecar (`PATTY_HTTP=false`, or the port was taken) runs no relay; an HTTP-mode process
+starts it at boot, whichever of its listeners binds. Every process also prunes once
 when it starts, since only a relay prunes on a timer.
 
 ```mermaid
@@ -82,7 +83,7 @@ flowchart LR
   W[engine publish] --> B[createRelayedChangeBus]
   B --> L[local subscribers]
   B -->|queued append| S[(change_events<br/>SQLite ChangeLogStore)]
-  S -->|PRAGMA data_version<br/>on its own connection| R[startChangeRelay<br/>only where the sidecar is up]
+  S -->|PRAGMA data_version<br/>on its own connection| R[startChangeRelay<br/>only where a listener serves the dashboard]
   R -->|publishLocal, other origins only| L2["/ui/events subscribers"]
 ```
 

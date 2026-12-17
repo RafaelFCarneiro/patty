@@ -110,6 +110,20 @@ describe('systemdHost', () => {
     expect(lines).toEqual(['systemctl --user disable --now patty.service', 'systemctl --user daemon-reload']);
   });
 
+  it('finishes a removal whose unit file is already gone, which systemd could no longer disable', async () => {
+    const { exec, lines } = fakeExec({ 'systemctl --user disable': err('Unit patty.service does not exist') });
+    expect((await systemdHost(exec).remove(unitAt('patty.service').path)).isOk()).toBe(true);
+    expect(lines).toEqual(['systemctl --user daemon-reload']);
+  });
+
+  it('still fails a removal whose unit file is there but systemd will not disable', async () => {
+    const { exec } = fakeExec({ 'systemctl --user disable': err('access denied') });
+    const unit = unitAt('patty.service');
+    await systemdHost(exec).install(unit);
+    expect((await systemdHost(exec).remove(unit.path))._unsafeUnwrapErr()).toBe('access denied');
+    expect(existsSync(unit.path)).toBe(true);
+  });
+
   it('reads active', async () => {
     const { exec } = fakeExec({ 'systemctl --user is-active': ok('active\n') });
     expect(await systemdHost(exec).status()).toEqual({ running: true });

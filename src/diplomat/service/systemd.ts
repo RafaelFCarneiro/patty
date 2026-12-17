@@ -1,4 +1,5 @@
-import { ResultAsync } from 'neverthrow';
+import { existsSync } from 'node:fs';
+import { okAsync, ResultAsync } from 'neverthrow';
 import type { ServiceHost } from '../../controllers/deps.js';
 import { SERVICE_UNIT_NAME, ServicePlatform } from '../../models/service.js';
 import { execCommand, succeeded, type Exec } from './exec.js';
@@ -23,8 +24,9 @@ export const systemdHost = (exec: Exec = execCommand): ServiceHost => {
         .andThen(() => systemctl('enable', UNIT)),
     start: async () => systemctl('start', UNIT),
     stop: async () => systemctl('stop', UNIT),
+    // A unit whose file is already gone cannot be disabled, and need not be: a half-done removal still finishes.
     remove: async (unitPath) =>
-      systemctl('disable', '--now', UNIT)
+      (existsSync(unitPath) ? systemctl('disable', '--now', UNIT) : okAsync<void, string>(undefined))
         .andThen(() => new ResultAsync(removeUnitFile(unitPath)))
         .andThen(() => systemctl('daemon-reload')),
     status: async () => ({

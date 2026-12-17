@@ -9,6 +9,7 @@ import {
   ServicePlatform,
   type ServiceManifest,
 } from '../../../../../src/models/service.js';
+import { serviceErrorMessage } from '../../../../../src/diplomat/cli/service-messages.js';
 import { WINDOWS_EXPERIMENTAL } from '../../../../../src/diplomat/cli/service-output.js';
 import type { ServiceDeps } from '../../../../../src/controllers/deps.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
@@ -104,6 +105,12 @@ describe('service install', () => {
     const systemd = rig(withDeps().service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], systemd.io)).toBe(EXIT_OK);
     expect(systemd.out.join('\n')).not.toContain(WINDOWS_EXPERIMENTAL);
+  });
+
+  it('says which main port the service cannot own and how to fix it', async () => {
+    const { io, errors } = rig(withDeps(null, { port: 0 }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain(serviceErrorMessage(serviceErrors.mainPortInvalid(0)));
   });
 
   it('stops with the owner step when no owner login exists', async () => {

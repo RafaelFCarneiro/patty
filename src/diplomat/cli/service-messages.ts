@@ -30,6 +30,8 @@ const MESSAGES: Messages = {
   [ServiceErrorCode.enum.key_file_refused]: ({ reason }) => `the key file was not used: ${reason}`,
   [ServiceErrorCode.enum.proxy_port_is_main_port]: ({ port }) =>
     `port ${port} is the main port, which the service owns: pass another --${PROXY_PORT_FLAG} for the proxy listener.`,
+  [ServiceErrorCode.enum.main_port_invalid]: ({ port }) =>
+    `the main port is ${port}, which the service cannot own: set PORT to a port from 1 to 65535, or leave it unset.`,
   [ServiceErrorCode.enum.manifest_unreadable]: ({ reason }) =>
     `the background service's manifest cannot be read (${reason}): ${SERVICE_REINSTALL_STEP}.`,
   [ServiceErrorCode.enum.latest_is_older]: ({ installed, latest }) =>

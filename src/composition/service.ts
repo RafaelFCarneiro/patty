@@ -31,6 +31,7 @@ import {
   ServicePlatform,
   serviceErrors,
   type ServiceError,
+  type ServiceManifest,
   type ServiceObservation,
 } from '../models/service.js';
 import {
@@ -82,6 +83,20 @@ const readUnmigrated = async <T>(config: ServiceConfig, read: (db: Db) => Promis
   }
 };
 
+/** The service's database, opened with the service's key file when it has one, else this process's key source. */
+const configOf = (config: ServiceConfig, dbPath: string, keyFile: string | undefined): ServiceConfig => ({
+  ...config,
+  DB_PATH: dbPath,
+  ...(keyFile === undefined ? {} : { PATTY_DB_KEY: undefined, PATTY_DB_KEY_FILE: keyFile }),
+});
+
+/** A database this process cannot open is an unknown migration, never a failed `status` or `check_hosting`. */
+const appliedMigrationOf = (config: ServiceConfig, manifest: ServiceManifest): Promise<number | undefined> =>
+  readUnmigrated(configOf(config, manifest.dbPath, manifest.keyFile), lastAppliedMillis).catch(() => undefined);
+
+const ownerClaimedWith = async (config: ServiceConfig): Promise<boolean> =>
+  isClaimed((await readUnmigrated(config, (db) => usersRepo(db).findById(OWNER_USER_ID))) ?? null);
+
 /** The service starts with none of this process's environment, so only a key the keychain holds reaches it. */
 const keychainServesKey = (config: ServiceConfig): Promise<boolean> =>
   config.PATTY_DB_KEY !== undefined || config.PATTY_DB_KEY_FILE !== undefined
@@ -125,11 +140,10 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
   nodePath: process.execPath,
   port: config.PORT,
   dbPath: config.DB_PATH,
-  ownerClaimed: async () =>
-    isClaimed((await readUnmigrated(config, (db) => usersRepo(db).findById(OWNER_USER_ID))) ?? null),
+  ownerClaimed: (keyFile) => ownerClaimedWith(configOf(config, config.DB_PATH, keyFile)),
   keychainHoldsKey: () => keychainServesKey(config),
   proveKeyFile: (path) => proveKeyFile(config, path),
-  databaseAppliedMigration: () => readUnmigrated(config, lastAppliedMillis),
+  databaseAppliedMigration: (manifest) => appliedMigrationOf(config, manifest),
   withLock: lockFor(config),
   waitForPortFree: (port) => waitForPortFree(port, SERVICE_STOP_WAIT_MS, SERVICE_STOP_POLL_MS),
 });
@@ -138,14 +152,16 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
 export const serviceDeps = (config: ServiceConfig): Result<ServiceDeps, ServiceError> =>
   servicePlatformOf(process.platform).map((platform) => serviceDepsFor(config, platform));
 
-/** What `check_hosting` reads about the service, on the database the server already has open. */
+/** What `check_hosting` reads about the service, on the database the server already has open when it is the
+ *  service's. */
 export const serviceObserver = (config: ServiceConfig) => (db: Db) => (): Promise<ServiceObservation> =>
   servicePlatformOf(process.platform).match(
     (platform) =>
       serviceControllers.observe({
         host: HOSTS[platform](),
         store: storeFor(config),
-        databaseAppliedMigration: () => lastAppliedMillis(db),
+        databaseAppliedMigration: (manifest) =>
+          manifest.dbPath === config.DB_PATH ? lastAppliedMillis(db) : appliedMigrationOf(config, manifest),
       }),
     () => Promise.resolve({ installed: false }),
   );
@@ -168,9 +184,9 @@ const migrateOnce = (config: ServiceConfig): ResultAsync<void, string> =>
  */
 export const followService = async (config: ServiceConfig & Pick<Config, typeof SERVICE_ENV_VAR>): Promise<void> => {
   if (config[SERVICE_ENV_VAR] !== undefined) return;
-  const deps = serviceDeps(config);
-  if (deps.isErr()) return;
   try {
+    const deps = serviceDeps(config);
+    if (deps.isErr()) return;
     const followed = await serviceControllers.follow(deps.value, () => migrateOnce(config));
     if (followed.isErr()) console.error(serviceFollowFailedMessage(serviceErrorMessage(followed.error)));
   } catch (cause) {
