@@ -224,7 +224,9 @@ const revertBillPaymentDescription =
   "Undo one bill payment: deletes its transfer (`paymentId`, from the bill's `payments`; omit it only when the " +
   'bill has a single payment — with several it is refused, listing their ids) and, from paid, flips the bill ' +
   'back to closed. Safe to repeat: a bill with no payment, or a `paymentId` that is no longer a payment of the ' +
-  'bill, is a no-op that returns the bill unchanged.';
+  'bill, is a no-op that returns the bill unchanged. Exception: a paid bill with no payment (a non-positive ' +
+  'total) flips back to closed on the first call, with no preview, since nothing is deleted; ask the person ' +
+  'before that call. Removing a payment is a delete:';
 
 const revertBillPaymentTool = defineTool({
   name: ToolName.enum.revert_bill_payment,

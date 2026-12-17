@@ -260,7 +260,8 @@ const revertBillPaymentRoute: RouteDefinition = {
   request: { body: jsonBody(RevertBillPayment) },
   responses: {
     200: okResponse(
-      'Payment reverted (or no-op when there is no such payment, so a repeat is safe)',
+      'Payment reverted (or no-op when there is no such payment, so a repeat is safe); a paid bill with no ' +
+        'payment reopens at once, with no preview, since nothing is deleted',
       SettledBillSchema,
     ),
     428: previewResponse(deletePreviewOut(BillPaymentRemovalPreviewSchema)),

@@ -169,6 +169,19 @@ describe('deleteAccount — functional core (ADR-021 phase 3a)', () => {
     expect(outcome.response).toEqual({ deleted: true });
   });
 
+  it('previews the account as read with its version, not the earlier list', async () => {
+    const deps = makeDeps({
+      accounts: makeAccountsRepo({
+        list: async () => [account({ initialBalance: 100 })],
+        findRawById: async () => ({ ...accountEntity(), initialBalance: 250 }),
+      }),
+    });
+
+    const { response } = (await deleteAccount(deps, { name: 'Nubank' }))._unsafeUnwrap();
+
+    expect(response).toMatchObject({ wouldDelete: { initialBalance: 250 } });
+  });
+
   it('rejects a credit account without reading a raw version', async () => {
     const findRawById = vi.fn();
     const deps = makeDeps({

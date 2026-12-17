@@ -12335,7 +12335,7 @@
         },
         "responses": {
           "200": {
-            "description": "Payment reverted (or no-op when there is no such payment, so a repeat is safe)",
+            "description": "Payment reverted (or no-op when there is no such payment, so a repeat is safe); a paid bill with no payment reopens at once, with no preview, since nothing is deleted",
             "content": {
               "application/json": {
                 "schema": {

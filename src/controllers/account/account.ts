@@ -185,12 +185,7 @@ export const deleteAccount = (
       subject: { target: DeleteTarget.enum.account, id: raw.id, version: raw.version },
       entity: ACCOUNT_ENTITY_TAG,
       confirmation: input.confirmation,
-      wouldDelete: {
-        account: account.name,
-        type: account.type,
-        currency: account.currency,
-        initialBalance: account.initialBalance,
-      },
+      wouldDelete: { account: raw.name, type: raw.type, currency: raw.currency, initialBalance: raw.initialBalance },
       removal: {
         persist: [persistence.remove({ entity: ACCOUNT_ENTITY_TAG, id: raw.id, version: raw.version })],
         response: { deleted: true },
