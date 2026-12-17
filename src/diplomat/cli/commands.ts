@@ -26,7 +26,7 @@ Commands:
   key <command>    Move the database key between installs (export --to <file>, import --from <file>)
   db <command>     Move an encrypted snapshot of the database between installs (export --to, import --from)
   demo             Try ${PRODUCT_NAME} on throwaway sample data, on its own port (--country, --reset)
-  service <command> Run ${PRODUCT_NAME} in the background for a private-network proxy: install, update, remove, status
+  service <command> Run ${PRODUCT_NAME} in the background for a private-network proxy: install, remove, status
 
 The setup, auth, users, key, db and service commands print their own help when run with no arguments. With no command at all, ${PRODUCT_NAME} runs as an MCP server (stdio).
 `.trimStart();

@@ -2,6 +2,8 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildProxyApp, openProxyListener, type ProxyListenerConfig } from '../../../src/composition/proxy.js';
+import { HEALTH_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { reportedVersion } from '../../../src/diplomat/service/health.js';
 import { registerAuthHook } from '../../../src/diplomat/http/hooks/auth.js';
 import { registerMcpRoute } from '../../../src/diplomat/mcp/route.js';
 import { MESSAGES } from '../../../src/logic/hosting.js';
@@ -101,6 +103,14 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     const res = await fetch(`${base}${path}`);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { resource: string }).resource).toBe(`${PUBLIC_URL}/mcp`);
+  });
+
+  it('answers its health without a credential, naming the version it runs', async () => {
+    const { ctx, base } = await ownerWithToken();
+    const res = await fetch(`${base}${HEALTH_PATH}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ version: ctx.version });
+    expect(await reportedVersion(Number(new URL(base).port))).toBe(ctx.version);
   });
 
   it('challenges a call with no credential, pointing at PUBLIC_URL', async () => {

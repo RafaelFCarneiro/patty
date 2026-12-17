@@ -13,7 +13,7 @@ import {
   WriteCondition,
 } from '../../../src/models/hosting.js';
 import { SERVICE_REINSTALL_STEP } from '../../../src/models/service.js';
-import { manifestAt, NO_SERVICE } from '../fixtures/service.js';
+import { manifestWith, NO_SERVICE } from '../fixtures/service.js';
 
 const PUBLIC_URL = 'https://patty.tailnet.ts.net';
 const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as boolean | string };
@@ -260,14 +260,8 @@ describe('openWriteConditions', () => {
 });
 
 describe('the service item', () => {
-  const observed = (running: boolean, databaseAppliedMigration: number) =>
-    ({
-      installed: true,
-      manifest: manifestAt('2.0.0'),
-      running,
-      pinnedNewestMigration: 100,
-      databaseAppliedMigration,
-    }) as const;
+  const observed = (running: boolean, version: string | undefined = undefined) =>
+    ({ installed: true, manifest: manifestWith(), running, version }) as const;
   const serviceOf = (overrides: Partial<HostingFacts>) => itemOf(assess(facts(overrides)), HostingItem.enum.service);
 
   it('is ok with no service and no proxy listener', () => {
@@ -301,44 +295,35 @@ describe('the service item', () => {
     });
   });
 
-  it('is ok when running and in step with its database', () => {
-    expect(serviceOf({ service: observed(true, 100) })).toMatchObject({
-      status: HostingStatus.enum.ok,
-      message: MESSAGES.serviceCurrent('2.0.0'),
-    });
-  });
-
-  it('fails when older than its database, with the update as the fix', () => {
-    expect(serviceOf({ service: observed(false, 200) })).toEqual({
+  it('is ok when running, naming the version it reports', () => {
+    expect(serviceOf({ service: observed(true, '2.1.0') })).toEqual({
       item: HostingItem.enum.service,
-      status: HostingStatus.enum.fail,
-      message: MESSAGES.serviceOlder('2.0.0'),
-      remedy: HostingRemedy.enum.update_service,
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceRunning('2.1.0'),
+    });
+    expect(MESSAGES.serviceRunning('2.1.0')).toContain('2.1.0');
+  });
+
+  it('is ok when running even if it did not say its version', () => {
+    expect(serviceOf({ service: observed(true) })).toMatchObject({
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceRunning(undefined),
     });
   });
 
-  it('fails when older than its database even while it runs', () => {
-    expect(serviceOf({ service: observed(true, 200) }).status).toBe(HostingStatus.enum.fail);
-  });
-
-  it('warns when installed but not running, saying that updating it restarts it', () => {
-    const check = serviceOf({ service: observed(false, 100) });
-    expect(check).toMatchObject({
-      status: HostingStatus.enum.warn,
-      message: MESSAGES.serviceStopped('2.0.0'),
-      remedy: HostingRemedy.enum.update_service,
-    });
-    expect(check.message).toContain('updating it restarts it');
-  });
-
-  it('warns about an unreadable manifest, with removing and installing again as the fix', () => {
-    const check = serviceOf({ service: { installed: true, manifest: null, reason: 'not JSON' } });
+  it('warns when installed but not running, with removing and installing again as the fix', () => {
+    const check = serviceOf({ service: observed(false) });
     expect(check).toEqual({
       item: HostingItem.enum.service,
       status: HostingStatus.enum.warn,
-      message: MESSAGES.serviceUnreadable('not JSON'),
+      message: MESSAGES.serviceStopped,
       remedy: HostingRemedy.enum.reinstall_service,
     });
     expect(check.message).toContain(SERVICE_REINSTALL_STEP);
+  });
+
+  it('judges a service whose manifest cannot be read by whether it runs', () => {
+    const unreadable = { installed: true, manifest: null, running: false, version: undefined } as const;
+    expect(serviceOf({ service: unreadable }).remedy).toBe(HostingRemedy.enum.reinstall_service);
   });
 });

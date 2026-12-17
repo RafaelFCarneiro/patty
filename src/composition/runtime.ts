@@ -86,7 +86,7 @@ export type RuntimeOptions = {
   onChangeError?: (cause: unknown) => void;
   clock?: () => Date;
   /** This computer's background service; a runtime built without one reports none installed. */
-  service?: (db: Db) => () => Promise<ServiceObservation>;
+  service?: () => Promise<ServiceObservation>;
 };
 
 const NO_SERVICE = (): Promise<ServiceObservation> => Promise.resolve({ installed: false });
@@ -172,7 +172,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     instanceKind: instance.kind,
     instanceLocale: instance.locale,
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
-    service: options.service?.(db) ?? NO_SERVICE,
+    service: options.service ?? NO_SERVICE,
     depsFor,
     ...runnersOn(createEngineContext(db, onChangeError), changeBus),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),

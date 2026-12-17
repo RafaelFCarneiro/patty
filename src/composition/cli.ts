@@ -16,7 +16,7 @@ import { createDemoShell } from './demo/shell.js';
 import { createExporter } from './export.js';
 import { createImporter } from './import.js';
 import { createSignInFor } from './sign-in/wiring.js';
-import { followService, serviceDeps } from './service.js';
+import { serviceDeps } from './service.js';
 
 /**
  * Composition root of the command mode (`setup`, `auth …`, `login`, `logout`): the one place that joins the database,
@@ -36,8 +36,6 @@ const bootstrapOrClose = async (db: Db): Promise<Result<void, DatabaseAhead>> =>
 
 const openShell = async (): Promise<Result<Shell, DatabaseAhead>> => {
   const config = loadConfig();
-  // A command migrates like a stdio start does, so it first brings an older background service along.
-  await followService(config);
   const db = await openDatabase(config);
   const bootstrapped = await bootstrapOrClose(db);
   if (bootstrapped.isErr()) {

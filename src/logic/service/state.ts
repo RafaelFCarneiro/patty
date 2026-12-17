@@ -1,21 +1,17 @@
 import * as R from 'remeda';
-import { err, ok, type Result } from 'neverthrow';
-import { isDatabaseAhead } from '../migration.js';
 import { ListenPort } from '../../models/proxy-listener.js';
 import {
   ServicePlatform,
+  ServiceRestartReason,
   ServiceState,
-  UpdateStep,
   serviceErrors,
   ManifestReadKind,
   type InstallFacts,
   type ManifestRead,
-  type ReadableServiceObservation,
-  type InstalledServiceState,
   type ServiceError,
   type ServiceInstallRequest,
-  type ServiceManifest,
   type ServiceObservation,
+  type ServiceRestartFacts,
 } from '../../models/service.js';
 
 const PRERELEASE_SEPARATOR = '-';
@@ -60,37 +56,20 @@ export const compareVersions = (left: string, right: string): number => {
   return release === 0 ? comparePrereleases(a.prerelease, b.prerelease) : release;
 };
 
-/** Whether a stdio start must bring the installed service up to its own version first: only a start on the service's
- *  own database (a demo or another `DB_PATH` leaves it alone). */
-export const needsFollow = (
-  manifest: ServiceManifest | null,
-  own: { version: string; dbPath: string },
-): manifest is ServiceManifest =>
-  manifest !== null && manifest.dbPath === own.dbPath && compareVersions(manifest.version, own.version) < 0;
-
-export const installedStandingOf = (observation: ReadableServiceObservation): InstalledServiceState => {
-  if (isDatabaseAhead(observation.databaseAppliedMigration, observation.pinnedNewestMigration)) {
-    return ServiceState.enum.older_than_database;
-  }
-  return observation.running ? ServiceState.enum.current : ServiceState.enum.not_running;
-};
-
 /** The one state `status` and `check_hosting` report for the service. */
 export const standingOf = (observation: ServiceObservation): ServiceState => {
   if (!observation.installed) return ServiceState.enum.not_installed;
-  return observation.manifest === null ? ServiceState.enum.manifest_unreadable : installedStandingOf(observation);
+  return observation.running ? ServiceState.enum.running : ServiceState.enum.not_running;
 };
 
-/** Restart the same version, move to a newer one, or refuse an older "latest" (a registry that went back). */
-export const updateStepOf = (installed: string, latest: string): Result<UpdateStep, ServiceError> => {
-  const order = compareVersions(latest, installed);
-  if (order === 0) return ok(UpdateStep.enum.restart);
-  return order > 0 ? ok(UpdateStep.enum.upgrade) : err(serviceErrors.latestIsOlder(installed, latest));
+/** Why the running service should hand over to a newer version, if it should: a newer one migrated its database,
+ *  or npm publishes a newer one. */
+export const restartReasonOf = (facts: ServiceRestartFacts): ServiceRestartReason | null => {
+  if (facts.databaseAhead) return ServiceRestartReason.enum.database_ahead;
+  return facts.latest !== undefined && compareVersions(facts.latest, facts.own) > 0
+    ? ServiceRestartReason.enum.newer_published
+    : null;
 };
-
-/** What prune keeps: the copy now in use and the one it replaced, so a step back needs no network. */
-export const copiesToKeep = (current: ServiceManifest, previous: ServiceManifest): string[] =>
-  R.unique([current.packageDir, previous.packageDir]);
 
 /**
  * A systemd user unit runs at boot only with lingering on, and no keychain is unlocked then; with lingering off it
@@ -103,23 +82,11 @@ const keyChoiceError = (facts: InstallFacts, request: ServiceInstallRequest): Se
   return needsFile ? serviceErrors.keyChoiceNeeded() : null;
 };
 
-/** The manifest a step needs: none installed and one that cannot be read are both refusals. */
-export const requiredManifestOf = (read: ManifestRead): Result<ServiceManifest, ServiceError> => {
-  if (read.kind === ManifestReadKind.enum.absent) return err(serviceErrors.notInstalled());
-  return read.kind === ManifestReadKind.enum.found
-    ? ok(read.manifest)
-    : err(serviceErrors.manifestUnreadable(read.reason));
-};
-
-/** What a stdio start follows: no service is nothing to follow; an unreadable manifest is an error it reports. */
-export const followableManifestOf = (read: ManifestRead): Result<ServiceManifest | null, ServiceError> =>
-  read.kind === ManifestReadKind.enum.absent ? ok(null) : requiredManifestOf(read);
-
 /** Any manifest on disk, readable or not, means a service is installed: `install` never writes over one. */
 const installedRefusal = (read: ManifestRead): ServiceError | null => {
   if (read.kind === ManifestReadKind.enum.absent) return null;
   return read.kind === ManifestReadKind.enum.found
-    ? serviceErrors.alreadyInstalled(read.manifest.version)
+    ? serviceErrors.alreadyInstalled()
     : serviceErrors.manifestUnreadable(read.reason);
 };
 

@@ -88,7 +88,8 @@ describe('auth hook — required mode', () => {
 
   it('keeps exactly the allowlisted routes public', async () => {
     const ctx = await createApp();
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/health' })).json()).toEqual({ status: 'ok', db: 'ok' });
+    const health = await ctx.app.inject({ method: 'GET', url: '/api/health' });
+    expect(health.json()).toMatchObject({ status: 'ok', db: 'ok' });
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/assets/app.css' })).statusCode).toBe(200);
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/setup' })).statusCode).toBe(200);
     for (const protectedPath of ['/ui/assets/app.js', '/ui/assets/money.js', '/api/openapi.json', '/api/preferences']) {

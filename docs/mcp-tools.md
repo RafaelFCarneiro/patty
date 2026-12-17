@@ -732,9 +732,9 @@ No input. Checks how this instance is reached from other devices. Returns
   | `auth` | sign-in is required and the owner login exists | `fail`: `require_auth` (hosting needs sign-in on), or `claim_owner` (create it at `/ui` on the main port; with a proxy listener, then restart in http mode) |
   | `public_url` | through the proxy, the request's host is `PUBLIC_URL`'s (hostnames compared), or the proxy forwarded no host so the request names only the loopback listener | `warn`: `set_public_url`; on this computer `check_through_remote`; with no proxy listener `set_proxy_port` |
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
-  | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP and its discovery documents only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
+  | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP, its discovery documents and the health probe only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
   | `version` | always: the server's version | — |
-  | `service` | the [background service](setup.md#run-as-a-background-service) is running and in step with its database; or none is installed and either no proxy listener is configured or this http process serves it | `fail`: `update_service` (older than its database: a newer version migrated it and it stays stopped); `warn`: `update_service` (installed but not running: updating restarts it), `reinstall_service` (its manifest cannot be read: the message gives the reason and says to run `service remove`, then `service install --public-url <https://…>`, since nothing else can rebuild the unit), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service update`, `service remove`): no tool does it |
+  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports; it updates itself); or none is installed and either no proxy listener is configured or this http process serves it | `warn`: `reinstall_service` (installed but not running: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,
@@ -752,9 +752,9 @@ reach all of it. Example, through the proxy listener:
     { "item": "auth", "status": "ok", "message": "Sign-in is required and the owner login exists." },
     { "item": "public_url", "status": "ok", "message": "This request arrived through PUBLIC_URL (https://patty.tailnet.ts.net)." },
     { "item": "proxy_trust", "status": "ok", "message": "The proxy listener trusts loopback only." },
-    { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP and its discovery documents only." },
+    { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP, its discovery documents and the health probe only." },
     { "item": "version", "status": "ok", "message": "PATTY 1.2.3." },
-    { "item": "service", "status": "ok", "message": "The background service (1.2.3) is running, in step with its database." },
+    { "item": "service", "status": "ok", "message": "The background service is running PATTY 1.2.3; it updates itself." },
     { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed, deletes_bound_to_preview." }
   ],
   "openWriteConditions": ["dashboards_sandboxed", "deletes_bound_to_preview"]

@@ -183,10 +183,10 @@ export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
 export const EXPORT_FLAGS = { to: { type: 'string' } } as const;
 export const IMPORT_FLAGS = { from: { type: 'string' } } as const;
 
-export const ServiceSubcommand = z.enum(['install', 'update', 'remove', 'status']);
+export const ServiceSubcommand = z.enum(['install', 'remove', 'status']);
 export type ServiceSubcommand = z.infer<typeof ServiceSubcommand>;
 export const SERVICE_POSITIONALS = 0;
-/** `update`, `remove` and `status` take no flags. */
+/** `remove` and `status` take no flags. */
 export const NoServiceOptionsSchema = z.object({});
 
 export const PROXY_PORT_FLAG = 'proxy-port';

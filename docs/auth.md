@@ -61,7 +61,7 @@ possible on a loopback bind:
 | `PATTY_TOKEN` | A personal access token a stdio process signs in with, instead of the browser flow — for headless use and clients that should never prompt. See [`PATTY_TOKEN`](#patty_token). |
 | `PUBLIC_URL` | The external **origin** users type, e.g. `https://patty.example.com` — no path, no trailing slash. Optional. `https` turns on the cookie `Secure` flag; it is also the origin the [CSRF check](#csrf) expects. Phase 3 (OAuth) will require it. |
 | `TRUST_PROXY` | Passed to Fastify's `trustProxy`: `true`, or trusted addresses/CIDRs (`loopback,10.0.0.0/8`). A hop count (`1`, `2`…) is refused at startup — Fastify trusts nobody for one, since a client reaching PATTY directly could spoof `X-Forwarded-For`; `0` still means no proxy. Set it behind a reverse proxy so [login rate limiting](#brute-force-protection) sees each client's real IP instead of the proxy's: `loopback` for a proxy on the same machine, such as Tailscale Serve. |
-| `PATTY_PROXY_PORT` | Opens a second, loopback-only listener for a proxy on a private network (Tailscale Serve), serving MCP only. With it, `PUBLIC_URL` (required) and `TRUST_PROXY` describe that listener alone, and the main port stays local. See [The proxy listener](#the-proxy-listener). |
+| `PATTY_PROXY_PORT` | Opens a second, loopback-only listener for a proxy on a private network (Tailscale Serve), serving MCP (and the public health probe) only. With it, `PUBLIC_URL` (required) and `TRUST_PROXY` describe that listener alone, and the main port stays local. See [The proxy listener](#the-proxy-listener). |
 
 Invalid combinations are rejected at startup with an actionable message.
 
@@ -72,8 +72,8 @@ to. The main port keeps serving the person on this computer exactly as before.
 
 - **Loopback only.** It binds `127.0.0.1`, whatever `HOST` says. In a container that is the container's own loopback,
   so the proxy must share the container's network.
-- **MCP only.** It serves `/mcp` and the [discovery documents](#protected-resource-metadata) (`/.well-known/*`).
-  Every other path, `/ui` login, setup, invitations and `/api` included, is a plain `404` there, before any
+- **MCP and health only.** It serves `/mcp`, the [discovery documents](#protected-resource-metadata) (`/.well-known/*`) and
+  the public `/api/health` probe (status and version, which `service status` reads). Every other path, `/ui` login, setup, invitations and `/api` included, is a plain `404` there, before any
   authentication. A client connects with a [personal access token](#personal-access-tokens) made on this computer.
 - **Its own settings.** `PUBLIC_URL` is required with it and names the address the proxy publishes;
   `PUBLIC_URL` and `TRUST_PROXY` apply to this listener only. The main port ignores them: its cookie follows its own
@@ -390,9 +390,8 @@ non-zero with this, before it copies, migrates, seeds or writes anything:
 > patty: this build (v1.2.3) is older than your database (it has migrations this version doesn't know). Update with `npx @rfc0/patty@latest`, or check for a stale global install: `npm ls -g @rfc0/patty`.
 
 A fresh database, or one at or behind the build, proceeds as always. The
-[background service](setup.md#run-as-a-background-service) prints its own line instead, saying to run
-`service update`, and exits with a code its unit does not restart on, so it never loops; a newer stdio start normally
-brings it along first. The guard protects only builds that include it (see [`releasing.md`](releasing.md)).
+[background service](setup.md#run-as-a-background-service) prints its own line instead and exits with its restart
+code, so its unit starts it again and `npx` brings the latest version. The guard protects only builds that include it (see [`releasing.md`](releasing.md)).
 Unknown commands (`patty bogus`, `patty auth bogus`) print the usage and exit non-zero — they never fall through to starting a server.
 
 ## Reset a password

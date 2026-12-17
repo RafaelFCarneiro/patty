@@ -1,8 +1,9 @@
 import { err, ok, type Result } from 'neverthrow';
-import type { PinnedCopy, ServiceDeps, ServiceHost, ServiceStore } from '../../../src/controllers/deps.js';
+import type { ServiceDeps, ServiceHost, ServiceStore } from '../../../src/controllers/deps.js';
 import type { CliIo } from '../../../src/diplomat/cli/io.js';
 import {
   ServicePlatform,
+  ServiceUpdateCheck,
   SERVICE_UNIT_NAME,
   serviceErrors,
   type ManifestRead,
@@ -16,17 +17,12 @@ export const noService = async (): Promise<ServiceObservation> => NO_SERVICE;
 /** A command line whose service commands must not run. */
 export const unusedService: CliIo['service'] = () => err(serviceErrors.platformUnsupported('unused'));
 
-/** What npm answers as latest unless a test says otherwise. */
-export const LATEST = '9.9.9';
+/** The version the running service reports unless a test says otherwise. */
+export const RUNNING_VERSION = '2.1.0';
+export const NODE_PATH = '/usr/local/bin/node';
+export const NPX_CLI = '/usr/local/lib/node_modules/npm/bin/npx-cli.js';
 
-export const PINNED_ROOT = '/data/service/versions';
-export const entryOf = (version: string): string => `${PINNED_ROOT}/${version}/dist/main.js`;
-
-export const manifestAt = (version: string, overrides: Partial<ServiceManifest> = {}): ServiceManifest => ({
-  version,
-  nodePath: '/usr/local/bin/node',
-  packageDir: `${PINNED_ROOT}/${version}`,
-  entry: entryOf(version),
+export const manifestWith = (overrides: Partial<ServiceManifest> = {}): ServiceManifest => ({
   port: 3000,
   proxyPort: 51738,
   publicUrl: 'https://patty.tailnet.ts.net',
@@ -42,6 +38,7 @@ const done = async (): Promise<Result<void, string>> => ok(undefined);
 export const fakeHost = (failing: readonly string[] = []) => {
   const calls: string[] = [];
   const state = { running: false };
+  const units: string[] = [];
   const step =
     (name: string, effect: () => void = () => undefined) =>
     async (): Promise<Result<void, string>> => {
@@ -52,38 +49,22 @@ export const fakeHost = (failing: readonly string[] = []) => {
     };
   const host: ServiceHost = {
     platform: ServicePlatform.enum.systemd,
-    install: step('install'),
+    install: async (unit) => (units.push(unit.contents), step('install')()),
     start: step('start', () => (state.running = true)),
     stop: step('stop', () => (state.running = false)),
     remove: step('remove'),
     status: async () => ({ ...state }),
     enableLinger: step('enableLinger'),
   };
-  return { host, calls, state };
+  return { host, calls, state, units };
 };
 
-/** Pinned copies and the manifest in memory. `latest` is what the network would give. */
-export const fakeStore = (
-  initial: ServiceManifest | null = null,
-  options: { latest?: string; failPin?: boolean; failLatest?: boolean; unreadable?: string } = {},
-) => {
-  const files = {
-    manifest: initial,
-    unreadable: options.unreadable ?? null,
-    copies: new Set(initial === null ? [] : [initial.packageDir]),
-    pins: [] as string[],
-  };
+/** The manifest in memory, or one that cannot be read. */
+export const fakeStore = (initial: ServiceManifest | null = null, options: { unreadable?: string } = {}) => {
+  const files = { manifest: initial, unreadable: options.unreadable ?? null };
   const readManifest = async (): Promise<ManifestRead> => {
     if (files.unreadable !== null) return { kind: 'unreadable', reason: files.unreadable };
     return files.manifest === null ? { kind: 'absent' } : { kind: 'found', manifest: files.manifest };
-  };
-  const copyOf = (version: string): PinnedCopy => {
-    files.copies.add(`${PINNED_ROOT}/${version}`);
-    return { version, packageDir: `${PINNED_ROOT}/${version}`, entry: entryOf(version) };
-  };
-  const pinned = async (version: string): Promise<Result<PinnedCopy, string>> => {
-    files.pins.push(version);
-    return options.failPin === true ? err('copy failed') : ok(copyOf(version));
   };
   const store: ServiceStore = {
     readManifest,
@@ -94,16 +75,6 @@ export const fakeStore = (
       files.manifest = null;
       files.unreadable = null;
     },
-    pinOwnCopy: pinned,
-    pinVersion: pinned,
-    latestVersion: async () => (options.failLatest === true ? err('npm: offline') : ok(options.latest ?? LATEST)),
-    prune: async (keep) => {
-      files.copies = new Set([...files.copies].filter((dir) => keep.includes(dir)));
-    },
-    removeCopies: async () => {
-      files.copies.clear();
-    },
-    newestMigrationOf: () => 100,
     places: { home: '/home/me', serviceDirectory: '/data/service', user: 'me' },
     logFile: '/data/service/service.log',
   };
@@ -114,14 +85,14 @@ export const serviceDepsWith = (
   overrides: Partial<ServiceDeps> & Pick<ServiceDeps, 'host' | 'store'>,
 ): ServiceDeps => ({
   version: '2.0.0',
-  nodePath: '/usr/local/bin/node',
+  nodePath: NODE_PATH,
+  npxCli: NPX_CLI,
+  updateCheck: ServiceUpdateCheck.enum.on,
   port: 3000,
   dbPath: '/data/patty.db',
   ownerClaimed: async () => true,
   keychainHoldsKey: async () => true,
   proveKeyFile: done,
-  databaseAppliedMigration: async () => 100,
-  withLock: (work) => work(),
-  waitForPortFree: done,
+  runningVersion: async () => RUNNING_VERSION,
   ...overrides,
 });

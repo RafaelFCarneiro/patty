@@ -23,4 +23,5 @@ export const databaseAheadMessage = (buildVersion: string): string =>
 
 export type DatabaseState = 'ok' | 'error';
 
-export type Health = { status: 'ok'; db: DatabaseState };
+/** `version` lets `service status` tell which version the background service runs. */
+export type Health = { status: 'ok'; db: DatabaseState; version: string };

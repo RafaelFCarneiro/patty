@@ -26,13 +26,12 @@ describe('createRuntime defaults', () => {
     expect(await createRuntime({} as Db, CONFIG).service()).toEqual({ installed: false });
   });
 
-  it('observes the background service on its own database', async () => {
-    const db = {} as Db;
+  it('reports the background service its observer sees', async () => {
     const observation = { installed: false } as const;
-    const observer = vi.fn((_db: Db) => async () => observation);
-    const runtime = createRuntime(db, CONFIG, { service: observer });
+    const observer = vi.fn(async () => observation);
+    const runtime = createRuntime({} as Db, CONFIG, { service: observer });
     expect(await runtime.service()).toBe(observation);
-    expect(observer).toHaveBeenCalledWith(db);
+    expect(observer).toHaveBeenCalledOnce();
   });
 
   it('uses the given clock for every user it builds deps for', () => {

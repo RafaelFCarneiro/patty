@@ -11,23 +11,34 @@ import {
 import { McpTransport } from '../../../../src/models/transport.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../../../../src/models/proxy-listener.js';
 import { LOOPBACK_HOST } from '../../../../src/common/net.js';
+import { PACKAGE_SPEC } from '../../../../src/models/package.js';
 import {
   SERVICE_ENV_VAR,
-  SERVICE_OUTDATED_EXIT_CODE,
   SERVICE_UNIT_NAME,
+  SERVICE_UPDATE_CHECK_ENV_VAR,
   ServicePlatform,
+  ServiceUpdateCheck,
   type ServiceManifest,
+  type ServiceRunner,
 } from '../../../../src/models/service.js';
-import { manifestAt } from '../../fixtures/service.js';
+import { manifestWith, NODE_PATH, NPX_CLI } from '../../fixtures/service.js';
 
 const LOG = '/data/service/service.log';
-const PLACES = { home: '/home/me', serviceDirectory: 'C:\\Users\\me\\.patty\\service', user: 'me' };
+const PLACES = { home: '/home/me', serviceDirectory: '/data/service', user: 'me' };
+const WINDOWS_PLACES = { home: 'C:\\Users\\me', serviceDirectory: 'C:\\Users\\me\\.patty\\service', user: 'me' };
+const RUNNER: ServiceRunner = { nodePath: NODE_PATH, npxCli: NPX_CLI, updateCheck: ServiceUpdateCheck.enum.on };
+const WINDOWS_RUNNER: ServiceRunner = {
+  nodePath: 'C:\\Program Files\\nodejs\\node.exe',
+  npxCli: 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js',
+  updateCheck: ServiceUpdateCheck.enum.on,
+};
+const specFor = (manifest: ServiceManifest, runner: ServiceRunner = RUNNER) => specOf(manifest, runner, PLACES, LOG);
 const manifestFor = (platform: ServicePlatform, overrides: Partial<ServiceManifest> = {}) =>
-  manifestAt('2.0.0', { platform, unitName: SERVICE_UNIT_NAME[platform], ...overrides });
+  manifestWith({ platform, unitName: SERVICE_UNIT_NAME[platform], ...overrides });
 
 describe('environmentOf', () => {
-  it('starts the pinned copy in http mode with the proxy listener, its database and its platform', () => {
-    expect(environmentOf(manifestAt('2.0.0'))).toEqual({
+  it('starts the service in http mode with the proxy listener, its database and its platform', () => {
+    expect(environmentOf(manifestWith())).toEqual({
       MCP_TRANSPORT: McpTransport.enum.http,
       HOST: LOOPBACK_HOST,
       PORT: '3000',
@@ -40,70 +51,79 @@ describe('environmentOf', () => {
   });
 
   it('sets the proxy listener’s loopback trust, whatever TRUST_PROXY the service manager holds', () => {
-    expect(environmentOf(manifestAt('2.0.0')).TRUST_PROXY).toBe(DEFAULT_PROXY_TRUST);
+    expect(environmentOf(manifestWith()).TRUST_PROXY).toBe(DEFAULT_PROXY_TRUST);
   });
 
   it('carries the key file only when the person agreed to one', () => {
-    expect(environmentOf(manifestAt('2.0.0', { keyFile: '/home/me/.patty-key' }))).toMatchObject({
+    expect(environmentOf(manifestWith({ keyFile: '/home/me/.patty-key' }))).toMatchObject({
       PATTY_DB_KEY_FILE: '/home/me/.patty-key',
     });
   });
 });
 
 describe('launchdPlist', () => {
-  const plist = launchdPlist(specOf(manifestFor(ServicePlatform.enum.launchd), LOG));
+  const plist = launchdPlist(specFor(manifestFor(ServicePlatform.enum.launchd)));
 
-  it('runs the absolute Node path on the pinned entry, never npx or the PATH', () => {
+  it('runs this Node on the npx beside it, with npm’s latest, both paths absolute', () => {
     expect(plist).toContain(
-      '<string>/usr/local/bin/node</string>\n    <string>/data/service/versions/2.0.0/dist/main.js</string>',
+      `<string>${NODE_PATH}</string>\n    <string>${NPX_CLI}</string>\n    <string>-y</string>\n` +
+        `    <string>${PACKAGE_SPEC}</string>`,
     );
-    expect(plist).not.toMatch(/npx|@latest/);
   });
 
-  it('restarts only after a failed exit, so the outdated clean exit ends it', () => {
-    expect(SERVICE_OUTDATED_EXIT_CODE[ServicePlatform.enum.launchd]).toBe(0);
+  it('restarts after a failed exit, the restart code included, and runs in the service folder', () => {
     expect(plist).toContain('<key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>');
+    expect(plist).toContain('<key>WorkingDirectory</key>\n  <string>/data/service</string>');
   });
 
   it('escapes XML in every value', () => {
-    const escaped = launchdPlist(specOf(manifestAt('2.0.0', { dbPath: '/data/a&b<c>.db' }), LOG));
+    const escaped = launchdPlist(specFor(manifestWith({ dbPath: '/data/a&b<c>.db' })));
     expect(escaped).toContain('<string>/data/a&amp;b&lt;c&gt;.db</string>');
   });
 });
 
 describe('systemdFile', () => {
-  const unit = systemdFile(specOf(manifestFor(ServicePlatform.enum.systemd), LOG));
+  const unit = systemdFile(specFor(manifestFor(ServicePlatform.enum.systemd)));
 
-  it('runs the absolute Node path on the pinned entry with the environment quoted', () => {
-    expect(unit).toContain('ExecStart="/usr/local/bin/node" "/data/service/versions/2.0.0/dist/main.js"');
+  it('runs this Node on the npx beside it, with npm’s latest and the environment quoted', () => {
+    expect(unit).toContain(`ExecStart="${NODE_PATH}" "${NPX_CLI}" "-y" "${PACKAGE_SPEC}"`);
     expect(unit).toContain(`Environment="${SERVICE_ENV_VAR}=${ServicePlatform.enum.systemd}"`);
   });
 
+  it('finds only this Node and the system shell on PATH', () => {
+    expect(unit).toContain('Environment="PATH=/usr/local/bin:/usr/bin:/bin"');
+  });
+
+  it('carries the npm check switch', () => {
+    expect(unit).toContain(`Environment="${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.on}"`);
+    const off = systemdFile(
+      specFor(manifestFor(ServicePlatform.enum.systemd), { ...RUNNER, updateCheck: ServiceUpdateCheck.enum.off }),
+    );
+    expect(off).toContain(`Environment="${SERVICE_UPDATE_CHECK_ENV_VAR}=${ServiceUpdateCheck.enum.off}"`);
+  });
+
   it('names the working directory unquoted, since systemd takes the rest of the line as the path', () => {
-    expect(unit).toContain('WorkingDirectory=/data/service/versions/2.0.0\n');
+    expect(unit).toContain('WorkingDirectory=/data/service\n');
   });
 
   it('keeps a literal % and $ in every value, which systemd would otherwise expand', () => {
     const odd = systemdFile(
       specOf(
-        manifestFor(ServicePlatform.enum.systemd, {
-          nodePath: '/opt/n$ode%u/bin/node',
-          packageDir: '/data/100%/versions/2.0.0',
-          entry: '/data/100%/versions/2.0.0/dist/$main.js',
-          dbPath: '/data/100%h/$HOME.db',
-        }),
+        manifestFor(ServicePlatform.enum.systemd, { dbPath: '/data/100%h/$HOME.db' }),
+        { ...RUNNER, nodePath: '/opt/n$ode%u/bin/node', npxCli: '/opt/100%/npm/bin/$npx-cli.js' },
+        { ...PLACES, serviceDirectory: '/data/100%/service' },
         LOG,
       ),
     );
-    expect(odd).toContain('ExecStart="/opt/n$$ode%%u/bin/node" "/data/100%%/versions/2.0.0/dist/$$main.js"');
-    expect(odd).toContain('WorkingDirectory=/data/100%%/versions/2.0.0\n');
+    expect(odd).toContain('ExecStart="/opt/n$$ode%%u/bin/node" "/opt/100%%/npm/bin/$$npx-cli.js"');
+    expect(odd).toContain('WorkingDirectory=/data/100%%/service\n');
     expect(odd).toContain('Environment="DB_PATH=/data/100%%h/$HOME.db"');
   });
 
-  it('restarts on failure except on the outdated exit code', () => {
+  it('restarts on any failure, the restart code included, after a delay', () => {
     expect(unit).toContain('Restart=on-failure');
-    expect(unit).toContain(`RestartPreventExitStatus=${SERVICE_OUTDATED_EXIT_CODE[ServicePlatform.enum.systemd]}`);
-    expect(SERVICE_OUTDATED_EXIT_CODE[ServicePlatform.enum.systemd]).not.toBe(0);
+    expect(unit).toContain('RestartSec=5');
+    expect(unit).not.toContain('RestartPreventExitStatus');
   });
 
   it('starts with the person’s session', () => {
@@ -112,14 +132,18 @@ describe('systemdFile', () => {
 });
 
 describe('the Scheduled Task', () => {
-  const spec = specOf(manifestFor(ServicePlatform.enum.task), LOG);
+  const spec = specOf(manifestFor(ServicePlatform.enum.task), WINDOWS_RUNNER, WINDOWS_PLACES, LOG);
 
-  it('sets the environment in cmd, then starts the absolute Node path on the pinned entry', () => {
+  it('sets the environment in cmd, then starts this Node on the npx beside it with npm’s latest', () => {
     const line = taskCommandLine(spec);
     expect(line).toMatch(/^\/d \/s \/c "set "MCP_TRANSPORT=http" && /);
     expect(line).toContain(
-      '"/usr/local/bin/node" "/data/service/versions/2.0.0/dist/main.js" >> "/data/service/service.log" 2>&1"',
+      `"${WINDOWS_RUNNER.nodePath}" "${WINDOWS_RUNNER.npxCli}" "-y" "${PACKAGE_SPEC}" >> "${LOG}" 2>&1"`,
     );
+  });
+
+  it('puts this Node first on Windows’ own PATH', () => {
+    expect(taskCommandLine(spec)).toContain('set "PATH=C:\\Program Files\\nodejs;%PATH%"');
   });
 
   it('runs at this user’s logon, with least privilege, without a time limit', () => {
@@ -129,8 +153,7 @@ describe('the Scheduled Task', () => {
     expect(xml).toContain('<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>');
   });
 
-  it('restarts only after a failure, a bounded number of times, so the outdated clean exit ends it', () => {
-    expect(SERVICE_OUTDATED_EXIT_CODE[ServicePlatform.enum.task]).toBe(0);
+  it('restarts a task that failed to start, a bounded number of times', () => {
     expect(scheduledTaskXml(spec, 'me')).toContain(
       '<RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>',
     );
@@ -143,29 +166,30 @@ describe('fileFor', () => {
     [ServicePlatform.enum.systemd, '/home/me/.config/systemd/user/patty.service', '[Service]'],
     [ServicePlatform.enum.task, 'C:\\Users\\me\\.patty\\service\\PATTY.xml', '<Task'],
   ])('puts the %s unit where that platform reads it', (platform, path, marker) => {
-    const unit = fileFor(platform, specOf(manifestFor(platform), LOG), PLACES);
+    const places = platform === ServicePlatform.enum.task ? WINDOWS_PLACES : PLACES;
+    const unit = fileFor(platform, specOf(manifestFor(platform), RUNNER, places, LOG), places);
     expect(unit.path).toBe(path);
     expect(unit.contents).toContain(marker);
   });
 });
 
 describe('quoting', () => {
-  const awkward = manifestAt('2.0.0', { dbPath: '/data/my dir/a"b\\c.db', keyFile: '/home/me/key file' });
+  const awkward = manifestWith({ dbPath: '/data/my dir/a"b\\c.db', keyFile: '/home/me/key file' });
 
   it('quotes systemd values with spaces, quotes and backslashes', () => {
-    const unit = systemdFile(specOf(awkward, LOG));
+    const unit = systemdFile(specFor(awkward));
     expect(unit).toContain('Environment="DB_PATH=/data/my dir/a\\"b\\\\c.db"');
     expect(unit).toContain('Environment="PATTY_DB_KEY_FILE=/home/me/key file"');
   });
 
   it('carries the key file and the service marker into the LaunchAgent', () => {
-    const plist = launchdPlist(specOf({ ...awkward, platform: ServicePlatform.enum.launchd }, LOG));
+    const plist = launchdPlist(specFor({ ...awkward, platform: ServicePlatform.enum.launchd }));
     expect(plist).toContain('<key>PATTY_DB_KEY_FILE</key>\n      <string>/home/me/key file</string>');
     expect(plist).toContain(`<key>${SERVICE_ENV_VAR}</key>\n      <string>${ServicePlatform.enum.launchd}</string>`);
     expect(plist).toContain('<string>/data/my dir/a&quot;b\\c.db</string>');
   });
 
   it('escapes the user in the task XML', () => {
-    expect(scheduledTaskXml(specOf(awkward, LOG), 'A&B')).toContain('<UserId>A&amp;B</UserId>');
+    expect(scheduledTaskXml(specFor(awkward), 'A&B')).toContain('<UserId>A&amp;B</UserId>');
   });
 });

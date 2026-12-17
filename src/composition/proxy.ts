@@ -5,6 +5,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
 import { httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
 import { claimedOwnerOf } from '../controllers/auth/owner.js';
+import { getHealth } from '../controllers/status.js';
+import { HEALTH_PATH } from '../diplomat/http/auth-paths.js';
 import type { HttpAuth } from '../diplomat/http/context.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
@@ -26,8 +28,9 @@ export type ProxyListenerConfig = NonNullable<Config['PROXY_LISTENER']>;
 const NOT_FOUND = 404;
 
 /**
- * The proxy listener's app: MCP and its discovery documents only, read-only, with the listener's own `PUBLIC_URL`
- * and `TRUST_PROXY`. Login, setup, invite, `/ui` and `/api` stay on the main port, for the person's own computer.
+ * The proxy listener's app: MCP and its discovery documents, read-only, and the public health probe, with the
+ * listener's own `PUBLIC_URL` and `TRUST_PROXY`. Login, setup, invite, `/ui` and the rest of `/api` stay on the main
+ * port, for the person's own computer.
  */
 export const buildProxyApp = (
   surface: HttpSurface,
@@ -53,6 +56,8 @@ export const buildProxyApp = (
   };
   registerAuthHook(app, proxyAuth);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
+  // `service status` reads the background service's version here: the main port may be a stdio sidecar's.
+  app.get(HEALTH_PATH, async () => getHealth(surface.publicDeps, version));
   registerMcpRoute(app, surface, version, {
     publicUrl: listener.publicUrl,
     via: HostingVia.enum.proxy,

@@ -7,7 +7,6 @@ import { closeDatabase, openDatabase } from '../../../src/diplomat/db/driver.js'
 import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
 import { keyFileInServiceReason, keyFileSharedReason } from '../../../src/diplomat/cli/service-messages.js';
 import { ServiceErrorCode } from '../../../src/models/service.js';
-import { manifestAt } from '../../unit/fixtures/service.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 const KEY = 'b'.repeat(64);
@@ -42,7 +41,7 @@ beforeEach(async () => {
     KEY_LOCK_PATH: keyLockPathForTest(),
     PORT: 3000,
     SERVICE_DIRECTORY: join(dir, 'data', 'service'),
-    SERVICE_LOCK_PATH: join(dir, 'data', 'service.lock'),
+    PATTY_SERVICE_UPDATE_CHECK: undefined,
   };
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const db = await openDatabase({ ...config, PATTY_DB_KEY: KEY });
@@ -69,16 +68,6 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
   it('never make a keychain key when probing a database they have no key for', async () => {
     const deps = serviceDeps(config)._unsafeUnwrap();
     expect(await deps.ownerClaimed(undefined)).toBe(false);
-    expect(await deps.databaseAppliedMigration(manifestAt('2.0.0', { dbPath: config.DB_PATH }))).toBeUndefined();
-    expect(keychain.writes).toBe(0);
-  });
-
-  it('read the database with the key file they are given', async () => {
-    const deps = serviceDeps(config)._unsafeUnwrap();
-    const keyFile = keyFileAt(join(dir, 'keys', 'patty.key'), KEY);
-    expect(await deps.databaseAppliedMigration(manifestAt('2.0.0', { dbPath: config.DB_PATH, keyFile }))).toEqual(
-      expect.any(Number),
-    );
     expect(keychain.writes).toBe(0);
   });
 
@@ -90,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
   it.each([
     ['beside the database', () => join(dir, 'data', 'patty.key'), 0o600],
     ['beside the database, before its mode is checked', () => join(dir, 'data', 'patty.key'), 0o644],
-    ['among the service’s pinned copies', () => join(dir, 'data', 'service', 'versions', '2.0.0', 'k'), 0o600],
+    ['inside the service folder', () => join(dir, 'data', 'service', 'nested', 'k'), 0o600],
   ])('refuse a key file %s', async (_where, pathOf, mode) => {
     const keyFile = keyFileAt(pathOf(), KEY, mode);
     expect((await serviceDeps(config)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
@@ -106,8 +95,8 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
     );
   });
 
-  it('refuse a key file that links to a file inside the service’s pinned copies', async () => {
-    const target = keyFileAt(join(dir, 'data', 'service', 'versions', '2.0.0', 'k'), KEY);
+  it('refuse a key file that links to a file inside the service folder', async () => {
+    const target = keyFileAt(join(dir, 'data', 'service', 'nested', 'k'), KEY);
     mkdirSync(join(dir, 'keys'), { recursive: true });
     const link = join(dir, 'keys', 'patty.key');
     symlinkSync(target, link);
@@ -116,15 +105,15 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
     );
   });
 
-  it('run no service command with the database inside the service folder, which they replace or delete', () => {
-    const inside = { ...config, DB_PATH: join(dir, 'data', 'service', 'versions', '2.0.0', 'patty.db') };
+  it('run no service command with the database inside the service folder, which remove deletes', () => {
+    const inside = { ...config, DB_PATH: join(dir, 'data', 'service', 'patty.db') };
     expect(serviceDeps(inside)._unsafeUnwrapErr()).toEqual({
       code: ServiceErrorCode.enum.database_in_service_folder,
       dbPath: inside.DB_PATH,
     });
   });
 
-  it('refuse a key file in a service folder kept apart from the database, which update and remove delete', async () => {
+  it('refuse a key file in a service folder kept apart from the database, which remove deletes', async () => {
     const apart = { ...config, SERVICE_DIRECTORY: join(dir, 'service') };
     const keyFile = keyFileAt(join(dir, 'service', 'patty.key'), KEY);
     expect((await serviceDeps(apart)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(

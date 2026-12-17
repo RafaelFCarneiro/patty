@@ -2,13 +2,24 @@ import { connect, Server, type AddressInfo } from 'node:net';
 import { ok, okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../../../src/config.js';
-import { SERVICE_ENV_VAR, ServicePlatform, serviceMainPortWaitingMessage } from '../../../src/models/service.js';
+import {
+  SERVICE_ENV_VAR,
+  SERVICE_RESTART_EXIT_CODE,
+  ServicePlatform,
+  serviceMainPortWaitingMessage,
+} from '../../../src/models/service.js';
 
-const mocks = vi.hoisted(() => ({ boot: vi.fn(), startServingRelay: vi.fn(), openProxyListener: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  boot: vi.fn(),
+  startServingRelay: vi.fn(),
+  openProxyListener: vi.fn(),
+  watchIfService: vi.fn<(...args: unknown[]) => unknown>(() => null),
+}));
 
 vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
 vi.mock('../../../src/composition/proxy.js', () => ({ openProxyListener: mocks.openProxyListener }));
+vi.mock('../../../src/composition/service-watch.js', () => ({ watchIfService: mocks.watchIfService }));
 // Routes, hooks and the MCP route are the edges' business; this suite is about the process lifecycle around them.
 vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: vi.fn() }));
 vi.mock('../../../src/diplomat/http/hooks/demo-marker.js', () => ({ registerDemoMarkerHook: vi.fn() }));
@@ -219,6 +230,21 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await new Promise((resume) => setTimeout(resume, 50));
     expect(exit.mock.calls).toEqual([[0]]);
     expect(mocks.startServingRelay).toHaveBeenCalledOnce();
+  });
+
+  it('hands over to the unit when the watch asks: watch stopped, proxy closed first, the restart code', async () => {
+    booted(async () => undefined);
+    const stop = vi.fn(() => order.push('watch'));
+    mocks.watchIfService.mockReturnValue({ stop });
+    mocks.openProxyListener.mockResolvedValue(ok({ close: async () => order.push('proxy-close') }));
+    await runHttp(SERVICE);
+    const [, , restart] = mocks.watchIfService.mock.calls[0] as [unknown, unknown, () => void];
+
+    restart();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+    expect(exit.mock.calls).toEqual([[SERVICE_RESTART_EXIT_CODE]]);
+    expect(order).toEqual(['watch', 'proxy-close', 'server']);
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it('is still fatal on a taken port outside the service', async () => {

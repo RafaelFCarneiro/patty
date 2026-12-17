@@ -5,7 +5,7 @@ import { isHttpsPublicOrigin, ListenPort } from './proxy-listener.js';
 export const PUBLIC_URL_FLAG = 'public-url';
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
 export const SERVICE_INSTALL_COMMAND = `${SERVICE_COMMAND} install --${PUBLIC_URL_FLAG} <https://…>`;
-/** The one way back from a manifest that cannot be read: nothing can rebuild the unit without it. */
+/** The way back for a service that is installed but not running, or whose manifest cannot be read. */
 export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_INSTALL_COMMAND}\` again`;
 
 /** The OS facility that runs the background service: a launchd LaunchAgent, a systemd user unit, a logon task. */
@@ -19,15 +19,11 @@ export const SERVICE_ENV_VAR = 'PATTY_SERVICE';
  *  (51738), so a demo can run while the service does. */
 export const DEFAULT_SERVICE_PROXY_PORT = 51739;
 
-/** How long a stdio start waits for another one that is bringing the service up to date (it migrates meanwhile). */
-export const SERVICE_LOCK_WAIT_MS = 120_000;
-export const SERVICE_LOCK_RETRY_MS = 250;
-
 /** How long the service waits before trying the main port again while a stdio sidecar holds it. */
 export const SERVICE_MAIN_PORT_RETRY_MS = 5000;
 const MS_PER_SECOND = 1000;
 
-/** How long `stop` waits for the old process to exit before the database is migrated under it. */
+/** How long `remove` waits for the process to exit once it was asked to stop. */
 export const SERVICE_STOP_WAIT_MS = 30_000;
 export const SERVICE_STOP_POLL_MS = 250;
 
@@ -38,29 +34,42 @@ export const SERVICE_UNIT_NAME = {
   [ServicePlatform.enum.task]: 'PATTY',
 } as const satisfies Record<ServicePlatform, string>;
 
-/**
- * The status a service older than its database exits with, chosen per platform so its unit never restarts it:
- * launchd and the Scheduled Task restart only after a failed exit, so a clean one stops them; systemd's
- * `RestartPreventExitStatus` names this code (EX_CONFIG).
- */
-export const SERVICE_OUTDATED_EXIT_CODE = {
-  [ServicePlatform.enum.launchd]: 0,
-  [ServicePlatform.enum.systemd]: 78,
-  [ServicePlatform.enum.task]: 0,
-} as const satisfies Record<ServicePlatform, number>;
+/** The status a service exits with when a newer version should take over: a failure, so every unit restarts it,
+ *  and npx then brings npm's latest. EX_TEMPFAIL: nothing is wrong, try again. */
+export const SERVICE_RESTART_EXIT_CODE = 75;
 
-/** A released version, or a checkout's: also a pinned copy's folder name, so never a path. */
+/** How often the running service looks at its database's migrations: a local query, so often. */
+export const SERVICE_DATABASE_CHECK_INTERVAL_MS = 60_000;
+
+const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
+/** How often it asks npm for the latest version, the first time a while after it starts (a boot or a restart never
+ *  hits the registry at once), each time up to the jitter later (installs never all ask in the same minute). */
+export const SERVICE_LATEST_CHECK_INTERVAL_MS = 6 * MS_PER_HOUR;
+export const SERVICE_LATEST_FIRST_CHECK_MS = 10 * MS_PER_MINUTE;
+export const SERVICE_LATEST_CHECK_JITTER_MS = 5 * MS_PER_MINUTE;
+/** npm answers within this, or the check counts as failed. */
+export const SERVICE_LATEST_CHECK_TIMEOUT_MS = 30_000;
+
+/** `off` in the shell that runs `service install` turns the service's npm check off: it then moves to a newer
+ *  version only when it restarts. The database check stays on, since it protects the data. */
+export const SERVICE_UPDATE_CHECK_ENV_VAR = 'PATTY_SERVICE_UPDATE_CHECK';
+export const ServiceUpdateCheck = z.enum(['on', 'off']);
+export type ServiceUpdateCheck = z.infer<typeof ServiceUpdateCheck>;
+
+/** Why a running service hands over to a newer version. */
+export const ServiceRestartReason = z.enum(['database_ahead', 'newer_published']);
+export type ServiceRestartReason = z.infer<typeof ServiceRestartReason>;
+
+/** What the running service checks on its timer. `latest` is undefined when npm was not asked or did not answer. */
+export type ServiceRestartFacts = { databaseAhead: boolean; own: string; latest: string | undefined };
+
+/** A released version, or a checkout's, as the running service and npm report it. */
 export const ServiceVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
-/** What `service install` records, beside the pinned copies, so every later command and the service agree. */
+/** What `service install` records for `status` and `remove`: the unit itself names npx, never a version. */
 export const ServiceManifestSchema = z
   .object({
-    version: ServiceVersion,
-    /** The absolute Node the service runs with: the one that ran `install`, never a `PATH` lookup. */
-    nodePath: z.string().min(1),
-    /** The pinned copy's folder, and the entry point inside it. */
-    packageDir: z.string().min(1),
-    entry: z.string().min(1),
     port: ListenPort,
     proxyPort: ListenPort,
     publicUrl: z.string().refine(isHttpsPublicOrigin),
@@ -94,22 +103,16 @@ export type InstallFacts = {
   keychainHoldsKey: boolean;
 };
 
-/** What to copy into a pinned folder and where the entry point lands there. */
-export type PinLayout =
-  /** The package carries its own dependencies (a global install, a checkout): copy it whole. */
-  | { kind: 'self_contained'; packageRoot: string; entry: string }
-  /** Its dependencies sit beside it in a shared `node_modules` (npx's cache): copy that folder. */
-  | { kind: 'hoisted'; nodeModules: string; entry: string };
+/** How the unit runs the service: this Node running the npx that came with it, both absolute, and whether the
+ *  service asks npm for newer versions. */
+export type ServiceRunner = { nodePath: string; npxCli: string; updateCheck: ServiceUpdateCheck };
 
 /** What the background service needs from one start of its unit file. */
-export type ServiceUnitSpec = {
+export type ServiceUnitSpec = Omit<ServiceRunner, 'updateCheck'> & {
   unitName: string;
-  nodePath: string;
-  entry: string;
   workingDirectory: string;
   logFile: string;
   environment: Readonly<Record<string, string>>;
-  outdatedExitCode: number;
 };
 
 /** Where each platform keeps its unit file: the person's own LaunchAgents and systemd user folders; the task's XML,
@@ -130,45 +133,16 @@ export type ManifestRead =
   | { kind: typeof ManifestReadKind.enum.found; manifest: ServiceManifest };
 
 /** Everything `status` and `check_hosting` decide from. `manifest: null` is an installed service whose manifest
- *  cannot be read. */
+ *  cannot be read; `version` is what the running service reports about itself, when it answers. */
 export type ServiceObservation =
   | { installed: false }
-  | { installed: true; manifest: null; reason: string }
-  | {
-      installed: true;
-      manifest: ServiceManifest;
-      running: boolean;
-      /** The newest migration the pinned copy ships, and the newest the database has applied. */
-      pinnedNewestMigration: number;
-      databaseAppliedMigration: number | undefined;
-    };
+  | { installed: true; manifest: ServiceManifest | null; running: boolean; version: string | undefined };
 
-export type ReadableServiceObservation = Extract<ServiceObservation, { manifest: ServiceManifest }>;
-
-export const ServiceState = z.enum([
-  'not_installed',
-  'manifest_unreadable',
-  'current',
-  'older_than_database',
-  'not_running',
-]);
+export const ServiceState = z.enum(['not_installed', 'running', 'not_running']);
 export type ServiceState = z.infer<typeof ServiceState>;
-export type InstalledServiceState = Exclude<
-  ServiceState,
-  typeof ServiceState.enum.not_installed | typeof ServiceState.enum.manifest_unreadable
->;
 
 /** What `service status` answers: what was observed, the one state decided from it, and this build's version. */
 export type ServiceStatus = { observation: ServiceObservation; state: ServiceState; ownVersion: string };
-
-export const UpdateStep = z.enum(['restart', 'upgrade']);
-export type UpdateStep = z.infer<typeof UpdateStep>;
-
-export type ServiceUpdate = { from: string; to: ServiceManifest; step: UpdateStep };
-
-/** What a stdio start did about the service: nothing (it was current or absent), or brought it up to this version. */
-export const FollowOutcome = z.enum(['current', 'followed']);
-export type FollowOutcome = z.infer<typeof FollowOutcome>;
 
 export const ServiceErrorCode = z.enum([
   'owner_missing',
@@ -180,7 +154,7 @@ export const ServiceErrorCode = z.enum([
   'proxy_port_is_main_port',
   'main_port_invalid',
   'manifest_unreadable',
-  'latest_is_older',
+  'npx_not_found',
   'platform_unsupported',
   'database_in_service_folder',
   'service_failed',
@@ -190,14 +164,14 @@ export type ServiceErrorCode = z.infer<typeof ServiceErrorCode>;
 export type ServiceError =
   | { code: typeof ServiceErrorCode.enum.owner_missing }
   | { code: typeof ServiceErrorCode.enum.not_installed }
-  | { code: typeof ServiceErrorCode.enum.already_installed; version: string }
+  | { code: typeof ServiceErrorCode.enum.already_installed }
   | { code: typeof ServiceErrorCode.enum.key_choice_needed }
   | { code: typeof ServiceErrorCode.enum.linger_choice_needed }
   | { code: typeof ServiceErrorCode.enum.key_file_refused; reason: string }
   | { code: typeof ServiceErrorCode.enum.proxy_port_is_main_port; port: number }
   | { code: typeof ServiceErrorCode.enum.main_port_invalid; port: number }
   | { code: typeof ServiceErrorCode.enum.manifest_unreadable; reason: string }
-  | { code: typeof ServiceErrorCode.enum.latest_is_older; installed: string; latest: string }
+  | { code: typeof ServiceErrorCode.enum.npx_not_found; nodePath: string }
   | { code: typeof ServiceErrorCode.enum.platform_unsupported; platform: string }
   | { code: typeof ServiceErrorCode.enum.database_in_service_folder; dbPath: string }
   | { code: typeof ServiceErrorCode.enum.service_failed; reason: string };
@@ -205,18 +179,14 @@ export type ServiceError =
 export const serviceErrors = {
   ownerMissing: (): ServiceError => ({ code: ServiceErrorCode.enum.owner_missing }),
   notInstalled: (): ServiceError => ({ code: ServiceErrorCode.enum.not_installed }),
-  alreadyInstalled: (version: string): ServiceError => ({ code: ServiceErrorCode.enum.already_installed, version }),
+  alreadyInstalled: (): ServiceError => ({ code: ServiceErrorCode.enum.already_installed }),
   keyChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.key_choice_needed }),
   lingerChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.linger_choice_needed }),
   keyFileRefused: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.key_file_refused, reason }),
   proxyPortIsMainPort: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.proxy_port_is_main_port, port }),
   mainPortInvalid: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.main_port_invalid, port }),
   manifestUnreadable: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.manifest_unreadable, reason }),
-  latestIsOlder: (installed: string, latest: string): ServiceError => ({
-    code: ServiceErrorCode.enum.latest_is_older,
-    installed,
-    latest,
-  }),
+  npxNotFound: (nodePath: string): ServiceError => ({ code: ServiceErrorCode.enum.npx_not_found, nodePath }),
   platformUnsupported: (platform: string): ServiceError => ({
     code: ServiceErrorCode.enum.platform_unsupported,
     platform,
@@ -232,12 +202,6 @@ const secondsOf = (ms: number): number => ms / MS_PER_SECOND;
 
 export const stillRunningReason = (waitMs: number): string =>
   `the service was still running ${secondsOf(waitMs)}s after it was asked to stop`;
-
-export const npmInstalledOtherReason = (wanted: string, installed: string): string =>
-  `npm installed ${installed} when ${wanted} was asked for; nothing was changed`;
-
-export const portStillHeldReason = (port: number, waitMs: number): string =>
-  `port ${port} was still in use ${secondsOf(waitMs)}s after the service stopped`;
 
 export const serviceMainPortWaitingMessage = (port: number): string =>
   `${LOG_PREFIX} port ${port} is held by another ${PRODUCT_NAME} process; the proxy listener is up, and the main ` +

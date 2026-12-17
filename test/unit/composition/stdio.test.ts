@@ -7,14 +7,12 @@ const mocks = vi.hoisted(() => ({
   connectStdio: vi.fn<(...args: unknown[]) => unknown>(),
   startHttpSidecar: vi.fn(),
   startServingRelay: vi.fn(),
-  followService: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/diplomat/mcp/stdio.js', () => ({ connectStdio: mocks.connectStdio }));
 vi.mock('../../../src/composition/http.js', () => ({ startHttpSidecar: mocks.startHttpSidecar }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
-vi.mock('../../../src/composition/service.js', () => ({ followService: mocks.followService }));
 
 const { runStdio } = await import('../../../src/composition/stdio.js');
 
@@ -129,17 +127,6 @@ describe('runStdio — startup', () => {
     );
     expect(mocks.startHttpSidecar).not.toHaveBeenCalled();
     expect(announce).not.toHaveBeenCalled();
-  });
-
-  it('brings an older background service along before booting, so it runs before anything migrates', async () => {
-    booted(undefined);
-    connection();
-
-    expect((await runStdio(configWith())).isOk()).toBe(true);
-    expect(mocks.followService).toHaveBeenCalledExactlyOnceWith(configWith());
-    const [followed] = mocks.followService.mock.invocationCallOrder;
-    const [bootedAt] = mocks.boot.mock.invocationCallOrder;
-    expect(followed).toBeLessThan(bootedAt ?? 0);
   });
 
   it('with a sign-in prepared, connects with the profile and env token and signs in through that sign-in', async () => {

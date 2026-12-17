@@ -19,6 +19,7 @@ import type {
   ServiceObservation,
   ServicePlatform,
   ServiceRuntimeState,
+  ServiceUpdateCheck,
   ManifestRead,
   ServiceUnitFile,
   UnitPlaces,
@@ -242,26 +243,12 @@ export type ServiceHost = {
   enableLinger: () => Promise<Result<void, string>>;
 };
 
-/** A pinned copy of the package: the folder the service runs from and its entry point. */
-export type PinnedCopy = { version: string; packageDir: string; entry: string };
-
-/** The service's files under PATTY's data folder: the manifest and the pinned copies. */
+/** The service's files under PATTY's data folder: its manifest, its log and the places its unit belongs. */
 export type ServiceStore = {
   /** Never throws: a manifest that cannot be read or decoded is `unreadable`. */
   readManifest: () => Promise<ManifestRead>;
   writeManifest: (manifest: ServiceManifest) => Promise<void>;
   removeManifest: () => Promise<void>;
-  /** Copies this running package and its dependencies, from its own files: no network. */
-  pinOwnCopy: (version: string) => Promise<Result<PinnedCopy, string>>;
-  /** Installs exactly this published version as a pinned copy, into its own folder: uses the network. */
-  pinVersion: (version: string) => Promise<Result<PinnedCopy, string>>;
-  /** Deletes every pinned copy but `keep`. */
-  prune: (keep: readonly string[]) => Promise<void>;
-  /** The version npm would install as latest, without installing it. */
-  latestVersion: () => Promise<Result<string, string>>;
-  removeCopies: () => Promise<void>;
-  /** The newest migration the pinned copy with this entry point ships, read from its journal. */
-  newestMigrationOf: (entry: string) => number;
   places: UnitPlaces;
   logFile: string;
 };
@@ -271,7 +258,10 @@ export type ServiceDeps = {
   host: ServiceHost;
   store: ServiceStore;
   version: string;
+  /** This Node, which the unit runs, and the npx that came with it: null when none sits beside it. */
   nodePath: string;
+  npxCli: string | null;
+  updateCheck: ServiceUpdateCheck;
   port: number;
   dbPath: string;
   /** Read with the key file the install names, when it names one: the service will open the database with it. */
@@ -280,10 +270,6 @@ export type ServiceDeps = {
   keychainHoldsKey: () => Promise<boolean>;
   /** Opens the database with the key in this file; the error says why it did not, never carries the key. */
   proveKeyFile: (path: string) => Promise<Result<void, string>>;
-  /** On the database the manifest records, opened with its key source. */
-  databaseAppliedMigration: (manifest: ServiceManifest) => Promise<number | undefined>;
-  /** Runs `work` holding the one service lock in PATTY's data folder, waiting for another holder. */
-  withLock: <T>(work: () => Promise<T>) => Promise<T>;
-  /** Resolves once nothing listens on this loopback port any more, or says it still does after the stop wait. */
-  waitForPortFree: (port: number) => Promise<Result<void, string>>;
+  /** The version the running service reports on its own loopback port; undefined when it does not answer. */
+  runningVersion: (manifest: ServiceManifest) => Promise<string | undefined>;
 };

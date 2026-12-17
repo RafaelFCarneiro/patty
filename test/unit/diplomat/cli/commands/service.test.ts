@@ -7,15 +7,27 @@ import {
   DEFAULT_SERVICE_PROXY_PORT,
   serviceErrors,
   SERVICE_INSTALL_COMMAND,
+  SERVICE_REINSTALL_STEP,
   ServicePlatform,
   type ServiceManifest,
 } from '../../../../../src/models/service.js';
 import { serviceErrorMessage } from '../../../../../src/diplomat/cli/service-messages.js';
-import { DATABASE_STANDING, WINDOWS_EXPERIMENTAL } from '../../../../../src/diplomat/cli/service-output.js';
+import {
+  SERVICE_OUTPUT,
+  VERSION_UNKNOWN,
+  WINDOWS_EXPERIMENTAL,
+} from '../../../../../src/diplomat/cli/service-output.js';
 import type { ServiceDeps } from '../../../../../src/controllers/deps.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
 import { unusedExporter, unusedImporter } from '../../../fixtures/exporter.js';
-import { fakeHost, fakeStore, manifestAt, serviceDepsWith } from '../../../fixtures/service.js';
+import {
+  fakeHost,
+  fakeStore,
+  manifestWith,
+  NODE_PATH,
+  RUNNING_VERSION,
+  serviceDepsWith,
+} from '../../../fixtures/service.js';
 
 const rig = (service: CliIo['service']) => {
   const out: string[] = [];
@@ -120,6 +132,20 @@ describe('service install', () => {
     expect(errors.join('\n')).toContain('no owner login exists yet');
   });
 
+  it('says npx was not found beside this Node, touching nothing', async () => {
+    const rigged = withDeps(null, { npxCli: null });
+    const { io, errors } = rig(rigged.service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain(serviceErrorMessage(serviceErrors.npxNotFound(NODE_PATH)));
+    expect(rigged.host.calls).toEqual([]);
+  });
+
+  it('refuses a second install and says it updates itself', async () => {
+    const { io, errors } = rig(withDeps(manifestWith()).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('updates itself');
+  });
+
   it('explains the key file and lingering instead of choosing', async () => {
     const linger = rig(withDeps(null, { host: { ...fakeHost().host, platform: 'systemd' } }).service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], linger.io)).toBe(EXIT_FAILURE);
@@ -130,62 +156,39 @@ describe('service install', () => {
   });
 });
 
-describe('service update, remove and status', () => {
-  it('updates to the latest version', async () => {
-    const { io, out } = rig(withDeps(manifestAt('1.0.0')).service);
-    expect(await runCli(['service', 'update'], io)).toBe(EXIT_OK);
-    expect(out).toEqual(['The background service moved from 1.0.0 to 9.9.9 and started again.']);
-  });
-
-  it('restarts a service already on the latest version and says so', async () => {
-    const { io, out } = rig(withDeps(manifestAt('9.9.9')).service);
-    expect(await runCli(['service', 'update'], io)).toBe(EXIT_OK);
-    expect(out).toEqual(['The background service is already on the latest version (9.9.9); it was restarted.']);
-  });
-
-  it('refuses when the latest published version is older, naming both', async () => {
-    const { io, errors } = rig(withDeps(manifestAt('3.0.0'), {}, { latest: '2.0.0' }).service);
-    expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
-    expect(errors.join('\n')).toContain('3.0.0');
-    expect(errors.join('\n')).toContain('2.0.0');
-  });
-
-  it('removes it, naming the version, and says the database and key stay', async () => {
-    const { io, out } = rig(withDeps(manifestAt('1.0.0')).service);
+describe('service remove and status', () => {
+  it('removes it and says the database and key stay', async () => {
+    const { io, out } = rig(withDeps(manifestWith()).service);
     expect(await runCli(['service', 'remove'], io)).toBe(EXIT_OK);
-    expect(out).toEqual([
-      'The background service (1.0.0) is stopped and removed. The database and its key are untouched.',
-    ]);
+    expect(out).toEqual([SERVICE_OUTPUT.removed]);
   });
 
   it('removes a service whose manifest is unreadable', async () => {
     const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
     expect(await runCli(['service', 'remove'], io)).toBe(EXIT_OK);
-    expect(out).toEqual(['The background service is stopped and removed. The database and its key are untouched.']);
+    expect(out).toEqual([SERVICE_OUTPUT.removed]);
   });
 
-  it('status says the database is unknown when it cannot be read from here, never in step', async () => {
-    const { io, out } = rig(withDeps(manifestAt('1.0.0'), { databaseAppliedMigration: async () => undefined }).service);
-    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
-    expect(out.join('\n')).toContain(`database ${DATABASE_STANDING.unknown}`);
-    expect(out.join('\n')).not.toContain(DATABASE_STANDING.inStep);
-  });
-
-  it('status reports an unreadable manifest with its reason and the fix', async () => {
+  it('status reports an unreadable manifest with the fix', async () => {
     const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
     expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
-    expect(out[0]).toBe('Installed: yes, manifest unreadable (not JSON)');
-    expect(out.at(-1)).toContain('remove');
+    expect(out[0]).toBe(`Installed: yes, manifest unreadable (${SERVICE_REINSTALL_STEP})`);
+    expect(out.at(-1)).toContain(SERVICE_REINSTALL_STEP);
   });
 
-  it.each(['update', 'remove'])('%s says nothing is installed, with the whole install command', async (subcommand) => {
+  it('remove says nothing is installed, with the whole install command', async () => {
     const { io, errors } = rig(withDeps().service);
-    expect(await runCli(['service', subcommand], io)).toBe(EXIT_FAILURE);
+    expect(await runCli(['service', 'remove'], io)).toBe(EXIT_FAILURE);
     expect(errors.join('\n')).toContain('no background service is installed');
     expect(errors.join('\n')).toContain(SERVICE_INSTALL_COMMAND);
   });
 
-  it.each(['update', 'remove', 'status'])('%s takes no arguments', async (subcommand) => {
+  it('refuses update: the service updates itself', async () => {
+    const { io } = rig(withDeps(manifestWith()).service);
+    expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
+  });
+
+  it.each(['remove', 'status'])('%s takes no arguments', async (subcommand) => {
     const { io } = rig(withDeps().service);
     expect(await runCli(['service', subcommand, 'now'], io)).toBe(EXIT_FAILURE);
   });
@@ -199,27 +202,52 @@ describe('service update, remove and status', () => {
     ]);
   });
 
-  it('status says a running, current service needs nothing', async () => {
-    const rigged = withDeps(manifestAt('2.0.0'));
+  it('status gives the version the running service reports, its ports and PUBLIC_URL', async () => {
+    const rigged = withDeps(manifestWith());
     rigged.host.state.running = true;
     const { io, out } = rig(rigged.service);
     expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
-    expect(out).toContain('Running: yes');
-    expect(out).toContain('Versions: service 2.0.0 · this 2.0.0 · database in step');
-    expect(out.at(-1)).toBe('Nothing to fix.');
+    expect(out).toEqual([
+      'Installed: yes (systemd, patty.service)',
+      'Running: yes',
+      `Versions: service ${RUNNING_VERSION} · this 2.0.0`,
+      'Main port 3000 (this computer: http://127.0.0.1:3000/ui) · proxy listener 51738, published as https://patty.tailnet.ts.net/mcp',
+      'Nothing to fix.',
+    ]);
   });
 
-  it('status says how to start a service that is not running', async () => {
-    const { io, out } = rig(withDeps(manifestAt('2.0.0')).service);
+  it('status asks the running service on its proxy port', async () => {
+    const asked: number[] = [];
+    const rigged = withDeps(manifestWith(), {
+      runningVersion: async (manifest) => (asked.push(manifest.proxyPort), RUNNING_VERSION),
+    });
+    rigged.host.state.running = true;
+    await runCli(['service', 'status'], rig(rigged.service).io);
+    expect(asked).toEqual([51738]);
+  });
+
+  it('status says the version is unknown when the running service does not answer', async () => {
+    const rigged = withDeps(manifestWith(), { runningVersion: async () => undefined });
+    rigged.host.state.running = true;
+    const { io, out } = rig(rigged.service);
     await runCli(['service', 'status'], io);
+    expect(out).toContain(`Versions: service ${VERSION_UNKNOWN} · this 2.0.0`);
+  });
+
+  it('status says how to fix a service that is not running', async () => {
+    const { io, out } = rig(withDeps(manifestWith()).service);
+    await runCli(['service', 'status'], io);
+    expect(out).toContain('Running: no');
+    expect(out).toContain(`Versions: service ${VERSION_UNKNOWN} · this 2.0.0`);
     expect(out.at(-1)).toContain('installed but not running');
+    expect(out.at(-1)).toContain(SERVICE_REINSTALL_STEP);
   });
 
   it('reports a step the OS refused, with its reason', async () => {
     const running = fakeHost(['stop']);
     running.state.running = true;
-    const { io, errors } = rig(withDeps(manifestAt('1.0.0'), { host: running.host }).service);
-    expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
+    const { io, errors } = rig(withDeps(manifestWith(), { host: running.host }).service);
+    expect(await runCli(['service', 'remove'], io)).toBe(EXIT_FAILURE);
     expect(errors.join('\n')).toContain('stop failed');
   });
 
@@ -229,17 +257,5 @@ describe('service update, remove and status', () => {
       EXIT_FAILURE,
     );
     expect(errors.join('\n')).toContain('port 3000 is the main port');
-  });
-
-  it('status gives versions, ports, PUBLIC_URL and the fix for a service older than its database', async () => {
-    const { io, out } = rig(withDeps(manifestAt('1.0.0'), { databaseAppliedMigration: async () => 200 }).service);
-    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
-    expect(out).toEqual([
-      'Installed: yes (systemd, patty.service)',
-      'Running: no',
-      'Versions: service 1.0.0 · this 2.0.0 · database newer than the service',
-      'Main port 3000 (this computer: http://127.0.0.1:3000/ui) · proxy listener 51738, published as https://patty.tailnet.ts.net/mcp',
-      expect.stringContaining('service update'),
-    ]);
   });
 });

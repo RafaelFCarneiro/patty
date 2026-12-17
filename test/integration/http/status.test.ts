@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
+import { version } from '../../../src/common/build-version.js';
 
 const { inject } = setupHttpTest();
 
 describe('GET /api/health', () => {
-  it('returns ok', async () => {
+  it('returns ok, with the version it runs', async () => {
     const res = await inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: 'ok', db: 'ok' });
+    expect(res.json()).toEqual({ status: 'ok', db: 'ok', version });
   });
 });
 

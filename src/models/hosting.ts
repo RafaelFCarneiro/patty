@@ -42,7 +42,6 @@ export const HostingRemedy = z.enum([
   'set_trust_proxy_loopback',
   'check_through_remote',
   'install_service',
-  'update_service',
   'reinstall_service',
 ]);
 export type HostingRemedy = z.infer<typeof HostingRemedy>;

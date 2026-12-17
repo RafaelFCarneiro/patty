@@ -1,11 +1,11 @@
-import { serviceOutdatedMessage } from '../diplomat/cli/service-messages.js';
+import { serviceRestartMessage } from '../diplomat/cli/service-messages.js';
 import { DatabaseAheadCode } from '../models/database.js';
-import { SERVICE_OUTDATED_EXIT_CODE, type ServicePlatform } from '../models/service.js';
+import { SERVICE_RESTART_EXIT_CODE, ServiceRestartReason, type ServicePlatform } from '../models/service.js';
 import { EXIT_FAILURE, startupRefusalMessage, type StartupExit, type StartupRefusal } from '../models/startup.js';
 
 /**
- * How a start that was refused ends. A background service older than its database stops with its platform's
- * no-restart code, so its unit does not start it again; every other refusal is a plain failure.
+ * How a start that was refused ends. A background service older than its database exits with the restart code, so
+ * its unit starts it again and npx brings a newer version; every other refusal is a plain failure.
  */
 export const startupExitOf = (
   refusal: StartupRefusal,
@@ -13,5 +13,8 @@ export const startupExitOf = (
   version: string,
 ): StartupExit =>
   service !== undefined && refusal.code === DatabaseAheadCode.enum.database_ahead
-    ? { code: SERVICE_OUTDATED_EXIT_CODE[service], message: serviceOutdatedMessage(version) }
+    ? {
+        code: SERVICE_RESTART_EXIT_CODE,
+        message: serviceRestartMessage(ServiceRestartReason.enum.database_ahead, version),
+      }
     : { code: EXIT_FAILURE, message: startupRefusalMessage(refusal) };

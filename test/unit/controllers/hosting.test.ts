@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { check } from '../../../src/controllers/hosting.js';
 import { HostingItem, HostingRemedy, HostingStatus, MAIN_CONNECTION } from '../../../src/models/hosting.js';
-import { manifestAt, noService } from '../fixtures/service.js';
+import { manifestWith, noService } from '../fixtures/service.js';
 
 const authOf = async (claimed: boolean) =>
   (
@@ -31,10 +31,9 @@ describe('check — the service', () => {
     const service = async () =>
       ({
         installed: true,
-        manifest: manifestAt('1.0.0'),
+        manifest: manifestWith(),
         running: false,
-        pinnedNewestMigration: 1,
-        databaseAppliedMigration: 2,
+        version: undefined,
       }) as const;
     const report = await check(
       { ownerClaimed: async () => true, service },
@@ -43,8 +42,8 @@ describe('check — the service', () => {
       '2.0.0',
     );
     expect(report.checks.find(({ item }) => item === HostingItem.enum.service)).toMatchObject({
-      status: HostingStatus.enum.fail,
-      remedy: HostingRemedy.enum.update_service,
+      status: HostingStatus.enum.warn,
+      remedy: HostingRemedy.enum.reinstall_service,
     });
   });
 });

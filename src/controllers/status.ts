@@ -8,9 +8,10 @@ import type { DatabaseState, Health } from '../models/database.js';
 const databaseState = async (deps: Pick<Deps, 'health'>): Promise<DatabaseState> =>
   (await deps.health.reachable()) ? 'ok' : 'error';
 
-export const getHealth = async (deps: Pick<Deps, 'health'>): Promise<Health> => ({
+export const getHealth = async (deps: Pick<Deps, 'health'>, version: string): Promise<Health> => ({
   status: 'ok',
   db: await databaseState(deps),
+  version,
 });
 
 export const getStatus = async (deps: Deps, version: string): Promise<StatusOut> =>

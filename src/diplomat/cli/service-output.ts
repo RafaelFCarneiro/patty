@@ -7,12 +7,9 @@ import {
   SERVICE_REINSTALL_STEP,
   ServicePlatform,
   ServiceState,
-  UpdateStep,
   type ServiceManifest,
   type ServiceStatus,
-  type ServiceUpdate,
 } from '../../models/service.js';
-import { SERVICE_UPDATE_COMMAND } from './service-messages.js';
 
 const portsLine = (manifest: ServiceManifest): string =>
   `Main port ${manifest.port} (this computer: ${httpOrigin(LOOPBACK_HOST, manifest.port)}${UI_ROOT_PATH}) · ` +
@@ -25,54 +22,35 @@ export const WINDOWS_EXPERIMENTAL =
 export const SERVICE_OUTPUT = {
   installed: (manifest: ServiceManifest): string =>
     [
-      `The background service is installed and started: ${manifest.unitName}, version ${manifest.version}.`,
+      `The background service is installed and started: ${manifest.unitName}, on npm's latest version. It updates itself.`,
       portsLine(manifest),
       `Point your proxy at port ${manifest.proxyPort}, never at the main port.`,
       ...(manifest.platform === ServicePlatform.enum.task ? [WINDOWS_EXPERIMENTAL] : []),
     ].join('\n'),
-  updated: ({ from, to, step }: ServiceUpdate): string =>
-    step === UpdateStep.enum.restart
-      ? `The background service is already on the latest version (${from}); it was restarted.`
-      : `The background service moved from ${from} to ${to.version} and started again.`,
-  removed: (version: string | null): string =>
-    `The background service${version === null ? '' : ` (${version})`} is stopped and removed. ` +
-    'The database and its key are untouched.',
+  removed: 'The background service is stopped and removed. The database and its key are untouched.',
 };
 
 const FIXES = {
   [ServiceState.enum.not_installed]: `Install it with \`${SERVICE_INSTALL_COMMAND}\`.`,
-  [ServiceState.enum.manifest_unreadable]: `Its manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`,
-  [ServiceState.enum.current]: 'Nothing to fix.',
-  [ServiceState.enum.older_than_database]:
-    `It is older than the database (a newer version migrated it) and stays stopped: run \`${SERVICE_UPDATE_COMMAND}\`.`,
-  [ServiceState.enum.not_running]:
-    `It is installed but not running: run \`${SERVICE_UPDATE_COMMAND}\` to start it again.`,
+  [ServiceState.enum.running]: 'Nothing to fix.',
+  [ServiceState.enum.not_running]: `It is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
 } as const satisfies Record<ServiceState, string>;
 
-export const DATABASE_STANDING = {
-  ahead: 'newer than the service',
-  unknown: 'unknown (not readable from here)',
-  inStep: 'in step',
-} as const;
-
-const databaseStanding = (state: ServiceState, appliedMigration: number | undefined): string => {
-  if (state === ServiceState.enum.older_than_database) return DATABASE_STANDING.ahead;
-  return appliedMigration === undefined ? DATABASE_STANDING.unknown : DATABASE_STANDING.inStep;
-};
+/** Said when the running service did not answer on its proxy port, or is not running. */
+export const VERSION_UNKNOWN = 'unknown';
 
 const yesNo = (value: boolean): string => (value ? 'yes' : 'no');
 
 export const statusLines = ({ observation, state, ownVersion }: ServiceStatus): string[] => {
   if (!observation.installed) return [`Installed: no (this version: ${ownVersion})`, FIXES[state]];
-  if (observation.manifest === null)
-    return [`Installed: yes, manifest unreadable (${observation.reason})`, FIXES[state]];
-  const { manifest, running } = observation;
-  const database = databaseStanding(state, observation.databaseAppliedMigration);
+  const { manifest, running, version } = observation;
   return [
-    `Installed: yes (${manifest.platform}, ${manifest.unitName})`,
+    manifest === null
+      ? `Installed: yes, manifest unreadable (${SERVICE_REINSTALL_STEP})`
+      : `Installed: yes (${manifest.platform}, ${manifest.unitName})`,
     `Running: ${yesNo(running)}`,
-    `Versions: service ${manifest.version} · this ${ownVersion} · database ${database}`,
-    portsLine(manifest),
+    `Versions: service ${version ?? VERSION_UNKNOWN} · this ${ownVersion}`,
+    ...(manifest === null ? [] : [portsLine(manifest)]),
     FIXES[state],
   ];
 };

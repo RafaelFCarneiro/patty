@@ -56,7 +56,7 @@ describe('HTTP sidecar (ADR-013 Decision 7)', () => {
     const port = (sidecar.app.server.address() as AddressInfo).port;
     const res = await fetch(`http://${LOOPBACK_HOST}:${port}/api/health`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: 'ok', db: 'ok' });
+    expect(await res.json()).toMatchObject({ status: 'ok', db: 'ok' });
   });
 
   it('binds loopback-only, not the LAN-reachable wildcard address', async () => {

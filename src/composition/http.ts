@@ -20,7 +20,13 @@ import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
 import { EXIT_FAILURE, type StartupRefusal } from '../models/startup.js';
-import { SERVICE_ENV_VAR, SERVICE_MAIN_PORT_RETRY_MS, serviceMainPortWaitingMessage } from '../models/service.js';
+import {
+  SERVICE_ENV_VAR,
+  SERVICE_MAIN_PORT_RETRY_MS,
+  SERVICE_RESTART_EXIT_CODE,
+  serviceMainPortWaitingMessage,
+} from '../models/service.js';
+import { watchIfService, type ServiceWatch } from './service-watch.js';
 import { sleep } from '../common/time.js';
 export type HttpOptions = {
   logger?: boolean;
@@ -108,27 +114,40 @@ export const startHttpSidecar = async (
 };
 
 /** `closing` is set by the shutdown, so a service still waiting for the main port stops waiting. */
-type Running = { relay: ChangeRelay | null; proxy: FastifyInstance | null; closing: boolean };
+type Running = {
+  relay: ChangeRelay | null;
+  proxy: FastifyInstance | null;
+  watch: ServiceWatch | null;
+  closing: boolean;
+};
+
+/** The exit status of a shutdown asked for by a signal. */
+const EXIT_OK = 0;
 
 /** A repeated signal (or SIGINT followed by SIGTERM) must not double-close/double-exit. Each stage is logged when it
  *  fails and never skips the next: a relay that fails to stop must not leave a listening socket or the change-log
  *  connection open. */
-const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, running: Running): (() => void) => {
+const shutdownOf = (
+  app: FastifyInstance,
+  runtime: Pick<Runtime, 'changeLog'>,
+  running: Running,
+): ((code: number) => void) => {
   let shuttingDown = false;
   const stage = (work: () => Promise<unknown> | undefined): Promise<void> =>
     Promise.resolve()
       .then(work)
       .then(() => undefined)
       .catch((err: unknown) => app.log.error(err));
-  return (): void => {
+  return (code: number): void => {
     if (shuttingDown) return;
     shuttingDown = true;
     running.closing = true;
+    running.watch?.stop();
     void stage(() => running.relay?.stop())
       .then(() => stage(() => running.proxy?.close()))
       .then(() => stage(() => app.close()))
       .then(() => stage(() => runtime.changeLog.close()))
-      .finally(() => process.exit(0));
+      .finally(() => process.exit(code));
   };
 };
 
@@ -193,17 +212,17 @@ const waitForMainPort = (
  */
 export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
-    const { runtime, prepared } = yield* boot(config);
+    const { db, runtime, prepared } = yield* boot(config);
     const app = buildHttpApp(runtime, version, {
       auth: prepared.auth,
       trustProxy: config.TRUST_PROXY,
       hosting: hostingSetupOf(config, { servesProxyListener: true }),
     });
 
-    const running: Running = { relay: null, proxy: null, closing: false };
+    const running: Running = { relay: null, proxy: null, watch: null, closing: false };
     const shutdown = shutdownOf(app, runtime, running);
-    process.on('SIGINT', shutdown);
-    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', () => shutdown(EXIT_OK));
+    process.on('SIGTERM', () => shutdown(EXIT_OK));
 
     // Both listeners serve this runtime, so its caches follow other processes' writes from the start.
     running.relay = await startServingRelay(runtime);
@@ -214,5 +233,6 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
     running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin);
     if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, prepared, config.HOST));
+    running.watch = watchIfService(config, db, () => shutdown(SERVICE_RESTART_EXIT_CODE));
     return ok(undefined);
   });
