@@ -5,6 +5,24 @@ import { SETUP_PATH } from './auth/origin.js';
 import { LOG_PREFIX } from './package.js';
 
 export const PROXY_PORT_ENV_VAR = 'PATTY_PROXY_PORT';
+export const PUBLIC_URL_ENV_VAR = 'PUBLIC_URL';
+
+const MIN_TCP_PORT = 1;
+const MAX_TCP_PORT = 65535;
+/** A port already decoded as a number, such as one read back from a file: never coerced. */
+export const ListenPort = z.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT);
+export const TcpPort = z.coerce.number().pipe(ListenPort);
+
+const HTTP_SCHEME = /^https?:\/\//;
+export const HTTPS_PREFIX = 'https://';
+
+/** The external origin only: it is compared verbatim against the browser's `Origin` header (CSRF) and decides the
+ *  cookie `Secure` flag, so a path, a default port or a trailing slash would make both silently wrong. */
+export const isPublicOrigin = (value: string): boolean =>
+  HTTP_SCHEME.test(value) && URL.canParse(value) && new URL(value).origin === value;
+
+/** What a proxy in front of the proxy listener publishes: an https origin. */
+export const isHttpsPublicOrigin = (value: string): boolean => value.startsWith(HTTPS_PREFIX) && isPublicOrigin(value);
 
 /** The proxy listener's `trustProxy` when `TRUST_PROXY` is unset: a proxy on this machine, such as Tailscale Serve. */
 export const DEFAULT_PROXY_TRUST = 'loopback';

@@ -19,5 +19,10 @@ const REFUSALS = [
   [KeyImportRefusal.enum.keychain_holds_key, (sources) => sources.keychainHoldsKey],
 ] as const satisfies readonly (readonly [KeyImportRefusal, (sources: KeySources) => boolean])[];
 
+/** Permission bits for group and others: a key file must carry none of them. */
+const GROUP_AND_OTHER_BITS = 0o077;
+
+export const isOwnerOnlyMode = (mode: number): boolean => (mode & GROUP_AND_OTHER_BITS) === 0;
+
 export const keyImportRefusal = (sources: KeySources): KeyImportRefusal | null =>
   REFUSALS.find(([, applies]) => applies(sources))?.[0] ?? null;

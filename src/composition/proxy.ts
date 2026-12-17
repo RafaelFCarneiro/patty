@@ -5,8 +5,11 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
 import { httpOrigin, isPortInUse, LOOPBACK_HOST, portInUseReason } from '../common/net.js';
 import { claimedOwnerOf } from '../controllers/auth/owner.js';
+import { mountRoutes } from '../diplomat/http/openapi.js';
+import { healthRoute } from '../diplomat/http/routes/system.js';
 import type { HttpAuth } from '../diplomat/http/context.js';
 import { registerAuthHook } from '../diplomat/http/hooks/auth.js';
+import { registerWriteGuard, type WriteGuard } from '../diplomat/http/hooks/write-guard.js';
 import { registerProtectedResourceMetadataRoutes } from '../diplomat/http/routes/well-known.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { AuthMode } from '../models/auth/mode.js';
@@ -26,8 +29,9 @@ export type ProxyListenerConfig = NonNullable<Config['PROXY_LISTENER']>;
 const NOT_FOUND = 404;
 
 /**
- * The proxy listener's app: MCP and its discovery documents only, read-only, with the listener's own `PUBLIC_URL`
- * and `TRUST_PROXY`. Login, setup, invite, `/ui` and `/api` stay on the main port, for the person's own computer.
+ * The proxy listener's app: MCP and its discovery documents, read-only, and the public health probe, with the
+ * listener's own `PUBLIC_URL` and `TRUST_PROXY`. Login, setup, invite, `/ui` and the rest of `/api` stay on the main
+ * port, for the person's own computer.
  */
 export const buildProxyApp = (
   surface: HttpSurface,
@@ -35,6 +39,7 @@ export const buildProxyApp = (
   auth: RequiredAuth,
   listener: ProxyListenerConfig,
   logger = true,
+  writeGuard?: WriteGuard,
 ): FastifyInstance => {
   const app = Fastify({
     logger: httpLoggerOptions(logger),
@@ -52,12 +57,15 @@ export const buildProxyApp = (
     secureCookie: isSecureOrigin(listener.publicUrl),
   };
   registerAuthHook(app, proxyAuth);
+  registerWriteGuard(app, writeGuard);
   registerProtectedResourceMetadataRoutes(app, listener.publicUrl);
+  // `service status` reads the background service's version here: the main port may be a stdio sidecar's.
+  mountRoutes(app, [healthRoute(surface.publicDeps, version)], surface);
   registerMcpRoute(app, surface, version, {
     publicUrl: listener.publicUrl,
     via: HostingVia.enum.proxy,
     readOnly: openWriteConditions().length > 0,
-    hosting: { authRequired: true, proxy: listener },
+    hosting: { authRequired: true, proxy: listener, servesProxyListener: true },
   });
   return app;
 };
@@ -72,6 +80,7 @@ export const openProxyListener = async (
   auth: HttpAuth,
   config: Pick<Config, 'PROXY_LISTENER'>,
   mainOrigin: string,
+  writeGuard?: WriteGuard,
 ): Promise<Result<FastifyInstance | null, ProxyPortUnavailable>> => {
   const listener = config.PROXY_LISTENER;
   if (listener === undefined || auth.mode !== AuthMode.enum.required) return ok(null);
@@ -79,7 +88,7 @@ export const openProxyListener = async (
     console.error(proxyClosedWithoutOwnerMessage(listener.port, mainOrigin));
     return ok(null);
   }
-  const app = buildProxyApp(surface, version, auth, listener);
+  const app = buildProxyApp(surface, version, auth, listener, true, writeGuard);
   try {
     await app.listen({ port: listener.port, host: LOOPBACK_HOST });
   } catch (e) {

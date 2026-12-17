@@ -58,7 +58,8 @@ describe('demo marker — shell (auth disabled)', () => {
 
   it('serves a demo database’s JSON and stylesheet unchanged', async () => {
     const ctx = await appOf(InstanceKind.enum.demo);
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/health' })).json()).toEqual({ status: 'ok', db: 'ok' });
+    const health = await ctx.app.inject({ method: 'GET', url: '/api/health' });
+    expect(health.json()).toMatchObject({ status: 'ok', db: 'ok' });
     const css = await ctx.app.inject({ method: 'GET', url: '/ui/assets/app.css' });
     expect(css.body).toContain('.demo-banner');
     expect(css.body).not.toContain('<div');

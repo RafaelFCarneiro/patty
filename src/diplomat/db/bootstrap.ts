@@ -19,7 +19,7 @@ import { DEFAULT_MERCHANT_RULES } from './seed/merchant-rules.js';
 
 // Resolve the migrations folder relative to this module (../../../drizzle), so it
 // works under both `tsx src/...` (dev) and `node dist/...` (prod/npx) regardless of cwd.
-const DEFAULT_MIGRATIONS_FOLDER = fileURLToPath(new URL('../../../drizzle', import.meta.url));
+export const DEFAULT_MIGRATIONS_FOLDER = fileURLToPath(new URL('../../../drizzle', import.meta.url));
 
 // ---------------------------------------------------------------------------
 // Seed helpers

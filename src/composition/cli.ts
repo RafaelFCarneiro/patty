@@ -16,6 +16,7 @@ import { createDemoShell } from './demo/shell.js';
 import { createExporter } from './export.js';
 import { createImporter } from './import.js';
 import { createSignInFor } from './sign-in/wiring.js';
+import { serviceDeps } from './service.js';
 
 /**
  * Composition root of the command mode (`setup`, `auth …`, `login`, `logout`): the one place that joins the database,
@@ -89,6 +90,7 @@ const defaultCliIo = (): CliIo => ({
   exporter: createExporter(),
   importer: createImporter(),
   demo: createDemoShell(),
+  service: () => serviceDeps(loadConfig()),
 });
 
 /** The command line, ready to run: the router bound to the real terminal, database, keychain and config files. */

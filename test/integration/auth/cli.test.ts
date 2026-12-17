@@ -29,6 +29,7 @@ import {
 } from './helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
+import { unusedService } from '../../unit/fixtures/service.js';
 
 const createApp = useAuthApp();
 
@@ -69,6 +70,7 @@ const harness = (ctx: AppContext, input: { stdin?: string; terminal?: boolean } 
     exporter: unusedExporter,
     importer: unusedImporter,
     demo: unusedDemo,
+    service: unusedService,
   };
   return { io, out, err, run: (...args) => runAuthCommand(args, io) };
 };

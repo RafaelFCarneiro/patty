@@ -32,6 +32,10 @@ The split is pinned by a unit test (`test/unit/diplomat/mcp/scopes.test.ts`), so
 
 **Whose data a tool sees.** Every tool, resource and prompt acts as the authenticated user: it reads only that user's own rows plus the shared defaults, and writes only that user's rows. Another user's id or name is reported exactly as one that does not exist (`unknown_*`, or `{ deleted: false }` for the idempotent deletes) — never "forbidden" — and the candidate lists in not-found/ambiguous errors name only your own rows and the defaults. The **shared defaults** — the seeded categories, the bundled dashboards — are the same for everyone and **read-only**: `delete_category`, `delete_sub_category`'s targets, `delete_dashboard` and `rename_dashboard` on one answer a `validation` error with one message. Names and idempotency keys are unique **per user**, so two users may each have an account called "Checking", and the same statement imports for each of them. `set_exchange_rate(s)` writes shared market data.
 
+In the [background service](setup.md#run-as-a-background-service) only, a tool call (or a REST write) that arrives
+after a newer PATTY migrated the database gets HTTP `503` with `{ "error": { "code": "restarting", "message": … } }`
+before it runs: the service is moving to the newer version, so retry in a moment.
+
 Error codes added by token authentication (HTTP only, not tool results): `invalid_token` (`401`), `insufficient_scope`
 (`403`, carries the `scope` needed), and `proxy_writes_closed` (`403`, with a `hint`): a write tool called through the
 [proxy listener](auth.md#the-proxy-listener), which is read-only for now whatever the token's scope. The refusal
@@ -701,7 +705,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo }`:
 
 A convenience for tool-only callers (AI agent / chat user). The MCP protocol already exposes version via the `initialize` handshake `serverInfo` and liveness via `ping` — this tool complements those for callers that can only invoke tools.
 
-REST mirror: `GET /api/status` returns the same payload (and, over HTTP with auth `required`, needs a session). `GET /api/health` is the one public probe: liveness plus the database check (`{ status: "ok", db: "ok" | "error" }`).
+REST mirror: `GET /api/status` returns the same payload (and, over HTTP with auth `required`, needs a session). `GET /api/health` is the one public probe: liveness plus the database check and the running version (`{ status: "ok", db: "ok" | "error", version }`), on the main port and on the proxy listener.
 
 ## Untrusted records
 
@@ -732,8 +736,9 @@ No input. Checks how this instance is reached from other devices. Returns
   | `auth` | sign-in is required and the owner login exists | `fail`: `require_auth` (hosting needs sign-in on), or `claim_owner` (create it at `/ui` on the main port; with a proxy listener, then restart in http mode) |
   | `public_url` | through the proxy, the request's host is `PUBLIC_URL`'s (hostnames compared), or the proxy forwarded no host so the request names only the loopback listener | `warn`: `set_public_url`; on this computer `check_through_remote`; with no proxy listener `set_proxy_port` |
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
-  | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP and its discovery documents only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
+  | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP, its discovery documents and the health probe only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
   | `version` | always: the server's version | — |
+  | `service` | the [background service](setup.md#run-as-a-background-service) is running (the message names the version it reports); or none is installed and either no proxy listener is configured or this http process serves it | `warn` with no remedy: started older than its database, it waits with its listeners closed until npm publishes a newer version and then moves to it by itself; `warn`: `reinstall_service` (installed but not running, or its manifest cannot be read, running or not: the message says to run `service remove`, then `service install --public-url <https://…>`), `install_service` (asked from a process that does not serve the proxy listener itself, a stdio session or its sidecar, with a proxy listener configured and no service). Every remedy is the person's to run on this computer (`service install`, `service remove`): no tool does it |
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,
@@ -751,8 +756,9 @@ reach all of it. Example, through the proxy listener:
     { "item": "auth", "status": "ok", "message": "Sign-in is required and the owner login exists." },
     { "item": "public_url", "status": "ok", "message": "This request arrived through PUBLIC_URL (https://patty.tailnet.ts.net)." },
     { "item": "proxy_trust", "status": "ok", "message": "The proxy listener trusts loopback only." },
-    { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP and its discovery documents only." },
+    { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP, its discovery documents and the health probe only." },
     { "item": "version", "status": "ok", "message": "PATTY 1.2.3." },
+    { "item": "service", "status": "ok", "message": "The background service is running PATTY 1.2.3." },
     { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed, deletes_bound_to_preview." }
   ],
   "openWriteConditions": ["dashboards_sandboxed", "deletes_bound_to_preview"]

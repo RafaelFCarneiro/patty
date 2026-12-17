@@ -24,7 +24,7 @@ const maybeStartSidecar = async (config: Config, runtime: Runtime, auth: HttpAut
   return startHttpSidecar(runtime, version, config.PORT, config.HOST, {
     auth,
     trustProxy: config.TRUST_PROXY,
-    hosting: hostingSetupOf(config),
+    hosting: hostingSetupOf(config, { servesProxyListener: false }),
   });
 };
 
@@ -97,7 +97,7 @@ export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
       runtime,
       version,
       stdioAuthFor(config, prepared.stdio, link.origin),
-      hostingSetupOf(config),
+      hostingSetupOf(config, { servesProxyListener: false }),
     );
 
     noteIgnoredProxyListener(config);

@@ -22,6 +22,18 @@ describe('createRuntime defaults', () => {
     expect(depsFor(principal).clock()).toBeInstanceOf(Date);
   });
 
+  it('reports no background service unless an observer is given', async () => {
+    expect(await createRuntime({} as Db, CONFIG).service()).toEqual({ installed: false });
+  });
+
+  it('reports the background service its observer sees', async () => {
+    const observation = { installed: false } as const;
+    const observer = vi.fn(async () => observation);
+    const runtime = createRuntime({} as Db, CONFIG, { service: observer });
+    expect(await runtime.service()).toBe(observation);
+    expect(observer).toHaveBeenCalledOnce();
+  });
+
   it('uses the given clock for every user it builds deps for', () => {
     const fixed = new Date('2026-01-02T03:04:05Z');
     const { depsFor } = createRuntime({} as Db, CONFIG, { clock: () => fixed });

@@ -1,6 +1,6 @@
 # ADR-040: Exposed deployments — what PATTY enforces before it is reachable from another device
 
-**Status:** Accepted · **Date:** 2026-12-15 (accepted with branch 2's decisions; fourth revision 2026-12-14, after the review of #356) · **Deciders:** Rafael ·
+**Status:** Accepted · **Date:** 2026-12-15 (accepted with branch 2's decisions; fourth revision 2026-12-14, after the review of #356; §4 revised 2026-12-17: the service runs on `npx @rfc0/patty@latest` and restarts itself) · **Deciders:** Rafael ·
 Builds on ADR-032 (Docker), ADR-033 (auth; Phase 3 OAuth still open), ADR-036 and ADR-038 (several processes on one
 database), ADR-039. Revises the deliberate "unknown arguments are dropped" choice in `diplomat/mcp/register.ts`.
 ADR-041 (sandboxed dashboards) is a separate decision this one depends on before any remote AI client gets write
@@ -64,29 +64,34 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
      from it. So under CLAUDE.md's rule, this is a `fix` with a `Note:` paragraph, not a breaking change. The
      maintainer confirms this on the squash title.
 4. **A service mode for the person's own computer.**
-   - **`patty service install`** installs a pinned copy of PATTY for the service: the current version, with an
-     absolute path to the current Node, under PATTY's data folder. A service gets neither the person's `PATH` nor,
-     at boot, the network, so it never runs `npx` or `@latest`. It then registers a background service in HTTP mode
-     with the proxy listener: launchd on macOS, a logon Scheduled Task on Windows, a systemd user unit on Linux.
-   - **`patty service update`** moves the pinned copy to the latest version and restarts the service.
-     **`patty service remove`** undoes everything. **`patty service status`** reports on it.
-   - **The service follows the version the stdio clients run.** Stdio clients run `@latest` and migrate the database
-     when they start. An older pinned service would then refuse that database at its next start (the version guard,
-     ADR-034 §7), and remote access would stay down until someone noticed. So a stdio process that finds an installed
-     service older than itself does the following before migrating, holding one lock file in PATTY's data folder. A
-     second stdio process waits for that lock, then finds the service already current:
-     1. stops the service;
-     2. migrates;
-     3. installs its own version as the pinned copy, from its own files, with no network needed;
-     4. starts the service again.
-
-     If that fails, `service status` and `check_hosting` say the service is older than the database, and name
-     `service update` as the fix. A service that finds itself older than the database at start exits with that same
-     message in its log, instead of retrying forever.
+   - **`patty service install`** registers a background service in HTTP mode with the proxy listener: launchd on
+     macOS, a logon Scheduled Task on Windows, a systemd user unit on Linux. The unit runs PATTY the way the AI clients
+     do, `npx -y @rfc0/patty@latest`, with absolute paths to the Node and the `npx` that ran `install`, and that Node's
+     folder on its `PATH`. **`patty service remove`** undoes it, even when the manifest cannot be read.
+     **`patty service status`** says whether it is installed and running, and the version the running service reports
+     about itself. The Windows service is experimental.
+   - **It restarts itself when it falls behind.** The service checks two things, on timers that never keep it alive:
+     every minute, whether a newer PATTY (a stdio client) migrated the database; every 6 hours, starting 10 minutes
+     after it starts and spread by a random jitter, whether npm publishes a newer version. Either one: one log line, a
+     graceful shutdown, and a named restart exit code. The unit restarts it after a failure (launchd
+     `KeepAlive.SuccessfulExit=false`, systemd `Restart=on-failure` with a delay), and `npx` brings the newer version.
+     The database check also runs before every write (a REST request that is not a read, an MCP tool call): ahead,
+     the write gets a 503 and the service hands over at once, so an older service never writes to a newer schema.
+     A service that starts older than its database doesn't exit, since npx would bring the same version back: it
+     keeps both listeners closed and asks npm every 10 minutes, exiting with the restart code once a newer version
+     exists. An unreachable registry changes nothing. An environment switch turns the npm check off for people who
+     update by hand, and it is off by default for the Windows task, which doesn't restart after that exit; the
+     database checks stay on, because they protect the data.
+   - **Why not a pinned copy (revised 2026-12-17).** The first build installed a pinned copy of PATTY for the service,
+     with an update command, and had stdio clients bring an older service along before they migrated. It was replaced
+     because the AI clients already depend on the network and on `@latest` at every start, so the service sharing
+     their trust model adds no exposure, and because the pinning machinery (copies, a lock, following from stdio, an
+     update command) cost more than it protected.
    - **Ports:** the service owns the main port (51737). A stdio sidecar that finds it taken already yields (the HTTP
      sidecar's non-fatal bind, ADR-013 Decision 7). If a sidecar holds the port when the service starts, the service
      opens its proxy listener at once and retries the main port until it's free, so remote MCP isn't down while a
-     stdio client holds 51737.
+     stdio client holds 51737. The proxy listener defaults to 51739 (`--proxy-port`), since the demo uses 51738;
+     `--public-url` is required.
    - **The key:** the service uses the person's keychain, as stdio does. Where no keychain is unlocked at boot
      (headless Linux), `install` refuses to choose silently. It explains the option, `PATTY_DB_KEY_FILE` (a file
      readable only by this OS user), and uses it only if the person agrees.
@@ -96,8 +101,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
    - whether auth is required and an owner exists;
    - `PUBLIC_URL`, and whether this request arrived through it;
    - the proxy trust setting;
-   - that the proxy listener serves MCP only;
-   - the server's version, and whether an installed service is older than the database;
+   - that the proxy listener serves MCP only (and the public health probe);
+   - the server's version, and whether an installed service is running, with the version it reports;
    - whether writes through the proxy listener are refused, and which of §7's conditions are still open.
 
    Over stdio or the main port it reports the configuration only, and says to call it through the remote connection
@@ -144,7 +149,7 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
 - **Plan:** branches, each behind the full gate and `/patty-review`, in this order:
   1. items 3 and 6 (done: #356);
   2. items 1 and 2, with §7's write refusal (done: `feat/proxy-listener`);
-  3. items 4, 5 and 9;
+  3. items 4, 5 and 9 (done: 5 and 9 in #363; 4 in `feat/service-mode`);
   4. item 8.
 
   ADR-041 is one of §7's conditions, built separately.

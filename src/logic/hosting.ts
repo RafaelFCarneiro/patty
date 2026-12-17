@@ -17,11 +17,13 @@ import { AUTH_ENV_VAR } from '../models/auth/mode.js';
 import { UI_ROOT_PATH } from '../models/auth/origin.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../models/proxy-listener.js';
 import { PRODUCT_NAME } from '../models/package.js';
+import { SERVICE_REINSTALL_STEP, SERVICE_WAITING_SENTENCE } from '../models/service.js';
 
 const ASK_REMOTE = 'Ask again through the remote connection to check';
 const ASK_REMOTE_IF_OPEN = `${ASK_REMOTE} that it is open.`;
 
 const NO_OWNER = 'No owner login exists yet';
+const NO_SERVICE = 'No background service is installed';
 const CREATE_OWNER = `Create it on ${PRODUCT_NAME}'s sign-in page on this computer (${UI_ROOT_PATH} on the main port)`;
 
 export const MESSAGES = {
@@ -41,7 +43,8 @@ export const MESSAGES = {
   trustOff:
     "TRUST_PROXY is off, so every request is logged with the proxy's address and the PUBLIC_URL check sees only " +
     "the listener's own host.",
-  surfaceServing: (port: number) => `The proxy listener (port ${port}) serves MCP and its discovery documents only.`,
+  surfaceServing: (port: number) =>
+    `The proxy listener (port ${port}) serves MCP, its discovery documents and the health probe only.`,
   surfaceFromStdio: (port: number) =>
     `The proxy listener is configured on port ${port}, but a stdio process never opens it; a process serving HTTP ` +
     `does. ${ASK_REMOTE_IF_OPEN}`,
@@ -52,6 +55,16 @@ export const MESSAGES = {
   arrivedThrough: (publicUrl: string) => `This request arrived through PUBLIC_URL (${publicUrl}).`,
   arrivedAs: (seen: string, publicUrl: string) =>
     `This request arrived as ${seen}, but PUBLIC_URL is ${publicUrl}. Set PUBLIC_URL to the address the proxy publishes.`,
+  serviceAbsent: `${NO_SERVICE}; none is needed without a proxy listener.`,
+  serviceAbsentWithProxy: `${NO_SERVICE}, so the proxy listener is open only while ${PRODUCT_NAME} runs in http mode some other way.`,
+  serviceAbsentServing: `${NO_SERVICE}; this http process serves the proxy listener.`,
+  serviceRunning: (version: string | undefined) =>
+    `The background service is running${version === undefined ? '' : ` ${PRODUCT_NAME} ${version}`}.`,
+  serviceStopped: `The background service is installed but not running: ${SERVICE_REINSTALL_STEP}.`,
+  serviceUnreadable: `The background service's manifest cannot be read: ${SERVICE_REINSTALL_STEP}.`,
+  serviceWaiting: (version: string | undefined) =>
+    `The background service${version === undefined ? '' : ` (${PRODUCT_NAME} ${version})`} is older than its ` +
+    `database. ${SERVICE_WAITING_SENTENCE}`,
   arrivalUnknown: (seen: string, publicUrl: string) =>
     `The proxy didn't say which address it was reached through (the request names ${seen}), so PUBLIC_URL ` +
     `(${publicUrl}) can't be compared; it stays as configured.`,
@@ -126,6 +139,28 @@ const proxySurfaceCheck = ({ port }: HostingProxy, { connection }: HostingFacts)
     ? ok(HostingItem.enum.proxy_surface, MESSAGES.surfaceServing(port))
     : warn(HostingItem.enum.proxy_surface, SURFACE_UNVERIFIED[connection.via](port), Remedy.enum.check_through_remote);
 
+const absentServiceCheck = ({ setup }: HostingFacts): HostingCheck => {
+  const item = HostingItem.enum.service;
+  if (setup.proxy === undefined) return ok(item, MESSAGES.serviceAbsent);
+  return setup.servesProxyListener === true
+    ? ok(item, MESSAGES.serviceAbsentServing)
+    : warn(item, MESSAGES.serviceAbsentWithProxy, Remedy.enum.install_service);
+};
+
+const serviceCheck = (facts: HostingFacts): HostingCheck => {
+  const observation = facts.service;
+  if (!observation.installed) return absentServiceCheck(facts);
+  if (observation.manifest === null) {
+    return warn(HostingItem.enum.service, MESSAGES.serviceUnreadable, Remedy.enum.reinstall_service);
+  }
+  if (!observation.running) {
+    return warn(HostingItem.enum.service, MESSAGES.serviceStopped, Remedy.enum.reinstall_service);
+  }
+  return observation.waiting
+    ? result(HostingItem.enum.service, HostingStatus.enum.warn, MESSAGES.serviceWaiting(observation.version))
+    : ok(HostingItem.enum.service, MESSAGES.serviceRunning(observation.version));
+};
+
 export const openWriteConditions = (): WriteCondition[] =>
   WriteCondition.options.filter((condition) => !WRITE_CONDITIONS_MET[condition]);
 
@@ -155,6 +190,7 @@ export const assess = (facts: HostingFacts): HostingReport => {
       authCheck(facts),
       ...proxyChecks(facts),
       ok(HostingItem.enum.version, `${PRODUCT_NAME} ${facts.version}.`),
+      serviceCheck(facts),
       proxyWritesCheck(open),
     ],
     openWriteConditions: open,

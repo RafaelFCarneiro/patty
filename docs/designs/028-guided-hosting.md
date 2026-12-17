@@ -1,9 +1,9 @@
 # Feature Design 028: Guided hosting
 
 **Type:** Feature design · **Design status:** Proposed · **Implementation status:** Not started ·
-**Date:** 2026-12-14 (third revision, after the builder's review) · Builds on ADR-040 (exposed deployments) and
-Feature Design 026 (the marketplace), whose "skills are pointers" rule and "every plugin has an MCP server" check it
-amends.
+**Date:** 2026-12-16 (fourth revision: Tailscale's official skill as a companion; the 3a live check) · Builds on
+ADR-040 (exposed deployments) and Feature Design 026 (the marketplace), whose "skills are pointers" rule and "every
+plugin has an MCP server" check it amends.
 
 ## Context
 
@@ -43,9 +43,13 @@ just to read the guide would be confusing.
      1. The owner exists. On this computer it usually does already, from the stdio first run (027). If not, the
         browser first login comes first.
      2. Install Tailscale with its own installer; the person signs in. Turn on HTTPS certificates in the tailnet,
-        after rule 4.1's warning about public certificate logs.
-     3. `patty service install` (ADR-040 §4), with `PATTY_PROXY_PORT`, `PUBLIC_URL` set to the machine's Tailscale
-        address, and `TRUST_PROXY=loopback`. The proxy listener opens because the owner exists (ADR-040 §2).
+        after rule 4.1's warning about public certificate logs. Tailscale's own skill helps here when it is available
+        (Decision 5).
+     3. `patty service install --public-url <the machine's Tailscale address>` (ADR-040 §4). The proxy port defaults
+        to 51739 (`--proxy-port`), and `TRUST_PROXY` stays the proxy listener's `loopback` default. It stops and
+        explains when the owner is missing, and on Linux asks about lingering and the key file (`--linger`,
+        `--no-linger`, `--key-file`): the skill relays those questions, never answers them. The proxy listener opens
+        because the owner exists (ADR-040 §2).
      4. `tailscale serve` to the proxy port, never to the main port.
      5. One access rule: the AI client's device reaches only this computer, on port 443.
      6. A read-only token for the AI client, created in `/ui` on this computer (main port).
@@ -80,26 +84,40 @@ just to read the guide would be confusing.
       - provider access only for the steps that need it;
       - the AI client's device limited by the network rule to PATTY's one port;
       - a read-only PATTY token for any AI client, created by the person in `/ui` on the main port. The proxy listener
-        refuses writes anyway until ADR-040 §7's conditions hold (sandboxed dashboards, deletes bound to a preview, records
-        marked untrusted), and it never accepts a scripted dashboard (ADR-041 §6). After that, write access is
-        offered only when the person asks for it.
+        refuses writes anyway until ADR-040 §7's conditions hold (sandboxed dashboards, deletes bound to a preview,
+        records marked untrusted; the last one is met since #363), and it never accepts a scripted dashboard
+        (ADR-041 §6). After that, write access is offered only when the person asks for it.
    5. **Never offered:** a setup on the open internet (Tailscale Funnel, a public IP, a public URL), until ADR-033
       Phase 3 and a second login factor exist. If asked, the guide says why not.
    6. **The end:**
       - connect the client to the new address;
       - run `check_hosting` through that remote connection (over stdio it reports the configuration only) and
-        explain each item;
+        explain each item. Through Tailscale Serve, `public_url` reads "This request arrived through PUBLIC_URL";
+        any other wording there is a step to look at;
       - leave a "what you have now" summary: the address, which devices reach it, the token's expiry, how to revoke
         it, and how to remove everything.
-5. **Provider MCPs: official only.**
+5. **Provider tools: official only, and PATTY's rules come first.**
    - On GCP, the skill suggests Google's official Compute Engine MCP server, a remote server with OAuth and IAM,
      whenever the person's client can add one. Every call that creates or changes something is still approved one
      step at a time.
    - For Tailscale there is no official general-purpose MCP. Community servers would hold a key that controls the
-     person's network, so the guide doesn't suggest them. The person does the few Tailscale steps in Tailscale's own
-     app and console, guided by the skill.
+     person's network, so the guide doesn't suggest them.
+   - **Tailscale's official skill is a companion, never a dependency.** Tailscale publishes an agent skill
+     (`tailscale/tailscale-skill`, a public alpha, not officially supported) covering installing and signing in, the
+     CLI, grants, Serve, Funnel and connectivity diagnostics. When it is available to the person's agent, the hosting
+     skills use it for the general Tailscale steps: installing and signing in, turning on HTTPS certificates, writing
+     the access rule in the current grants syntax, and finding out why a device can't connect. When it isn't, the
+     hosting skill's own short instructions cover those steps, and the person does them in Tailscale's app and
+     console. The hosting skill never asks the person to install it.
+   - **PATTY's steps and rules stay in PATTY's skill,** whatever a provider's skill says: Serve to the proxy port,
+     never the main port; the access rule limiting the AI client's device to port 443; the read-only token; the
+     `check_hosting` ending; and never Funnel or anything else on the open internet (rule 4.5). The hosting skill
+     states that its rules take precedence.
+   - **Not bundled.** The marketplace doesn't copy or vendor a provider's skill. Keeping an alpha copy in step with
+     a product that changes often is not ours to do.
 6. **Checks in the marketplace's CI:** each hosting skill has the rules' six sections, in order, names `check_hosting`
-   as its last step, and contains no secret-looking values.
+   as its last step, contains no secret-looking values, and states that its rules take precedence over a provider's
+   skill.
 
 ## Out of scope
 
@@ -111,8 +129,11 @@ just to read the guide would be confusing.
 1. **ADR-040**, branches 1–3 (strict arguments and the proxy rule; the proxy listener and its owner rule; service
    mode and `check_hosting`).
 2. **Rafael's pilot:** his computer + Tailscale, by hand, following `patty-host-here`'s draft. It sets the wording
-   and finds the missing steps. It also confirms two things on real browsers and clients: local `/ui` sign-in still
-   works with the service running, and the Muse device reaches only the proxy port.
+   and finds the missing steps. It also confirms on real browsers and clients that local `/ui` sign-in still works
+   with the service running. Already shown by the live check on branch 3a (#363), with Muse on its own tailnet
+   device: the proxy serves MCP only, its tool list is read-only, writes are refused, and Tailscale Serve forwards
+   the host `check_hosting` compares. Still to try: the access rule limiting the Muse device to port 443, and
+   Tailscale's skill as the companion for the Tailscale steps.
 3. **The marketplace:** the `patty-hosting` plugin with both skills, the "both MCP files or neither" rule, the
    per-plugin skill checks and the CLAUDE.md change.
 4. **The GCP target**, tried end to end on a fresh Google account.

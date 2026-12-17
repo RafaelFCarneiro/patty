@@ -10,14 +10,14 @@ import { READ_SCOPE } from '../../../models/auth/scope.js';
 
 const SYSTEM_TAG = 'System';
 
-const healthRoute = (publicDeps: HttpContext['publicDeps']): RouteDefinition => ({
+export const healthRoute = (publicDeps: HttpContext['publicDeps'], version: string): RouteDefinition => ({
   method: 'get',
   scope: READ_SCOPE,
   path: HEALTH_PATH,
   tags: [SYSTEM_TAG],
   summary: 'Liveness and database probe — the only unauthenticated /api route (ADR-033 §6)',
   responses: { 200: okResponse('OK', HealthOut) },
-  handler: async () => getHealth(publicDeps),
+  handler: async () => getHealth(publicDeps, version),
 });
 
 const statusRoute = (version: string): RouteDefinition => ({
@@ -42,7 +42,7 @@ const hostingRoute = (ctx: HttpContext): RouteDefinition => ({
 
 /** The one module that needs the context: health is public (no principal), status reports the version. */
 export const systemRoutes = (ctx: HttpContext): RouteDefinition[] => [
-  healthRoute(ctx.publicDeps),
+  healthRoute(ctx.publicDeps, ctx.version),
   statusRoute(ctx.version),
   hostingRoute(ctx),
 ];

@@ -16,15 +16,15 @@ const depsWith = (
 
 describe('getHealth — the one public probe', () => {
   it('reports db ok when the database answers', async () => {
-    expect(await getHealth(depsWith(true))).toEqual({ status: 'ok', db: 'ok' });
+    expect(await getHealth(depsWith(true), '2.0.0')).toEqual({ status: 'ok', db: 'ok', version: '2.0.0' });
   });
 
   it('stays alive but reports db error when the database is unreachable', async () => {
-    expect(await getHealth(depsWith(false))).toEqual({ status: 'ok', db: 'error' });
+    expect(await getHealth(depsWith(false), '2.0.0')).toEqual({ status: 'ok', db: 'error', version: '2.0.0' });
   });
 
-  it('exposes nothing but liveness and the database state', async () => {
-    expect(Object.keys(await getHealth(depsWith(true))).sort()).toEqual(['db', 'status']);
+  it('exposes nothing but liveness, the database state and the version', async () => {
+    expect(Object.keys(await getHealth(depsWith(true), '2.0.0')).sort()).toEqual(['db', 'status', 'version']);
   });
 });
 

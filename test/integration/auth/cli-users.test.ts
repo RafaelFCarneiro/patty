@@ -25,6 +25,7 @@ import {
 } from './user-helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
+import { unusedService } from '../../unit/fixtures/service.js';
 
 const createApp = useAuthApp();
 
@@ -61,6 +62,7 @@ const harness = (ctx: AppContext, inviteOrigin: string | null = LOOPBACK_ORIGIN)
     exporter: unusedExporter,
     importer: unusedImporter,
     demo: unusedDemo,
+    service: unusedService,
   };
   return { out, err, io, run: (...args) => runUsersCommand(args, io) };
 };

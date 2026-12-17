@@ -48,6 +48,7 @@ import { TAG_ENTITY_TAG } from '../models/tag.js';
 import { TRANSACTION_ENTITY_TAG } from '../models/transaction.js';
 import { TRANSACTION_TAG_ENTITY_TAG } from '../models/transaction-tag.js';
 import type { ChangeEvent } from '../models/tenancy.js';
+import type { ServiceObservation } from '../models/service.js';
 
 export type Runtime = Tenancy & {
   publicDeps: Pick<Deps, 'health'>;
@@ -84,7 +85,11 @@ const applierRegistryFor = (userId: string): ApplierRegistry => ({
 export type RuntimeOptions = {
   onChangeError?: (cause: unknown) => void;
   clock?: () => Date;
+  /** This computer's background service; a runtime built without one reports none installed. */
+  service?: () => Promise<ServiceObservation>;
 };
+
+const NO_SERVICE = (): Promise<ServiceObservation> => Promise.resolve({ installed: false });
 
 const reposFor = (db: Db, userId: string) => ({
   accounts: accountsRepo(db, userId),
@@ -167,6 +172,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     instanceKind: instance.kind,
     instanceLocale: instance.locale,
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
+    service: options.service ?? NO_SERVICE,
     depsFor,
     ...runnersOn(createEngineContext(db, onChangeError), changeBus),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),

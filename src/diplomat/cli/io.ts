@@ -1,7 +1,15 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import type { Result, ResultAsync } from 'neverthrow';
 import type { ZodType } from 'zod';
-import type { AuthDeps, ClientConfigs, RunEffects, SignInInterpreter, StepUpSecrets } from '../../controllers/deps.js';
+import type {
+  AuthDeps,
+  ClientConfigs,
+  RunEffects,
+  ServiceDeps,
+  SignInInterpreter,
+  StepUpSecrets,
+} from '../../controllers/deps.js';
+import type { ServiceError } from '../../models/service.js';
 import type { UserEntity } from '../../models/auth/owner.js';
 import { reasonOf } from '../../models/error.js';
 import type { ExportedRowCounts, StagedCopy } from '../../models/export.js';
@@ -13,8 +21,9 @@ import { CLI_MESSAGES } from './messages.js';
 import { isPromptEnded, PROMPT_MESSAGES, type PromptFailure } from './prompt.js';
 import { PROMPT_ABORTED_MESSAGE, PromptEnd, type Terminal } from './terminal.js';
 
-export const EXIT_OK = 0;
-export const EXIT_FAILURE = 1;
+import { EXIT_FAILURE, EXIT_OK } from '../../models/startup.js';
+
+export { EXIT_FAILURE, EXIT_OK };
 /** The conventional status of a process stopped by Ctrl-C (128 + SIGINT). */
 export const EXIT_INTERRUPTED = 130;
 
@@ -103,6 +112,8 @@ export type CliIo = {
   exporter: Exporter;
   importer: Importer;
   demo: DemoShell;
+  /** The background service's ports on this OS, or why this system has none. */
+  service: () => Result<ServiceDeps, ServiceError>;
 };
 
 /** Runs `work` on the opened shell and closes it. When the database is newer than this build, says so on stderr

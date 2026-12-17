@@ -3,15 +3,12 @@ import type { Result } from 'neverthrow';
 import { isPortInUse, portInUseMessage } from './common/net.js';
 import { loadHttpModule } from './composition/lazy-modules.js';
 import { loadConfig, McpTransport } from './config.js';
-import { startupRefusalMessage, type StartupRefusal } from './models/startup.js';
+import { EXIT_FAILURE, startupRefusalMessage, type StartupRefusal } from './models/startup.js';
 
 // Each flow is a composition module, loaded only when it runs: the CLI never pays for a server, a stdio start never
 // loads Fastify (the stdio module loads it itself only when the sidecar is on), and an HTTP start never loads the CLI.
 const loadCliModule = () => import('./composition/cli.js');
 const loadStdioModule = () => import('./composition/stdio.js');
-
-/** The exit status of a process that could not start. */
-const EXIT_FAILURE = 1;
 
 const refuseIfNotStarted = (started: Result<void, StartupRefusal>): void => {
   if (started.isOk()) return;

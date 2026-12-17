@@ -2,6 +2,8 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildProxyApp, openProxyListener, type ProxyListenerConfig } from '../../../src/composition/proxy.js';
+import { HEALTH_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { reportedVersion } from '../../../src/diplomat/service/health.js';
 import { registerAuthHook } from '../../../src/diplomat/http/hooks/auth.js';
 import { registerMcpRoute } from '../../../src/diplomat/mcp/route.js';
 import { MESSAGES } from '../../../src/logic/hosting.js';
@@ -10,6 +12,7 @@ import { MCP_PRM_PATH, PRM_WELL_KNOWN_PATH } from '../../../src/models/auth/bear
 import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { PROXY_PORT_ENV_VAR, ProxyPortUnavailableCode } from '../../../src/models/proxy-listener.js';
+import { SERVICE_RESTARTING_CODE, SERVICE_RESTARTING_STATUS } from '../../../src/models/service.js';
 import type { AppContext } from '../app-builder.js';
 import {
   bearer,
@@ -103,6 +106,14 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     expect(((await res.json()) as { resource: string }).resource).toBe(`${PUBLIC_URL}/mcp`);
   });
 
+  it('answers its health without a credential, naming the version it runs', async () => {
+    const { ctx, base } = await ownerWithToken();
+    const res = await fetch(`${base}${HEALTH_PATH}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ version: ctx.version });
+    expect(await reportedVersion(`${base}${HEALTH_PATH}`)).toBe(ctx.version);
+  });
+
   it('challenges a call with no credential, pointing at PUBLIC_URL', async () => {
     const { base } = await ownerWithToken();
     const res = await fetch(`${base}/mcp`, {
@@ -177,6 +188,22 @@ describe('the proxy listener is read-only while its write conditions are open', 
     });
     expect(res.statusCode).toBe(201);
     expect(await accountNames(ctx, token)).toEqual(['Checking']);
+  });
+});
+
+describe('the proxy listener in the background service', () => {
+  it('refuses a tool call with 503 when the guard says so, leaving the handshake alone', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const { token } = await mintToken(ctx, cookie);
+    const app = buildProxyApp(ctx.runtime, ctx.version, requiredAuthOf(ctx), LISTENER, false, async () => true);
+    opened.push(app);
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    expect((await postMcp(base, token, INITIALIZE_REQUEST)).status).toBe(200);
+    const refused = await postMcp(base, token, toolCall('list_accounts'));
+    expect(refused.status).toBe(SERVICE_RESTARTING_STATUS);
+    expect(refused.text).toContain(SERVICE_RESTARTING_CODE);
   });
 });
 

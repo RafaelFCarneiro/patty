@@ -10,5 +10,5 @@ export const StatusOut = z.object({
 });
 export type StatusOut = z.infer<typeof StatusOut>;
 
-export const HealthOut = z.object({ status: z.literal('ok'), db: z.enum(['ok', 'error']) });
+export const HealthOut = z.object({ status: z.literal('ok'), db: z.enum(['ok', 'error']), version: z.string() });
 export type HealthOut = z.infer<typeof HealthOut>;

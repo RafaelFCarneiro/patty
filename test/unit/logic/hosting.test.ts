@@ -8,17 +8,22 @@ import {
   HostingRemedy,
   HostingStatus,
   HostingVia,
+  LOCAL_CONNECTION,
+  MAIN_CONNECTION,
   WriteCondition,
 } from '../../../src/models/hosting.js';
+import { SERVICE_REINSTALL_STEP } from '../../../src/models/service.js';
+import { manifestWith, NO_SERVICE } from '../fixtures/service.js';
 
 const PUBLIC_URL = 'https://patty.tailnet.ts.net';
 const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as boolean | string };
 
 const facts = (overrides: Partial<HostingFacts> = {}): HostingFacts => ({
-  setup: { authRequired: true, proxy: PROXY },
+  setup: { authRequired: true, proxy: PROXY, servesProxyListener: true },
   connection: { via: HostingVia.enum.proxy, requestHost: new URL(PUBLIC_URL).host },
   ownerClaimed: true,
   version: '1.2.3',
+  service: NO_SERVICE,
   ...overrides,
 });
 
@@ -251,5 +256,89 @@ describe('assess', () => {
 describe('openWriteConditions', () => {
   it('counts records as marked untrusted', () => {
     expect(openWriteConditions()).not.toContain(WriteCondition.enum.records_marked_untrusted);
+  });
+});
+
+describe('the service item', () => {
+  const observed = (running: boolean, version: string | undefined = undefined, waiting = false) =>
+    ({ installed: true, manifest: manifestWith(), running, version, waiting }) as const;
+  const serviceOf = (overrides: Partial<HostingFacts>) => itemOf(assess(facts(overrides)), HostingItem.enum.service);
+
+  it('is ok with no service and no proxy listener', () => {
+    expect(serviceOf({ setup: { authRequired: true } })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceAbsent,
+    });
+  });
+
+  it('is ok with no service when this http process serves the proxy listener', () => {
+    expect(serviceOf({})).toMatchObject({ status: HostingStatus.enum.ok, message: MESSAGES.serviceAbsentServing });
+    expect(serviceOf({ connection: MAIN_CONNECTION }).status).toBe(HostingStatus.enum.ok);
+  });
+
+  it('warns through a stdio sidecar with a proxy listener and no service: the sidecar never opens it', () => {
+    const sidecar = { authRequired: true, proxy: PROXY, servesProxyListener: false };
+    expect(serviceOf({ setup: sidecar, connection: MAIN_CONNECTION })).toMatchObject({
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceAbsentWithProxy,
+      remedy: HostingRemedy.enum.install_service,
+    });
+  });
+
+  it('warns from stdio with a proxy listener and no service, which nothing then serves', () => {
+    const stdio = { authRequired: true, proxy: PROXY, servesProxyListener: false };
+    expect(serviceOf({ setup: stdio, connection: LOCAL_CONNECTION })).toMatchObject({
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceAbsentWithProxy,
+      remedy: HostingRemedy.enum.install_service,
+    });
+  });
+
+  it('is ok when running, naming the version it reports', () => {
+    expect(serviceOf({ service: observed(true, '2.1.0') })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceRunning('2.1.0'),
+    });
+    expect(MESSAGES.serviceRunning('2.1.0')).toContain('2.1.0');
+    expect(MESSAGES.serviceRunning('2.1.0')).not.toContain('updates itself');
+  });
+
+  it('is ok when running even if it did not say its version', () => {
+    expect(serviceOf({ service: observed(true) })).toMatchObject({
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceRunning(undefined),
+    });
+  });
+
+  it('warns when installed but not running, with removing and installing again as the fix', () => {
+    const check = serviceOf({ service: observed(false) });
+    expect(check).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceStopped,
+      remedy: HostingRemedy.enum.reinstall_service,
+    });
+    expect(check.message).toContain(SERVICE_REINSTALL_STEP);
+  });
+
+  it('warns with nothing to do while it waits for a newer version, naming its own', () => {
+    expect(serviceOf({ service: observed(true, '2.0.0', true) })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceWaiting('2.0.0'),
+    });
+    expect(MESSAGES.serviceWaiting('2.0.0')).toContain('2.0.0');
+  });
+
+  it.each([true, false])('warns of a manifest that cannot be read, running: %s, with the repair', (running) => {
+    const unreadable = { installed: true, manifest: null, running, version: undefined, waiting: false } as const;
+    expect(serviceOf({ service: unreadable })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceUnreadable,
+      remedy: HostingRemedy.enum.reinstall_service,
+    });
   });
 });

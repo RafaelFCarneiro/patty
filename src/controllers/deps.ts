@@ -14,6 +14,16 @@ import type {
 } from '../models/client-config.js';
 import type { KeychainFailure } from '../models/auth/sign-in.js';
 import type { Locale } from '../models/locale.js';
+import type {
+  ServiceManifest,
+  ServiceObservation,
+  ServicePlatform,
+  ServiceRuntimeState,
+  ServiceUpdateCheck,
+  ManifestRead,
+  ServiceUnitFile,
+  UnitPlaces,
+} from '../models/service.js';
 import type { AccountsRepo } from '../diplomat/db/repos/accounts.js';
 import type { AssetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
 import type { AssetsRepo } from '../diplomat/db/repos/assets.js';
@@ -204,6 +214,8 @@ export type Tenancy = {
   instanceLocale: () => Promise<Locale>;
   /** Whether the owner login exists — instance-wide, like the kind, so no principal is needed to ask. */
   ownerClaimed: () => Promise<boolean>;
+  /** What this computer's background service looks like, beside the database it serves. */
+  service: () => Promise<ServiceObservation>;
   depsFor: (principal: Principal) => Deps;
   runEffectsFor: (principal: Principal) => RunEffects;
   runEffectsSequenceFor: (principal: Principal) => RunEffectsSequence;
@@ -216,3 +228,53 @@ export const scopedFor = (tenancy: Tenancy, principal: Principal): Scoped => ({
   runEffectsSequence: tenancy.runEffectsSequenceFor(principal),
   resetLocale: () => tenancy.resetLocaleFor(principal),
 });
+
+/** The OS side of the background service: one adapter per platform, so no flow names a tool like
+ *  launchctl, systemctl or schtasks. `install` writes and registers the unit without starting it. */
+export type ServiceHost = {
+  platform: ServicePlatform;
+  install: (unit: ServiceUnitFile) => Promise<Result<void, string>>;
+  start: () => Promise<Result<void, string>>;
+  stop: () => Promise<Result<void, string>>;
+  /** Unregisters the unit and deletes its file, found by its path alone (a manifest may be unreadable). */
+  remove: (unitPath: string) => Promise<Result<void, string>>;
+  status: () => Promise<ServiceRuntimeState>;
+  /** systemd only: keep the person's units running while they are logged out. */
+  enableLinger: () => Promise<Result<void, string>>;
+};
+
+/** The service's files under PATTY's data folder: its manifest, its log and the places its unit belongs. */
+export type ServiceStore = {
+  /** Never throws: a manifest that cannot be read or decoded is `unreadable`. */
+  readManifest: () => Promise<ManifestRead>;
+  writeManifest: (manifest: ServiceManifest) => Promise<void>;
+  removeManifest: () => Promise<void>;
+  /** The version a service that started older than its database left while it waits; undefined when none waits. */
+  readWaiting: () => Promise<string | undefined>;
+  writeWaiting: (version: string) => Promise<void>;
+  removeWaiting: () => Promise<void>;
+  places: UnitPlaces;
+  logFile: string;
+};
+
+/** What the service flows read from this install, beside the two ports. */
+export type ServiceDeps = {
+  host: ServiceHost;
+  store: ServiceStore;
+  version: string;
+  /** This Node, which the unit runs, and the npx that came with it: null when none sits beside it. */
+  nodePath: string;
+  npxCli: string | null;
+  /** The person's choice from the environment; unset, the platform decides. */
+  updateCheck: ServiceUpdateCheck | undefined;
+  port: number;
+  dbPath: string;
+  /** Read with the key file the install names, when it names one: the service will open the database with it. */
+  ownerClaimed: (keyFile: string | undefined) => Promise<boolean>;
+  /** Whether the service, which starts without this process's environment, would find the key in the keychain. */
+  keychainHoldsKey: () => Promise<boolean>;
+  /** Opens the database with the key in this file; the error says why it did not, never carries the key. */
+  proveKeyFile: (path: string) => Promise<Result<void, string>>;
+  /** The version the running service reports on its own loopback port; undefined when it does not answer. */
+  runningVersion: (manifest: ServiceManifest) => Promise<string | undefined>;
+};

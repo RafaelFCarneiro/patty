@@ -18,6 +18,7 @@ import { AUTH_MESSAGES } from '../../../../../src/models/auth/message.js';
 import type { UserEntity } from '../../../../../src/models/auth/owner.js';
 import { PRIVATE_FILE_MODE } from '../../../../../src/models/export.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
+import { unusedService } from '../../../fixtures/service.js';
 import { unusedImporter } from '../../../fixtures/exporter.js';
 import { adminFixture, unclaimedFixture, userFixture } from '../../../fixtures/users.js';
 
@@ -87,6 +88,7 @@ const rig = (options: { terminal: Terminal | null; users?: UserEntity[] }) => {
     },
     importer: unusedImporter,
     demo: unusedDemo,
+    service: unusedService,
   };
   return { io, verifyPassword };
 };
