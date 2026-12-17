@@ -64,5 +64,9 @@ export const serviceFollowFailedMessage = (reason: string): string =>
 export const keyFileSharedReason = (path: string): string =>
   `${path} is readable by other users: make it readable only by you (chmod 600)`;
 
+/** Why a key file was refused before it was tried: the service's own files are deleted on update and remove. */
+export const keyFileInServiceReason = (directory: string): string =>
+  `${directory} is inside PATTY's service folder, which update and remove delete; keep the key file elsewhere`;
+
 export const serviceLockTimeoutMessage = (lockPath: string): string =>
   `${LOG_PREFIX} another process is updating the background service (lock ${lockPath}).`;

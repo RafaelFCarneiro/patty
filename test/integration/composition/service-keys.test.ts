@@ -1,16 +1,17 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { closeDatabase, openDatabase } from '../../../src/diplomat/db/driver.js';
 import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
-import { keyFileSharedReason } from '../../../src/diplomat/cli/service-messages.js';
+import { keyFileInServiceReason, keyFileSharedReason } from '../../../src/diplomat/cli/service-messages.js';
 import { manifestAt } from '../../unit/fixtures/service.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 const KEY = 'b'.repeat(64);
 const OTHER_KEY = 'c'.repeat(64);
+const WRONG_KEY_REASON = /^Failed query/;
 
 const keychain = vi.hoisted(() => ({ stored: null as string | null, writes: 0 }));
 vi.mock('@napi-rs/keyring', () => ({
@@ -86,12 +87,29 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
   });
 
   it.each([
-    ['beside the database', () => join(dir, 'data', 'patty.key'), KEY, 0o600],
-    ['among the service’s pinned copies', () => join(dir, 'data', 'service', 'versions', '2.0.0', 'k'), KEY, 0o600],
-  ])('refuse a key file %s, which prune or remove could delete', async (_where, pathOf, key, mode) => {
-    const keyFile = keyFileAt(pathOf(), key, mode);
+    ['beside the database', () => join(dir, 'data', 'patty.key'), 0o600],
+    ['beside the database, before its mode is checked', () => join(dir, 'data', 'patty.key'), 0o644],
+    ['among the service’s pinned copies', () => join(dir, 'data', 'service', 'versions', '2.0.0', 'k'), 0o600],
+  ])('refuse a key file %s', async (_where, pathOf, mode) => {
+    const keyFile = keyFileAt(pathOf(), KEY, mode);
     expect((await serviceDeps(config)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
-      CLI_MESSAGES.keyBesideData(join(keyFile, '..')),
+      CLI_MESSAGES.keyBesideData(dirname(keyFile)),
+    );
+  });
+
+  it('refuse a key file reached through a link into the database’s folder', async () => {
+    symlinkSync(join(dir, 'data'), join(dir, 'linked'));
+    const keyFile = keyFileAt(join(dir, 'linked', 'patty.key'), KEY);
+    expect((await serviceDeps(config)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
+      CLI_MESSAGES.keyBesideData(dirname(keyFile)),
+    );
+  });
+
+  it('refuse a key file in a service folder kept apart from the database, which update and remove delete', async () => {
+    const apart = { ...config, SERVICE_DIRECTORY: join(dir, 'service') };
+    const keyFile = keyFileAt(join(dir, 'service', 'patty.key'), KEY);
+    expect((await serviceDeps(apart)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
+      keyFileInServiceReason(dirname(keyFile)),
     );
   });
 
@@ -100,6 +118,6 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
     const shared = keyFileAt(join(dir, 'keys', 'shared.key'), KEY, 0o644);
     expect((await deps.proveKeyFile(shared))._unsafeUnwrapErr()).toBe(keyFileSharedReason(shared));
     const wrong = keyFileAt(join(dir, 'keys', 'wrong.key'), OTHER_KEY);
-    expect((await deps.proveKeyFile(wrong)).isErr()).toBe(true);
+    expect((await deps.proveKeyFile(wrong))._unsafeUnwrapErr()).toMatch(WRONG_KEY_REASON);
   });
 });

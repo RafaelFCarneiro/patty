@@ -131,6 +131,9 @@ export const installRefusal = (facts: InstallFacts, request: ServiceInstallReque
   if (facts.platform === ServicePlatform.enum.systemd && request.linger === undefined) {
     return serviceErrors.lingerChoiceNeeded();
   }
-  // Without a key the service can use, whether an owner exists cannot be read: the key choice comes first.
-  return keyChoiceError(facts, request) ?? (facts.ownerClaimed ? null : serviceErrors.ownerMissing());
+  return keyChoiceError(facts, request);
 };
+
+/** Read only with a key the service can use, so after `installRefusal` and the key file's proof. */
+export const ownerRefusal = (ownerClaimed: boolean): ServiceError | null =>
+  ownerClaimed ? null : serviceErrors.ownerMissing();

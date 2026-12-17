@@ -9,8 +9,12 @@ export type LocalHostingVia = Exclude<HostingVia, typeof HostingVia.enum.proxy>;
 export type HostingProxy = { port: number; publicUrl?: string; trustProxy: boolean | string };
 
 /** What the configuration says about reaching this instance from elsewhere, independent of any request. */
-/** `servesProxyListener`: this process opens the proxy listener itself (http mode); a stdio sidecar never does. */
-export type HostingSetup = { authRequired: boolean; proxy?: HostingProxy; servesProxyListener?: boolean };
+export type HostingSetup = {
+  authRequired: boolean;
+  proxy?: HostingProxy;
+  /** This process opens the proxy listener itself (http mode); a stdio session or its sidecar never does. */
+  servesProxyListener?: boolean;
+};
 
 /** `requestHost`: the Host a proxied request names (`host[:port]`), as the proxy forwarded it. */
 export type HostingConnection = { via: HostingVia; requestHost?: string };

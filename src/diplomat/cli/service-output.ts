@@ -49,9 +49,15 @@ const FIXES = {
     `It is installed but not running: run \`${SERVICE_UPDATE_COMMAND}\` to start it again.`,
 } as const satisfies Record<ServiceState, string>;
 
+export const DATABASE_STANDING = {
+  ahead: 'newer than the service',
+  unknown: 'unknown (not readable from here)',
+  inStep: 'in step',
+} as const;
+
 const databaseStanding = (state: ServiceState, appliedMigration: number | undefined): string => {
-  if (state === ServiceState.enum.older_than_database) return 'newer than the service';
-  return appliedMigration === undefined ? 'unknown (not readable from here)' : 'in step';
+  if (state === ServiceState.enum.older_than_database) return DATABASE_STANDING.ahead;
+  return appliedMigration === undefined ? DATABASE_STANDING.unknown : DATABASE_STANDING.inStep;
 };
 
 const yesNo = (value: boolean): string => (value ? 'yes' : 'no');

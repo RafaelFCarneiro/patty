@@ -87,7 +87,6 @@ export type ServiceInstallRequest = z.infer<typeof ServiceInstallRequestSchema>;
 /** What `install` decides from before touching anything. */
 export type InstallFacts = {
   platform: ServicePlatform;
-  ownerClaimed: boolean;
   manifest: ManifestRead;
   /** The main port the service will own: the proxy listener needs another. */
   mainPort: number;

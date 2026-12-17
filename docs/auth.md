@@ -122,7 +122,8 @@ person's, and `install` never makes them silently; it stops, explains, and waits
   outside the database's folder and readable only by this OS user, then pass `--key-file <file>`. That flag is the
   yes. `install` refuses a file inside the database's folder or PATTY's `service` folder, checks the file is
   owner-only, and opens a copy of the database with it before anything else reads the database with it (the owner
-  check included); the unit names only the file's path, never the key. Anyone who can read the file can open the
+  check included); an install refused for another reason (a service already installed, say) never opens it. The
+  unit names only the file's path, never the key. Anyone who can read the file can open the
   database. Checking the database never creates a keychain key: a probe without one finds no key and says so.
 - **Lingering (Linux).** A systemd user unit runs only while the person is logged in, unless lingering is on, which
   keeps it running after logout and starts it at boot. `install` asks for `--linger` or `--no-linger`; only

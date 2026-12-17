@@ -109,11 +109,29 @@ describe('install', () => {
     expect(calls).toEqual([]);
   });
 
-  it('refuses when a service is already installed', async () => {
-    const { host } = fakeHost();
-    const { store } = fakeStore(manifestAt('1.0.0'));
-    const refused = await serviceControllers.install(serviceDepsWith({ host, store }), REQUEST);
+  it('refuses when a service is already installed, before proving any key file', async () => {
+    const proofs: string[] = [];
+    const deps = serviceDepsWith({
+      host: fakeHost().host,
+      store: fakeStore(manifestAt('1.0.0')).store,
+      proveKeyFile: async (keyFile) => (proofs.push(keyFile), ok(undefined)),
+    });
+    const refused = await serviceControllers.install(deps, { ...REQUEST, keyFile: '/home/me/patty.key' });
     expect(refused._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.already_installed);
+    expect(proofs).toEqual([]);
+  });
+
+  it('asks for the key choice before reading the owner, which needs a key the service can use', async () => {
+    const reads: string[] = [];
+    const deps = serviceDepsWith({
+      host: fakeHost().host,
+      store: fakeStore().store,
+      keychainHoldsKey: async () => false,
+      ownerClaimed: async () => (reads.push('owner'), false),
+    });
+    const refused = await serviceControllers.install(deps, REQUEST);
+    expect(refused._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.key_choice_needed);
+    expect(reads).toEqual([]);
   });
 
   it('reports a step the OS refused, keeping no manifest for a unit it never registered', async () => {

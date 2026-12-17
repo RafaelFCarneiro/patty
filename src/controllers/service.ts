@@ -3,6 +3,7 @@ import {
   copiesToKeep,
   followableManifestOf,
   installRefusal,
+  ownerRefusal,
   needsFollow,
   requiredManifestOf,
   standingOf,
@@ -54,7 +55,6 @@ const checkInstall = async (deps: ServiceDeps, request: ServiceInstallRequest): 
   installRefusal(
     {
       platform: deps.host.platform,
-      ownerClaimed: await deps.ownerClaimed(request.keyFile),
       manifest: await deps.store.readManifest(),
       mainPort: deps.port,
       keychainHoldsKey: await deps.keychainHoldsKey(),
@@ -69,9 +69,11 @@ const acceptKeyFile = (deps: ServiceDeps, keyFile: string | undefined): ResultAs
 
 const installLocked = (deps: ServiceDeps, request: ServiceInstallRequest): ResultAsync<ServiceManifest, ServiceError> =>
   safeTry(async function* () {
-    yield* acceptKeyFile(deps, request.keyFile);
     const refusal = await checkInstall(deps, request);
     if (refusal !== null) return err(refusal);
+    yield* acceptKeyFile(deps, request.keyFile);
+    const ownerMissing = ownerRefusal(await deps.ownerClaimed(request.keyFile));
+    if (ownerMissing !== null) return err(ownerMissing);
     if (request.linger === true) yield* failed(deps.host.enableLinger());
     const copy = yield* failed(deps.store.pinOwnCopy(deps.version));
     const manifest = manifestOf(deps, copy, request);

@@ -5,6 +5,7 @@ import {
   copiesToKeep,
   followableManifestOf,
   installRefusal,
+  ownerRefusal,
   needsFollow,
   requiredManifestOf,
   standingOf,
@@ -121,7 +122,6 @@ describe('copiesToKeep', () => {
 describe('installRefusal', () => {
   const facts = (overrides: Partial<InstallFacts> = {}): InstallFacts => ({
     platform: ServicePlatform.enum.launchd,
-    ownerClaimed: true,
     manifest: { kind: ManifestReadKind.enum.absent },
     mainPort: 51737,
     keychainHoldsKey: true,
@@ -158,13 +158,8 @@ describe('installRefusal', () => {
   });
 
   it('refuses without an owner login, since the proxy listener would stay closed', () => {
-    expect(codeOf(facts({ ownerClaimed: false }))).toBe(ServiceErrorCode.enum.owner_missing);
-  });
-
-  it('asks for the key choice before the owner, which cannot be read without a key', () => {
-    expect(codeOf(facts({ ownerClaimed: false, keychainHoldsKey: false }))).toBe(
-      ServiceErrorCode.enum.key_choice_needed,
-    );
+    expect(ownerRefusal(false)?.code).toBe(ServiceErrorCode.enum.owner_missing);
+    expect(ownerRefusal(true)).toBeNull();
   });
 
   it('asks for the key file choice when the keychain holds no key the service would find', () => {

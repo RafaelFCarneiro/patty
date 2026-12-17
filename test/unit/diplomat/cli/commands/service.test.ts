@@ -11,7 +11,7 @@ import {
   type ServiceManifest,
 } from '../../../../../src/models/service.js';
 import { serviceErrorMessage } from '../../../../../src/diplomat/cli/service-messages.js';
-import { WINDOWS_EXPERIMENTAL } from '../../../../../src/diplomat/cli/service-output.js';
+import { DATABASE_STANDING, WINDOWS_EXPERIMENTAL } from '../../../../../src/diplomat/cli/service-output.js';
 import type { ServiceDeps } from '../../../../../src/controllers/deps.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
 import { unusedExporter, unusedImporter } from '../../../fixtures/exporter.js';
@@ -167,8 +167,8 @@ describe('service update, remove and status', () => {
   it('status says the database is unknown when it cannot be read from here, never in step', async () => {
     const { io, out } = rig(withDeps(manifestAt('1.0.0'), { databaseAppliedMigration: async () => undefined }).service);
     expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
-    expect(out.join('\n')).toContain('database unknown');
-    expect(out.join('\n')).not.toContain('in step');
+    expect(out.join('\n')).toContain(`database ${DATABASE_STANDING.unknown}`);
+    expect(out.join('\n')).not.toContain(DATABASE_STANDING.inStep);
   });
 
   it('status reports an unreadable manifest with its reason and the fix', async () => {

@@ -44,6 +44,7 @@ import {
   type ServiceObservation,
 } from '../models/service.js';
 import {
+  keyFileInServiceReason,
   keyFileSharedReason,
   serviceErrorMessage,
   serviceFollowFailedMessage,
@@ -117,18 +118,20 @@ const keychainServesKey = (config: ServiceConfig): Promise<boolean> =>
 
 const realOrSelf = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
 
-/** Beside the database, or among the service's own files that prune and remove delete: never where a key may live. */
-const isKeyBesideData = (config: ServiceConfig, keyFile: string): boolean => {
-  const keyDirectory = realOrSelf(dirname(keyFile));
-  return [dirname(config.DB_PATH), config.SERVICE_DIRECTORY].some((data) =>
-    isBesideData(realOrSelf(data), keyDirectory),
-  );
+const isUnder = (directory: string, keyFile: string): boolean =>
+  isBesideData(realOrSelf(directory), realOrSelf(dirname(keyFile)));
+
+/** Why the key file may not sit where it is, beside the database or among the service's files; null when it may. */
+const keyPlacementReason = (config: ServiceConfig, keyFile: string): string | null => {
+  if (isUnder(dirname(config.DB_PATH), keyFile)) return CLI_MESSAGES.keyBesideData(dirname(keyFile));
+  return isUnder(config.SERVICE_DIRECTORY, keyFile) ? keyFileInServiceReason(dirname(keyFile)) : null;
 };
 
 /** The key file must be this OS user's alone, away from the data, and must open the database (on a private copy). */
 const proveKeyFile = async (config: ServiceConfig, path: string): Promise<Result<void, string>> => {
   try {
-    if (isKeyBesideData(config, path)) return err(CLI_MESSAGES.keyBesideData(dirname(path)));
+    const misplaced = keyPlacementReason(config, path);
+    if (misplaced !== null) return err(misplaced);
     if (!isOwnerOnlyMode(statSync(path).mode)) return err(keyFileSharedReason(path));
     const key = await findEncryptionKey({ ...config, PATTY_DB_KEY: undefined, PATTY_DB_KEY_FILE: path });
     if (key !== null && databaseExists(config.DB_PATH)) await countRowsOnCopy(config.DB_PATH, key);
@@ -198,7 +201,7 @@ const migrateAndClose = async (db: Db): Promise<Result<void, string>> => {
   }
 };
 
-const migrateOnce = (config: ServiceConfig): ResultAsync<void, string> =>
+export const migrateOnce = (config: ServiceConfig): ResultAsync<void, string> =>
   ResultAsync.fromPromise(openDatabase(config), reasonOf).andThen((db) => new ResultAsync(migrateAndClose(db)));
 
 /**
