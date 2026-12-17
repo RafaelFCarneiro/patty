@@ -49,9 +49,12 @@ beforeEach(() => {
     [SERVICE_ENV_VAR]: undefined,
   };
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // The unit file is written under the home folder: keep it in the fixture, never the real one.
+  vi.stubEnv('HOME', dir);
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
 });

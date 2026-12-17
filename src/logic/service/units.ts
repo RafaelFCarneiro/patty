@@ -3,7 +3,7 @@ import { win32 } from 'node:path';
 import * as R from 'remeda';
 import { PRODUCT_NAME } from '../../models/package.js';
 import { McpTransport } from '../../models/transport.js';
-import { PROXY_PORT_ENV_VAR } from '../../models/proxy-listener.js';
+import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../../models/proxy-listener.js';
 import { LOOPBACK_HOST } from '../../common/net.js';
 import {
   SERVICE_ENV_VAR,
@@ -21,13 +21,15 @@ const SYSTEMD_RESTART_SECONDS = 5;
 const TASK_RESTART_COUNT = 3;
 const TASK_RESTART_INTERVAL = 'PT1M';
 
-/** The environment the service starts with: HTTP mode, the proxy listener, and the key file only when agreed. */
+/** The environment the service starts with: HTTP mode, the proxy listener and its trust, whatever the service
+ *  manager's own environment holds, and the key file only when agreed. */
 export const environmentOf = (manifest: ServiceManifest): Record<string, string> => ({
   MCP_TRANSPORT: McpTransport.enum.http,
   HOST: LOOPBACK_HOST,
   PORT: String(manifest.port),
   [PROXY_PORT_ENV_VAR]: String(manifest.proxyPort),
   PUBLIC_URL: manifest.publicUrl,
+  TRUST_PROXY: DEFAULT_PROXY_TRUST,
   DB_PATH: manifest.dbPath,
   [SERVICE_ENV_VAR]: manifest.platform,
   ...(manifest.keyFile === undefined ? {} : { PATTY_DB_KEY_FILE: manifest.keyFile }),

@@ -9,7 +9,7 @@ import {
   taskCommandLine,
 } from '../../../../src/logic/service/units.js';
 import { McpTransport } from '../../../../src/models/transport.js';
-import { PROXY_PORT_ENV_VAR } from '../../../../src/models/proxy-listener.js';
+import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from '../../../../src/models/proxy-listener.js';
 import { LOOPBACK_HOST } from '../../../../src/common/net.js';
 import {
   SERVICE_ENV_VAR,
@@ -33,13 +33,14 @@ describe('environmentOf', () => {
       PORT: '3000',
       [PROXY_PORT_ENV_VAR]: '51738',
       PUBLIC_URL: 'https://patty.tailnet.ts.net',
+      TRUST_PROXY: DEFAULT_PROXY_TRUST,
       DB_PATH: '/data/patty.db',
       [SERVICE_ENV_VAR]: ServicePlatform.enum.systemd,
     });
   });
 
-  it('names no TRUST_PROXY, leaving the proxy listener its loopback default', () => {
-    expect(environmentOf(manifestAt('2.0.0'))).not.toHaveProperty('TRUST_PROXY');
+  it('sets the proxy listener’s loopback trust, whatever TRUST_PROXY the service manager holds', () => {
+    expect(environmentOf(manifestAt('2.0.0')).TRUST_PROXY).toBe(DEFAULT_PROXY_TRUST);
   });
 
   it('carries the key file only when the person agreed to one', () => {

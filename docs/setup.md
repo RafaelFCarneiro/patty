@@ -96,8 +96,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
 - **Where it is registered.** A LaunchAgent (`~/Library/LaunchAgents/dev.rfc0.patty.plist`) on macOS, a logon
   Scheduled Task (`PATTY`) on Windows, a systemd user unit (`~/.config/systemd/user/patty.service`) on Linux.
 - **Ports.** `--proxy-port` defaults to `51739` (the demo uses `51738`); point your proxy at it, never at the main port (`PORT`, `51737`).
-  `install` refuses a `PORT` outside 1–65535, and the unit always binds the main port to `127.0.0.1`, whatever `HOST`
-  your shell or service manager has.
+  `install` refuses a `PORT` outside 1–65535, and the unit always binds the main port to `127.0.0.1` and trusts only a proxy on this machine
+  (`TRUST_PROXY=loopback`), whatever `HOST` or `TRUST_PROXY` your shell or service manager has.
   The service owns the main port. A stdio sidecar that holds it when the service starts keeps it: the service opens the
   proxy listener at once and takes the main port when the sidecar lets it go (it tries every 5 seconds). Sidecars
   started after the service find the port taken and keep their stdio session (ADR-013 Decision 7).
