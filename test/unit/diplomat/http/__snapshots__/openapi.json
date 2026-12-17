@@ -2259,12 +2259,17 @@
                             "USDC",
                             "BTC"
                           ]
+                        },
+                        "initialBalance": {
+                          "type": "number",
+                          "description": "The opening balance that leaves balances and net worth with the account"
                         }
                       },
                       "required": [
                         "account",
                         "type",
-                        "currency"
+                        "currency",
+                        "initialBalance"
                       ]
                     },
                     "confirmation": {

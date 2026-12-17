@@ -139,10 +139,16 @@ describe('MCP integration > categories', () => {
     });
     createdTxIds.splice(createdTxIds.indexOf(txResult.transaction.id), 1);
 
-    // Category should still delete — merchant rules are not a blocker
-    const result = (await callDelete(client, { name: 'delete_category', args: { name: cat.name } })) as {
-      deleted: boolean;
+    // Category should still delete — merchant rules are not a blocker, and its preview counts the learned one
+    const preview = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
+      wouldDelete: unknown;
+      confirmation: string;
     };
+    expect(preview.wouldDelete).toEqual({ name: cat.name, kind: 'expense', merchantRules: 1 });
+    const result = (await callTool(client, {
+      name: 'delete_category',
+      args: { name: cat.name, confirmation: preview.confirmation },
+    })) as { deleted: boolean };
     expect(result.deleted).toBe(true);
 
     const allAfter = (await callTool(client, { name: 'list_categories' })) as Category[];

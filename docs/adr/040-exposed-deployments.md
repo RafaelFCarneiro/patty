@@ -129,8 +129,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
 
    Built with branch 4: the value is an HMAC-SHA256 under a random key that migration 0034 stores once in the
    settings row, so every process on the database accepts it; the caller is bound by the MAC only. Besides the record
-   and its version, it binds a digest of what the preview showed, so a change in what goes with the record (a tag's
-   links, a card's purchases) also refuses. REST answers a call without it with `428` and takes it in the JSON body.
+   and its version, it binds a digest of what the preview showed, so a change in how much goes with the record (how
+   many links a tag has, how many purchases a card has) also refuses. REST answers a call without it with `428` and takes it in the JSON body.
    Removing sessions, grants, invites and tokens, and the CLI's own removals, stay outside it: they are session-only
    or change this computer, not records.
 9. **The instructions mark financial records as untrusted.** PATTY's MCP server instructions, and the descriptions of

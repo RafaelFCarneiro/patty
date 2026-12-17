@@ -44,6 +44,25 @@ describe('MCP integration > account update + delete', () => {
     expect(all.some((a) => a.name === name)).toBe(false);
   });
 
+  it('delete_account previews the opening balance that goes with the account', async () => {
+    const name = `del-acct-balance-${stamp}`;
+    await callTool(client, {
+      name: 'create_account',
+      args: { name, type: 'checking', currency: 'BRL', initialBalance: 250 },
+    });
+
+    const preview = (await callTool(client, { name: 'delete_account', args: { name } })) as {
+      wouldDelete: unknown;
+      confirmation: string;
+    };
+    expect(preview.wouldDelete).toEqual({ account: name, type: 'checking', currency: 'BRL', initialBalance: 250 });
+    const result = (await callTool(client, {
+      name: 'delete_account',
+      args: { name, confirmation: preview.confirmation },
+    })) as { deleted: boolean };
+    expect(result.deleted).toBe(true);
+  });
+
   it('delete_account blocked when a transaction references it', async () => {
     const name = `del-tx-acct-${stamp}`;
     await callTool(client, { name: 'create_account', args: { name, type: 'checking', currency: 'BRL' } });

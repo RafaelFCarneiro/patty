@@ -179,7 +179,8 @@ the record and what goes with it, then:
   flow, and the re-run sees the new version and refuses as `record_changed`.
 
 What goes with the record (a tag's links, a card's bills and transactions, a category's merchant rules) is read at
-the confirm call itself and bound through the digest, so a change before that read refuses; between that read and
+the confirm call itself and bound through the digest as the preview shows it (counts, for those three), so a change
+in how much goes with it before that read refuses, while a same-count swap does not; between that read and
 the commit only the record's own row is in the conflict set (its check, and the version-guarded remove of the
 same row). The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
 The edges render the preview as a normal MCP result and as REST `428 Precondition Required`.

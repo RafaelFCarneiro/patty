@@ -340,6 +340,7 @@ export const AccountDeletionPreviewSchema = z.object({
   account: z.string(),
   type: AccountType,
   currency: CurrencyCode,
+  initialBalance: z.number().describe('The opening balance that leaves balances and net worth with the account'),
 });
 export type AccountDeletionPreview = z.infer<typeof AccountDeletionPreviewSchema>;
 

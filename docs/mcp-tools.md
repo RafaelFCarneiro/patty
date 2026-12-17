@@ -509,7 +509,7 @@ REST mirror: `PATCH /api/accounts/:name`.
 
 ## delete_account
 
-Delete a bank account by name. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted, with or without a confirmation. An unreferenced account is a [delete confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { account, type, currency }`.
+Delete a bank account by name. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted, with or without a confirmation. An unreferenced account is a [delete confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { account, type, currency, initialBalance }`: the opening balance is the money that leaves balances and net worth with it.
 
 Input: `name` (required), `confirmation?`.
 
