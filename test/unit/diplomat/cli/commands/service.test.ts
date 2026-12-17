@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../../../../../src/diplomat/cli/commands.js';
 import { SERVICE_HELP } from '../../../../../src/diplomat/cli/commands/service.js';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../../../src/diplomat/cli/io.js';
-import { DEFAULT_SERVICE_PROXY_PORT, serviceErrors, type ServiceManifest } from '../../../../../src/models/service.js';
+import {
+  DEFAULT_SERVICE_PROXY_PORT,
+  serviceErrors,
+  ServicePlatform,
+  type ServiceManifest,
+} from '../../../../../src/models/service.js';
+import { WINDOWS_EXPERIMENTAL } from '../../../../../src/diplomat/cli/service-output.js';
 import type { ServiceDeps } from '../../../../../src/controllers/deps.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
 import { unusedExporter, unusedImporter } from '../../../fixtures/exporter.js';
@@ -32,9 +38,13 @@ const rig = (service: CliIo['service']) => {
   return { io, out, errors };
 };
 
-const withDeps = (manifest: ServiceManifest | null = null, overrides: Partial<ServiceDeps> = {}) => {
+const withDeps = (
+  manifest: ServiceManifest | null = null,
+  overrides: Partial<ServiceDeps> = {},
+  storeOptions: Parameters<typeof fakeStore>[1] = {},
+) => {
   const host = fakeHost();
-  const store = fakeStore(manifest);
+  const store = fakeStore(manifest, storeOptions);
   const deps = serviceDepsWith({ host: host.host, store: store.store, ...overrides });
   return { host, store, service: () => ok(deps) };
 };
@@ -87,6 +97,15 @@ describe('service install', () => {
     expect(rigged.host.calls).toEqual([]);
   });
 
+  it('says the Windows service is experimental, and only on Windows', async () => {
+    const task = rig(withDeps(null, { host: { ...fakeHost().host, platform: ServicePlatform.enum.task } }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], task.io)).toBe(EXIT_OK);
+    expect(task.out.join('\n')).toContain(WINDOWS_EXPERIMENTAL);
+    const systemd = rig(withDeps().service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], systemd.io)).toBe(EXIT_OK);
+    expect(systemd.out.join('\n')).not.toContain(WINDOWS_EXPERIMENTAL);
+  });
+
   it('stops with the owner step when no owner login exists', async () => {
     const { io, errors } = rig(withDeps(null, { ownerClaimed: async () => false }).service);
     expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], io)).toBe(EXIT_FAILURE);
@@ -110,10 +129,38 @@ describe('service update, remove and status', () => {
     expect(out).toEqual(['The background service moved from 1.0.0 to 9.9.9 and started again.']);
   });
 
-  it('removes it and says the database and key stay', async () => {
+  it('restarts a service already on the latest version and says so', async () => {
+    const { io, out } = rig(withDeps(manifestAt('9.9.9')).service);
+    expect(await runCli(['service', 'update'], io)).toBe(EXIT_OK);
+    expect(out).toEqual(['The background service is already on the latest version (9.9.9); it was restarted.']);
+  });
+
+  it('refuses when the latest published version is older, naming both', async () => {
+    const { io, errors } = rig(withDeps(manifestAt('3.0.0'), {}, { latest: '2.0.0' }).service);
+    expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('3.0.0');
+    expect(errors.join('\n')).toContain('2.0.0');
+  });
+
+  it('removes it, naming the version, and says the database and key stay', async () => {
     const { io, out } = rig(withDeps(manifestAt('1.0.0')).service);
     expect(await runCli(['service', 'remove'], io)).toBe(EXIT_OK);
-    expect(out.join('\n')).toContain('The database and its key are untouched.');
+    expect(out).toEqual([
+      'The background service (1.0.0) is stopped and removed. The database and its key are untouched.',
+    ]);
+  });
+
+  it('removes a service whose manifest is unreadable', async () => {
+    const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
+    expect(await runCli(['service', 'remove'], io)).toBe(EXIT_OK);
+    expect(out).toEqual(['The background service is stopped and removed. The database and its key are untouched.']);
+  });
+
+  it('status reports an unreadable manifest with its reason and the fix', async () => {
+    const { io, out } = rig(withDeps(null, {}, { unreadable: 'not JSON' }).service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out[0]).toBe('Installed: yes, manifest unreadable (not JSON)');
+    expect(out.at(-1)).toContain('remove');
   });
 
   it.each(['update', 'remove'])('%s says nothing is installed', async (subcommand) => {
@@ -153,7 +200,9 @@ describe('service update, remove and status', () => {
   });
 
   it('reports a step the OS refused, with its reason', async () => {
-    const { io, errors } = rig(withDeps(manifestAt('1.0.0'), { host: fakeHost(['stop']).host }).service);
+    const running = fakeHost(['stop']);
+    running.state.running = true;
+    const { io, errors } = rig(withDeps(manifestAt('1.0.0'), { host: running.host }).service);
     expect(await runCli(['service', 'update'], io)).toBe(EXIT_FAILURE);
     expect(errors.join('\n')).toContain('stop failed');
   });

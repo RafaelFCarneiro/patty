@@ -38,7 +38,8 @@ export const taskHost = (exec: Exec = execCommand, stopWait: StopWait = STOP_WAI
       schtasks('/End', '/TN', TASK).andThen(
         () => new ResultAsync(waitUntilStopped(status, stopWait.waitMs, stopWait.pollMs)),
       ),
-    remove: async (unit) => schtasks('/Delete', '/TN', TASK, '/F').andThen(() => new ResultAsync(removeUnitFile(unit))),
+    remove: async (unitPath) =>
+      schtasks('/Delete', '/TN', TASK, '/F').andThen(() => new ResultAsync(removeUnitFile(unitPath))),
     status,
     enableLinger: async () => ok(undefined),
   };

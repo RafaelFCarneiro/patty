@@ -41,7 +41,7 @@ export const launchdHost = (uid: number, exec: Exec = execCommand, stopWait: Sto
       run('kill', 'SIGTERM', target).andThen(
         () => new ResultAsync(waitUntilStopped(status, stopWait.waitMs, stopWait.pollMs)),
       ),
-    remove: async (unit) => bootoutIfLoaded().andThen(() => new ResultAsync(removeUnitFile(unit))),
+    remove: async (unitPath) => bootoutIfLoaded().andThen(() => new ResultAsync(removeUnitFile(unitPath))),
     status,
     enableLinger: async () => ok(undefined),
   };

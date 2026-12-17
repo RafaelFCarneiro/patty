@@ -68,8 +68,11 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
      absolute path to the current Node, under PATTY's data folder. A service gets neither the person's `PATH` nor,
      at boot, the network, so it never runs `npx` or `@latest`. It then registers a background service in HTTP mode
      with the proxy listener: launchd on macOS, a logon Scheduled Task on Windows, a systemd user unit on Linux.
-   - **`patty service update`** moves the pinned copy to the latest version and restarts the service.
-     **`patty service remove`** undoes everything. **`patty service status`** reports on it.
+   - **`patty service update`** compares npm's latest version with the installed one first: the same version only
+     restarts the service, an older one is refused, and a newer one is pinned beside the running copy (never over
+     it) before the service stops and moves to it. **`patty service remove`** undoes everything, even when the
+     manifest cannot be read. **`patty service status`** reports on it. `update`, `remove` and the follow below hold
+     the same lock, and every stop waits until the service's proxy port is free. The Windows service is experimental.
    - **The service follows the version the stdio clients run.** Stdio clients run `@latest` and migrate the database
      when they start. An older pinned service would then refuse that database at its next start (the version guard,
      ADR-034 §7), and remote access would stay down until someone noticed. So a stdio process that finds an installed

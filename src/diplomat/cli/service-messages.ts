@@ -5,6 +5,8 @@ import { ServiceErrorCode, type ServiceError } from '../../models/service.js';
 
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
 export const SERVICE_UPDATE_COMMAND = `${SERVICE_COMMAND} update`;
+/** The one way back from a manifest that cannot be read: nothing can rebuild the unit without it. */
+export const SERVICE_REINSTALL_STEP = `run \`${SERVICE_COMMAND} remove\`, then \`${SERVICE_COMMAND} install\` again`;
 const KEY_EXPORT_COMMAND = `${NPX_COMMAND} key export --to <file>`;
 
 type Messages = { [C in ServiceError['code']]: (error: Extract<ServiceError, { code: C }>) => string };
@@ -31,6 +33,10 @@ const MESSAGES: Messages = {
   [ServiceErrorCode.enum.key_file_refused]: ({ reason }) => `the key file was not used: ${reason}`,
   [ServiceErrorCode.enum.proxy_port_is_main_port]: ({ port }) =>
     `port ${port} is the main port, which the service owns: pass another --${PROXY_PORT_FLAG} for the proxy listener.`,
+  [ServiceErrorCode.enum.manifest_unreadable]: ({ reason }) =>
+    `the background service's manifest cannot be read (${reason}): ${SERVICE_REINSTALL_STEP}.`,
+  [ServiceErrorCode.enum.latest_is_older]: ({ installed, latest }) =>
+    `the service runs ${installed}, but npm's latest is ${latest}, which is older. Nothing was changed: it stays on ${installed}.`,
   [ServiceErrorCode.enum.platform_unsupported]: ({ platform }) =>
     `there is no background service on this system (${platform}): macOS, Linux and Windows only.`,
   [ServiceErrorCode.enum.service_failed]: ({ reason }) => reason,

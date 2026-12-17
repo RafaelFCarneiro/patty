@@ -5,6 +5,7 @@ import {
   ServicePlatform,
   SERVICE_UNIT_NAME,
   serviceErrors,
+  type ManifestRead,
   type ServiceManifest,
   type ServiceObservation,
 } from '../../../src/models/service.js';
@@ -14,6 +15,9 @@ export const noService = async (): Promise<ServiceObservation> => NO_SERVICE;
 
 /** A command line whose service commands must not run. */
 export const unusedService: CliIo['service'] = () => err(serviceErrors.platformUnsupported('unused'));
+
+/** What npm answers as latest unless a test says otherwise. */
+export const LATEST = '9.9.9';
 
 export const PINNED_ROOT = '/data/service/versions';
 export const entryOf = (version: string): string => `${PINNED_ROOT}/${version}/dist/main.js`;
@@ -61,27 +65,40 @@ export const fakeHost = (failing: readonly string[] = []) => {
 /** Pinned copies and the manifest in memory. `latest` is what the network would give. */
 export const fakeStore = (
   initial: ServiceManifest | null = null,
-  options: { latest?: string; failPin?: boolean } = {},
+  options: { latest?: string; failPin?: boolean; failLatest?: boolean; unreadable?: string } = {},
 ) => {
-  const files = { manifest: initial, copies: new Set(initial === null ? [] : [initial.packageDir]) };
+  const files = {
+    manifest: initial,
+    unreadable: options.unreadable ?? null,
+    copies: new Set(initial === null ? [] : [initial.packageDir]),
+    pins: [] as string[],
+  };
+  const readManifest = async (): Promise<ManifestRead> => {
+    if (files.unreadable !== null) return { kind: 'unreadable', reason: files.unreadable };
+    return files.manifest === null ? { kind: 'absent' } : { kind: 'found', manifest: files.manifest };
+  };
   const copyOf = (version: string): PinnedCopy => {
     files.copies.add(`${PINNED_ROOT}/${version}`);
     return { version, packageDir: `${PINNED_ROOT}/${version}`, entry: entryOf(version) };
   };
-  const pinned = async (version: string): Promise<Result<PinnedCopy, string>> =>
-    options.failPin === true ? err('copy failed') : ok(copyOf(version));
+  const pinned = async (version: string): Promise<Result<PinnedCopy, string>> => {
+    files.pins.push(version);
+    return options.failPin === true ? err('copy failed') : ok(copyOf(version));
+  };
   const store: ServiceStore = {
-    readManifest: async () => files.manifest,
+    readManifest,
     writeManifest: async (manifest) => {
       files.manifest = manifest;
     },
     removeManifest: async () => {
       files.manifest = null;
+      files.unreadable = null;
     },
     pinOwnCopy: pinned,
-    pinLatest: () => pinned(options.latest ?? '9.9.9'),
+    pinVersion: pinned,
+    latestVersion: async () => (options.failLatest === true ? err('npm: offline') : ok(options.latest ?? LATEST)),
     prune: async (keep) => {
-      files.copies = new Set([...files.copies].filter((dir) => dir === keep));
+      files.copies = new Set([...files.copies].filter((dir) => keep.includes(dir)));
     },
     removeCopies: async () => {
       files.copies.clear();
@@ -105,5 +122,6 @@ export const serviceDepsWith = (
   proveKeyFile: done,
   databaseAppliedMigration: async () => 100,
   withLock: (work) => work(),
+  waitForPortFree: done,
   ...overrides,
 });

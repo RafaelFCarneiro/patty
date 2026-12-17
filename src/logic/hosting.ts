@@ -62,7 +62,10 @@ export const MESSAGES = {
   serviceOlder: (version: string) =>
     `The background service (${version}) is older than its database, which a newer version migrated, so it stays ` +
     'stopped until it is updated.',
-  serviceStopped: (version: string) => `The background service (${version}) is installed but not running.`,
+  serviceStopped: (version: string) =>
+    `The background service (${version}) is installed but not running; updating it restarts it.`,
+  serviceUnreadable: (reason: string) =>
+    `A background service is installed, but its manifest cannot be read (${reason}), so its version and state are unknown.`,
   arrivalUnknown: (seen: string, publicUrl: string) =>
     `The proxy didn't say which address it was reached through (the request names ${seen}), so PUBLIC_URL ` +
     `(${publicUrl}) can't be compared; it stays as configured.`,
@@ -153,10 +156,14 @@ const INSTALLED_SERVICE_CHECKS = {
     warn(HostingItem.enum.service, MESSAGES.serviceStopped(version), Remedy.enum.update_service),
 } satisfies Record<InstalledServiceState, (version: string) => HostingCheck>;
 
-const serviceCheck = (facts: HostingFacts): HostingCheck =>
-  facts.service.installed
-    ? INSTALLED_SERVICE_CHECKS[installedStandingOf(facts.service)](facts.service.manifest.version)
-    : absentServiceCheck(facts);
+const serviceCheck = (facts: HostingFacts): HostingCheck => {
+  const observation = facts.service;
+  if (!observation.installed) return absentServiceCheck(facts);
+  if (observation.manifest === null) {
+    return warn(HostingItem.enum.service, MESSAGES.serviceUnreadable(observation.reason), Remedy.enum.update_service);
+  }
+  return INSTALLED_SERVICE_CHECKS[installedStandingOf(observation)](observation.manifest.version);
+};
 
 export const openWriteConditions = (): WriteCondition[] =>
   WriteCondition.options.filter((condition) => !WRITE_CONDITIONS_MET[condition]);

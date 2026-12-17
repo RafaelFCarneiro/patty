@@ -80,7 +80,7 @@ the PATTY your AI clients start. You never pick a version or a port for it.
 ```bash
 npx @rfc0/patty@latest service install --public-url https://<machine>.<tailnet>.ts.net
 npx @rfc0/patty@latest service status
-npx @rfc0/patty@latest service update   # the latest version, now (uses the network)
+npx @rfc0/patty@latest service update   # the latest version, now (uses the network); restarts it if already there
 npx @rfc0/patty@latest service remove   # the database and its key stay
 ```
 
@@ -102,6 +102,22 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   process at a time (a lock in the data folder). If that fails, the AI client's session carries on, one line explains,
   and `service status` and `check_hosting` say the service is older than its database. A service older than its
   database stops at start with that message and is not restarted; `service update` fixes it.
+- **`update`.** It asks npm for the latest version first. The same version as installed: it only restarts the service.
+  An older one: it refuses, naming both, and changes nothing. A newer one: it installs exactly that version into its own
+  folder beside the running one,
+  stops the service, then moves it over; the folder the running copy uses is never removed or overwritten. Once the
+  new version runs, older copies are deleted except the one it replaced.
+- **Stopping.** Every stop (`update`, `remove`, following a newer version) waits up to 30 seconds for the process to
+  be gone (launchd and Windows report a stop before it is) and up to 30 seconds for its proxy port to be free, so the
+  next start never finds the port held. A stop the platform refuses is fine when the service was not running.
+  `update`, `remove` and following hold the same lock, so two of them never overlap.
+- **A broken manifest.** If `service/manifest.json` cannot be read, nothing throws: `service status` and
+  `check_hosting` say so, a stdio start logs one line and carries on, `update` and `install` refuse, and
+  `service remove` then `service install` rebuilds it (nothing else can: the unit needs the manifest's address and ports).
+- **Windows is experimental.** The Scheduled Task service works but has known gaps: a console window may show; it is
+  not restarted after a crash (the Task Scheduler restarts only a task that fails to start); a `%` in a path is not
+  safe; and the key file's sharing check reads no Windows ACLs. See
+  [issue #364](https://github.com/RafaelFCarneiro/patty/issues/364). `install` on Windows says so.
 - **The key.** The service reads the database key from the keychain, like the AI clients. Where no keychain is unlocked
   when it starts (Linux at boot), `install` stops and explains the key file instead; see
   [`auth.md`](auth.md#the-background-service-key-file-and-lingering), which also covers lingering on Linux.

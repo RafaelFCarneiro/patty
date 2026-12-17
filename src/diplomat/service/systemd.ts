@@ -23,9 +23,9 @@ export const systemdHost = (exec: Exec = execCommand): ServiceHost => {
         .andThen(() => systemctl('enable', UNIT)),
     start: async () => systemctl('start', UNIT),
     stop: async () => systemctl('stop', UNIT),
-    remove: async (unit) =>
+    remove: async (unitPath) =>
       systemctl('disable', '--now', UNIT)
-        .andThen(() => new ResultAsync(removeUnitFile(unit)))
+        .andThen(() => new ResultAsync(removeUnitFile(unitPath)))
         .andThen(() => systemctl('daemon-reload')),
     status: async () => ({
       running: (await exec(SYSTEMCTL, [USER_FLAG, IS_ACTIVE, UNIT])).unwrapOr('').trim() === ACTIVE,

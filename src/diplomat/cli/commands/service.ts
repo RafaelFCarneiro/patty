@@ -24,7 +24,8 @@ Usage: ${NPX_COMMAND} service <command>
 Commands:
   install --${PUBLIC_URL_FLAG} <https://…> [--${PROXY_PORT_FLAG} <port>] [--${KEY_FILE_FLAG} <file>] [--${LINGER_FLAG} | --${NO_LINGER_FLAG}]
             Run ${PRODUCT_NAME} in the background on this computer, serving MCP to your proxy (such as Tailscale Serve)
-  update    Move the background service to the latest version and restart it
+  update    Move the background service to npm's latest version and restart it (only restart it if it is already
+            there; an older latest is refused)
   remove    Stop and remove the background service; the database and its key stay
   status    Say whether it is installed and running, its version against this one and the database's, and its ports
 
@@ -67,7 +68,7 @@ const update = (args: readonly string[], io: CliIo): Promise<number> =>
 const remove = (args: readonly string[], io: CliIo): Promise<number> =>
   withoutArguments(args, io, async (deps) =>
     (await serviceControllers.remove(deps)).match(
-      (manifest) => (io.out(SERVICE_OUTPUT.removed(manifest)), EXIT_OK),
+      (version) => (io.out(SERVICE_OUTPUT.removed(version)), EXIT_OK),
       (error) => reportError(io, error),
     ),
   );

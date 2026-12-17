@@ -83,7 +83,7 @@ describe('launchdHost', () => {
     const unit = unitAt('dev.rfc0.patty.plist');
     const host = launchdHost(501, exec);
     await host.install(unit);
-    expect((await host.remove(unit)).isOk()).toBe(true);
+    expect((await host.remove(unit.path)).isOk()).toBe(true);
     expect(existsSync(unit.path)).toBe(false);
   });
 });
@@ -105,7 +105,7 @@ describe('systemdHost', () => {
     const unit = unitAt('patty.service');
     await systemdHost(exec).install(unit);
     lines.splice(0);
-    expect((await systemdHost(exec).remove(unit)).isOk()).toBe(true);
+    expect((await systemdHost(exec).remove(unit.path)).isOk()).toBe(true);
     expect(existsSync(unit.path)).toBe(false);
     expect(lines).toEqual(['systemctl --user disable --now patty.service', 'systemctl --user daemon-reload']);
   });
@@ -138,7 +138,7 @@ describe('taskHost', () => {
     const host = taskHost(exec, QUICK_STOP);
     await host.start();
     expect((await host.stop()).isOk()).toBe(true);
-    await host.remove(unitAt('PATTY.xml'));
+    await host.remove(unitAt('PATTY.xml').path);
     expect(lines).toEqual([
       'schtasks /Run /TN PATTY',
       'schtasks /End /TN PATTY',

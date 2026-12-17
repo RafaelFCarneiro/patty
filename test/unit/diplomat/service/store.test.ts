@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { err, ok } from 'neverthrow';
@@ -6,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Exec } from '../../../../src/diplomat/service/exec.js';
 import { readJournal } from '../../../../src/diplomat/db/migration-journal.js';
 import { serviceStore } from '../../../../src/diplomat/service/store.js';
+import { npmInstalledOtherReason } from '../../../../src/models/service.js';
 import { manifestAt } from '../../fixtures/service.js';
 
 let root: string;
@@ -40,20 +50,30 @@ const fakePackage = (at: string, version: string): string => {
 describe('serviceStore', () => {
   it('round-trips the manifest, owner-only, and has none once removed', async () => {
     const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
-    expect(await store.readManifest()).toBeNull();
+    expect(await store.readManifest()).toEqual({ kind: 'absent' });
     const manifest = manifestAt('2.0.0', { keyFile: '/home/me/key' });
     await store.writeManifest(manifest);
-    expect(await store.readManifest()).toEqual(manifest);
+    expect(await store.readManifest()).toEqual({ kind: 'found', manifest });
     expect(statSync(join(root, 'service', 'manifest.json')).mode & 0o077).toBe(0);
     await store.removeManifest();
-    expect(await store.readManifest()).toBeNull();
+    expect(await store.readManifest()).toEqual({ kind: 'absent' });
   });
 
-  it('refuses a manifest that does not decode', async () => {
+  it('reports a manifest that does not decode as unreadable, never a throw', async () => {
     const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
     await store.writeManifest(manifestAt('2.0.0'));
     writeFileSync(join(root, 'service', 'manifest.json'), JSON.stringify({ version: 2 }));
-    await expect(store.readManifest()).rejects.toThrow();
+    expect(await store.readManifest()).toMatchObject({ kind: 'unreadable' });
+    writeFileSync(join(root, 'service', 'manifest.json'), '{not json');
+    expect(await store.readManifest()).toMatchObject({ kind: 'unreadable' });
+  });
+
+  it('reads a manifest that carries a field it does not know, dropping that field', async () => {
+    const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec });
+    const manifest = manifestAt('2.0.0');
+    await store.writeManifest(manifest);
+    writeFileSync(join(root, 'service', 'manifest.json'), JSON.stringify({ ...manifest, addedLater: true }));
+    expect(await store.readManifest()).toEqual({ kind: 'found', manifest });
   });
 
   it('pins its own package without the network: its files and dependencies, under the version', async () => {
@@ -96,7 +116,7 @@ describe('serviceStore', () => {
     expect(readdirSync(root)).toEqual(['pkg']);
   });
 
-  it('pins the latest version through npm into its own version folder', async () => {
+  it('pins exactly the version asked for through npm, into its own version folder', async () => {
     const lines: string[][] = [];
     const exec: Exec = async (command, args) => {
       lines.push([command, ...args]);
@@ -104,30 +124,61 @@ describe('serviceStore', () => {
       fakePackage(join(prefix, 'node_modules', '@rfc0', 'patty'), '3.1.0');
       return ok('');
     };
-    const copy = (await serviceStore(join(root, 'service'), { readJournal, exec }).pinLatest())._unsafeUnwrap();
+    const copy = (await serviceStore(join(root, 'service'), { readJournal, exec }).pinVersion('3.1.0'))._unsafeUnwrap();
     expect(copy.version).toBe('3.1.0');
     expect(copy.entry).toBe(
       join(root, 'service', 'versions', '3.1.0', 'node_modules', '@rfc0', 'patty', 'dist', 'main.js'),
     );
     expect(existsSync(copy.entry)).toBe(true);
-    expect(lines[0]).toContain('@rfc0/patty@latest');
+    expect(lines[0]).toContain('@rfc0/patty@3.1.0');
+  });
+
+  it('refuses a copy of another version than asked, leaving the folder of that version untouched', async () => {
+    const pkg = fakePackage(join(root, 'pkg'), '3.0.0');
+    const exec: Exec = async (_command, args) => {
+      fakePackage(join(args[args.indexOf('--prefix') + 1] ?? '', 'node_modules', '@rfc0', 'patty'), '3.0.0');
+      return ok('');
+    };
+    const store = serviceStore(join(root, 'service'), { readJournal, exec, packageRoot: pkg });
+    const running = (await store.pinOwnCopy('3.0.0'))._unsafeUnwrap();
+    const marker = join(running.packageDir, 'dist', 'main.js');
+    expect((await store.pinVersion('3.1.0'))._unsafeUnwrapErr()).toBe(npmInstalledOtherReason('3.1.0', '3.0.0'));
+    expect(readFileSync(marker, 'utf8')).toBe('// entry');
+    expect(readdirSync(join(root, 'service', 'versions'))).toEqual(['3.0.0']);
   });
 
   it('carries npm’s failure and leaves no half-made folder', async () => {
     const store = serviceStore(join(root, 'service'), { readJournal, exec: async () => err('npm: offline') });
-    expect((await store.pinLatest())._unsafeUnwrapErr()).toBe('npm: offline');
+    expect((await store.pinVersion('3.1.0'))._unsafeUnwrapErr()).toBe('npm: offline');
     expect(existsSync(join(root, 'service', 'versions')) ? readdirSync(join(root, 'service', 'versions')) : []).toEqual(
       [],
     );
   });
 
-  it('prunes every copy but the one kept, and removes them all', async () => {
+  it('asks npm for the latest published version and accepts only a version', async () => {
+    const asked: string[][] = [];
+    const answering =
+      (printed: string): Exec =>
+      async (command, args) => {
+        asked.push([command, ...args]);
+        return ok(printed);
+      };
+    const latest = (printed: string) =>
+      serviceStore(join(root, 'service'), { readJournal, exec: answering(printed) }).latestVersion();
+    expect((await latest('3.2.0\n'))._unsafeUnwrap()).toBe('3.2.0');
+    expect(asked[0]).toEqual(['npm', 'view', '@rfc0/patty@latest', 'version']);
+    expect((await latest('<html>')).isErr()).toBe(true);
+  });
+
+  it('prunes every copy but the ones kept, and removes them all', async () => {
     const pkg = fakePackage(join(root, 'pkg'), '1.0.0');
     const store = serviceStore(join(root, 'service'), { readJournal, exec: noExec, packageRoot: pkg });
-    const old = (await store.pinOwnCopy('1.0.0'))._unsafeUnwrap();
-    const kept = (await store.pinOwnCopy('2.0.0'))._unsafeUnwrap();
-    await store.prune(kept.packageDir);
-    expect(existsSync(old.packageDir)).toBe(false);
+    const oldest = (await store.pinOwnCopy('1.0.0'))._unsafeUnwrap();
+    const previous = (await store.pinOwnCopy('2.0.0'))._unsafeUnwrap();
+    const kept = (await store.pinOwnCopy('3.0.0'))._unsafeUnwrap();
+    await store.prune([kept.packageDir, previous.packageDir]);
+    expect(existsSync(oldest.packageDir)).toBe(false);
+    expect(existsSync(previous.packageDir)).toBe(true);
     expect(existsSync(kept.packageDir)).toBe(true);
     await store.removeCopies();
     expect(existsSync(kept.packageDir)).toBe(false);

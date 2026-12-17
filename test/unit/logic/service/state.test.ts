@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { isOwnerOnlyMode } from '../../../../src/logic/key-import.js';
-import { compareVersions, installRefusal, needsFollow, standingOf } from '../../../../src/logic/service/state.js';
-import { ServiceErrorCode, ServicePlatform, ServiceState, type InstallFacts } from '../../../../src/models/service.js';
+import {
+  compareVersions,
+  copiesToKeep,
+  followableManifestOf,
+  installRefusal,
+  needsFollow,
+  requiredManifestOf,
+  standingOf,
+  updateStepOf,
+} from '../../../../src/logic/service/state.js';
+import {
+  ManifestReadKind,
+  ServiceErrorCode,
+  ServicePlatform,
+  ServiceState,
+  UpdateStep,
+  type InstallFacts,
+} from '../../../../src/models/service.js';
 import { manifestAt, NO_SERVICE } from '../../fixtures/service.js';
 
 describe('compareVersions', () => {
@@ -53,8 +69,52 @@ describe('standingOf', () => {
     ['older than its database, running or not', observed(true, 200), ServiceState.enum.older_than_database],
     ['stopped and current', observed(false, 100), ServiceState.enum.not_running],
     ['stopped and older', observed(false, 200), ServiceState.enum.older_than_database],
+    ['unreadable', { installed: true, manifest: null, reason: 'not JSON' }, ServiceState.enum.manifest_unreadable],
   ] as const)('is %s', (_name, observation, state) => {
     expect(standingOf(observation)).toBe(state);
+  });
+});
+
+describe('requiredManifestOf and followableManifestOf', () => {
+  const absent = { kind: ManifestReadKind.enum.absent } as const;
+  const unreadable = { kind: ManifestReadKind.enum.unreadable, reason: 'not JSON' } as const;
+  const found = { kind: ManifestReadKind.enum.found, manifest: manifestAt('1.0.0') } as const;
+
+  it('a step that needs the manifest refuses none and an unreadable one', () => {
+    expect(requiredManifestOf(absent)._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.not_installed);
+    expect(requiredManifestOf(unreadable)._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.manifest_unreadable);
+    expect(requiredManifestOf(found)._unsafeUnwrap()).toEqual(manifestAt('1.0.0'));
+  });
+
+  it('following finds nothing to follow without a service, and refuses an unreadable manifest', () => {
+    expect(followableManifestOf(absent)._unsafeUnwrap()).toBeNull();
+    expect(followableManifestOf(unreadable)._unsafeUnwrapErr().code).toBe(ServiceErrorCode.enum.manifest_unreadable);
+    expect(followableManifestOf(found)._unsafeUnwrap()).toEqual(manifestAt('1.0.0'));
+  });
+});
+
+describe('updateStepOf', () => {
+  it('restarts on the same version and upgrades to a newer one', () => {
+    expect(updateStepOf('2.0.0', '2.0.0')._unsafeUnwrap()).toBe(UpdateStep.enum.restart);
+    expect(updateStepOf('2.0.0', '2.1.0')._unsafeUnwrap()).toBe(UpdateStep.enum.upgrade);
+  });
+
+  it('refuses an older latest, naming both versions', () => {
+    expect(updateStepOf('2.1.0', '2.0.0')._unsafeUnwrapErr()).toEqual({
+      code: ServiceErrorCode.enum.latest_is_older,
+      installed: '2.1.0',
+      latest: '2.0.0',
+    });
+  });
+});
+
+describe('copiesToKeep', () => {
+  it('keeps the current and the previous copy, once when they are the same', () => {
+    expect(copiesToKeep(manifestAt('3.0.0'), manifestAt('2.0.0'))).toEqual([
+      manifestAt('3.0.0').packageDir,
+      manifestAt('2.0.0').packageDir,
+    ]);
+    expect(copiesToKeep(manifestAt('3.0.0'), manifestAt('3.0.0'))).toEqual([manifestAt('3.0.0').packageDir]);
   });
 });
 
@@ -62,7 +122,7 @@ describe('installRefusal', () => {
   const facts = (overrides: Partial<InstallFacts> = {}): InstallFacts => ({
     platform: ServicePlatform.enum.launchd,
     ownerClaimed: true,
-    installedVersion: null,
+    manifest: { kind: ManifestReadKind.enum.absent },
     mainPort: 51737,
     keychainHoldsKey: true,
     ...overrides,
@@ -75,9 +135,18 @@ describe('installRefusal', () => {
   });
 
   it('refuses a second install, naming the installed version', () => {
-    expect(installRefusal(facts({ installedVersion: '1.0.0' }), request)).toMatchObject({
+    const found = { kind: ManifestReadKind.enum.found, manifest: manifestAt('1.0.0') };
+    expect(installRefusal(facts({ manifest: found }), request)).toMatchObject({
       code: ServiceErrorCode.enum.already_installed,
       version: '1.0.0',
+    });
+  });
+
+  it('refuses an install over a manifest it cannot read, with that reason', () => {
+    const unreadable = { kind: ManifestReadKind.enum.unreadable, reason: 'not JSON' };
+    expect(installRefusal(facts({ manifest: unreadable }), request)).toEqual({
+      code: ServiceErrorCode.enum.manifest_unreadable,
+      reason: 'not JSON',
     });
   });
 

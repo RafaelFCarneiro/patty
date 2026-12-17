@@ -7,6 +7,7 @@ import { PROXY_PORT_ENV_VAR } from '../../models/proxy-listener.js';
 import {
   SERVICE_ENV_VAR,
   SERVICE_OUTDATED_EXIT_CODE,
+  SERVICE_UNIT_NAME,
   ServicePlatform,
   type ServiceManifest,
   type ServiceUnitFile,
@@ -156,20 +157,25 @@ export const scheduledTaskXml = (spec: ServiceUnitSpec, user: string): string =>
     '',
   ].join('\n');
 
-const UNIT_FILES = {
-  [ServicePlatform.enum.launchd]: (spec: ServiceUnitSpec, { home }: UnitPlaces) => ({
-    path: join(home, 'Library', 'LaunchAgents', `${spec.unitName}.plist`),
-    contents: launchdPlist(spec),
-  }),
-  [ServicePlatform.enum.systemd]: (spec: ServiceUnitSpec, { home }: UnitPlaces) => ({
-    path: join(home, '.config', 'systemd', 'user', spec.unitName),
-    contents: systemdFile(spec),
-  }),
-  [ServicePlatform.enum.task]: (spec: ServiceUnitSpec, { serviceDirectory, user }: UnitPlaces) => ({
-    path: win32.join(serviceDirectory, `${spec.unitName}.xml`),
-    contents: scheduledTaskXml(spec, user),
-  }),
-} as const satisfies Record<ServicePlatform, (spec: ServiceUnitSpec, places: UnitPlaces) => ServiceUnitFile>;
+const UNIT_PATHS = {
+  [ServicePlatform.enum.launchd]: ({ home }: UnitPlaces) =>
+    join(home, 'Library', 'LaunchAgents', `${SERVICE_UNIT_NAME[ServicePlatform.enum.launchd]}.plist`),
+  [ServicePlatform.enum.systemd]: ({ home }: UnitPlaces) =>
+    join(home, '.config', 'systemd', 'user', SERVICE_UNIT_NAME[ServicePlatform.enum.systemd]),
+  [ServicePlatform.enum.task]: ({ serviceDirectory }: UnitPlaces) =>
+    win32.join(serviceDirectory, `${SERVICE_UNIT_NAME[ServicePlatform.enum.task]}.xml`),
+} as const satisfies Record<ServicePlatform, (places: UnitPlaces) => string>;
 
-export const fileFor = (platform: ServicePlatform, spec: ServiceUnitSpec, places: UnitPlaces): ServiceUnitFile =>
-  UNIT_FILES[platform](spec, places);
+const UNIT_CONTENTS = {
+  [ServicePlatform.enum.launchd]: (spec: ServiceUnitSpec) => launchdPlist(spec),
+  [ServicePlatform.enum.systemd]: (spec: ServiceUnitSpec) => systemdFile(spec),
+  [ServicePlatform.enum.task]: (spec: ServiceUnitSpec, { user }: UnitPlaces) => scheduledTaskXml(spec, user),
+} as const satisfies Record<ServicePlatform, (spec: ServiceUnitSpec, places: UnitPlaces) => string>;
+
+/** Where each platform reads its unit: known from the platform alone, so a unit can go without its manifest. */
+export const pathOf = (platform: ServicePlatform, places: UnitPlaces): string => UNIT_PATHS[platform](places);
+
+export const fileFor = (platform: ServicePlatform, spec: ServiceUnitSpec, places: UnitPlaces): ServiceUnitFile => ({
+  path: pathOf(platform, places),
+  contents: UNIT_CONTENTS[platform](spec, places),
+});

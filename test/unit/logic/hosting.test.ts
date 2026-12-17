@@ -310,10 +310,21 @@ describe('the service item', () => {
     expect(serviceOf({ service: observed(true, 200) }).status).toBe(HostingStatus.enum.fail);
   });
 
-  it('warns when installed but not running', () => {
-    expect(serviceOf({ service: observed(false, 100) })).toMatchObject({
+  it('warns when installed but not running, saying that updating it restarts it', () => {
+    const check = serviceOf({ service: observed(false, 100) });
+    expect(check).toMatchObject({
       status: HostingStatus.enum.warn,
       message: MESSAGES.serviceStopped('2.0.0'),
+      remedy: HostingRemedy.enum.update_service,
+    });
+    expect(check.message).toContain('updating it restarts it');
+  });
+
+  it('warns about an unreadable manifest, with the update as the fix', () => {
+    expect(serviceOf({ service: { installed: true, manifest: null, reason: 'not JSON' } })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceUnreadable('not JSON'),
       remedy: HostingRemedy.enum.update_service,
     });
   });

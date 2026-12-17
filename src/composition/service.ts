@@ -13,6 +13,7 @@ import { lastAppliedMillis, readJournal } from '../diplomat/db/migration-journal
 import { usersRepo } from '../diplomat/db/repos/users.js';
 import { launchdHost } from '../diplomat/service/launchd.js';
 import { serviceStore } from '../diplomat/service/store.js';
+import { waitForPortFree } from '../diplomat/service/stopped.js';
 import { systemdHost } from '../diplomat/service/systemd.js';
 import { taskHost } from '../diplomat/service/task.js';
 import { isClaimed } from '../logic/auth/owner.js';
@@ -25,6 +26,8 @@ import {
   SERVICE_ENV_VAR,
   SERVICE_LOCK_RETRY_MS,
   SERVICE_LOCK_WAIT_MS,
+  SERVICE_STOP_POLL_MS,
+  SERVICE_STOP_WAIT_MS,
   ServicePlatform,
   serviceErrors,
   type ServiceError,
@@ -128,6 +131,7 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
   proveKeyFile: (path) => proveKeyFile(config, path),
   databaseAppliedMigration: () => readUnmigrated(config, lastAppliedMillis),
   withLock: lockFor(config),
+  waitForPortFree: (port) => waitForPortFree(port, SERVICE_STOP_WAIT_MS, SERVICE_STOP_POLL_MS),
 });
 
 /** The service commands' dependencies on this OS, or why there is no service here. */

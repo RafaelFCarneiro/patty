@@ -47,7 +47,7 @@ export const SERVICE_OUTDATED_EXIT_CODE = {
 export const ServiceVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
 /** What `service install` records, beside the pinned copies, so every later command and the service agree. */
-export const ServiceManifestSchema = z.strictObject({
+export const ServiceManifestSchema = z.object({
   version: ServiceVersion,
   /** The absolute Node the service runs with: the one that ran `install`, never a `PATH` lookup. */
   nodePath: z.string().min(1),
@@ -80,7 +80,7 @@ export type ServiceInstallRequest = z.infer<typeof ServiceInstallRequestSchema>;
 export type InstallFacts = {
   platform: ServicePlatform;
   ownerClaimed: boolean;
-  installedVersion: string | null;
+  manifest: ManifestRead;
   /** The main port the service will own: the proxy listener needs another. */
   mainPort: number;
   /** Whether the service, started without this process's environment, would find the key in the keychain. */
@@ -114,9 +114,19 @@ export type ServiceUnitFile = { path: string; contents: string };
 
 export type ServiceRuntimeState = { running: boolean };
 
-/** Everything `status` and `check_hosting` decide from. */
+export const ManifestReadKind = z.enum(['absent', 'unreadable', 'found']);
+export type ManifestReadKind = z.infer<typeof ManifestReadKind>;
+
+export type ManifestRead =
+  | { kind: typeof ManifestReadKind.enum.absent }
+  | { kind: typeof ManifestReadKind.enum.unreadable; reason: string }
+  | { kind: typeof ManifestReadKind.enum.found; manifest: ServiceManifest };
+
+/** Everything `status` and `check_hosting` decide from. `manifest: null` is an installed service whose manifest
+ *  cannot be read. */
 export type ServiceObservation =
   | { installed: false }
+  | { installed: true; manifest: null; reason: string }
   | {
       installed: true;
       manifest: ServiceManifest;
@@ -126,14 +136,28 @@ export type ServiceObservation =
       databaseAppliedMigration: number | undefined;
     };
 
-export const ServiceState = z.enum(['not_installed', 'current', 'older_than_database', 'not_running']);
+export type ReadableServiceObservation = Extract<ServiceObservation, { manifest: ServiceManifest }>;
+
+export const ServiceState = z.enum([
+  'not_installed',
+  'manifest_unreadable',
+  'current',
+  'older_than_database',
+  'not_running',
+]);
 export type ServiceState = z.infer<typeof ServiceState>;
-export type InstalledServiceState = Exclude<ServiceState, typeof ServiceState.enum.not_installed>;
+export type InstalledServiceState = Exclude<
+  ServiceState,
+  typeof ServiceState.enum.not_installed | typeof ServiceState.enum.manifest_unreadable
+>;
 
 /** What `service status` answers: what was observed, the one state decided from it, and this build's version. */
 export type ServiceStatus = { observation: ServiceObservation; state: ServiceState; ownVersion: string };
 
-export type ServiceUpdate = { from: string; to: ServiceManifest };
+export const UpdateStep = z.enum(['restart', 'upgrade']);
+export type UpdateStep = z.infer<typeof UpdateStep>;
+
+export type ServiceUpdate = { from: string; to: ServiceManifest; step: UpdateStep };
 
 /** What a stdio start did about the service: nothing (it was current or absent), or brought it up to this version. */
 export const FollowOutcome = z.enum(['current', 'followed']);
@@ -147,6 +171,8 @@ export const ServiceErrorCode = z.enum([
   'linger_choice_needed',
   'key_file_refused',
   'proxy_port_is_main_port',
+  'manifest_unreadable',
+  'latest_is_older',
   'platform_unsupported',
   'service_failed',
 ]);
@@ -160,6 +186,8 @@ export type ServiceError =
   | { code: typeof ServiceErrorCode.enum.linger_choice_needed }
   | { code: typeof ServiceErrorCode.enum.key_file_refused; reason: string }
   | { code: typeof ServiceErrorCode.enum.proxy_port_is_main_port; port: number }
+  | { code: typeof ServiceErrorCode.enum.manifest_unreadable; reason: string }
+  | { code: typeof ServiceErrorCode.enum.latest_is_older; installed: string; latest: string }
   | { code: typeof ServiceErrorCode.enum.platform_unsupported; platform: string }
   | { code: typeof ServiceErrorCode.enum.service_failed; reason: string };
 
@@ -171,6 +199,12 @@ export const serviceErrors = {
   lingerChoiceNeeded: (): ServiceError => ({ code: ServiceErrorCode.enum.linger_choice_needed }),
   keyFileRefused: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.key_file_refused, reason }),
   proxyPortIsMainPort: (port: number): ServiceError => ({ code: ServiceErrorCode.enum.proxy_port_is_main_port, port }),
+  manifestUnreadable: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.manifest_unreadable, reason }),
+  latestIsOlder: (installed: string, latest: string): ServiceError => ({
+    code: ServiceErrorCode.enum.latest_is_older,
+    installed,
+    latest,
+  }),
   platformUnsupported: (platform: string): ServiceError => ({
     code: ServiceErrorCode.enum.platform_unsupported,
     platform,
@@ -178,6 +212,17 @@ export const serviceErrors = {
   failed: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.service_failed, reason }),
 };
 
+const secondsOf = (ms: number): number => ms / MS_PER_SECOND;
+
+export const stillRunningReason = (waitMs: number): string =>
+  `the service was still running ${secondsOf(waitMs)}s after it was asked to stop`;
+
+export const npmInstalledOtherReason = (wanted: string, installed: string): string =>
+  `npm installed ${installed} when ${wanted} was asked for; nothing was changed`;
+
+export const portStillHeldReason = (port: number, waitMs: number): string =>
+  `port ${port} was still in use ${secondsOf(waitMs)}s after the service stopped`;
+
 export const serviceMainPortWaitingMessage = (port: number): string =>
   `${LOG_PREFIX} port ${port} is held by another ${PRODUCT_NAME} process; the proxy listener is up, and the main ` +
-  `port is tried again every ${SERVICE_MAIN_PORT_RETRY_MS / MS_PER_SECOND}s.`;
+  `port is tried again every ${secondsOf(SERVICE_MAIN_PORT_RETRY_MS)}s.`;

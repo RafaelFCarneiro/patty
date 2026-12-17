@@ -19,6 +19,7 @@ import type {
   ServiceObservation,
   ServicePlatform,
   ServiceRuntimeState,
+  ManifestRead,
   ServiceUnitFile,
   UnitPlaces,
 } from '../models/service.js';
@@ -234,7 +235,8 @@ export type ServiceHost = {
   install: (unit: ServiceUnitFile) => Promise<Result<void, string>>;
   start: () => Promise<Result<void, string>>;
   stop: () => Promise<Result<void, string>>;
-  remove: (unit: ServiceUnitFile) => Promise<Result<void, string>>;
+  /** Unregisters the unit and deletes its file, found by its path alone (a manifest may be unreadable). */
+  remove: (unitPath: string) => Promise<Result<void, string>>;
   status: () => Promise<ServiceRuntimeState>;
   /** systemd only: keep the person's units running while they are logged out. */
   enableLinger: () => Promise<Result<void, string>>;
@@ -245,15 +247,18 @@ export type PinnedCopy = { version: string; packageDir: string; entry: string };
 
 /** The service's files under PATTY's data folder: the manifest and the pinned copies. */
 export type ServiceStore = {
-  readManifest: () => Promise<ServiceManifest | null>;
+  /** Never throws: a manifest that cannot be read or decoded is `unreadable`. */
+  readManifest: () => Promise<ManifestRead>;
   writeManifest: (manifest: ServiceManifest) => Promise<void>;
   removeManifest: () => Promise<void>;
   /** Copies this running package and its dependencies, from its own files: no network. */
   pinOwnCopy: (version: string) => Promise<Result<PinnedCopy, string>>;
-  /** Installs the latest published version as a pinned copy: the one step that uses the network. */
-  pinLatest: () => Promise<Result<PinnedCopy, string>>;
+  /** Installs exactly this published version as a pinned copy, into its own folder: uses the network. */
+  pinVersion: (version: string) => Promise<Result<PinnedCopy, string>>;
   /** Deletes every pinned copy but `keep`. */
-  prune: (keep: string) => Promise<void>;
+  prune: (keep: readonly string[]) => Promise<void>;
+  /** The version npm would install as latest, without installing it. */
+  latestVersion: () => Promise<Result<string, string>>;
   removeCopies: () => Promise<void>;
   /** The newest migration the pinned copy with this entry point ships, read from its journal. */
   newestMigrationOf: (entry: string) => number;
@@ -277,4 +282,6 @@ export type ServiceDeps = {
   databaseAppliedMigration: () => Promise<number | undefined>;
   /** Runs `work` holding the one service lock in PATTY's data folder, waiting for another holder. */
   withLock: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Resolves once nothing listens on this loopback port any more, or says it still does after the stop wait. */
+  waitForPortFree: (port: number) => Promise<Result<void, string>>;
 };

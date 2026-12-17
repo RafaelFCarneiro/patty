@@ -21,5 +21,5 @@ export const writeUnitFile = async (
     reasonOf,
   );
 
-export const removeUnitFile = async (unit: ServiceUnitFile): Promise<Result<void, string>> =>
-  ResultAsync.fromPromise(rm(unit.path, { force: true }), reasonOf);
+export const removeUnitFile = async (unitPath: string): Promise<Result<void, string>> =>
+  ResultAsync.fromPromise(rm(unitPath, { force: true }), reasonOf);

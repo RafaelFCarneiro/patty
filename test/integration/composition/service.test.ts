@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { err } from 'neverthrow';
@@ -90,6 +90,23 @@ describe.skipIf(process.platform === 'win32')('followService', () => {
       (await bootstrap(db))._unsafeUnwrap();
       const observation = await serviceObserver(config)(db)();
       expect(standingOf(observation)).toBe(ServiceState.enum.older_than_database);
+    } finally {
+      closeDatabase(db);
+    }
+  });
+
+  it('logs one line for a corrupt manifest, touches no service, and the start goes on', async () => {
+    mkdirSync(config.SERVICE_DIRECTORY, { recursive: true });
+    writeFileSync(join(config.SERVICE_DIRECTORY, 'manifest.json'), '{not json');
+    await expect(followService(config)).resolves.toBeUndefined();
+    expect(execs.lines).toEqual([]);
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(vi.mocked(console.error).mock.calls[0]?.[0]).toContain('manifest cannot be read');
+
+    const db = await openDatabase(config);
+    try {
+      (await bootstrap(db))._unsafeUnwrap();
+      expect(standingOf(await serviceObserver(config)(db)())).toBe(ServiceState.enum.manifest_unreadable);
     } finally {
       closeDatabase(db);
     }

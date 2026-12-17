@@ -11,7 +11,14 @@ import type { PinnedCopy, ServiceStore } from '../../controllers/deps.js';
 import { reasonOf } from '../../models/error.js';
 import { PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '../../models/export.js';
 import { PACKAGE_NAME, PACKAGE_SPEC } from '../../models/package.js';
-import { ServiceManifestSchema, ServiceVersion, type PinLayout, type ServiceManifest } from '../../models/service.js';
+import {
+  ManifestReadKind,
+  npmInstalledOtherReason,
+  ServiceManifestSchema,
+  ServiceVersion,
+  type ManifestRead,
+  type PinLayout,
+} from '../../models/service.js';
 import { execCommand, type Exec } from './exec.js';
 import { copyPlanOf, installedEntry, NODE_MODULES, PACKAGE_FILES } from './layout.js';
 
@@ -74,21 +81,32 @@ const placeAtomically = async (
 const readVersion = async (packageJson: string): Promise<string> =>
   PackageVersion.parse(JSON.parse(await readFile(packageJson, 'utf8'))).version;
 
-const npmInstall = (exec: Exec, npmCli: string | undefined, prefix: string) => {
-  const args = ['install', '--prefix', prefix, '--no-save', '--omit=dev', '--no-audit', '--no-fund', PACKAGE_SPEC];
-  return npmCli === undefined ? exec('npm', args) : exec(process.execPath, [npmCli, ...args]);
-};
+const npm = (exec: Exec, npmCli: string | undefined, args: readonly string[]) =>
+  npmCli === undefined ? exec('npm', args) : exec(process.execPath, [npmCli, ...args]);
 
-const pinLatestInto = async (
+const npmInstall = (exec: Exec, npmCli: string | undefined, prefix: string, version: string) =>
+  npm(exec, npmCli, [
+    'install',
+    '--prefix',
+    prefix,
+    '--no-save',
+    '--omit=dev',
+    '--no-audit',
+    '--no-fund',
+    `${PACKAGE_NAME}@${version}`,
+  ]);
+
+const pinVersionInto = async (
   versions: string,
-  exec: Exec,
-  npmCli: string | undefined,
+  wanted: string,
+  { exec, npmCli }: { exec: Exec; npmCli: string | undefined },
 ): Promise<Result<PinnedCopy, string>> => {
   const prefix = join(versions, `${INCOMING_PREFIX}${randomUUID()}`);
   try {
-    const installed = await npmInstall(exec, npmCli, prefix);
+    const installed = await npmInstall(exec, npmCli, prefix, ServiceVersion.parse(wanted));
     if (installed.isErr()) return err(installed.error);
     const version = await readVersion(join(prefix, NODE_MODULES, PACKAGE_NAME, 'package.json'));
+    if (version !== wanted) return err(npmInstalledOtherReason(wanted, version));
     const packageDir = await placeAtomically(versions, version, (folder) => rename(prefix, folder));
     return ok({ version, packageDir, entry: join(packageDir, installedEntry()) });
   } finally {
@@ -102,13 +120,13 @@ const pinOwnCopyInto = async (versions: string, packageRoot: string, version: st
   return { version, packageDir, entry: join(packageDir, layout.entry) };
 };
 
-const pruneVersions = async (versions: string, keep: string): Promise<void> => {
-  const kept = basename(keep);
+const pruneVersions = async (versions: string, keep: readonly string[]): Promise<void> => {
+  const kept = new Set(keep.map((dir) => basename(dir)));
   const names = existsSync(versions) ? await readdir(versions) : [];
   await Promise.all(
     R.pipe(
       names,
-      R.filter((name) => name !== kept),
+      R.filter((name) => !kept.has(name)),
       R.map((name) => rm(join(versions, name), { recursive: true, force: true })),
     ),
   );
@@ -123,14 +141,38 @@ const newestMigrationOf = (readJournal: ServiceStoreOptions['readJournal'], entr
   }
 };
 
+const decodeManifest = (text: string): ManifestRead => {
+  try {
+    const decoded = ServiceManifestSchema.safeParse(JSON.parse(text));
+    return decoded.success
+      ? { kind: ManifestReadKind.enum.found, manifest: decoded.data }
+      : { kind: ManifestReadKind.enum.unreadable, reason: z.prettifyError(decoded.error) };
+  } catch (cause) {
+    return { kind: ManifestReadKind.enum.unreadable, reason: reasonOf(cause) };
+  }
+};
+
+const readManifestAt = async (manifestPath: string): Promise<ManifestRead> => {
+  if (!existsSync(manifestPath)) return { kind: ManifestReadKind.enum.absent };
+  return readFile(manifestPath, 'utf8').then(decodeManifest, (cause: unknown) => ({
+    kind: ManifestReadKind.enum.unreadable,
+    reason: reasonOf(cause),
+  }));
+};
+
+const latestPublished = async (exec: Exec, npmCli: string | undefined): Promise<Result<string, string>> =>
+  (await npm(exec, npmCli, ['view', PACKAGE_SPEC, 'version'])).andThen((printed) => {
+    const version = ServiceVersion.safeParse(printed.trim());
+    return version.success ? ok(version.data) : err(`npm answered no version for ${PACKAGE_SPEC}: ${printed.trim()}`);
+  });
+
 /** The service's files in PATTY's data folder: `manifest.json`, `versions/<version>/` and `service.log`. */
 export const serviceStore = (serviceDirectory: string, options: ServiceStoreOptions): ServiceStore => {
   const { exec = execCommand, packageRoot = PACKAGE_ROOT, npmCli, readJournal } = options;
   const manifestPath = join(serviceDirectory, MANIFEST_FILE);
   const versions = join(serviceDirectory, VERSIONS_FOLDER);
   return {
-    readManifest: async (): Promise<ServiceManifest | null> =>
-      existsSync(manifestPath) ? ServiceManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8'))) : null,
+    readManifest: () => readManifestAt(manifestPath),
     writeManifest: async (manifest) => {
       await mkdir(serviceDirectory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
       await writeFile(manifestPath, `${JSON.stringify(manifest, null, MANIFEST_INDENT)}\n`, {
@@ -139,7 +181,8 @@ export const serviceStore = (serviceDirectory: string, options: ServiceStoreOpti
     },
     removeManifest: () => rm(manifestPath, { force: true }),
     pinOwnCopy: async (version) => ResultAsync.fromPromise(pinOwnCopyInto(versions, packageRoot, version), reasonOf),
-    pinLatest: () => pinLatestInto(versions, exec, npmCli),
+    pinVersion: (version) => pinVersionInto(versions, version, { exec, npmCli }),
+    latestVersion: () => latestPublished(exec, npmCli),
     prune: (keep) => pruneVersions(versions, keep),
     removeCopies: () => rm(versions, { recursive: true, force: true }),
     newestMigrationOf: (entry) => newestMigrationOf(readJournal, entry),
