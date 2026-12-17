@@ -44,8 +44,11 @@ just to read the guide would be confusing.
         browser first login comes first.
      2. Install Tailscale with its own installer; the person signs in. Turn on HTTPS certificates in the tailnet,
         after rule 4.1's warning about public certificate logs.
-     3. `patty service install` (ADR-040 §4), with `PATTY_PROXY_PORT`, `PUBLIC_URL` set to the machine's Tailscale
-        address, and `TRUST_PROXY=loopback`. The proxy listener opens because the owner exists (ADR-040 §2).
+     3. `patty service install --public-url <the machine's Tailscale address>` (ADR-040 §4). The proxy port defaults
+        to 51739 (`--proxy-port`), and `TRUST_PROXY` stays the proxy listener's `loopback` default. It stops and
+        explains when the owner is missing, and on Linux asks about lingering and the key file (`--linger`,
+        `--no-linger`, `--key-file`): the skill relays those questions, never answers them. The proxy listener opens
+        because the owner exists (ADR-040 §2).
      4. `tailscale serve` to the proxy port, never to the main port.
      5. One access rule: the AI client's device reaches only this computer, on port 443.
      6. A read-only token for the AI client, created in `/ui` on this computer (main port).

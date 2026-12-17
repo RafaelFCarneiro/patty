@@ -1,7 +1,15 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import type { Result, ResultAsync } from 'neverthrow';
 import type { ZodType } from 'zod';
-import type { AuthDeps, ClientConfigs, RunEffects, SignInInterpreter, StepUpSecrets } from '../../controllers/deps.js';
+import type {
+  AuthDeps,
+  ClientConfigs,
+  RunEffects,
+  ServiceDeps,
+  SignInInterpreter,
+  StepUpSecrets,
+} from '../../controllers/deps.js';
+import type { ServiceError } from '../../models/service.js';
 import type { UserEntity } from '../../models/auth/owner.js';
 import { reasonOf } from '../../models/error.js';
 import type { ExportedRowCounts, StagedCopy } from '../../models/export.js';
@@ -103,6 +111,8 @@ export type CliIo = {
   exporter: Exporter;
   importer: Importer;
   demo: DemoShell;
+  /** The background service's ports on this OS, or why this system has none. */
+  service: () => Result<ServiceDeps, ServiceError>;
 };
 
 /** Runs `work` on the opened shell and closes it. When the database is newer than this build, says so on stderr

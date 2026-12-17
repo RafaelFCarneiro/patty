@@ -14,6 +14,14 @@ import type {
 } from '../models/client-config.js';
 import type { KeychainFailure } from '../models/auth/sign-in.js';
 import type { Locale } from '../models/locale.js';
+import type {
+  ServiceManifest,
+  ServiceObservation,
+  ServicePlatform,
+  ServiceRuntimeState,
+  ServiceUnitFile,
+  UnitPlaces,
+} from '../models/service.js';
 import type { AccountsRepo } from '../diplomat/db/repos/accounts.js';
 import type { AssetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
 import type { AssetsRepo } from '../diplomat/db/repos/assets.js';
@@ -204,6 +212,8 @@ export type Tenancy = {
   instanceLocale: () => Promise<Locale>;
   /** Whether the owner login exists — instance-wide, like the kind, so no principal is needed to ask. */
   ownerClaimed: () => Promise<boolean>;
+  /** What this computer's background service looks like, beside the database it serves. */
+  service: () => Promise<ServiceObservation>;
   depsFor: (principal: Principal) => Deps;
   runEffectsFor: (principal: Principal) => RunEffects;
   runEffectsSequenceFor: (principal: Principal) => RunEffectsSequence;
@@ -216,3 +226,54 @@ export const scopedFor = (tenancy: Tenancy, principal: Principal): Scoped => ({
   runEffectsSequence: tenancy.runEffectsSequenceFor(principal),
   resetLocale: () => tenancy.resetLocaleFor(principal),
 });
+
+/** The OS side of the background service (ADR-040 §4): one adapter per platform, so no flow names a tool like
+ *  launchctl, systemctl or schtasks. `install` writes and registers the unit without starting it. */
+export type ServiceHost = {
+  platform: ServicePlatform;
+  install: (unit: ServiceUnitFile) => Promise<Result<void, string>>;
+  start: () => Promise<Result<void, string>>;
+  stop: () => Promise<Result<void, string>>;
+  remove: (unit: ServiceUnitFile) => Promise<Result<void, string>>;
+  status: () => Promise<ServiceRuntimeState>;
+  /** systemd only: keep the person's units running while they are logged out. */
+  enableLinger: () => Promise<Result<void, string>>;
+};
+
+/** A pinned copy of the package: the folder the service runs from and its entry point. */
+export type PinnedCopy = { version: string; packageDir: string; entry: string };
+
+/** The service's files under PATTY's data folder: the manifest and the pinned copies. */
+export type ServiceStore = {
+  readManifest: () => Promise<ServiceManifest | null>;
+  writeManifest: (manifest: ServiceManifest) => Promise<void>;
+  removeManifest: () => Promise<void>;
+  /** Copies this running package and its dependencies, from its own files: no network. */
+  pinOwnCopy: (version: string) => Promise<Result<PinnedCopy, string>>;
+  /** Installs the latest published version as a pinned copy: the one step that uses the network. */
+  pinLatest: () => Promise<Result<PinnedCopy, string>>;
+  /** Deletes every pinned copy but `keep`. */
+  prune: (keep: string) => Promise<void>;
+  removeCopies: () => Promise<void>;
+  /** The newest migration the pinned copy with this entry point ships, read from its journal. */
+  newestMigrationOf: (entry: string) => number;
+  places: UnitPlaces;
+  logFile: string;
+};
+
+/** What the service flows read from this install, beside the two ports. */
+export type ServiceDeps = {
+  host: ServiceHost;
+  store: ServiceStore;
+  version: string;
+  nodePath: string;
+  port: number;
+  dbPath: string;
+  ownerClaimed: () => Promise<boolean>;
+  keychainAvailable: () => Promise<boolean>;
+  /** Opens the database with the key in this file; the error says why it did not, never carries the key. */
+  proveKeyFile: (path: string) => Promise<Result<void, string>>;
+  databaseAppliedMigration: () => Promise<number | undefined>;
+  /** Runs `work` holding the one service lock in PATTY's data folder, waiting for another holder. */
+  withLock: <T>(work: () => Promise<T>) => Promise<T>;
+};

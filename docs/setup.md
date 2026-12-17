@@ -70,6 +70,42 @@ claim the owner at `/ui/setup`. MCP clients and scripts use `Authorization: Bear
 `/ui/access/tokens` ([`mcp-clients.md`](mcp-clients.md)). Verify an image:
 `docker build -t patty:ci . && scripts/docker-smoke.sh patty:ci`.
 
+## Run as a background service
+
+To reach PATTY from your phone or another computer on your private network (Tailscale Serve, for example), something
+has to keep serving it while no AI client is open. The background service is that: PATTY in HTTP mode with the
+[proxy listener](auth.md#the-proxy-listener), started by your computer when you log in, and kept on the same version as
+the PATTY your AI clients start. You never pick a version or a port for it.
+
+```bash
+npx @rfc0/patty@latest service install --public-url https://<machine>.<tailnet>.ts.net
+npx @rfc0/patty@latest service status
+npx @rfc0/patty@latest service update   # the latest version, now (uses the network)
+npx @rfc0/patty@latest service remove   # the database and its key stay
+```
+
+- **Before installing**, create the owner login on this computer (`/ui` on the main port, or `setup <client>`):
+  without it the proxy listener stays closed, so `install` stops and says so.
+- **What runs.** `install` copies this version's own files (its `dist`, `node_modules` and native modules) into
+  `service/versions/<version>/` in PATTY's data folder, without the network, and records `service/manifest.json`
+  (the version, this Node's absolute path, the ports, `PUBLIC_URL`, the unit's name). The service runs that copy with
+  that Node, `MCP_TRANSPORT=http` and the proxy settings: never `npx`, `@latest` or your `PATH`. Its log is
+  `service/service.log`.
+- **Where it is registered.** A LaunchAgent (`~/Library/LaunchAgents/dev.rfc0.patty.plist`) on macOS, a logon
+  Scheduled Task (`PATTY`) on Windows, a systemd user unit (`~/.config/systemd/user/patty.service`) on Linux.
+- **Ports.** `--proxy-port` defaults to `51739` (the demo uses `51738`); point your proxy at it, never at the main port (`PORT`, `51737`).
+  The service owns the main port. A stdio sidecar that holds it when the service starts keeps it: the service opens the
+  proxy listener at once and takes the main port when the sidecar lets it go (it tries every 5 seconds). Sidecars
+  started after the service find the port taken and keep their stdio session (ADR-013 Decision 7).
+- **Staying in step.** When a newer PATTY starts for an AI client (stdio), before it migrates the database it stops the
+  older service, migrates, copies its own files as the service's new version and starts it again: no network, one
+  process at a time (a lock in the data folder). If that fails, the AI client's session carries on, one line explains,
+  and `service status` and `check_hosting` say the service is older than its database. A service older than its
+  database stops at start with that message and is not restarted; `service update` fixes it.
+- **The key.** The service reads the database key from the keychain, like the AI clients. Where no keychain is unlocked
+  when it starts (Linux at boot), `install` stops and explains the key file instead; see
+  [`auth.md`](auth.md#the-background-service-key-file-and-lingering), which also covers lingering on Linux.
+
 ## Demo
 
 `npx @rfc0/patty@latest demo [--country br|us|mx|co] [--reset]` serves a throwaway database of sample data with no

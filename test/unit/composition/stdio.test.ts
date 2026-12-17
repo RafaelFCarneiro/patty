@@ -13,6 +13,7 @@ vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/diplomat/mcp/stdio.js', () => ({ connectStdio: mocks.connectStdio }));
 vi.mock('../../../src/composition/http.js', () => ({ startHttpSidecar: mocks.startHttpSidecar }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
+vi.mock('../../../src/composition/service.js', () => ({ followService: async () => undefined }));
 
 const { runStdio } = await import('../../../src/composition/stdio.js');
 

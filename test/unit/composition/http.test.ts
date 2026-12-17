@@ -1,7 +1,8 @@
-import { Server } from 'node:net';
+import { connect, Server, type AddressInfo } from 'node:net';
 import { ok, okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../../../src/config.js';
+import { SERVICE_ENV_VAR, ServicePlatform, serviceMainPortWaitingMessage } from '../../../src/models/service.js';
 
 const mocks = vi.hoisted(() => ({ boot: vi.fn(), startServingRelay: vi.fn(), openProxyListener: vi.fn() }));
 
@@ -13,8 +14,10 @@ vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: v
 vi.mock('../../../src/diplomat/http/hooks/demo-marker.js', () => ({ registerDemoMarkerHook: vi.fn() }));
 vi.mock('../../../src/diplomat/http/routes.js', () => ({ registerRoutes: vi.fn() }));
 vi.mock('../../../src/diplomat/mcp/route.js', () => ({ registerMcpRoute: vi.fn() }));
+// The service's wait for the main port, shortened: the retry is what is under test, not its interval.
+vi.mock('../../../src/common/time.js', () => ({ sleep: () => new Promise((resume) => setTimeout(resume, 10)) }));
 
-const { runHttp } = await import('../../../src/composition/http.js');
+const { runHttp, startHttpSidecar } = await import('../../../src/composition/http.js');
 
 const CONFIG = { HOST: '127.0.0.1', PORT: 0, TRUST_PROXY: false } as Config;
 
@@ -165,5 +168,65 @@ describe('runHttp — proxy listener lifecycle', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     expect(order).toEqual(['server', 'change-log']);
     expect(runtime.changeLog.close).toHaveBeenCalledOnce();
+  });
+});
+
+/** A port another process holds, as a stdio sidecar would hold the main port. */
+const holdPort = async (): Promise<{ port: number; release: () => Promise<void> }> => {
+  const holder = new Server();
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+  const port = (holder.address() as AddressInfo).port;
+  return { port, release: () => new Promise((resolve) => holder.close(() => resolve())) };
+};
+
+const isListeningOn = (port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const probe = connect(port, '127.0.0.1');
+    probe.once('connect', () => (probe.destroy(), resolve(true)));
+    probe.once('error', () => resolve(false));
+  });
+
+describe('runHttp — as the background service (ADR-040 §4)', () => {
+  const SERVICE = { ...CONFIG, [SERVICE_ENV_VAR]: ServicePlatform.enum.systemd } as Config;
+
+  it('opens the proxy listener at once while a sidecar holds the main port, then takes the port later', async () => {
+    booted(async () => undefined);
+    mocks.startServingRelay.mockImplementation(async () => (order.push('relay-start'), null));
+    mocks.openProxyListener.mockImplementation(async () => (order.push('proxy'), ok(null)));
+    const sidecar = await holdPort();
+
+    expect((await runHttp({ ...SERVICE, PORT: sidecar.port })).isOk()).toBe(true);
+    expect(order).toEqual(['proxy']);
+    expect(console.error).toHaveBeenCalledWith(serviceMainPortWaitingMessage(sidecar.port));
+
+    // The sidecar's socket closing shows in the order too: the service takes the port only after it.
+    await sidecar.release();
+    await vi.waitFor(() => expect(order).toEqual(['proxy', 'server', 'relay-start']));
+    expect(await isListeningOn(sidecar.port)).toBe(true);
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+
+  it('is still fatal on a taken port outside the service', async () => {
+    booted(async () => undefined);
+    const held = await holdPort();
+    await expect(runHttp({ ...CONFIG, PORT: held.port })).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    expect(mocks.openProxyListener).not.toHaveBeenCalled();
+    await held.release();
+  });
+
+  it('keeps the main port from a stdio sidecar started after it: the sidecar yields', async () => {
+    const { runtime } = booted(async () => undefined);
+    mocks.startServingRelay.mockResolvedValue(null);
+    const free = await holdPort();
+    await free.release();
+    await runHttp({ ...SERVICE, PORT: free.port });
+
+    const sidecar = await startHttpSidecar(runtime as never, '1.0.0', free.port);
+    expect(sidecar.listening).toBe(false);
+    expect(await isListeningOn(free.port)).toBe(true);
+    await sidecar.app.close();
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 });

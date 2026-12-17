@@ -28,6 +28,7 @@ import { ADMIN, claimOwner, confirmedExport, PASSWORD, terminalAnswering, type A
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { PRIVATE_FILE_MODE } from '../../../src/models/export.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
+import { unusedService } from '../../unit/fixtures/service.js';
 import { unusedImporter } from '../../unit/fixtures/exporter.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
@@ -74,6 +75,7 @@ const io = (): CliIo =>
     exporter: createExporter(),
     importer: unusedImporter,
     demo: unusedDemo,
+    service: unusedService,
   }) satisfies CliIo;
 
 const run = (...args: string[]) => runCli(args, io());

@@ -8,8 +8,11 @@ import {
   HostingRemedy,
   HostingStatus,
   HostingVia,
+  LOCAL_CONNECTION,
+  MAIN_CONNECTION,
   WriteCondition,
 } from '../../../src/models/hosting.js';
+import { manifestAt, NO_SERVICE } from '../fixtures/service.js';
 
 const PUBLIC_URL = 'https://patty.tailnet.ts.net';
 const PROXY = { port: 51738, publicUrl: PUBLIC_URL, trustProxy: 'loopback' as boolean | string };
@@ -19,6 +22,7 @@ const facts = (overrides: Partial<HostingFacts> = {}): HostingFacts => ({
   connection: { via: HostingVia.enum.proxy, requestHost: new URL(PUBLIC_URL).host },
   ownerClaimed: true,
   version: '1.2.3',
+  service: NO_SERVICE,
   ...overrides,
 });
 
@@ -251,5 +255,61 @@ describe('assess', () => {
 describe('openWriteConditions', () => {
   it('counts records as marked untrusted', () => {
     expect(openWriteConditions()).not.toContain(WriteCondition.enum.records_marked_untrusted);
+  });
+});
+
+describe('the service item', () => {
+  const observed = (running: boolean, databaseAppliedMigration: number) =>
+    ({
+      installed: true,
+      manifest: manifestAt('2.0.0'),
+      running,
+      pinnedNewestMigration: 100,
+      databaseAppliedMigration,
+    }) as const;
+  const serviceOf = (overrides: Partial<HostingFacts>) => itemOf(assess(facts(overrides)), HostingItem.enum.service);
+
+  it('is ok with no service and no proxy listener', () => {
+    expect(serviceOf({ setup: { authRequired: true } })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceAbsent,
+    });
+  });
+
+  it('is ok with no service when an http process is serving the proxy listener', () => {
+    expect(serviceOf({})).toMatchObject({ status: HostingStatus.enum.ok, message: MESSAGES.serviceAbsentServing });
+    expect(serviceOf({ connection: MAIN_CONNECTION }).status).toBe(HostingStatus.enum.ok);
+  });
+
+  it('warns from stdio with a proxy listener and no service, which nothing then serves', () => {
+    expect(serviceOf({ connection: LOCAL_CONNECTION })).toMatchObject({
+      status: HostingStatus.enum.warn,
+      remedy: HostingRemedy.enum.install_service,
+    });
+  });
+
+  it('is ok when running and in step with its database', () => {
+    expect(serviceOf({ service: observed(true, 100) })).toMatchObject({
+      status: HostingStatus.enum.ok,
+      message: MESSAGES.serviceCurrent('2.0.0'),
+    });
+  });
+
+  it('fails when older than its database, with the update as the fix', () => {
+    expect(serviceOf({ service: observed(false, 200) })).toEqual({
+      item: HostingItem.enum.service,
+      status: HostingStatus.enum.fail,
+      message: MESSAGES.serviceOlder('2.0.0'),
+      remedy: HostingRemedy.enum.update_service,
+    });
+  });
+
+  it('warns when installed but not running', () => {
+    expect(serviceOf({ service: observed(false, 100) })).toMatchObject({
+      status: HostingStatus.enum.warn,
+      message: MESSAGES.serviceStopped('2.0.0'),
+      remedy: HostingRemedy.enum.update_service,
+    });
   });
 });

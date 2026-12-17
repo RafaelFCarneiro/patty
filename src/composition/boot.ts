@@ -7,6 +7,7 @@ import { demoNotReady } from '../models/demo/core.js';
 import { isDemoInstance } from '../models/instance.js';
 import { prepareAuth } from './auth.js';
 import { createRuntime } from './runtime.js';
+import { serviceObserver } from './service.js';
 
 /**
  * What every server start shares, in order: open the database, bootstrap it (version guard, safety copy, migrations,
@@ -19,7 +20,7 @@ export const boot = (config: Config) =>
     if (config.PATTY_DEMO && !databaseExists(config.DB_PATH)) return err(demoNotReady(config.DB_PATH));
     const db = await openDatabase(config);
     yield* bootstrap(db);
-    const runtime = createRuntime(db, config);
+    const runtime = createRuntime(db, config, { service: serviceObserver(config) });
     if (config.PATTY_DEMO && !isDemoInstance(await runtime.instanceKind())) {
       closeDatabase(db);
       return err(demoNotReady(config.DB_PATH));

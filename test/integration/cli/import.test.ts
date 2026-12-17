@@ -31,6 +31,7 @@ import { KeyImportRefusal } from '../../../src/models/key-import.js';
 import type * as KeyLock from '../../../src/diplomat/db/key-lock.js';
 import { claimOwner, confirmedExport, terminalAnswering, type Answers } from './key-export-login.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
+import { unusedService } from '../../unit/fixtures/service.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 /**
@@ -99,6 +100,7 @@ const io = (): CliIo =>
     exporter: createExporter(),
     importer: createImporter(),
     demo: unusedDemo,
+    service: unusedService,
   }) satisfies CliIo;
 
 const run = (...args: string[]) => runCli(args, io());

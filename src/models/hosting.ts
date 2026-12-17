@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ServiceObservation } from './service.js';
 
 export const HostingVia = z.enum(['stdio', 'main', 'proxy']);
 export type HostingVia = z.infer<typeof HostingVia>;
@@ -13,7 +14,15 @@ export type HostingSetup = { authRequired: boolean; proxy?: HostingProxy };
 /** `requestHost`: the Host a proxied request names (`host[:port]`), as the proxy forwarded it. */
 export type HostingConnection = { via: HostingVia; requestHost?: string };
 
-export const HostingItem = z.enum(['auth', 'public_url', 'proxy_trust', 'proxy_surface', 'version', 'proxy_writes']);
+export const HostingItem = z.enum([
+  'auth',
+  'public_url',
+  'proxy_trust',
+  'proxy_surface',
+  'version',
+  'service',
+  'proxy_writes',
+]);
 export type HostingItem = z.infer<typeof HostingItem>;
 
 export const HostingStatus = z.enum(['ok', 'warn', 'fail']);
@@ -27,6 +36,8 @@ export const HostingRemedy = z.enum([
   'set_public_url',
   'set_trust_proxy_loopback',
   'check_through_remote',
+  'install_service',
+  'update_service',
 ]);
 export type HostingRemedy = z.infer<typeof HostingRemedy>;
 
@@ -55,6 +66,7 @@ export type HostingFacts = {
   connection: HostingConnection;
   ownerClaimed: boolean;
   version: string;
+  service: ServiceObservation;
 };
 
 /** Before any request names otherwise: a local instance that requires sign-in and has no proxy listener. */

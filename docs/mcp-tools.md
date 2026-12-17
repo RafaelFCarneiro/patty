@@ -734,6 +734,7 @@ No input. Checks how this instance is reached from other devices. Returns
   | `proxy_trust` | the proxy listener trusts `loopback` | `warn`: `set_trust_proxy_loopback`; with no proxy listener `set_proxy_port` |
   | `proxy_surface` | through the proxy listener, which proves it open: it serves MCP and its discovery documents only | `warn`: on this computer `check_through_remote` (configured, not verified open); with no proxy listener `set_proxy_port` |
   | `version` | always: the server's version | — |
+  | `service` | the [background service](setup.md#run-as-a-background-service) is running and in step with its database; or none is installed and either no proxy listener is configured or this http process serves it | `fail`: `update_service` (older than its database: a newer version migrated it and it stays stopped); `warn`: `update_service` (installed but not running), `install_service` (asked over stdio with a proxy listener and no service, so nothing serves it) |
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,
@@ -753,6 +754,7 @@ reach all of it. Example, through the proxy listener:
     { "item": "proxy_trust", "status": "ok", "message": "The proxy listener trusts loopback only." },
     { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP and its discovery documents only." },
     { "item": "version", "status": "ok", "message": "PATTY 1.2.3." },
+    { "item": "service", "status": "ok", "message": "The background service (1.2.3) is running, in step with its database." },
     { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed, deletes_bound_to_preview." }
   ],
   "openWriteConditions": ["dashboards_sandboxed", "deletes_bound_to_preview"]

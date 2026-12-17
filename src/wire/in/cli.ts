@@ -5,6 +5,8 @@ import { UsernameSchema, normalizeUsername } from '../../models/auth/password.js
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
+import { DEFAULT_SERVICE_PROXY_PORT } from '../../models/service.js';
+import { isAbsolute } from 'node:path';
 
 /** The CLI's argv grammar: the commands, their subcommands, their flags and how many positionals each takes. */
 export const PASSWORD_STDIN_FLAG = 'password-stdin';
@@ -17,7 +19,7 @@ export const AUTH_POSITIONALS = 0;
 /** `login` and `logout` take flags only. */
 export const SIGN_IN_POSITIONALS = 0;
 
-export const CliCommand = z.enum(['setup', 'auth', 'login', 'logout', 'users', 'key', 'db', 'demo']);
+export const CliCommand = z.enum(['setup', 'auth', 'login', 'logout', 'users', 'key', 'db', 'demo', 'service']);
 export type CliCommand = z.infer<typeof CliCommand>;
 
 export const AuthSubcommand = z.enum(['setup', 'reset-password']);
@@ -179,3 +181,55 @@ export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
 /** The flags both export subcommands take, in `parseArgs` form. */
 export const EXPORT_FLAGS = { to: { type: 'string' } } as const;
 export const IMPORT_FLAGS = { from: { type: 'string' } } as const;
+
+export const ServiceSubcommand = z.enum(['install', 'update', 'remove', 'status']);
+export type ServiceSubcommand = z.infer<typeof ServiceSubcommand>;
+export const SERVICE_POSITIONALS = 0;
+/** `update`, `remove` and `status` take no flags. */
+export const NoServiceOptionsSchema = z.object({});
+
+export const PUBLIC_URL_FLAG = 'public-url';
+export const PROXY_PORT_FLAG = 'proxy-port';
+export const KEY_FILE_FLAG = 'key-file';
+export const LINGER_FLAG = 'linger';
+export const NO_LINGER_FLAG = 'no-linger';
+
+const MIN_TCP_PORT = 1;
+const MAX_TCP_PORT = 65535;
+const HTTPS_ORIGIN = /^https:\/\/[^/]+$/;
+
+export const SERVICE_INSTALL_FLAGS = {
+  [PUBLIC_URL_FLAG]: { type: 'string' },
+  [PROXY_PORT_FLAG]: { type: 'string' },
+  [KEY_FILE_FLAG]: { type: 'string' },
+  [LINGER_FLAG]: { type: 'boolean' },
+  [NO_LINGER_FLAG]: { type: 'boolean' },
+} as const;
+
+/** `--public-url` is the https origin the proxy publishes; `--linger` and `--no-linger` are one choice, made or not. */
+export const ServiceInstallOptionsSchema = z
+  .object({
+    [PUBLIC_URL_FLAG]: z
+      .string({ error: `the address the proxy publishes is required: --${PUBLIC_URL_FLAG} https://<host>` })
+      .regex(HTTPS_ORIGIN, {
+        error: `--${PUBLIC_URL_FLAG} must be an https origin with no path, e.g. https://your-machine.your-tailnet.ts.net`,
+      }),
+    [PROXY_PORT_FLAG]: z.coerce.number().int().min(MIN_TCP_PORT).max(MAX_TCP_PORT).default(DEFAULT_SERVICE_PROXY_PORT),
+    [KEY_FILE_FLAG]: z
+      .string()
+      .max(PATH_MAX_LENGTH)
+      .refine(isAbsolute, { error: `--${KEY_FILE_FLAG} must be an absolute path` })
+      .optional(),
+    [LINGER_FLAG]: z.boolean().optional(),
+    [NO_LINGER_FLAG]: z.boolean().optional(),
+  })
+  .refine((flags) => !(flags[LINGER_FLAG] && flags[NO_LINGER_FLAG]), {
+    error: `--${LINGER_FLAG} and --${NO_LINGER_FLAG} are one choice: pass one of them`,
+  })
+  .transform((flags) => ({
+    publicUrl: flags[PUBLIC_URL_FLAG],
+    proxyPort: flags[PROXY_PORT_FLAG],
+    keyFile: flags[KEY_FILE_FLAG],
+    linger: flags[LINGER_FLAG] ? true : flags[NO_LINGER_FLAG] ? false : undefined,
+  }));
+export type ServiceInstallOptions = z.infer<typeof ServiceInstallOptionsSchema>;

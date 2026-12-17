@@ -144,7 +144,7 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
 - **Plan:** branches, each behind the full gate and `/patty-review`, in this order:
   1. items 3 and 6 (done: #356);
   2. items 1 and 2, with §7's write refusal (done: `feat/proxy-listener`);
-  3. items 4, 5 and 9;
+  3. items 4, 5 and 9 (done: 5 and 9 in #363; 4 in `feat/service-mode`);
   4. item 8.
 
   ADR-041 is one of §7's conditions, built separately.

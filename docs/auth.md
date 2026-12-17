@@ -108,6 +108,22 @@ compared. Only a call through the remote connection proves the proxy listener op
 Without `PATTY_PROXY_PORT`, nothing changes: one listener, with `PUBLIC_URL` and `TRUST_PROXY` as above, which is
 the reverse-proxy setup of this guide.
 
+### The background service: key file and lingering
+
+`service install` ([`setup.md`](setup.md#run-as-a-background-service)) runs the proxy listener in the background. It
+needs the owner login first: without it, it stops and says to create it on this computer. Two choices are the
+person's, and `install` never makes them silently; it stops, explains, and waits for the flag that answers:
+
+- **The key file.** The service reads the database key from the keychain, like stdio. Where no keychain answers
+  (Linux at boot, or a session without one), it stops and explains `PATTY_DB_KEY_FILE`: write the key with
+  `key export --to <file>`, outside the database's folder and readable only by this OS user, then pass
+  `--key-file <file>`. That flag is the yes. `install` checks the file is owner-only and opens the database with it
+  before using it; the unit names only the file's path, never the key. Anyone who can read the file can open the
+  database.
+- **Lingering (Linux).** A systemd user unit runs only while the person is logged in, unless lingering is on, which
+  keeps it running after logout and starts it at boot. `install` asks for `--linger` or `--no-linger`; only
+  `--linger` runs `loginctl enable-linger`. At boot no keychain is unlocked, so `--linger` also needs `--key-file`.
+
 ## The owner, and how an existing database is claimed
 
 An instance starts with **one owner**, and every path to the data you already have leads to it. Other people join by
@@ -368,7 +384,9 @@ non-zero with this, before it copies, migrates, seeds or writes anything:
 
 > patty: this build (v1.2.3) is older than your database (it has migrations this version doesn't know). Update with `npx @rfc0/patty@latest`, or check for a stale global install: `npm ls -g @rfc0/patty`.
 
-A fresh database, or one at or behind the build, proceeds as always. The guard protects only builds that include it (see [`releasing.md`](releasing.md)).
+A fresh database, or one at or behind the build, proceeds as always. The [background service](setup.md#run-as-a-background-service)
+prints its own line instead, saying to run `service update`, and exits with a code its unit does not restart on, so it
+never loops; a newer stdio start normally brings it along first. The guard protects only builds that include it (see [`releasing.md`](releasing.md)).
 Unknown commands (`patty bogus`, `patty auth bogus`) print the usage and exit non-zero — they never fall through to starting a server.
 
 ## Reset a password

@@ -1,0 +1,147 @@
+import { err, ok } from 'neverthrow';
+import { describe, expect, it } from 'vitest';
+import { runCli } from '../../../../../src/diplomat/cli/commands.js';
+import { SERVICE_HELP } from '../../../../../src/diplomat/cli/commands/service.js';
+import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../../../src/diplomat/cli/io.js';
+import { DEFAULT_SERVICE_PROXY_PORT, serviceErrors, type ServiceManifest } from '../../../../../src/models/service.js';
+import type { ServiceDeps } from '../../../../../src/controllers/deps.js';
+import { unusedDemo } from '../../../fixtures/demo.js';
+import { unusedExporter, unusedImporter } from '../../../fixtures/exporter.js';
+import { fakeHost, fakeStore, manifestAt, serviceDepsWith } from '../../../fixtures/service.js';
+
+const rig = (service: CliIo['service']) => {
+  const out: string[] = [];
+  const errors: string[] = [];
+  const io: CliIo = {
+    openShell: () => {
+      throw new Error('the service commands never open the shell');
+    },
+    openTerminal: () => null,
+    readPasswordFromStdin: async () => '',
+    out: (line: string) => out.push(line),
+    err: (line: string) => errors.push(line),
+    version: '2.0.0',
+    wait: async () => undefined,
+    interruptSignal: () => new AbortController().signal,
+    clients: { find: () => undefined },
+    exporter: unusedExporter,
+    importer: unusedImporter,
+    demo: unusedDemo,
+    service,
+  } as unknown as CliIo;
+  return { io, out, errors };
+};
+
+const withDeps = (manifest: ServiceManifest | null = null, overrides: Partial<ServiceDeps> = {}) => {
+  const host = fakeHost();
+  const store = fakeStore(manifest);
+  const deps = serviceDepsWith({ host: host.host, store: store.store, ...overrides });
+  return { host, store, service: () => ok(deps) };
+};
+
+const PUBLIC_URL = 'https://patty.tailnet.ts.net';
+
+describe('service', () => {
+  it('prints its help with no subcommand', async () => {
+    const { io, out } = rig(withDeps().service);
+    expect(await runCli(['service'], io)).toBe(EXIT_OK);
+    expect(out).toEqual([SERVICE_HELP]);
+  });
+
+  it('refuses an unknown subcommand', async () => {
+    const { io } = rig(withDeps().service);
+    expect(await runCli(['service', 'restart'], io)).toBe(EXIT_FAILURE);
+  });
+
+  it('says there is no service on an unsupported system', async () => {
+    const { io, errors } = rig(() => err(serviceErrors.platformUnsupported('aix')));
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('macOS, Linux and Windows only');
+  });
+});
+
+describe('service install', () => {
+  it('installs with the default proxy port and says where to point the proxy', async () => {
+    const rigged = withDeps();
+    const { io, out } = rig(rigged.service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], io)).toBe(EXIT_OK);
+    expect(rigged.store.files.manifest).toMatchObject({ publicUrl: PUBLIC_URL, proxyPort: DEFAULT_SERVICE_PROXY_PORT });
+    expect(out.join('\n')).toContain(`Point your proxy at port ${DEFAULT_SERVICE_PROXY_PORT}`);
+  });
+
+  it.each([
+    ['no PUBLIC_URL', ['--no-linger']],
+    ['a PUBLIC_URL that is not https', ['--public-url', 'http://patty.local']],
+    ['a PUBLIC_URL with a path', ['--public-url', `${PUBLIC_URL}/mcp`]],
+    ['a port out of range', ['--public-url', PUBLIC_URL, '--proxy-port', '70000']],
+    ['a relative key file', ['--public-url', PUBLIC_URL, '--key-file', 'key']],
+    ['both linger choices', ['--public-url', PUBLIC_URL, '--linger', '--no-linger']],
+    ['a positional', ['--public-url', PUBLIC_URL, 'extra']],
+  ])('refuses %s, touching nothing', async (_name, flags) => {
+    const rigged = withDeps();
+    const { io } = rig(rigged.service);
+    expect(await runCli(['service', 'install', ...flags], io)).toBe(EXIT_FAILURE);
+    expect(rigged.host.calls).toEqual([]);
+  });
+
+  it('stops with the owner step when no owner login exists', async () => {
+    const { io, errors } = rig(withDeps(null, { ownerClaimed: async () => false }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('no owner login exists yet');
+  });
+
+  it('explains the key file and lingering instead of choosing', async () => {
+    const linger = rig(withDeps(null, { host: { ...fakeHost().host, platform: 'systemd' } }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL], linger.io)).toBe(EXIT_FAILURE);
+    expect(linger.errors.join('\n')).toContain('--linger or --no-linger');
+    const key = rig(withDeps(null, { keychainAvailable: async () => false }).service);
+    expect(await runCli(['service', 'install', '--public-url', PUBLIC_URL, '--no-linger'], key.io)).toBe(EXIT_FAILURE);
+    expect(key.errors.join('\n')).toContain('key export --to <file>');
+  });
+});
+
+describe('service update, remove and status', () => {
+  it('updates to the latest version', async () => {
+    const { io, out } = rig(withDeps(manifestAt('1.0.0')).service);
+    expect(await runCli(['service', 'update'], io)).toBe(EXIT_OK);
+    expect(out).toEqual(['The background service moved from 1.0.0 to 9.9.9 and started again.']);
+  });
+
+  it('removes it and says the database and key stay', async () => {
+    const { io, out } = rig(withDeps(manifestAt('1.0.0')).service);
+    expect(await runCli(['service', 'remove'], io)).toBe(EXIT_OK);
+    expect(out.join('\n')).toContain('The database and its key are untouched.');
+  });
+
+  it.each(['update', 'remove'])('%s says nothing is installed', async (subcommand) => {
+    const { io, errors } = rig(withDeps().service);
+    expect(await runCli(['service', subcommand], io)).toBe(EXIT_FAILURE);
+    expect(errors.join('\n')).toContain('no background service is installed');
+  });
+
+  it.each(['update', 'remove', 'status'])('%s takes no arguments', async (subcommand) => {
+    const { io } = rig(withDeps().service);
+    expect(await runCli(['service', subcommand, 'now'], io)).toBe(EXIT_FAILURE);
+  });
+
+  it('status says not installed and how to install', async () => {
+    const { io, out } = rig(withDeps().service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out).toEqual([
+      'Installed: no (this version: 2.0.0)',
+      expect.stringContaining('service install --public-url'),
+    ]);
+  });
+
+  it('status gives versions, ports, PUBLIC_URL and the fix for a service older than its database', async () => {
+    const { io, out } = rig(withDeps(manifestAt('1.0.0'), { databaseAppliedMigration: async () => 200 }).service);
+    expect(await runCli(['service', 'status'], io)).toBe(EXIT_OK);
+    expect(out).toEqual([
+      'Installed: yes (systemd, patty.service)',
+      'Running: no',
+      'Versions: service 1.0.0 · this 2.0.0 · database newer than the service',
+      'Main port 3000 (this computer: http://127.0.0.1:3000/ui) · proxy listener 51738, published as https://patty.tailnet.ts.net/mcp',
+      expect.stringContaining('service update'),
+    ]);
+  });
+});

@@ -7,6 +7,7 @@ import { runKeyCommand } from './commands/key.js';
 import { runLogin, runLogout } from './commands/login.js';
 import { runSetupCommand } from './commands/setup.js';
 import { runUsersCommand } from './commands/users.js';
+import { runServiceCommand } from './commands/service.js';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from './io.js';
 import { reasonOf } from '../../models/error.js';
 import { CLI_MESSAGES } from './messages.js';
@@ -25,8 +26,9 @@ Commands:
   key <command>    Move the database key between installs (export --to <file>, import --from <file>)
   db <command>     Move an encrypted snapshot of the database between installs (export --to, import --from)
   demo             Try ${PRODUCT_NAME} on throwaway sample data, on its own port (--country, --reset)
+  service <command> Run ${PRODUCT_NAME} in the background for a private-network proxy: install, update, remove, status
 
-The setup, auth, users, key and db commands print their own help when run with no arguments. With no command at all, ${PRODUCT_NAME} runs as an MCP server (stdio).
+The setup, auth, users, key, db and service commands print their own help when run with no arguments. With no command at all, ${PRODUCT_NAME} runs as an MCP server (stdio).
 `.trimStart();
 
 type CommandRunner = (rest: readonly string[], io: CliIo) => Promise<number>;
@@ -41,6 +43,7 @@ const RUNNERS = {
   key: runKeyCommand,
   db: runDbCommand,
   demo: runDemoCommand,
+  service: runServiceCommand,
 } as const satisfies Record<CliCommand, CommandRunner>;
 
 /** Every argument is a command: an unknown one prints the usage and fails — it never falls through to starting a

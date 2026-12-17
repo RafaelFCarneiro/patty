@@ -20,6 +20,9 @@ import { registerDemoMarkerHook } from '../diplomat/http/hooks/demo-marker.js';
 import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
+import { EXIT_FAILURE } from '../diplomat/cli/io.js';
+import { SERVICE_ENV_VAR, SERVICE_MAIN_PORT_RETRY_MS, serviceMainPortWaitingMessage } from '../models/service.js';
+import { sleep } from '../common/time.js';
 export type HttpOptions = {
   logger?: boolean;
   /** Fastify `trustProxy` (`TRUST_PROXY`): lets rate limiting see the real client IP behind a proxy. */
@@ -128,10 +131,57 @@ const shutdownOf = (app: FastifyInstance, runtime: Pick<Runtime, 'changeLog'>, r
   };
 };
 
+type Prepared = { issueAndAnnounceSetup: (origin: string) => Promise<void> };
+type MainPortConfig = Pick<Config, 'PORT' | 'HOST' | typeof SERVICE_ENV_VAR>;
+
+const originOf = (app: FastifyInstance, host: string): string =>
+  // The port may be 0 (OS-assigned): read back the address actually bound.
+  httpOrigin(host, (app.server.address() as AddressInfo).port);
+
+/** Binds the main port. A background service that finds it held by a stdio sidecar answers `false` and waits for it
+ *  (ADR-040 §4); any other start keeps a taken port fatal. */
+export const bindMainPort = async (app: FastifyInstance, config: MainPortConfig): Promise<boolean> => {
+  try {
+    await app.listen({ port: config.PORT, host: config.HOST });
+    return true;
+  } catch (e) {
+    if (config[SERVICE_ENV_VAR] === undefined || !isPortInUse(e)) throw e;
+    return false;
+  }
+};
+
+export const retryMainPort = async (
+  app: FastifyInstance,
+  config: MainPortConfig,
+  intervalMs = SERVICE_MAIN_PORT_RETRY_MS,
+): Promise<void> => {
+  while (!(await bindMainPort(app, config))) await sleep(intervalMs);
+};
+
+const serveMainPort = async (
+  app: FastifyInstance,
+  runtime: Runtime,
+  running: Running,
+  prepared: Prepared,
+  host: string,
+) => {
+  running.relay = await startServingRelay(runtime);
+  const origin = originOf(app, host);
+  // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
+  console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
+  await prepared.issueAndAnnounceSetup(origin);
+};
+
+const failStart = (e: unknown): never => {
+  console.error(e);
+  process.exit(EXIT_FAILURE);
+};
+
 /**
  * The pure-HTTP start (`MCP_TRANSPORT=http`): Fastify with REST + streamable HTTP MCP. Unlike the sidecar, this is the
  * only surface running — a bind failure here is fatal by design (there is no stdio fallback to keep the process alive),
- * handled by the entrypoint.
+ * handled by the entrypoint. The one exception is a background service, which opens the proxy listener at once and
+ * takes the main port when a stdio sidecar lets it go.
  */
 export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
@@ -147,14 +197,14 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
 
-    await app.listen({ port: config.PORT, host: config.HOST });
-    running.relay = await startServingRelay(runtime);
-    // config.PORT may be 0 (OS-assigned); read back the address actually bound for the banner.
-    const boundPort = (app.server.address() as AddressInfo).port;
-    const origin = httpOrigin(config.HOST, boundPort);
-    // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
-    console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
-    running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, origin);
-    await prepared.issueAndAnnounceSetup(origin);
+    const bound = await bindMainPort(app, config);
+    if (bound) await serveMainPort(app, runtime, running, prepared, config.HOST);
+    else console.error(serviceMainPortWaitingMessage(config.PORT));
+    const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
+    running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin);
+    if (!bound)
+      void retryMainPort(app, config)
+        .then(() => serveMainPort(app, runtime, running, prepared, config.HOST))
+        .catch(failStart);
     return ok(undefined);
   });

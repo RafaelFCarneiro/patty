@@ -11,6 +11,7 @@ import { ToolName } from '../../../../src/diplomat/mcp/tool-name.js';
 import { toolDefinitions } from '../../../../src/diplomat/mcp/tools/index.js';
 import { PromptName } from '../../../../src/models/prompts.js';
 import { LOCAL_CONNECTION, LOCAL_HOSTING_SETUP } from '../../../../src/models/hosting.js';
+import { noService } from '../../fixtures/service.js';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const openApiDocument = buildOpenApiDocument(buildRouteDefinitions(documentationContext('0.0.0-test')), '0.0.0-test');
@@ -20,7 +21,7 @@ const ctx = {
   openApiDocument,
   dashboardGuide: async () => GUIDE,
   as: () => scoped,
-  tenancy: { ownerClaimed: async () => false },
+  tenancy: { ownerClaimed: async () => false, service: noService },
   hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
 } as McpContext;
 const scoped = { deps: { clock: () => new Date('2026-03-15T12:00:00Z') } } as unknown as Scoped;

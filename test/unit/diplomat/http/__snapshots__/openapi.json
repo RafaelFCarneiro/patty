@@ -142,6 +142,7 @@
                               "proxy_trust",
                               "proxy_surface",
                               "version",
+                              "service",
                               "proxy_writes"
                             ]
                           },
@@ -164,7 +165,9 @@
                               "set_proxy_port",
                               "set_public_url",
                               "set_trust_proxy_loopback",
-                              "check_through_remote"
+                              "check_through_remote",
+                              "install_service",
+                              "update_service"
                             ],
                             "description": "The fix for an item that is not ok"
                           }

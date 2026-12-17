@@ -10,8 +10,10 @@ import { DEFAULT_MANUAL_PRICE_STALE_DAYS, DEFAULT_PRICE_STALE_HOURS } from './mo
 import { EncryptionKey } from './models/encryption-key.js';
 import { Locale } from './models/locale.js';
 import { DEFAULT_PROXY_TRUST, PROXY_PORT_ENV_VAR } from './models/proxy-listener.js';
+import { McpTransport } from './models/transport.js';
+import { SERVICE_ENV_VAR, ServicePlatform } from './models/service.js';
 
-export const McpTransport = z.enum(['stdio', 'http']);
+export { McpTransport };
 
 // Absolute default so the DB is always created in a stable, writable location
 // regardless of the cwd when spawned by an MCP client (e.g. Claude Desktop).
@@ -27,6 +29,9 @@ export const DEMO_DB_PATH = join(DATA_DIRECTORY, 'demo.db');
 
 // One lock per OS user: the keychain entry it guards is per user, not per DB_PATH.
 const DEFAULT_KEY_LOCK_PATH = join(DATA_DIRECTORY, 'db-key.lock');
+// The background service's manifest and pinned copies, and the lock a stdio start takes to bring it up to date.
+const SERVICE_DIRECTORY = join(DATA_DIRECTORY, 'service');
+const SERVICE_LOCK_PATH = join(DATA_DIRECTORY, 'service.lock');
 
 // Deliberately NOT 3000/3001/8000/8080/etc — those are the most commonly used ports across
 // Node/Fastify/React dev-server defaults, so picking one of them maximizes collision risk with
@@ -122,6 +127,8 @@ const Env = z
       .optional()
       .transform((v) => v === DEMO_ENV_ON),
     MCP_TRANSPORT: McpTransport.default(McpTransport.enum.stdio),
+    // Set only in the background service's own unit file, naming its platform (ADR-040 §4).
+    [SERVICE_ENV_VAR]: optionalEnv(ServicePlatform),
     // HTTP sidecar alongside stdio MCP (ADR-013 Decision 7) — on by default: the dashboard/REST
     // surface is a core feature, not an add-on. A bind failure is caught and non-fatal (stdio
     // keeps working regardless) — that's a resilience fallback, not the normal state. Set
@@ -162,6 +169,8 @@ const Env = z
     ...env,
     DB_PATH: env.DB_PATH ?? (env.PATTY_DEMO ? DEMO_DB_PATH : DEFAULT_DB_PATH),
     KEY_LOCK_PATH: DEFAULT_KEY_LOCK_PATH,
+    SERVICE_DIRECTORY,
+    SERVICE_LOCK_PATH,
   }))
   .transform((env) =>
     env.PATTY_DEMO ? { ...env, PATTY_DB_KEY: DEMO_DB_KEY, PATTY_AUTH: AuthMode.enum.disabled } : env,

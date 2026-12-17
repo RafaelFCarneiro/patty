@@ -12,6 +12,7 @@ import { AuthMode } from '../models/auth/mode.js';
 import type { HttpAuth } from '../diplomat/http/context.js';
 import type { PreparedAuth } from './auth.js';
 import { boot } from './boot.js';
+import { followService } from './service.js';
 import type { ChangeRelay } from '@rfc0/effect-runner';
 import { startServingRelay } from './change-log.js';
 import type { HttpSidecar } from './http.js';
@@ -91,6 +92,8 @@ const noteIgnoredProxyListener = (config: Pick<Config, 'PROXY_LISTENER'>): void 
 
 export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
+    // Before this start migrates, an installed older service comes along to this version (ADR-040 §4).
+    await followService(config);
     const { runtime, prepared } = yield* boot(config);
     const link = signInLink(config);
     const connection = await connectStdio(

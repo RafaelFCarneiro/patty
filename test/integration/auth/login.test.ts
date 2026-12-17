@@ -26,6 +26,7 @@ import {
 } from './helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
+import { unusedService } from '../../unit/fixtures/service.js';
 
 const createApp = useAuthApp();
 
@@ -92,6 +93,7 @@ const rig = async (setup: Setup = {}) => {
     exporter: unusedExporter,
     importer: unusedImporter,
     demo: unusedDemo,
+    service: unusedService,
   };
   return { ctx, cookie, out, err, io, shell, server, stores, storeFor, waits, interrupt };
 };
