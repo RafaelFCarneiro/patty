@@ -3164,7 +3164,6 @@ window.cardsPage = {
             }
         }
 
-        // Delete Transaction: the server shows the charge it would delete first; only the person's yes deletes it.
         async function deleteTx(id, description) {
             txLoading.classList.add('active');
             billLoading.classList.add('active');
@@ -3172,11 +3171,8 @@ window.cardsPage = {
             const isActiveFragment = window.PATTY.current();
             try {
                 const res = await window.PATTY.deleteAfterPreview(
-                    (extra) => fetch(`/api/credit-cards/transactions/${id}`, {
-                        method: 'DELETE',
-                        headers: JSON_HEADERS,
-                        body: JSON.stringify(extra)
-                    }),
+                    `/api/credit-cards/transactions/${id}`,
+                    { method: 'DELETE' },
                     (wouldDelete) => confirm(text.fill('confirm_delete_charge', { description: wouldDelete.description }))
                 );
                 if (res === null) return;
@@ -3446,7 +3442,6 @@ window.cardsPage = {
             return submitRevert(document.getElementById('revert-payment').value);
         }
 
-        // The server shows the payment it would undo first; only the person's yes to that removes it.
         async function submitRevert(paymentId) {
             const b = currentBill.bill || {};
             const revert = { card: activeCard.name, month: b.month, year: b.year, ...(paymentId ? { paymentId } : {}) };
@@ -3457,11 +3452,8 @@ window.cardsPage = {
 
             try {
                 const res = await window.PATTY.deleteAfterPreview(
-                    (extra) => fetch('/api/bills/revert', {
-                        method: 'POST',
-                        headers: JSON_HEADERS,
-                        body: JSON.stringify({ ...revert, ...extra })
-                    }),
+                    '/api/bills/revert',
+                    { method: 'POST', body: revert },
                     (wouldDelete) => confirm(text.fill('revert_confirm_text', {
                         card: wouldDelete.card,
                         month: wouldDelete.month,

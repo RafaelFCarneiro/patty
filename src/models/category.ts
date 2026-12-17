@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfirmationValue } from './deletion.js';
+import { ConfirmationValue, type Deletion } from './deletion.js';
 import { Id } from './id.js';
 import type { Ambiguous, DuplicateName, InUse, NotFound, ValidationError } from './error.js';
 import type { LabelMap } from './locale.js';
@@ -105,8 +105,16 @@ export const CategoryDeletionPreviewSchema = z.object({
 });
 export type CategoryDeletionPreview = z.infer<typeof CategoryDeletionPreviewSchema>;
 
-export const DeleteCategoryInputSchema = z.object({
-  name: z.string().min(1),
+export const DeleteCategoryInputSchema = z.strictObject({
+  name: z.string().min(1).describe('Category name'),
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;
+export const DeleteSubCategoryInputSchema = z.strictObject({
+  ...DeleteCategoryInputSchema.shape,
+  name: z.string().min(1).describe('Sub-category name'),
+});
+
+/** A category or sub-category, as its delete previews it. */
+export type CategoryNode = { id: string; name: string; kind: CategoryKind };
+export type CategoryDeletion = Deletion<CategoryDeletionPreview, { deleted: boolean }>;

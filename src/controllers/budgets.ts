@@ -19,7 +19,7 @@ import { periodRange } from '../logic/period.js';
 import * as persistence from '../logic/persistence.js';
 import type { Period } from '../models/date.js';
 import { DeleteTarget } from '../models/deletion.js';
-import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
+import { previewOrDelete } from './deletion.js';
 import {
   budgetErrors,
   BUDGET_ENTITY_TAG,
@@ -29,6 +29,8 @@ import {
   type BudgetView,
   type CreateBudget,
   type UpdateBudget,
+  type BudgetDeletion,
+  type DeleteBudgetInput,
 } from '../models/budget.js';
 import { notFound } from '../models/error.js';
 import type { Locale } from '../models/locale.js';
@@ -121,12 +123,10 @@ export const updateBudget = (deps: Deps, input: UpdateBudget): ResultAsync<FlowO
     return ok({ persist, response: toView(entity, target) });
   });
 
-export type DeleteBudgetInput = { id: string; confirmation?: string };
-
 export const deleteBudget = (
   deps: Deps,
   input: DeleteBudgetInput,
-): ResultAsync<FlowOutcome<Deletion<BudgetView, { deleted: boolean }>>, AppError> =>
+): ResultAsync<FlowOutcome<BudgetDeletion>, AppError> =>
   safeTry(async function* () {
     const existing = await deps.budgets.findById(input.id);
     if (!existing) return ok({ persist: [], response: { deleted: false } });
@@ -137,11 +137,10 @@ export const deleteBudget = (
       entity: BUDGET_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: toView(existing, target),
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: BUDGET_ENTITY_TAG, id: existing.id, version: existing.version })],
-          response: { deleted: true },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: BUDGET_ENTITY_TAG, id: existing.id, version: existing.version })],
+        response: { deleted: true },
+      },
     });
     return ok(deletion);
   });

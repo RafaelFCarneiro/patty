@@ -12,9 +12,7 @@ import {
   INVESTMENT_EVENT_ENTITY_TAG,
   investmentErrors,
   type DeleteInvestmentEventInput,
-  type DeleteInvestmentEventResult,
   type EditGather,
-  type InvestmentEventDeletionPreview,
   type InvestmentEventEntity,
   type InvestmentEventView,
   type ListInvestmentEventsInput,
@@ -22,9 +20,10 @@ import {
   type OpenPositionResult,
   type OpeningPlan,
   type UpdateInvestmentEventInput,
+  type InvestmentEventDeletion,
 } from '../../models/investment/core.js';
 import { DeleteTarget } from '../../models/deletion.js';
-import { previewOrDelete, removalOf, type Deletion } from '../deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
@@ -161,8 +160,6 @@ export const updateInvestmentEvent = (
     return ok({ persist: [...investmentEvents.accountWrites([snapshot, ...cashSnapshots]), update], response });
   });
 
-type InvestmentEventDeletion = Deletion<InvestmentEventDeletionPreview, DeleteInvestmentEventResult>;
-
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
   persistence.remove({ entity: INVESTMENT_EVENT_ENTITY_TAG, id: event.id, version: event.version });
 
@@ -191,7 +188,7 @@ const removeExisting = (
       entity: INVESTMENT_EVENT_ENTITY_TAG,
       confirmation,
       wouldDelete: { event: investmentEvents.view(event, account, asset, cash), restoredCash },
-      remove: () => removalOf({ persist: [...update, deletionOf(event)], response: { deleted: true, restoredCash } }),
+      removal: { persist: [...update, deletionOf(event)], response: { deleted: true, restoredCash } },
     });
     return ok(deletion);
   });

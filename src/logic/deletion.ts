@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
+import type { FlowOutcome } from '@rfc0/effect-runner';
 import * as R from 'remeda';
 import { err, ok, type Result } from 'neverthrow';
 import {
   type ConfirmationClaims,
   type ConfirmationError,
   ConfirmationErrorCode,
-  confirmationErrors,
+  type ConfirmationRefusal,
+  confirmationError,
   DELETE_CONFIRMATION_TTL_MS,
   DELETE_PREVIEW_HINT,
   type DeletePreview,
@@ -15,14 +16,15 @@ import {
   type OpenedConfirmation,
   OpenedConfirmationKind,
 } from '../models/deletion.js';
+import { keyOf } from './idempotency.js';
+import * as persistence from './persistence.js';
 
 /** Binds a subject to what its preview shows, so a confirmation never removes more than the person saw. */
 export const boundTo = <W>(subject: DeleteSubject, wouldDelete: W): BoundSubject => ({
   ...subject,
-  digest: createHash('sha256').update(JSON.stringify(wouldDelete)).digest('hex'),
+  digest: keyOf([wouldDelete]),
 });
 
-/** The claims a preview issued at `now` signs: the bound subject, valid for the confirmation's lifetime. */
 export const claimsFor = (subject: BoundSubject, now: Date): ConfirmationClaims => ({
   ...subject,
   expiresAt: new Date(now.getTime() + DELETE_CONFIRMATION_TTL_MS).toISOString(),
@@ -38,14 +40,8 @@ export const previewOf = <W>(wouldDelete: W, confirmation: string, expiresAt: st
   hint: DELETE_PREVIEW_HINT,
 });
 
-/** Whether a delete flow's answer is its preview (nothing deleted yet) rather than the deletion. */
-export const isDeletePreview = (answer: unknown): answer is DeletePreview<unknown> =>
-  R.isPlainObject(answer) && answer.status === DeletePreviewStatus.enum.needs_confirmation;
-
-type Refusal = { code: ConfirmationErrorCode; holds: (claims: ConfirmationClaims) => boolean };
-
 /** In order: a confirmation for another record says so before it is judged stale. */
-const refusalsFor = (subject: BoundSubject, now: Date): Refusal[] => [
+const refusalsFor = (subject: BoundSubject, now: Date): ConfirmationRefusal[] => [
   {
     code: ConfirmationErrorCode.enum.confirmation_other_record,
     holds: (claims) => claims.target !== subject.target || claims.id !== subject.id,
@@ -67,8 +63,14 @@ export const verifyConfirmation = (
   now: Date,
 ): Result<void, ConfirmationError> => {
   if (opened.kind === OpenedConfirmationKind.enum.unreadable || !opened.signedForCaller) {
-    return err(confirmationErrors.of(ConfirmationErrorCode.enum.confirmation_invalid, subject.target));
+    return err(confirmationError(ConfirmationErrorCode.enum.confirmation_invalid, subject.target));
   }
   const refusal = R.find(refusalsFor(subject, now), (candidate) => candidate.holds(opened.claims));
-  return refusal === undefined ? ok(undefined) : err(confirmationErrors.of(refusal.code, subject.target));
+  return refusal === undefined ? ok(undefined) : err(confirmationError(refusal.code, subject.target));
 };
+
+/** The confirmed batch, the record's version checked first: an edit after this read conflicts and is refused. */
+export const checkedFirst = <R>(entity: string, subject: BoundSubject, removal: FlowOutcome<R>): FlowOutcome<R> => ({
+  ...removal,
+  persist: [persistence.check({ entity, id: subject.id, version: subject.version }), ...removal.persist],
+});

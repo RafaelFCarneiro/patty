@@ -96,7 +96,6 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   correlations: {} as Deps['correlations'],
   creditCards: {
     findByName: async () => null,
-    countCorrelated: async () => ({ transactions: 0, bills: 0 }),
     findRawById: async () => ({ ...card(), version: 7 }) as CreditCardEntity,
   } as unknown as Deps['creditCards'],
   currencies: {} as Deps['currencies'],
@@ -229,9 +228,12 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
       creditCards: {
         findByName: async () => card(),
         list: async () => [card()],
-        countCorrelated: async () => ({ transactions: 3, bills: 1 }),
         findRawById: async () => ({ ...card(), version: 7 }) as CreditCardEntity,
       } as unknown as Deps['creditCards'],
+      bills: { findAllByCard: async () => [{ id: 'bill-1', version: 0 }] } as unknown as Deps['bills'],
+      transactions: {
+        findAllCorrelatedToCard: async () => [1, 2, 3].map((n) => ({ id: `tx-${n}`, version: 0 })),
+      } as unknown as Deps['transactions'],
     });
 
     const result = await deleteCreditCard(deps, { card: 'Nubank' });
@@ -256,7 +258,6 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
       creditCards: {
         findByName: async () => card(),
         list: async () => [card()],
-        countCorrelated: async () => ({ transactions: 0, bills: 0 }),
         findRawById: async () => ({ ...card(), version: 7 }) as CreditCardEntity,
       } as unknown as Deps['creditCards'],
       accounts: {

@@ -864,17 +864,13 @@ const text = window.PATTY.i18n(TRANSLATIONS);
             }
         }
 
-        // Send request to delete dashboard: the server names what would go first; only the person's yes deletes.
         async function deleteDashboard(name) {
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await window.PATTY.deleteAfterPreview(
-                    (extra) => fetch(`/api/dashboards/${encodeURIComponent(name)}`, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(extra)
-                    }),
+                    `/api/dashboards/${encodeURIComponent(name)}`,
+                    { method: 'DELETE' },
                     (wouldDelete) => confirm(text.fill('confirm_delete_dashboard', { name: wouldDelete.dashboard }))
                 );
                 if (res === null) return;

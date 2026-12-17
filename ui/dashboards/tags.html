@@ -370,17 +370,13 @@ window.tagsPage = {
             }
         }
 
-        // Handle Delete Tag: the server shows what would go first; only the person's yes to that deletes.
         async function handleDeleteTag(id, name) {
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
                 const res = await window.PATTY.deleteAfterPreview(
-                    (extra) => fetch(`/api/tags/${encodeURIComponent(id)}`, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(extra)
-                    }),
+                    `/api/tags/${encodeURIComponent(id)}`,
+                    { method: 'DELETE' },
                     (wouldDelete) => confirm(text.fill('confirm_delete_tag', { name: wouldDelete.tag, transactions: wouldDelete.transactions }))
                 );
                 if (res === null) return;

@@ -14,6 +14,7 @@ import {
   parseConfirmation,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   validation422,
@@ -54,7 +55,7 @@ const deleteTagRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_tag,
   scope: WRITE_SCOPE,
   tags: [TAGS_TAG],
-  summary: 'Delete tag: without a confirmation, a 428 with what would go and the confirmation',
+  summary: withPreviewSummary('Delete tag'),
   request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Tag deleted, or already gone', DeletedOut),

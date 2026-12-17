@@ -38,7 +38,6 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
     list: async () => [category()],
     countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0 }),
     findRawById: async () => ({ id: 'cat-food', version: 5, shared: false }),
-    countMerchantRules: async () => 0,
   } as unknown as Deps['categories'],
   subCategories: {
     list: async () => [subCategory()],
@@ -52,8 +51,8 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   dashboards: {} as Deps['dashboards'],
   health: {} as Deps['health'],
   instance: {} as Deps['instance'],
-  merchants: {} as Deps['merchants'],
   recurring: {} as Deps['recurring'],
+  merchants: { countRulesFor: async () => 0 } as unknown as Deps['merchants'],
   settings: {} as Deps['settings'],
   tags: {} as Deps['tags'],
   transactions: {} as Deps['transactions'],
@@ -227,7 +226,6 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
     const deps = makeDeps({
       categories: {
         findRawById: async () => ({ id: 'sub-bus', version: 1, shared: false }),
-        countMerchantRules: async () => 0,
       } as unknown as Deps['categories'],
     });
 

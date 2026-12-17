@@ -21,8 +21,8 @@ import { currencyRateApplier, currencyRatesRepo } from '../diplomat/db/repos/cur
 import { dashboardApplier, dashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import { healthRepo } from '../diplomat/db/repos/health.js';
 import { instanceRepo } from '../diplomat/db/repos/instance.js';
-import { readConfirmationKey } from '../diplomat/db/repos/confirmation-key.js';
-import { confirmationsFor } from '../diplomat/auth/confirmations.js';
+import { confirmationKeyOn } from '../diplomat/db/repos/instance-settings.js';
+import * as confirmations from '../diplomat/auth/confirmations.js';
 import { investmentEventApplier, investmentsRepo } from '../diplomat/db/repos/investments.js';
 import { merchantApplier, merchantCategoryApplier, merchantsRepo } from '../diplomat/db/repos/merchants.js';
 import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurring.js';
@@ -133,16 +133,6 @@ const runnersOn = (
   };
 };
 
-/** The key is read once per process, on the first delete; a failed read is tried again on the next. */
-const confirmationKeyOn = (db: Db): (() => Promise<Buffer>) => {
-  let pending: Promise<Buffer> | undefined;
-  return () =>
-    (pending ??= readConfirmationKey(db).catch((cause: unknown) => {
-      pending = undefined;
-      throw cause;
-    }));
-};
-
 const dropStaleLocale =
   (localeResolver: ReturnType<typeof createLocaleResolver>) =>
   ({ userId, entities }: ChangeEvent): void => {
@@ -178,7 +168,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
       clock: options.clock ?? (() => new Date()),
       newId: () => randomUUID(),
       locale: () => localeResolver.locale(userId, settings),
-      confirmations: confirmationsFor(confirmationKey, principal),
+      confirmations: confirmations.forCaller(confirmationKey, principal),
       ...stalenessOf(config),
     };
   };

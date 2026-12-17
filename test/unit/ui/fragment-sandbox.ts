@@ -137,7 +137,11 @@ export type ShellHelpers = {
   escapeHtml(text: unknown): string;
   errorCode: Record<string, string>;
   refusal(res: unknown, options: { words?: Record<string, (error: any) => string>; fallback: string }): Promise<string>;
-  deleteAfterPreview(send: (extra: object) => unknown, approve: (wouldDelete: any) => boolean): Promise<unknown>;
+  deleteAfterPreview(
+    url: string,
+    request: { method: string; body?: object },
+    approve: (wouldDelete: any) => boolean,
+  ): Promise<unknown>;
   toast(message: string, kind?: string): void;
   formatNumber(value: unknown, opts?: Record<string, unknown>): string;
   formatDate(value: unknown, opts?: Record<string, unknown>): string;
@@ -150,6 +154,8 @@ const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;
 
 // The page that is toasting right now: the shell's one container hands each toast to the sandbox that called it.
 let toastSink: Toast[] = [];
+// The page whose delete the shell is sending right now: the shell's requests go out through that page's fetch.
+let fetchSink: ((url: string, init?: unknown) => unknown) | null = null;
 
 const toastOf = (element: StubElement): Toast => ({
   message: (/<span>([\s\S]*)<\/span>/.exec(element.innerHTML)?.[1] ?? '').replace(
@@ -168,11 +174,13 @@ export const bootShellHelpers = async (
     timer = setTimeout,
     sessionStorage,
     documentListeners = {},
+    fetch,
   }: {
     container?: StubElement | null;
     timer?: (callback: () => void, ms: number) => unknown;
     sessionStorage?: unknown;
     documentListeners?: Record<string, Array<(event: unknown) => void>>;
+    fetch?: (url: string, init?: unknown) => unknown;
   } = {},
 ): Promise<ShellHelpers> => {
   let onReady: ((event: unknown) => void) | undefined;
@@ -195,7 +203,8 @@ export const bootShellHelpers = async (
   const sandbox: Record<string, unknown> = {
     document,
     console: { ...console, error() {} },
-    fetch: (url: string) =>
+    fetch: (url: string, init?: unknown) =>
+      (fetchSink ?? fetch)?.(url, init) ??
       Promise.resolve({ ok: true, json: () => Promise.resolve(bodies[url.split('?')[0] ?? ''] ?? []) }),
     Intl,
     Number,
@@ -345,7 +354,12 @@ export const loadFragment = (
     escapeHtml: helpers.escapeHtml,
     errorCode: helpers.errorCode,
     refusal: helpers.refusal,
-    deleteAfterPreview: helpers.deleteAfterPreview,
+    deleteAfterPreview: (url: string, request: { method: string; body?: object }, approve: (w: any) => boolean) => {
+      fetchSink = (target, init) => (sandbox.fetch as (u: string, i?: unknown) => unknown)(target, init);
+      return helpers.deleteAfterPreview(url, request, approve).finally(() => {
+        fetchSink = null;
+      });
+    },
     toast: (message: string, kind?: string) => {
       toastSink = toasts;
       helpers.toast(message, kind);

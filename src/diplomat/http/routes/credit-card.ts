@@ -52,6 +52,7 @@ import {
   parseBodyWithParam,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   sendUpsert,
@@ -184,7 +185,7 @@ const deleteCreditCardRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_credit_card,
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
-  summary: 'Delete a credit card with its account, bills and transactions; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete a credit card with its account, bills and transactions'),
   request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Deleted', CreditCardDeletedOut),
@@ -255,7 +256,7 @@ const revertBillPaymentRoute: RouteDefinition = {
   ...REMEDY_ROUTE.revert_bill_payment,
   scope: WRITE_SCOPE,
   tags: [BILLS_TAG],
-  summary: 'Undo one credit card bill payment; removing its transfer takes a confirmation, without one a 428 preview',
+  summary: withPreviewSummary('Undo one credit card bill payment (its transfer is removed)'),
   request: { body: jsonBody(RevertBillPayment) },
   responses: {
     200: okResponse(
@@ -313,7 +314,7 @@ const deleteCardTransactionRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_card_transaction,
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
-  summary: 'Delete a credit-card transaction; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete a credit-card transaction'),
   request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Deleted', TransactionDeletedOut),

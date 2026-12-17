@@ -40,26 +40,19 @@ const removeBill = (bill: RawBill): Persistable =>
 const removeTransaction = (tx: { id: string; version: number }): Persistable =>
   persistence.remove({ entity: TRANSACTION_ENTITY_TAG, id: tx.id, version: tx.version });
 
-const removeCard = (
-  deps: Deps,
-  card: { id: string; name: string; accountId: string },
-  rawCard: { id: string; version: number },
-): ResultAsync<FlowOutcome<DeleteCreditCardResult>, AppError> =>
-  safeTry(async function* () {
-    const rawAccount = yield* okOr(
-      await deps.accounts.findRawById(card.accountId),
-      notFound('account', card.accountId, []),
-    );
-    const correlatedBills = await deps.bills.findAllByCard(card.id);
-    const correlatedTransactions = await deps.transactions.findAllCorrelatedToCard(card.id, card.accountId);
-    const persist: Persistable[] = [
-      ...correlatedTransactions.map(removeTransaction),
-      ...correlatedBills.map(removeBill),
-      persistence.remove({ entity: CREDIT_CARD_ENTITY_TAG, id: rawCard.id, version: rawCard.version }),
-      persistence.remove({ entity: ACCOUNT_ENTITY_TAG, id: rawAccount.id, version: rawAccount.version }),
-    ];
-    return ok({ persist, response: { deleted: true as const, card: card.name } });
-  });
+const removalOf = (
+  card: { name: string },
+  raw: { card: { id: string; version: number }; account: { id: string; version: number } },
+  correlated: { bills: RawBill[]; transactions: { id: string; version: number }[] },
+): FlowOutcome<DeleteCreditCardResult> => ({
+  persist: [
+    ...correlated.transactions.map(removeTransaction),
+    ...correlated.bills.map(removeBill),
+    persistence.remove({ entity: CREDIT_CARD_ENTITY_TAG, id: raw.card.id, version: raw.card.version }),
+    persistence.remove({ entity: ACCOUNT_ENTITY_TAG, id: raw.account.id, version: raw.account.version }),
+  ],
+  response: { deleted: true as const, card: card.name },
+});
 
 export const deleteCreditCard = (
   deps: Deps,
@@ -68,7 +61,12 @@ export const deleteCreditCard = (
   safeTry(async function* () {
     const card = yield* resolveCardRef(deps, input.card);
     const rawCard = yield* okOr(await deps.creditCards.findRawById(card.id), notFound('card', card.id, []));
-    const counts = await deps.creditCards.countCorrelated(card.id, card.accountId);
+    const account = yield* okOr(
+      await deps.accounts.findRawById(card.accountId),
+      notFound('account', card.accountId, []),
+    );
+    const bills = await deps.bills.findAllByCard(card.id);
+    const transactions = await deps.transactions.findAllCorrelatedToCard(card.id, card.accountId);
     const deletion = yield* previewOrDelete(deps, {
       subject: { target: DeleteTarget.enum.credit_card, id: rawCard.id, version: rawCard.version },
       entity: CREDIT_CARD_ENTITY_TAG,
@@ -76,10 +74,10 @@ export const deleteCreditCard = (
       wouldDelete: {
         card: card.name,
         account: internalAccountNameFor(card.name),
-        transactions: counts.transactions,
-        bills: counts.bills,
+        transactions: transactions.length,
+        bills: bills.length,
       },
-      remove: () => removeCard(deps, card, rawCard),
+      removal: removalOf(card, { card: rawCard, account }, { bills, transactions }),
     });
     return ok(deletion);
   });

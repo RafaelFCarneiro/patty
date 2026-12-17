@@ -43,7 +43,7 @@ import {
 import { notFound } from '../../models/error.js';
 import { Remedy } from '../../models/remedy.js';
 import { DeleteTarget } from '../../models/deletion.js';
-import { previewOrDelete, removalOf } from '../deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import {
   matchCandidatesFor,
@@ -224,11 +224,10 @@ export const deleteAccountTransaction = (
       entity: TRANSACTION_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: labeled,
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: TRANSACTION_ENTITY_TAG, id: existing.id, version: existing.version })],
-          response: { deleted: true as const, transaction: labeled },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: TRANSACTION_ENTITY_TAG, id: existing.id, version: existing.version })],
+        response: { deleted: true as const, transaction: labeled },
+      },
     });
     return ok(deletion);
   });

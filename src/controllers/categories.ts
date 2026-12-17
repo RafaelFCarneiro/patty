@@ -14,16 +14,16 @@ import {
   categoryErrors,
   CATEGORY_ENTITY_TAG,
   type Category,
-  type CategoryDeletionPreview,
-  type CategoryKind,
   type CategoryVersion,
   type CategoryWriteModel,
   type CreateCategory,
   type DeleteCategoryInput,
   type SubCategory,
+  type CategoryDeletion,
+  type CategoryNode,
 } from '../models/category.js';
 import { DeleteTarget } from '../models/deletion.js';
-import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
+import { previewOrDelete } from './deletion.js';
 import { notFound } from '../models/error.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome } from '@rfc0/effect-runner';
@@ -45,9 +45,6 @@ export const createCategory = (deps: Deps, input: CreateCategory): ResultAsync<F
     return ok({ persist, response: category });
   });
 
-type CategoryNode = { id: string; name: string; kind: CategoryKind };
-type CategoryDeletion = Deletion<CategoryDeletionPreview, { deleted: boolean }>;
-
 const previewOrDeleteNode = (
   deps: Deps,
   node: CategoryNode,
@@ -55,17 +52,16 @@ const previewOrDeleteNode = (
   request: { target: DeleteTarget; confirmation: string | undefined },
 ): ResultAsync<FlowOutcome<CategoryDeletion>, AppError> =>
   safeTry(async function* () {
-    const merchantRules = await deps.categories.countMerchantRules(node.id);
+    const merchantRules = await deps.merchants.countRulesFor(node.id);
     const deletion = yield* previewOrDelete(deps, {
       subject: { target: request.target, id: raw.id, version: raw.version },
       entity: CATEGORY_ENTITY_TAG,
       confirmation: request.confirmation,
       wouldDelete: { name: node.name, kind: node.kind, merchantRules },
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: CATEGORY_ENTITY_TAG, id: raw.id, version: raw.version })],
-          response: { deleted: true },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: CATEGORY_ENTITY_TAG, id: raw.id, version: raw.version })],
+        response: { deleted: true },
+      },
     });
     return ok(deletion);
   });

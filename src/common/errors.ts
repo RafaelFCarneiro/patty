@@ -133,8 +133,9 @@ const FORMATTERS: Formatters<AppError['code']> = {
 
 export const formatAppError = (e: AppError): string => (FORMATTERS[e.code] as (e: AppError) => string)(e);
 
-const STATUS = {
+export const STATUS = {
   notFound: 404,
+  preconditionRequired: 428,
   unauthorized: 401,
   forbidden: 403,
   tooManyRequests: 429,

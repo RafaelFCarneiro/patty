@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callerOf, confirmationsFor } from '../../../../src/diplomat/auth/confirmations.js';
+import * as confirmations from '../../../../src/diplomat/auth/confirmations.js';
 import { OWNER_PRINCIPAL, PrincipalVia, type Principal } from '../../../../src/models/auth/principal.js';
 import { DeleteTarget, OpenedConfirmationKind, type ConfirmationClaims } from '../../../../src/models/deletion.js';
 
@@ -24,19 +24,27 @@ const viaSession = (sessionId: string): Principal => ({
   via: PrincipalVia.enum.session,
   sessionId,
 });
-const sealed = (principal: Principal, key = KEY) => confirmationsFor(async () => key, principal).seal(CLAIMS);
+const sealed = (principal: Principal, key = KEY) => confirmations.forCaller(async () => key, principal).seal(CLAIMS);
 const openedBy = async (principal: Principal, value: string, key = KEY) =>
-  confirmationsFor(async () => key, principal).open(value);
+  confirmations.forCaller(async () => key, principal).open(value);
 
-describe('callerOf', () => {
-  it('names the user and the credential the request presented', () => {
-    expect(callerOf(viaToken('token-1'))).toEqual(['user-1', 'token-1']);
-    expect(callerOf(viaSession('session-1'))).toEqual(['user-1', 'session-1']);
-    expect(callerOf(OWNER_PRINCIPAL)).toEqual([OWNER_PRINCIPAL.userId, PrincipalVia.enum.owner]);
+describe('credentialOf', () => {
+  it('names the user, how the request came in and the credential it presented', () => {
+    expect(confirmations.credentialOf(viaToken('token-1'))).toEqual(['user-1', PrincipalVia.enum.token, 'token-1']);
+    expect(confirmations.credentialOf(viaSession('session-1'))).toEqual([
+      'user-1',
+      PrincipalVia.enum.session,
+      'session-1',
+    ]);
+    expect(confirmations.credentialOf(OWNER_PRINCIPAL)).toEqual([
+      OWNER_PRINCIPAL.userId,
+      PrincipalVia.enum.owner,
+      null,
+    ]);
   });
 });
 
-describe('confirmationsFor', () => {
+describe('forCaller', () => {
   it('opens what it sealed for the same caller, its claims intact', async () => {
     const value = await sealed(viaToken('token-1'));
     expect(await openedBy(viaToken('token-1'), value)).toEqual({
@@ -46,11 +54,11 @@ describe('confirmationsFor', () => {
     });
   });
 
-  it('does not take a value sealed for another credential or another user as its own', async () => {
+  it('does not take a value sealed for another credential, another kind of credential or another user', async () => {
     const value = await sealed(viaToken('token-1'));
     expect(await openedBy(viaToken('token-2'), value)).toMatchObject({ signedForCaller: false });
     expect(await openedBy(viaToken('token-1', 'user-2'), value)).toMatchObject({ signedForCaller: false });
-    expect(await openedBy(viaSession('token-1'), value)).toMatchObject({ signedForCaller: true });
+    expect(await openedBy(viaSession('token-1'), value)).toMatchObject({ signedForCaller: false });
   });
 
   it('accepts a value another process sealed with the same key, and none sealed with another key', async () => {

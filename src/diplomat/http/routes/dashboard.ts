@@ -28,6 +28,7 @@ import {
   parseConfirmation,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   validation422,
@@ -84,7 +85,7 @@ const deleteDashboardRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_dashboard,
   scope: WRITE_SCOPE,
   tags: [DASHBOARDS_TAG],
-  summary: 'Delete dashboard; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete dashboard'),
   request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Dashboard deleted, or already gone', DeletedOut),

@@ -13,20 +13,23 @@ const ENCODING = 'base64url';
 const SEPARATOR = '.';
 const UNREADABLE: OpenedConfirmation = { kind: OpenedConfirmationKind.enum.unreadable };
 
-/** Who asked: the user, and the credential the request presented (a token, a browser session, or how it came in). */
-export const callerOf = (principal: Principal): readonly [string, string] => [
+type Credential = readonly [userId: string, via: string, id: string | null];
+
+/** Who asked: the user, how the request came in, and the credential it presented (a token or a browser session). */
+export const credentialOf = (principal: Principal): Credential => [
   principal.userId,
-  principal.tokenId ?? principal.sessionId ?? principal.via,
+  principal.via,
+  principal.tokenId ?? principal.sessionId ?? null,
 ];
 
-const macOf = (key: Buffer, claims: ConfirmationClaims, caller: readonly [string, string]): Buffer =>
+const macOf = (key: Buffer, claims: ConfirmationClaims, caller: Credential): Buffer =>
   createHmac(MAC_ALGORITHM, key)
     .update(JSON.stringify([claims.target, claims.id, claims.version, claims.digest, claims.expiresAt, ...caller]))
     .digest();
 
 const decodeClaims = (payload: string): ConfirmationClaims | null => {
   try {
-    const decoded = ConfirmationClaimsSchema.strict().safeParse(JSON.parse(Buffer.from(payload, ENCODING).toString()));
+    const decoded = ConfirmationClaimsSchema.safeParse(JSON.parse(Buffer.from(payload, ENCODING).toString()));
     return decoded.success ? decoded.data : null;
   } catch {
     return null;
@@ -37,8 +40,8 @@ const isSameMac = (expected: Buffer, presented: Buffer): boolean =>
   expected.length === presented.length && timingSafeEqual(expected, presented);
 
 /** `<claims>.<signature>`: the claims readable, the caller bound only by the signature, which only `key` makes. */
-export const confirmationsFor = (key: () => Promise<Buffer>, principal: Principal): DeleteConfirmations => {
-  const caller = callerOf(principal);
+export const forCaller = (key: () => Promise<Buffer>, principal: Principal): DeleteConfirmations => {
+  const caller = credentialOf(principal);
   return {
     seal: async (claims) => {
       const payload = Buffer.from(JSON.stringify(claims)).toString(ENCODING);

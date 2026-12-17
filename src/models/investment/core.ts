@@ -6,7 +6,7 @@ import { type CurrencyRate, type StalenessThresholds } from '../currency-rate.js
 import { IsoDate } from '../date.js';
 import { UtcTimestamp } from '../timestamp.js';
 import type { NotFound, ValidationError } from '../error.js';
-import { ConfirmationValue } from '../deletion.js';
+import { ConfirmationValue, type Deletion } from '../deletion.js';
 import { Id } from '../id.js';
 import { CurrencyCode, Money, type DecimalsFor } from '../money.js';
 import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
@@ -201,6 +201,7 @@ export const InvestmentEventDeletionPreviewSchema = z.object({
   restoredCash: DeleteInvestmentEventResultSchema.shape.restoredCash,
 });
 export type InvestmentEventDeletionPreview = z.infer<typeof InvestmentEventDeletionPreviewSchema>;
+export type InvestmentEventDeletion = Deletion<InvestmentEventDeletionPreview, DeleteInvestmentEventResult>;
 
 export const PositionSummarySchema = z.object({
   account: z.string().describe('Account name'),

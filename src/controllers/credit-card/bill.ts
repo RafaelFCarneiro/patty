@@ -50,7 +50,7 @@ import {
   type TransactionEntity,
 } from '../../models/transaction.js';
 import { DeleteTarget } from '../../models/deletion.js';
-import { previewOrDelete, removalOf } from '../deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveCardRef, resolveDecimals } from '../resolve.js';
 
@@ -228,7 +228,7 @@ export const revertBillPayment = (
       entity: TRANSACTION_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: { card: card.name, month: rawBill.month, year: rawBill.year, payment },
-      remove: () => removalOf(buildRevert(rawBill, transfer, total, remaining, decimals)),
+      removal: buildRevert(rawBill, transfer, total, remaining, decimals),
     });
     return ok(deletion);
   });

@@ -2,7 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { isDeletePreview } from '../../../src/logic/deletion.js';
+import { isDeletePreview } from '../../../src/models/deletion.js';
 
 type JsonObject = Record<string, unknown>;
 export type ToolCallOptions = { name: string; args?: JsonObject };

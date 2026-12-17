@@ -11,7 +11,6 @@ export type TagsRepo = {
   findByName: (name: string) => Promise<Tag | null>;
   /** Version-carrying read — for `deleteTag`, which needs it to build a `Persistable`. */
   findById: (id: string) => Promise<TagEntity | null>;
-  /** How many transactions carry the tag: the associations its deletion removes with it. */
   countLinks: (id: string) => Promise<number>;
 };
 

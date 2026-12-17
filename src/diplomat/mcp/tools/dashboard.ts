@@ -1,10 +1,14 @@
 import { ToolName } from '../tool-name.js';
-import { z } from 'zod';
 import { deleteDashboard, listDashboards, renameDashboard, saveDashboard } from '../../../controllers/dashboards.js';
-import { FRAGMENT_SHAPE, RenameDashboardSchema, SaveDashboardSchema } from '../../../models/dashboard.js';
+import {
+  DeleteDashboardInputSchema,
+  FRAGMENT_SHAPE,
+  RenameDashboardSchema,
+  SaveDashboardSchema,
+} from '../../../models/dashboard.js';
 import * as dashboardAdapters from '../../../adapters/dashboards.js';
 import { defineTool } from '../definition.js';
-import { confirmationArg, withPreviewSteps } from '../deletion.js';
+import { withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -55,7 +59,7 @@ const deleteDashboardTool = defineTool({
     description: withPreviewSteps(
       'Delete a dashboard by name. Idempotent — deleting an already-absent name is not an error.',
     ),
-    inputSchema: { name: z.string().min(1).describe('Dashboard name'), ...confirmationArg },
+    inputSchema: DeleteDashboardInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
     const flow = () => deleteDashboard(deps, args).map(dashboardAdapters.outcomeToDb);

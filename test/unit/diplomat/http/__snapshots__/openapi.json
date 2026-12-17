@@ -1873,7 +1873,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -5424,7 +5424,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -7101,7 +7101,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -7542,7 +7542,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -10696,7 +10696,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -12282,7 +12282,7 @@
         "tags": [
           "Bills"
         ],
-        "summary": "Undo one credit card bill payment; removing its transfer takes a confirmation, without one a 428 preview",
+        "summary": "Undo one credit card bill payment (its transfer is removed); without a confirmation, a 428 preview",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12315,7 +12315,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "required": [
@@ -13455,7 +13455,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -18380,7 +18380,7 @@
         "tags": [
           "Tags"
         ],
-        "summary": "Delete tag: without a confirmation, a 428 with what would go and the confirmation",
+        "summary": "Delete tag; without a confirmation, a 428 preview",
         "parameters": [
           {
             "schema": {
@@ -18402,7 +18402,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -19111,7 +19111,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false
@@ -25835,7 +25835,7 @@
         "tags": [
           "Investments"
         ],
-        "summary": "Delete an investment event: without a confirmation, a 428 with what would go and the confirmation",
+        "summary": "Delete an investment event; without a confirmation, a 428 preview",
         "parameters": [
           {
             "schema": {
@@ -25857,7 +25857,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1024,
-                    "description": "The confirmation value from this delete’s preview. Omit it to get the preview: nothing is deleted without it."
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
                   }
                 },
                 "additionalProperties": false

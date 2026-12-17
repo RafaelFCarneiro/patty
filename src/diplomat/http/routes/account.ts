@@ -43,6 +43,7 @@ import {
   parseOrIssue,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   sendUpsert,
@@ -141,7 +142,7 @@ const deleteAccountRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_account,
   scope: WRITE_SCOPE,
   tags: [ACCOUNTS_TAG],
-  summary: 'Delete account; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete account'),
   request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Account deleted', DeletedOut),
@@ -264,7 +265,7 @@ const deleteAccountTransactionRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_account_transaction,
   scope: WRITE_SCOPE,
   tags: [ACCOUNTS_TAG],
-  summary: 'Delete an account transaction; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete an account transaction'),
   request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Deleted', TransactionDeletedOut),

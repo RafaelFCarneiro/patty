@@ -1,5 +1,5 @@
+import { DeleteBudgetInputSchema } from '../../../models/budget.js';
 import { ToolName } from '../tool-name.js';
-import { z } from 'zod';
 import {
   createBudget,
   deleteBudget,
@@ -12,7 +12,7 @@ import { CurrencyCode } from '../../../models/money.js';
 import { CreateBudgetSchema, UpdateBudgetSchema } from '../../../wire/in/budgets.js';
 import * as budgetAdapters from '../../../adapters/budgets.js';
 import { defineTool } from '../definition.js';
-import { confirmationArg, withPreviewSteps } from '../deletion.js';
+import { withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -58,7 +58,7 @@ const deleteBudgetTool = defineTool({
     annotations: MUTATING,
     title: 'Delete budget',
     description: withPreviewSteps('Delete a budget by id. Idempotent — deleting an already-absent id is not an error.'),
-    inputSchema: { id: z.string().min(1).describe('Budget id'), ...confirmationArg },
+    inputSchema: DeleteBudgetInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
     const flow = () => deleteBudget(deps, args).map(budgetAdapters.outcomeToDb);

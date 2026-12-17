@@ -2006,7 +2006,6 @@ async function handleConfirmSubmit(e) {
     }
 }
 
-// The server shows the entry it would delete first; only the person's yes to that deletes it.
 async function deleteTx(id, description) {
     const isActiveFragment = window.PATTY.current();
     const tx = allTransactions.find(t => t.id === id);
@@ -2018,7 +2017,8 @@ async function deleteTx(id, description) {
     tableLoading.classList.add('active');
     try {
         const res = await window.PATTY.deleteAfterPreview(
-            (extra) => fetch(deleteUrl, { method: 'DELETE', headers: JSON_HEADERS, body: JSON.stringify(extra) }),
+            deleteUrl,
+            { method: 'DELETE' },
             (wouldDelete) => confirm(text.fill('confirm_delete_transaction', { description: wouldDelete.description }))
         );
         if (res === null) return;

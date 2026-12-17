@@ -41,6 +41,7 @@ import {
   parseConfirmation,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   sendUpsert,
@@ -221,7 +222,7 @@ const deleteInvestmentEventRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_investment_event,
   scope: WRITE_SCOPE,
   tags: [INVESTMENTS_TAG],
-  summary: 'Delete an investment event: without a confirmation, a 428 with what would go and the confirmation',
+  summary: withPreviewSummary('Delete an investment event'),
   request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Event deleted, or already gone', DeleteInvestmentEventResultSchema),

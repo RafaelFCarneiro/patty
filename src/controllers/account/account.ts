@@ -38,8 +38,8 @@ import { notFound } from '../../models/error.js';
 import type { ValuationContext } from '../../models/investment/core.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { Remedy } from '../../models/remedy.js';
-import { DeleteTarget } from '../../models/deletion.js';
-import { previewOrDelete, removalOf, type Deletion } from '../deletion.js';
+import { DeleteTarget, type Deletion } from '../../models/deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { valueHoldings } from '../investment/portfolio.js';
 import { resolveAccountRef, resolutionToResult } from '../resolve.js';
@@ -186,11 +186,10 @@ export const deleteAccount = (
       entity: ACCOUNT_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: { account: account.name, type: account.type, currency: account.currency },
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: ACCOUNT_ENTITY_TAG, id: raw.id, version: raw.version })],
-          response: { deleted: true },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: ACCOUNT_ENTITY_TAG, id: raw.id, version: raw.version })],
+        response: { deleted: true },
+      },
     });
     return ok(deletion);
   });

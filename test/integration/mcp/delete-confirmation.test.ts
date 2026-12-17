@@ -12,6 +12,7 @@ import {
   DELETE_CONFIRMATION_TTL_MS,
   DeletePreviewStatus,
 } from '../../../src/models/deletion.js';
+import { deleteTag } from '../../../src/controllers/tags.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 
@@ -239,6 +240,8 @@ describe.each(CASES)('$tool is confirmed by its own preview', ({ tool, table, se
     const first = await preview(caller, tool, args);
     const second = await preview(caller, tool, args);
     expect(second.wouldDelete).toEqual(first.wouldDelete);
+    const deleted = await call(caller, tool, { ...args, confirmation: second.confirmation });
+    expect(deleted.payload.status).not.toBe(DeletePreviewStatus.enum.needs_confirmation);
   });
 
   it('deletes on the confirmation its preview issued, and only once', async () => {
@@ -303,9 +306,9 @@ describe.each(CASES)('$tool is confirmed by its own preview', ({ tool, table, se
 });
 
 const PRECONDITION_REQUIRED = 428;
-const REST_CASES = CASES.flatMap(({ tool, seed, rest }) => (rest ? [{ tool, seed, rest }] : []));
+const REST_CASES = CASES.flatMap(({ tool, table, seed, rest }) => (rest ? [{ tool, table, seed, rest }] : []));
 
-describe.each(REST_CASES)('the REST route of $tool', ({ tool, seed, rest }) => {
+describe.each(REST_CASES)('the REST route of $tool', ({ tool, table, seed, rest }) => {
   it('answers 428 with the preview until the request carries its confirmation, then deletes', async () => {
     const request = rest(await seed(`${tool}-rest`));
     const inject = (extra: Args) =>
@@ -320,6 +323,52 @@ describe.each(REST_CASES)('the REST route of $tool', ({ tool, seed, rest }) => {
     expect(confirmed.json().status).not.toBe(DeletePreviewStatus.enum.needs_confirmation);
   });
 
+  it('deletes nothing on the confirm=true query of the old contract: it answers the preview', async () => {
+    const request = rest(await seed(`${tool}-legacy`));
+    const legacy = await ctx.app.inject({
+      method: request.method,
+      url: `${request.url}?confirm=true`,
+      payload: request.payload ?? {},
+    });
+    expect(legacy.statusCode).toBe(PRECONDITION_REQUIRED);
+    const again = await ctx.app.inject({ method: request.method, url: request.url, payload: request.payload ?? {} });
+    expect(again.statusCode).toBe(PRECONDITION_REQUIRED);
+  });
+
+  it('refuses an empty confirmation as a malformed body, deleting nothing', async () => {
+    const request = rest(await seed(`${tool}-empty`));
+    const refused = await ctx.app.inject({
+      method: request.method,
+      url: request.url,
+      payload: { ...request.payload, confirmation: '' },
+    });
+    expect(refused.statusCode).toBe(422);
+    const still = await ctx.app.inject({ method: request.method, url: request.url, payload: request.payload ?? {} });
+    expect(still.statusCode).toBe(PRECONDITION_REQUIRED);
+  });
+
+  it('answers 422 for an expired confirmation and 409 for a changed record, deleting nothing', async () => {
+    const args = await seed(`${tool}-refusals`);
+    const request = rest(args);
+    const inject = (extra: Args) =>
+      ctx.app.inject({ method: request.method, url: request.url, payload: { ...request.payload, ...extra } });
+    const { confirmation } = (await inject({})).json() as { confirmation: string };
+    const restore = ctx.setClock(() => LATER);
+    try {
+      const expired = await inject({ confirmation });
+      expect(expired.statusCode).toBe(422);
+      expect(expired.json().error.code).toBe(ConfirmationErrorCode.enum.confirmation_expired);
+    } finally {
+      restore();
+    }
+    const fresh = (await inject({})).json() as { confirmation: string };
+    await ctx.db.run(sql.raw(`UPDATE ${table} SET version = version + 1`));
+    const changed = await inject({ confirmation: fresh.confirmation });
+    expect(changed.statusCode).toBe(409);
+    expect(changed.json().error.code).toBe(ConfirmationErrorCode.enum.record_changed);
+    expect((await inject({})).statusCode).toBe(PRECONDITION_REQUIRED);
+  });
+
   it('refuses a confirmation that an MCP caller was issued', async () => {
     const args = await seed(`${tool}-crossed`);
     const { confirmation } = await preview(caller, tool, args);
@@ -331,6 +380,73 @@ describe.each(REST_CASES)('the REST route of $tool', ({ tool, seed, rest }) => {
     });
     expect(refused.statusCode).toBe(422);
     expect(refused.json().error.code).toBe(ConfirmationErrorCode.enum.confirmation_invalid);
+  });
+});
+
+describe('a confirmation binds what its preview showed', () => {
+  it('refuses a tag delete once another transaction carries the tag, though the tag itself is unchanged', async () => {
+    await ok('create_tag', { name: 'tag-gains-a-link' });
+    const tags = (await ok('list_tags', {})) as Array<{ id: string; name: string }>;
+    const id = tags.find((tag) => tag.name === 'tag-gains-a-link')?.id;
+    const { confirmation, wouldDelete } = await preview(caller, 'delete_tag', { id });
+    expect(wouldDelete).toEqual({ tag: 'tag-gains-a-link', transactions: 0 });
+    await ok('add_account_expense', {
+      description: 'Tagged later',
+      amount: 3,
+      account: 'Main',
+      tags: ['tag-gains-a-link'],
+    });
+
+    expect(refusalCode(await call(caller, 'delete_tag', { id, confirmation }))).toBe(
+      ConfirmationErrorCode.enum.record_changed,
+    );
+    expect((await preview(caller, 'delete_tag', { id })).wouldDelete).toEqual({
+      tag: 'tag-gains-a-link',
+      transactions: 1,
+    });
+  });
+
+  it('refuses a card delete once the card has another purchase', async () => {
+    await ok('create_credit_card', { name: 'Card gains', closingDay: 28, dueDay: 5, currency: 'USD' });
+    const { confirmation } = await preview(caller, 'delete_credit_card', { card: 'Card gains' });
+    await ok('add_card_purchase', { description: 'Bought later', amount: 9, type: 'expense', card: 'Card gains' });
+
+    expect(refusalCode(await call(caller, 'delete_credit_card', { card: 'Card gains', confirmation }))).toBe(
+      ConfirmationErrorCode.enum.record_changed,
+    );
+  });
+
+  it('refuses a transaction edited through its own tool after the preview', async () => {
+    const added = await ok('add_account_expense', { description: 'Edited later', amount: 4, account: 'Main' });
+    const args = { id: added.transaction.id };
+    const { confirmation } = await preview(caller, 'delete_account_transaction', args);
+    await ok('update_account_transaction', { ...args, description: 'Edited now' });
+
+    expect(refusalCode(await call(caller, 'delete_account_transaction', { ...args, confirmation }))).toBe(
+      ConfirmationErrorCode.enum.record_changed,
+    );
+  });
+});
+
+describe('an edit that lands while a confirmed delete is being written', () => {
+  it('conflicts with the batch; the re-run reads the new version and refuses, and the record stays', async () => {
+    const tag = (await ok('create_tag', { name: 'tag-raced' })) as { id: string };
+    const deps = ctx.deps;
+    const first = await ctx.runEffects(() => deleteTag(deps, { id: tag.id }));
+    const { confirmation } = first._unsafeUnwrap() as { confirmation: string };
+    let attempts = 0;
+    const raced = await ctx.runEffects(() => {
+      attempts += 1;
+      return deleteTag(deps, { id: tag.id, confirmation }).map(async (outcome) => {
+        if (attempts === 1) await ctx.db.run(sql`UPDATE tags SET version = version + 1 WHERE id = ${tag.id}`);
+        return outcome;
+      });
+    });
+
+    expect(attempts).toBe(2);
+    expect(raced._unsafeUnwrapErr()).toMatchObject({ code: ConfirmationErrorCode.enum.record_changed });
+    const tags = (await ok('list_tags', {})) as Array<{ id: string }>;
+    expect(tags.map((candidate) => candidate.id)).toContain(tag.id);
   });
 });
 

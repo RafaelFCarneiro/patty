@@ -178,7 +178,10 @@ the record and what goes with it, then:
   version listed first, so an edit that lands between this read and the commit conflicts, the engine re-runs the
   flow, and the re-run sees the new version and refuses as `record_changed`.
 
-The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
+What goes with the record (a tag's links, a card's bills and transactions, a category's merchant rules) is read at
+the confirm call itself and bound through the digest, so a change before that read refuses; between that read and
+the commit only the record's own row is in the conflict set (its check, and the version-guarded remove of the
+same row). The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
 The edges render the preview as a normal MCP result and as REST `428 Precondition Required`.
 
 ### Scoped appliers (ADR-033 §5)

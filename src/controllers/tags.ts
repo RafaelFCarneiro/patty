@@ -4,8 +4,8 @@ import { guard } from '../common/result.js';
 import * as persistence from '../logic/persistence.js';
 import type { FlowOutcome } from '@rfc0/effect-runner';
 import { DeleteTarget } from '../models/deletion.js';
-import { tagErrors, TAG_ENTITY_TAG, type Tag, type TagDeletionPreview } from '../models/tag.js';
-import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
+import { tagErrors, TAG_ENTITY_TAG, type DeleteTagInput, type Tag, type TagDeletion } from '../models/tag.js';
+import { previewOrDelete } from './deletion.js';
 import type { Deps } from './deps.js';
 
 export const listTags = (deps: Deps): Promise<Tag[]> => deps.tags.list();
@@ -21,9 +21,6 @@ export const createTag = (deps: Deps, name: string): ResultAsync<FlowOutcome<Tag
     return ok({ persist, response: tag });
   });
 
-export type DeleteTagInput = { id: string; confirmation?: string };
-export type TagDeletion = Deletion<TagDeletionPreview, { deleted: boolean }>;
-
 export const deleteTag = (deps: Deps, input: DeleteTagInput): ResultAsync<FlowOutcome<TagDeletion>, AppError> =>
   safeTry(async function* () {
     const tag = await deps.tags.findById(input.id);
@@ -35,11 +32,10 @@ export const deleteTag = (deps: Deps, input: DeleteTagInput): ResultAsync<FlowOu
       entity: TAG_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete,
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: TAG_ENTITY_TAG, id: tag.id, version: tag.version })],
-          response: { deleted: true },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: TAG_ENTITY_TAG, id: tag.id, version: tag.version })],
+        response: { deleted: true },
+      },
     });
     return ok(deletion);
   });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { boundTo, claimsFor, previewOf, verifyConfirmation } from '../../../src/logic/deletion.js';
 import {
-  CONFIRMATION_MESSAGES,
   ConfirmationErrorCode,
+  confirmationError,
   DELETE_CONFIRMATION_TTL_MS,
   DELETE_PREVIEW_HINT,
   DeletePreviewStatus,
@@ -95,7 +95,7 @@ describe('verifyConfirmation', () => {
     const error = verifyConfirmation(opened({}, false), subject, NOW)._unsafeUnwrapErr();
     expect(error).toEqual({
       code: ConfirmationErrorCode.enum.confirmation_invalid,
-      message: CONFIRMATION_MESSAGES.confirmation_invalid,
+      message: confirmationError(ConfirmationErrorCode.enum.confirmation_invalid, DeleteTarget.enum.tag).message,
       remedy: Remedy.enum.delete_tag,
     });
   });

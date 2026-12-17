@@ -1,10 +1,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Result } from 'neverthrow';
 import type { z } from 'zod';
-import { httpStatus, type AppError } from '../../common/errors.js';
+import { httpStatus, STATUS, type AppError } from '../../common/errors.js';
 import { IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
 import { DeleteConfirmationBodySchema } from '../../wire/in/deletion.js';
-import { DeletePreviewStatus } from '../../models/deletion.js';
+import { isDeletePreview } from '../../models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../wire/out/errors.js';
 import { okResponse } from './openapi.js';
 import { withRouteHint } from './remedy.js';
@@ -95,17 +95,10 @@ export const sendUpsert = <T extends { created: boolean }>(reply: FastifyReply, 
 export const pathParam = (req: FastifyRequest, key: 'name' | 'id'): string =>
   (req.params as Record<typeof key, string>)[key];
 
-const PRECONDITION_REQUIRED = 428;
-
-const isPreview = (value: unknown): boolean =>
-  typeof value === 'object' &&
-  value !== null &&
-  (value as { status?: unknown }).status === DeletePreviewStatus.enum.needs_confirmation;
-
 /** A delete's answer: the preview is a 428, so a client that expected a plain delete fails loudly, never silently. */
 export const sendDeletion = <T>(reply: FastifyReply, result: Result<T, AppError>) =>
   result.match(
-    (value) => reply.status(isPreview(value) ? PRECONDITION_REQUIRED : 200).send(value),
+    (value) => reply.status(isDeletePreview(value) ? STATUS.preconditionRequired : 200).send(value),
     (e) => replyError(reply, e),
   );
 
@@ -119,6 +112,7 @@ export const parseConfirmation = (req: FastifyRequest, reply: FastifyReply): { c
 export const validation422 = okResponse('Validation error', ValidationErrorOut);
 export const notFound404 = okResponse('Not found', NotFoundErrorOut);
 export const conflict409 = okResponse('Conflict', ConflictErrorOut);
+export const withPreviewSummary = (summary: string): string => `${summary}; without a confirmation, a 428 preview`;
 export const previewResponse = <S extends z.ZodType>(preview: S) =>
   okResponse('Nothing deleted: the preview, and the confirmation that deletes exactly it', preview);
 export const nameParam = NameParamSchema;

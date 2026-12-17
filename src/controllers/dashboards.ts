@@ -8,13 +8,14 @@ import {
   DashboardSource,
   dashboardErrors,
   type Dashboard,
-  type DashboardDeletionPreview,
   type DashboardListItem,
+  type DashboardDeletion,
+  type DeleteDashboardInput,
 } from '../models/dashboard.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { DeleteTarget } from '../models/deletion.js';
-import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
+import { previewOrDelete } from './deletion.js';
 import type { Deps } from './deps.js';
 
 export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsync<FlowOutcome<Dashboard>, AppError> =>
@@ -48,12 +49,10 @@ export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsy
     return ok({ persist, response: dashboard });
   });
 
-export type DeleteDashboardInput = { name: string; confirmation?: string };
-
 export const deleteDashboard = (
   deps: Deps,
   input: DeleteDashboardInput,
-): ResultAsync<FlowOutcome<Deletion<DashboardDeletionPreview, { deleted: boolean }>>, AppError> =>
+): ResultAsync<FlowOutcome<DashboardDeletion>, AppError> =>
   safeTry(async function* () {
     const ref = await deps.dashboards.findRefByName(input.name);
     if (!ref) {
@@ -66,11 +65,10 @@ export const deleteDashboard = (
       entity: DASHBOARD_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: { dashboard: input.name },
-      remove: () =>
-        removalOf({
-          persist: [persistence.remove({ entity: DASHBOARD_ENTITY_TAG, id: ref.id, version: ref.version })],
-          response: { deleted: true },
-        }),
+      removal: {
+        persist: [persistence.remove({ entity: DASHBOARD_ENTITY_TAG, id: ref.id, version: ref.version })],
+        response: { deleted: true },
+      },
     });
     return ok(deletion);
   });

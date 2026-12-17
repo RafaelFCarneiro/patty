@@ -49,7 +49,7 @@ import {
 } from '../../models/transaction.js';
 import { Remedy } from '../../models/remedy.js';
 import { DeleteTarget } from '../../models/deletion.js';
-import { previewOrDelete, removalOf } from '../deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { guardBillTotalEdit, guardTotalCoversPaid, touchBill } from './bill.js';
 import {
@@ -328,7 +328,7 @@ export const deleteCardTransaction = (
       entity: TRANSACTION_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: labeled,
-      remove: () => removalOf({ persist, response: { deleted: true as const, transaction: labeled } }),
+      removal: { persist, response: { deleted: true as const, transaction: labeled } },
     });
     return ok(deletion);
   });

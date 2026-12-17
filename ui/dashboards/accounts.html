@@ -2229,10 +2229,8 @@ function openAddTxModal() {
 const refusalMessage = (res, fallbackKey) => window.PATTY.refusal(res, { fallback: text.t(fallbackKey) });
 
 // Sends a write, reports it in the page's own words and, while the page is still on screen, refreshes the balances.
-// A write; a delete (`approve` given) first shows the person what would go, and goes on only on their yes.
 const sendWrite = ({ url, method, body, approve }) => {
-    const send = (extra) => fetch(url, { method, headers: JSON_HEADERS, body: JSON.stringify({ ...body, ...extra }) });
-    if (approve) return window.PATTY.deleteAfterPreview(send, approve);
+    if (approve) return window.PATTY.deleteAfterPreview(url, { method, body }, approve);
     return fetch(url, body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 };
 
@@ -2393,7 +2391,6 @@ async function handleEditTxSubmit(e) {
     });
 }
 
-// The server shows the entry it would delete first; only the person's yes to that deletes it.
 async function deleteTx(id) {
     const tx = transactions.find((candidate) => candidate.id === id);
     const description = tx ? tx.description : '';

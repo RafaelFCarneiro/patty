@@ -262,14 +262,17 @@ every guide class against `ui/app.css`):
     server's issues followed by its hint, else `fallback` (already translated). `window.PATTY.errorCode` names the codes
     a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
     one), and a code the shell names must be one the API sends.
-  - `window.PATTY.deleteAfterPreview(send, approve)` runs a delete in its two steps (ADR-040 §8). `send(extra)` makes
-    the request with `extra` merged into its JSON body; the first call sends none, and a reply other than `428` is
-    returned as it is (a refusal, or `{ deleted: false }` for a record already gone). On `428` it calls
-    `approve(preview.wouldDelete)`, which shows what would go in the page's confirmation dialog (`confirm`) and answers
-    yes or no; on yes it sends again with `{ confirmation }` and returns that reply, on no it returns `null` and nothing
-    is deleted. `tags.html`, `dashboards.html`, `pending.html`, `cards.html` (a charge, a bill payment's revert),
+  - `window.PATTY.deleteAfterPreview(url, { method, body }, approve)` runs a delete in its two steps (ADR-040 §8). It
+    sends the request with `body` as JSON (`{}` when none); a reply other than `428` is returned as it is (a refusal,
+    or `{ deleted: false }` for a record already gone). On `428` it calls `approve(preview.wouldDelete)`, which shows
+    what would go in the page's confirmation dialog (`confirm`) and answers yes or no; on yes it sends the request
+    again with `confirmation` added to its body and returns that reply, on no it returns `null` and nothing is
+    deleted. `tags.html`, `dashboards.html`, `pending.html`, `cards.html` (a charge, a bill payment's revert),
     `accounts.html` (a transaction) and `categories.html` (a category or sub-category) delete this way; the dialogs
-    show the preview's counts (a tag's transactions, a category's learned merchant rules, the payment's amount and date).
+    show the preview's counts (a tag's transactions, a category's merchant rules, the payment's amount and date).
+  - A refused confirmation (`confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`,
+    `record_changed`, all in `window.PATTY.errorCode`) reads in the shell's own words, in en, pt and es, through
+    `refusal`, unless the page's `words` name the code: nothing was deleted, try again.
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
   (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
@@ -329,7 +332,9 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
   (full sanitization stays out of scope for this local single-user app, ADR-013). Always builds
   `source: 'inline'`, `path: null`.
 - **`delete_dashboard` / `DELETE /api/dashboards/:name`** — idempotent (mirrors `delete_tag`): absent →
-  `{ deleted: false }`, no write; present → a version-guarded `remove`, `{ deleted: true }`. Never an error.
+  `{ deleted: false }`, no write and no preview; present → without a confirmation the preview (REST `428`), with its
+  confirmation a version-guarded `remove`, `{ deleted: true }`. A refused confirmation is one of the
+  [delete errors](mcp-tools.md#deletes-preview-then-confirm).
 - **`rename_dashboard` / `POST /api/dashboards/:name/rename`** — the capability the surrogate `id` unlocks
   (Feature Design 013 Phase 3): guards `newName` is free (`dashboardErrors.duplicateName` if taken), then emits
   a version-guarded `update` carrying the same `id`/`html` and the entity's `source`/`path` **unchanged** — so

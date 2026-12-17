@@ -19,7 +19,7 @@ import { createTag } from '../../controllers/tags.js';
 import type { Db } from '../../diplomat/db/driver.js';
 import { DEMO_PACKS } from '../../diplomat/db/seed/demo/index.js';
 import { clockDateOf, planDemo } from '../../logic/demo/plan.js';
-import { isDeletePreview } from '../../logic/deletion.js';
+import { isDeletePreview } from '../../models/deletion.js';
 import { toIsoDate } from '../../logic/period.js';
 import { OWNER_PRINCIPAL } from '../../models/auth/principal.js';
 import {
@@ -60,7 +60,6 @@ const run = <T>(scoped: Scoped, flow: (deps: Deps) => ResultAsync<FlowOutcome<T>
 
 const K = DemoStepKind.enum;
 
-/** A revert takes the two calls a person's does: the preview, then the confirmation it issued. */
 const revertConfirmed = (scoped: Scoped, input: RevertBillPayment) =>
   run(scoped, (deps) => revertBillPayment(deps, input)).andThen((answer) =>
     isDeletePreview(answer)

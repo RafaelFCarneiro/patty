@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { DeletePreviewStatus } from '../../models/deletion.js';
 
-/** A delete's preview, around what that delete would remove. */
 export const deletePreviewOut = <W extends z.ZodType>(wouldDelete: W) =>
   z.object({
     status: z.literal(DeletePreviewStatus.enum.needs_confirmation),

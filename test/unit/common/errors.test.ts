@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CONFIRMATION_MESSAGES,
-  ConfirmationErrorCode,
-  confirmationErrors,
-  DeleteTarget,
-} from '../../../src/models/deletion.js';
+import { ConfirmationErrorCode, confirmationError, DeleteTarget } from '../../../src/models/deletion.js';
 import { formatAppError, httpStatus, type AppError } from '../../../src/common/errors.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../../src/wire/out/errors.js';
 
@@ -152,9 +147,9 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
   },
   { error: { code: 'validation', issues: ['bad input'] }, expectedStatus: 422, expectedSubstring: 'validation' },
   ...ConfirmationErrorCode.options.map((code) => ({
-    error: confirmationErrors.of(code, DeleteTarget.enum.tag),
+    error: confirmationError(code, DeleteTarget.enum.tag),
     expectedStatus: code === ConfirmationErrorCode.enum.record_changed ? 409 : 422,
-    expectedSubstring: CONFIRMATION_MESSAGES[code],
+    expectedSubstring: confirmationError(code, DeleteTarget.enum.tag).message,
   })),
 ];
 

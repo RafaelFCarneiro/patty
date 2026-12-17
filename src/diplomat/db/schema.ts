@@ -298,7 +298,6 @@ export const settings = sqliteTable('settings', {
     .default(DEFAULT_INSTANCE_KIND),
   demoSeededAt: text('demo_seeded_at'),
   demoCountry: text('demo_country', { enum: columnValues(DemoCountry.options) }),
-  // The key that signs delete confirmations (ADR-040 §8): random, made once by its migration, read only by the shell.
   confirmationKey: text('confirmation_key'),
   version: integer('version').notNull().default(0),
 });

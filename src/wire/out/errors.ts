@@ -58,8 +58,6 @@ const CategoryKindMismatchErrorOut = z.object({
   hint: z.string(),
 });
 
-// A delete's confirmation refused (models/deletion.ts): a neutral message, and the hint that names the delete to
-// preview again. record_changed answers 409, the others 422.
 const confirmationErrorOut = (codes: readonly [ConfirmationErrorCode, ...ConfirmationErrorCode[]]) =>
   z.object({ code: z.enum(codes), message: z.string(), hint: z.string().optional() });
 const RecordChangedErrorOut = confirmationErrorOut([ConfirmationErrorCode.enum.record_changed]);

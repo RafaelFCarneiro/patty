@@ -987,10 +987,8 @@ function refusalMessage(res, write) {
     return window.PATTY.refusal(res, { words, fallback: text.t(write.fallback) });
 }
 
-// A write; a delete (`approve` given) first shows the person what would go, and goes on only on their yes.
 const requestOf = ({ url, method, body, approve }) => {
-    const send = (extra) => fetch(url, { method, headers: JSON_HEADERS, body: JSON.stringify({ ...body, ...extra }) });
-    if (approve) return window.PATTY.deleteAfterPreview(send, approve);
+    if (approve) return window.PATTY.deleteAfterPreview(url, { method, body }, approve);
     return fetch(url, body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 };
 
@@ -1059,7 +1057,6 @@ async function saveSubcategory(trigger) {
     });
 }
 
-// The server shows the node it would delete and the merchant rules that go with it; only the person's yes deletes.
 async function deleteNode({ confirmKey, write, url, name }) {
     const approve = (wouldDelete) =>
         window.confirm(text.fill(confirmKey, { name: wouldDelete.name, merchantRules: wouldDelete.merchantRules }));

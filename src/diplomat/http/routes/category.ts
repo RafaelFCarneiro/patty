@@ -24,6 +24,7 @@ import {
   parseConfirmation,
   pathParam,
   previewResponse,
+  withPreviewSummary,
   send,
   sendDeletion,
   validation422,
@@ -102,7 +103,7 @@ const deleteCategoryRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_category,
   scope: WRITE_SCOPE,
   tags: [CATEGORIES_TAG],
-  summary: 'Delete category; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete category'),
   request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Category deleted', DeletedOut),
@@ -125,7 +126,7 @@ const deleteSubCategoryRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_sub_category,
   scope: WRITE_SCOPE,
   tags: [CATEGORIES_TAG],
-  summary: 'Delete sub-category; without a confirmation, a 428 preview',
+  summary: withPreviewSummary('Delete sub-category'),
   request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Sub-category deleted', DeletedOut),

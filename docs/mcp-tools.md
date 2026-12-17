@@ -65,7 +65,8 @@ Show `wouldDelete` to the person, then call again with the same arguments plus `
 the operation, the record and its version, what `wouldDelete` showed, the caller (user and credential: token, grant or
 session) and its expiry, five minutes after the preview. Any process on the same database accepts it. A confirmed call
 answers the tool's usual result. A refused one deletes nothing and answers one error, each with
-`hint: "use <the same tool>"`, to preview again:
+`hint: "use <the same tool>"` to preview again (over REST the hint names the route, and none for the MCP-only
+`delete_budget`):
 
 | Code | When | HTTP |
 | --- | --- | --- |
@@ -142,7 +143,7 @@ Input: `card`, `month`, `year`, optional `amount` (positive; defaults to what re
 
 ## revert_bill_payment
 
-Input: `card`, `month`, `year`, optional `paymentId` (an id from the bill's `payments`). Undoes **one** payment: deletes its transfer and, when the bill was `paid`, flips it back to `closed`; a part-paid bill keeps its status and `remaining` grows by the payment. Without `paymentId` it undoes the bill's only payment; with several payments it refuses with `validation`, listing their ids, so name the payment. A `paymentId` that is not, or no longer, a payment of the bill (another bill's, or one already undone) is a no-op success, returned unchanged, so repeating an undo is safe. A bill with no payment is a no-op success, returned unchanged; a `paid` bill with no payment (the `pay_bill` non-positive-total branch) flips to `closed`, nothing to delete. **Removing a payment is a [delete](#deletes-preview-then-confirm)**: without `confirmation` it answers the preview, `wouldDelete: { card, month, year, payment }` with the payment transaction, and changes nothing; the no-op cases need no confirmation. The deleted transaction's idempotency key is freed, so repeating that payment afterward creates a fresh transfer. REST mirror: `POST /api/bills/revert`. Errors: `unknown_bill`, `unknown_card`, `validation`.
+Input: `card`, `month`, `year`, optional `paymentId` (an id from the bill's `payments`). Undoes **one** payment: deletes its transfer and, when the bill was `paid`, flips it back to `closed`; a part-paid bill keeps its status and `remaining` grows by the payment. Without `paymentId` it undoes the bill's only payment; with several payments it refuses with `validation`, listing their ids, so name the payment. A `paymentId` that is not, or no longer, a payment of the bill (another bill's, or one already undone) is a no-op success, returned unchanged, so repeating an undo is safe. A bill with no payment is a no-op success, returned unchanged; a `paid` bill with no payment (the `pay_bill` non-positive-total branch) flips to `closed`, nothing to delete. **Removing a payment is a [delete](#deletes-preview-then-confirm)**: without `confirmation` it answers the preview, `wouldDelete: { card, month, year, payment }` with the payment transaction, and changes nothing; the no-op cases need no confirmation, including a `paid` bill with no payment flipping back to `closed`, since nothing is removed. The deleted transaction's idempotency key is freed, so repeating that payment afterward creates a fresh transfer. REST mirror: `POST /api/bills/revert`. Errors: `unknown_bill`, `unknown_card`, `validation`.
 
 ## delete_credit_card
 
