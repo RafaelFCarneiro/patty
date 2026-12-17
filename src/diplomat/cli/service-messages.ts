@@ -44,6 +44,9 @@ const MESSAGES: Messages = {
     `the service runs ${installed}, but npm's latest is ${latest}, which is older. Nothing was changed: it stays on ${installed}.`,
   [ServiceErrorCode.enum.platform_unsupported]: ({ platform }) =>
     `there is no background service on this system (${platform}): macOS, Linux and Windows only.`,
+  [ServiceErrorCode.enum.database_in_service_folder]: ({ dbPath }) =>
+    `the database (${dbPath}) is inside PATTY's service folder, which install, update and remove replace or delete. ` +
+    'Nothing was changed: move the database elsewhere and point DB_PATH at it first.',
   [ServiceErrorCode.enum.service_failed]: ({ reason }) => reason,
 };
 

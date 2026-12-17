@@ -182,6 +182,7 @@ export const ServiceErrorCode = z.enum([
   'manifest_unreadable',
   'latest_is_older',
   'platform_unsupported',
+  'database_in_service_folder',
   'service_failed',
 ]);
 export type ServiceErrorCode = z.infer<typeof ServiceErrorCode>;
@@ -198,6 +199,7 @@ export type ServiceError =
   | { code: typeof ServiceErrorCode.enum.manifest_unreadable; reason: string }
   | { code: typeof ServiceErrorCode.enum.latest_is_older; installed: string; latest: string }
   | { code: typeof ServiceErrorCode.enum.platform_unsupported; platform: string }
+  | { code: typeof ServiceErrorCode.enum.database_in_service_folder; dbPath: string }
   | { code: typeof ServiceErrorCode.enum.service_failed; reason: string };
 
 export const serviceErrors = {
@@ -218,6 +220,10 @@ export const serviceErrors = {
   platformUnsupported: (platform: string): ServiceError => ({
     code: ServiceErrorCode.enum.platform_unsupported,
     platform,
+  }),
+  databaseInServiceFolder: (dbPath: string): ServiceError => ({
+    code: ServiceErrorCode.enum.database_in_service_folder,
+    dbPath,
   }),
   failed: (reason: string): ServiceError => ({ code: ServiceErrorCode.enum.service_failed, reason }),
 };

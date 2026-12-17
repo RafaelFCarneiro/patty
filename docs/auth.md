@@ -120,7 +120,7 @@ person's, and `install` never makes them silently; it stops, explains, and waits
   a key this shell takes from `PATTY_DB_KEY` or `PATTY_DB_KEY_FILE`), it stops and explains `PATTY_DB_KEY_FILE`:
   write the key with `key export --to <file>` ([Moving an npm install to Docker](#moving-an-npm-install-to-docker)),
   outside the database's folder and readable only by this OS user, then pass `--key-file <file>`. That flag is the
-  yes. `install` refuses a file inside the database's folder or PATTY's `service` folder, checks the file is
+  yes. `install` refuses a file inside the database's folder or PATTY's `service` folder (or a link to one there), checks the file is
   owner-only, and opens a copy of the database with it before anything else reads the database with it (the owner
   check included); an install refused for another reason (a service already installed, say) never opens it. The
   unit names only the file's path, never the key. Anyone who can read the file can open the

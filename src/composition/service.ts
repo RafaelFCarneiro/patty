@@ -118,8 +118,9 @@ const keychainServesKey = (config: ServiceConfig): Promise<boolean> =>
 
 const realOrSelf = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
 
-const isUnder = (directory: string, keyFile: string): boolean =>
-  isBesideData(realOrSelf(directory), realOrSelf(dirname(keyFile)));
+/** Both where the path is named and where it leads: a link to a file inside `directory` is inside it too. */
+const isUnder = (directory: string, path: string): boolean =>
+  [dirname(path), dirname(realOrSelf(path))].some((parent) => isBesideData(realOrSelf(directory), realOrSelf(parent)));
 
 /** Why the key file may not sit where it is, beside the database or among the service's files; null when it may. */
 const keyPlacementReason = (config: ServiceConfig, keyFile: string): string | null => {
@@ -175,8 +176,11 @@ const serviceDepsFor = (config: ServiceConfig, platform: ServicePlatform): Servi
 });
 
 /** The service commands' dependencies on this OS, or why there is no service here. */
+/** Every service command replaces or deletes inside `SERVICE_DIRECTORY`, so none runs with the database there. */
 export const serviceDeps = (config: ServiceConfig): Result<ServiceDeps, ServiceError> =>
-  servicePlatformOf(process.platform).map((platform) => serviceDepsFor(config, platform));
+  isUnder(config.SERVICE_DIRECTORY, config.DB_PATH)
+    ? err(serviceErrors.databaseInServiceFolder(config.DB_PATH))
+    : servicePlatformOf(process.platform).map((platform) => serviceDepsFor(config, platform));
 
 /** What `check_hosting` reads about the service, on the database the server already has open when it is the
  *  service's. */

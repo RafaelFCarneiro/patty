@@ -6,6 +6,7 @@ import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { closeDatabase, openDatabase } from '../../../src/diplomat/db/driver.js';
 import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
 import { keyFileInServiceReason, keyFileSharedReason } from '../../../src/diplomat/cli/service-messages.js';
+import { ServiceErrorCode } from '../../../src/models/service.js';
 import { manifestAt } from '../../unit/fixtures/service.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
@@ -103,6 +104,24 @@ describe.skipIf(process.platform === 'win32')('the service commands and the data
     expect((await serviceDeps(config)._unsafeUnwrap().proveKeyFile(keyFile))._unsafeUnwrapErr()).toBe(
       CLI_MESSAGES.keyBesideData(dirname(keyFile)),
     );
+  });
+
+  it('refuse a key file that links to a file inside the service’s pinned copies', async () => {
+    const target = keyFileAt(join(dir, 'data', 'service', 'versions', '2.0.0', 'k'), KEY);
+    mkdirSync(join(dir, 'keys'), { recursive: true });
+    const link = join(dir, 'keys', 'patty.key');
+    symlinkSync(target, link);
+    expect((await serviceDeps(config)._unsafeUnwrap().proveKeyFile(link))._unsafeUnwrapErr()).toBe(
+      CLI_MESSAGES.keyBesideData(dirname(link)),
+    );
+  });
+
+  it('run no service command with the database inside the service folder, which they replace or delete', () => {
+    const inside = { ...config, DB_PATH: join(dir, 'data', 'service', 'versions', '2.0.0', 'patty.db') };
+    expect(serviceDeps(inside)._unsafeUnwrapErr()).toEqual({
+      code: ServiceErrorCode.enum.database_in_service_folder,
+      dbPath: inside.DB_PATH,
+    });
   });
 
   it('refuse a key file in a service folder kept apart from the database, which update and remove delete', async () => {

@@ -91,6 +91,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   (the version, this Node's absolute path, the ports, `PUBLIC_URL`, the unit's name). The service runs that copy with
   that Node, `MCP_TRANSPORT=http` and the proxy settings: never `npx`, `@latest` or your `PATH`. Its log is
   `service/service.log`.
+- **The service folder.** `install`, `update` and `remove` replace and delete inside `service/`, so no `service`
+  command runs while `DB_PATH` points inside it.
 - **Where it is registered.** A LaunchAgent (`~/Library/LaunchAgents/dev.rfc0.patty.plist`) on macOS, a logon
   Scheduled Task (`PATTY`) on Windows, a systemd user unit (`~/.config/systemd/user/patty.service`) on Linux.
 - **Ports.** `--proxy-port` defaults to `51739` (the demo uses `51738`); point your proxy at it, never at the main port (`PORT`, `51737`).
