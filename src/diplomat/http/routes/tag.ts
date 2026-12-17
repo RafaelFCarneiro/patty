@@ -1,11 +1,24 @@
 import { z } from 'zod';
 import * as tagAdapters from '../../../adapters/tags.js';
 import { createTag, deleteTag, listTags } from '../../../controllers/tags.js';
-import { TagSchema } from '../../../models/tag.js';
+import { TagDeletionPreviewSchema, TagSchema } from '../../../models/tag.js';
 import { CreateTagSchema } from '../../../wire/in/tags.js';
 import { DeletedOut } from '../../../wire/out/common.js';
+import { deletePreviewOut } from '../../../wire/out/deletion.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
-import { conflict409, idParam, parseBody, pathParam, send, validation422 } from '../respond.js';
+import {
+  confirmationBody,
+  conflict409,
+  idParam,
+  parseBody,
+  parseConfirmation,
+  pathParam,
+  previewResponse,
+  send,
+  sendDeletion,
+  validation422,
+} from '../respond.js';
+import { REMEDY_ROUTE } from '../remedy.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const TAGS_TAG = 'Tags';
@@ -38,17 +51,23 @@ const createTagRoute: RouteDefinition = {
 };
 
 const deleteTagRoute: RouteDefinition = {
-  method: 'delete',
+  ...REMEDY_ROUTE.delete_tag,
   scope: WRITE_SCOPE,
-  path: '/api/tags/:id',
   tags: [TAGS_TAG],
-  summary: 'Delete tag',
-  request: { params: idParam },
-  responses: { 200: okResponse('Tag deleted', DeletedOut) },
+  summary: 'Delete tag: without a confirmation, a 428 with what would go and the confirmation',
+  request: { params: idParam, body: jsonBody(confirmationBody) },
+  responses: {
+    200: okResponse('Tag deleted, or already gone', DeletedOut),
+    428: previewResponse(deletePreviewOut(TagDeletionPreviewSchema)),
+    409: conflict409,
+    422: validation422,
+  },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const flow = () => deleteTag(deps, pathParam(req, 'id')).map(tagAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
+    const flow = () => deleteTag(deps, { id: pathParam(req, 'id'), ...body }).map(tagAdapters.outcomeToDb);
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 

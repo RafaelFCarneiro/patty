@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toIsoDate } from '../../../src/logic/period.js';
-import { callTool, callToolError, ensure, makeClient, searchTransactions } from './helpers.js';
+import { callTool, callToolError, ensure, makeClient, searchTransactions, callDelete } from './helpers.js';
 
 type Client = ReturnType<typeof makeClient>['client'];
 type Payment = { id: string; date: string; amount: number; account?: string };
@@ -71,7 +71,7 @@ describe('MCP integration > partial bill payment (Feature Design 025)', () => {
   const pay = (client: Client, card: string, args: Record<string, unknown> = {}) =>
     callTool(client, { name: 'pay_bill', args: { card, month, year, ...args } }) as Promise<SettledBill>;
   const revert = (client: Client, card: string, args: Record<string, unknown> = {}) =>
-    callTool(client, { name: 'revert_bill_payment', args: { card, month, year, ...args } }) as Promise<SettledBill>;
+    callDelete(client, { name: 'revert_bill_payment', args: { card, month, year, ...args } }) as Promise<SettledBill>;
   const getBill = async (client: Client, card: string) =>
     (await callTool(client, { name: 'get_bill', args: { card, month, year } })) as { bill: SettledBill; total: number };
   const balanceOf = async (client: Client, account: string): Promise<number | undefined> => {
@@ -209,7 +209,7 @@ describe('MCP integration > partial bill payment (Feature Design 025)', () => {
       const lowered = await failure(client, 'update_card_transaction', { id: purchaseId, amount: 30 });
       expect(lowered.error?.hint).toBe('use revert_bill_payment');
 
-      const deleted = await failure(client, 'delete_card_transaction', { id: purchaseId, confirm: true });
+      const deleted = await failure(client, 'delete_card_transaction', { id: purchaseId });
       expect(deleted.error?.hint).toBe('use revert_bill_payment');
 
       await callTool(client, {
@@ -226,7 +226,7 @@ describe('MCP integration > partial bill payment (Feature Design 025)', () => {
       const paymentId = partial.payments[0]?.id;
       ensure(paymentId, 'expected the payment id');
 
-      const deleted = await failure(client, 'delete_card_transaction', { id: paymentId, confirm: true });
+      const deleted = await failure(client, 'delete_card_transaction', { id: paymentId });
       expect(deleted.error?.hint).toBe('use revert_bill_payment');
       const edited = await failure(client, 'update_card_transaction', { id: paymentId, description: 'edited' });
       expect(edited.error?.hint).toBe('use revert_bill_payment');
@@ -244,7 +244,7 @@ describe('MCP integration > partial bill payment (Feature Design 025)', () => {
       await pay(client, card, { amount: 25 });
       expect(await balanceOf(client, bank)).toBe(935);
 
-      await callTool(client, { name: 'delete_credit_card', args: { card, confirm: true } });
+      await callDelete(client, { name: 'delete_credit_card', args: { card } });
 
       expect(await balanceOf(client, bank)).toBe(1000);
       const left = (await searchTransactions(client, { text: `Bill payment: ${card}`, limit: 10 })) as unknown[];

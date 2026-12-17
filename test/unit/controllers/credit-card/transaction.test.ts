@@ -22,6 +22,7 @@ import {
 import type { ValidationError } from '../../../../src/models/error.js';
 import { TRANSACTION_TAG_ENTITY_TAG } from '../../../../src/models/transaction-tag.js';
 import { SEEDED_CURRENCIES } from '../../fixtures/currencies.js';
+import { confirmedDelete, testConfirmations } from '../../fixtures/confirmations.js';
 
 const account = (overrides: Partial<Account> = {}): Account => ({
   id: 'acc-checking',
@@ -33,6 +34,7 @@ const account = (overrides: Partial<Account> = {}): Account => ({
 });
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { findById: async () => null } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],
@@ -537,7 +539,7 @@ describe('updateCardTransaction / deleteCardTransaction — ownership by account
       accounts: checkingAccountsById as unknown as Deps['accounts'],
     });
 
-    const result = await deleteCardTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await deleteCardTransaction(deps, { id: 'tx-1' });
 
     expect(result.isErr()).toBe(true);
     const error = result._unsafeUnwrapErr();
@@ -628,7 +630,7 @@ describe('updateCardTransaction / deleteCardTransaction — bill-payment transfe
       } as unknown as Deps['bills'],
     });
 
-    const result = await deleteCardTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await deleteCardTransaction(deps, { id: 'tx-1' });
 
     expect(result.isErr()).toBe(true);
     const error = result._unsafeUnwrapErr();
@@ -963,7 +965,7 @@ describe('deleteCardTransaction — guards + is returned as data (ADR-021 phase 
       bills: { get: async () => null, findById: async () => rawBill() } as unknown as Deps['bills'],
     });
 
-    const result = await deleteCardTransaction(deps, { id: 'tx-1', confirm: false });
+    const result = await deleteCardTransaction(deps, { id: 'tx-1' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
@@ -979,17 +981,23 @@ describe('deleteCardTransaction — guards + is returned as data (ADR-021 phase 
       bills: { get: async () => null, findById: async () => bill } as unknown as Deps['bills'],
     });
 
-    const result = await deleteCardTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await confirmedDelete((input) => deleteCardTransaction(deps, input), { id: 'tx-1' });
 
     expect(result.isOk()).toBe(true);
     const { persist } = result._unsafeUnwrap();
-    expect(persist).toHaveLength(2);
-    expect(persist[0]).toMatchObject({
+    expect(persist).toHaveLength(3);
+    expect(persist[0]).toEqual({
+      op: PersistOp.enum.check,
+      entity: 'transaction',
+      id: 'tx-1',
+      version: cardOwnedTx.version,
+    });
+    expect(persist[1]).toMatchObject({
       op: PersistOp.enum.update,
       entity: 'bill',
       model: { id: 'bill-1', version: 4 },
     });
-    expect(persist[1]).toEqual({
+    expect(persist[2]).toEqual({
       op: PersistOp.enum.delete,
       entity: 'transaction',
       id: 'tx-1',
@@ -1007,7 +1015,7 @@ describe('deleteCardTransaction — guards + is returned as data (ADR-021 phase 
       } as unknown as Deps['bills'],
     });
 
-    const result = await deleteCardTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await deleteCardTransaction(deps, { id: 'tx-1' });
 
     expect(result.isErr()).toBe(true);
     const error757 = result._unsafeUnwrapErr();
@@ -1091,7 +1099,7 @@ describe('a bill whose payments exceed its new total is refused (Feature Design 
   };
 
   it('deleting the purchase that the payment covers is refused', async () => {
-    const result = await deleteCardTransaction(partlyPaidDeps(purchase), { id: 'purchase', confirm: true });
+    const result = await deleteCardTransaction(partlyPaidDeps(purchase), { id: 'purchase' });
 
     refused(result._unsafeUnwrapErr());
   });
@@ -1182,7 +1190,7 @@ describe('a bill whose payments exceed its new total is refused (Feature Design 
   });
 
   it('the payment transfer itself cannot be deleted here, even while the bill is not paid', async () => {
-    const result = await deleteCardTransaction(partlyPaidDeps(payment), { id: 'payment', confirm: true });
+    const result = await deleteCardTransaction(partlyPaidDeps(payment), { id: 'payment' });
 
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'validation', remedy: Remedy.enum.revert_bill_payment });
   });

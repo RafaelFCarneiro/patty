@@ -14,6 +14,7 @@ import {
   type DeleteInvestmentEventInput,
   type DeleteInvestmentEventResult,
   type EditGather,
+  type InvestmentEventDeletionPreview,
   type InvestmentEventEntity,
   type InvestmentEventView,
   type ListInvestmentEventsInput,
@@ -22,6 +23,8 @@ import {
   type OpeningPlan,
   type UpdateInvestmentEventInput,
 } from '../../models/investment/core.js';
+import { DeleteTarget } from '../../models/deletion.js';
+import { previewOrDelete, removalOf, type Deletion } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveAssetRef, resolveDecimals } from '../resolve.js';
 import * as assetRules from '../../logic/investment/asset.js';
@@ -158,13 +161,16 @@ export const updateInvestmentEvent = (
     return ok({ persist: [...investmentEvents.accountWrites([snapshot, ...cashSnapshots]), update], response });
   });
 
+type InvestmentEventDeletion = Deletion<InvestmentEventDeletionPreview, DeleteInvestmentEventResult>;
+
 const deletionOf = (event: InvestmentEventEntity): Persistable =>
   persistence.remove({ entity: INVESTMENT_EVENT_ENTITY_TAG, id: event.id, version: event.version });
 
 const removeExisting = (
   deps: Deps,
   event: InvestmentEventEntity,
-): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
+  confirmation: string | undefined,
+): ResultAsync<FlowOutcome<InvestmentEventDeletion>, AppError> =>
   safeTry(async function* () {
     const account = yield* okOr(
       await deps.accounts.findRawById(event.accountId),
@@ -179,16 +185,23 @@ const removeExisting = (
       ...cashSnapshots,
     ]);
     const restoredCash = after.restored ? { account: account.name, initialBalance: after.initialBalance } : undefined;
-    return ok({
-      persist: [...update, deletionOf(event)],
-      response: { deleted: true, restoredCash },
+    const cash = R.find([account, ...cashSnapshots], (candidate) => candidate.id === event.cashAccountId);
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: DeleteTarget.enum.investment_event, id: event.id, version: event.version },
+      entity: INVESTMENT_EVENT_ENTITY_TAG,
+      confirmation,
+      wouldDelete: { event: investmentEvents.view(event, account, asset, cash), restoredCash },
+      remove: () => removalOf({ persist: [...update, deletionOf(event)], response: { deleted: true, restoredCash } }),
     });
+    return ok(deletion);
   });
 
 export const deleteInvestmentEvent = (
   deps: Deps,
   input: DeleteInvestmentEventInput,
-): ResultAsync<FlowOutcome<DeleteInvestmentEventResult>, AppError> =>
+): ResultAsync<FlowOutcome<InvestmentEventDeletion>, AppError> =>
   ResultAsync.fromSafePromise(deps.investments.findById(input.id)).andThen((existing) =>
-    existing === null ? okAsync({ persist: [], response: { deleted: false } }) : removeExisting(deps, existing),
+    existing === null
+      ? okAsync({ persist: [], response: { deleted: false } })
+      : removeExisting(deps, existing, input.confirmation),
   );

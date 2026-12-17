@@ -15,7 +15,7 @@ import {
   importAccountStatement,
   updateAccountTransaction,
 } from '../../../controllers/account/transaction.js';
-import { AccountType } from '../../../models/account.js';
+import { AccountType, DeleteAccountInputSchema } from '../../../models/account.js';
 import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { DeleteTransactionSchema, TransactionSource } from '../../../models/transaction.js';
 import {
@@ -34,6 +34,7 @@ import {
 } from '../../../adapters/transactions.js';
 import { buildBulkResult } from '../../../controllers/transaction/bulk.js';
 import { defineTool } from '../definition.js';
+import { withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { STATEMENT_IMPORT_RESULT_DESCRIPTION } from '../shared.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
@@ -134,16 +135,14 @@ const deleteAccountTransactionDescription =
   "Delete an account transaction by id — the account aggregate's delete entry point " +
   '(ADR-017/ADR-020). Owns transactions that involve no credit account (account expenses/income, ' +
   'ordinary transfers); calling this on a transaction that involves a credit account is rejected ' +
-  `with a validation error redirecting to ${ToolName.enum.delete_card_transaction}. Without ` +
-  'confirm:true it is a DRY RUN returning what would be deleted — show it to the user and call ' +
-  'again with confirm: true.';
+  `with a validation error redirecting to ${ToolName.enum.delete_card_transaction}.`;
 
 const deleteAccountTransactionTool = defineTool({
   name: ToolName.enum.delete_account_transaction,
   config: {
     annotations: MUTATING,
     title: 'Delete account transaction',
-    description: withUntrustedRecords(deleteAccountTransactionDescription),
+    description: withUntrustedRecords(withPreviewSteps(deleteAccountTransactionDescription)),
     inputSchema: DeleteTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -255,13 +254,11 @@ const deleteAccountTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete account',
-    description: deleteAccountDescription,
-    inputSchema: {
-      name: z.string().min(1).describe('Account name'),
-    },
+    description: withPreviewSteps(deleteAccountDescription),
+    inputSchema: DeleteAccountInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteAccount(deps, args.name).map(accountAdapters.outcomeToDb);
+    const flow = () => deleteAccount(deps, args).map(accountAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

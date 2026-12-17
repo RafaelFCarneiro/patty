@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('GET /api/credit-cards', () => {
   it('lists credit cards', async () => {
@@ -341,16 +341,20 @@ describe('DELETE /api/credit-cards/:name', () => {
       },
     });
     const dryRun = await inject({ method: 'DELETE', url: '/api/credit-cards/FullDelCard' });
-    expect(dryRun.statusCode).toBe(200);
+    expect(dryRun.statusCode).toBe(428);
     expect(dryRun.json().dryRun).toBe(true);
     expect(dryRun.json().wouldDelete.transactions).toBeGreaterThanOrEqual(1);
-    const confirm = await inject({ method: 'DELETE', url: '/api/credit-cards/FullDelCard?confirm=true' });
+    const confirm = await injectDelete({
+      method: 'DELETE',
+      url: '/api/credit-cards/FullDelCard',
+      payload: { confirmation: dryRun.json().confirmation },
+    });
     expect(confirm.statusCode).toBe(200);
     expect(confirm.json().deleted).toBe(true);
   });
 
   it('returns 404 for unknown card', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/credit-cards/nonexistent-card-xyz?confirm=true' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/credit-cards/nonexistent-card-xyz' });
     expect(res.statusCode).toBe(404);
   });
 });

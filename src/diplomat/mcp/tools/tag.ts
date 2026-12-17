@@ -5,6 +5,7 @@ import { createTag, deleteTag, listTags } from '../../../controllers/tags.js';
 import { CreateTagSchema } from '../../../wire/in/tags.js';
 import * as tagAdapters from '../../../adapters/tags.js';
 import { defineTool } from '../definition.js';
+import { confirmationArg, withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -44,12 +45,12 @@ const deleteTagTool = defineTool({
     annotations: MUTATING,
     title: 'Delete tag',
     description: withUntrustedRecords(
-      'Delete a tag by id. Removes the tag and all its associations with transactions.',
+      withPreviewSteps('Delete a tag by id. Removes the tag and all its associations with transactions.'),
     ),
-    inputSchema: { id: z.string().min(1) },
+    inputSchema: { id: z.string().min(1), ...confirmationArg },
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteTag(deps, args.id).map(tagAdapters.outcomeToDb);
+    const flow = () => deleteTag(deps, args).map(tagAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

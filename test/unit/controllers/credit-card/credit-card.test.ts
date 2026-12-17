@@ -1,3 +1,4 @@
+import { DELETE_PREVIEW_HINT, DeletePreviewStatus } from '../../../../src/models/deletion.js';
 import { describe, expect, it } from 'vitest';
 import {
   createCreditCard,
@@ -10,7 +11,6 @@ import { BILL_ENTITY_TAG, BillStatus, type RawBill } from '../../../../src/model
 import {
   cardErrors,
   CREDIT_CARD_ENTITY_TAG,
-  DELETE_CREDIT_CARD_CONFIRM_HINT,
   type CreditCard,
   type CreditCardEntity,
 } from '../../../../src/models/credit-card.js';
@@ -25,6 +25,7 @@ import {
   TransactionType,
   type RawTransactionView,
 } from '../../../../src/models/transaction.js';
+import { confirmedDelete, testConfirmations } from '../../fixtures/confirmations.js';
 
 const account = (overrides: Partial<Account> = {}): Account => ({
   id: 'acc-payer',
@@ -79,6 +80,7 @@ const rawTransaction = (overrides: Partial<RawTransactionView> = {}): RawTransac
 });
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   assets: {} as Deps['assets'],
   assetPrices: {} as Deps['assetPrices'],
   investments: {} as Deps['investments'],
@@ -228,21 +230,26 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
         findByName: async () => card(),
         list: async () => [card()],
         countCorrelated: async () => ({ transactions: 3, bills: 1 }),
+        findRawById: async () => ({ ...card(), version: 7 }) as CreditCardEntity,
       } as unknown as Deps['creditCards'],
     });
 
-    const result = await deleteCreditCard(deps, { card: 'Nubank', confirm: false });
+    const result = await deleteCreditCard(deps, { card: 'Nubank' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([]);
-    expect(outcome.response).toEqual({
+    expect(outcome.response).toMatchObject({
+      status: DeletePreviewStatus.enum.needs_confirmation,
       deleted: false,
       dryRun: true,
       wouldDelete: { card: 'Nubank', account: 'Card: Nubank', transactions: 3, bills: 1 },
-      hint: DELETE_CREDIT_CARD_CONFIRM_HINT,
+      hint: DELETE_PREVIEW_HINT,
+      expiresAt: '2026-06-01T00:05:00.000Z',
     });
   });
+
+  const CARD_CHECK = { op: PersistOp.enum.check, entity: CREDIT_CARD_ENTITY_TAG, id: 'card-existing', version: 7 };
 
   const confirmedDeps = (overrides: Partial<Deps> = {}): Deps =>
     makeDeps({
@@ -261,11 +268,12 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
   it('with no correlated rows, emits just [remove creditCard, remove account] — card first', async () => {
     const deps = confirmedDeps();
 
-    const result = await deleteCreditCard(deps, { card: 'Nubank', confirm: true });
+    const result = await confirmedDelete((input) => deleteCreditCard(deps, input), { card: 'Nubank' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      CARD_CHECK,
       { op: PersistOp.enum.delete, entity: CREDIT_CARD_ENTITY_TAG, id: 'card-existing', version: 7 },
       { op: PersistOp.enum.delete, entity: ACCOUNT_ENTITY_TAG, id: 'acc-card-internal', version: 4 },
     ]);
@@ -280,11 +288,12 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
       } as unknown as Deps['transactions'],
     });
 
-    const result = await deleteCreditCard(deps, { card: 'Nubank', confirm: true });
+    const result = await confirmedDelete((input) => deleteCreditCard(deps, input), { card: 'Nubank' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      CARD_CHECK,
       { op: PersistOp.enum.delete, entity: TRANSACTION_ENTITY_TAG, id: 'tx-1', version: 0 },
       { op: PersistOp.enum.delete, entity: TRANSACTION_ENTITY_TAG, id: 'tx-2', version: 0 },
       { op: PersistOp.enum.delete, entity: BILL_ENTITY_TAG, id: 'bill-1', version: 2 },
@@ -306,11 +315,12 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
       } as unknown as Deps['transactions'],
     });
 
-    const result = await deleteCreditCard(deps, { card: 'Nubank', confirm: true });
+    const result = await confirmedDelete((input) => deleteCreditCard(deps, input), { card: 'Nubank' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      CARD_CHECK,
       { op: PersistOp.enum.delete, entity: TRANSACTION_ENTITY_TAG, id: 'tx-payment', version: 0 },
       { op: PersistOp.enum.delete, entity: TRANSACTION_ENTITY_TAG, id: 'tx-payment-2', version: 0 },
       { op: PersistOp.enum.delete, entity: BILL_ENTITY_TAG, id: 'bill-1', version: 2 },

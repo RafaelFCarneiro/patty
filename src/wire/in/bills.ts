@@ -16,5 +16,8 @@ export const PayBill = BillQuery.extend({
 });
 export type PayBill = z.infer<typeof PayBill>;
 
-export const RevertBillPayment = BillQuery.extend({ paymentId: RevertBillPaymentSchema.shape.paymentId });
+export const RevertBillPayment = BillQuery.extend({
+  paymentId: RevertBillPaymentSchema.shape.paymentId,
+  confirmation: RevertBillPaymentSchema.shape.confirmation,
+});
 export type RevertBillPayment = z.infer<typeof RevertBillPayment>;

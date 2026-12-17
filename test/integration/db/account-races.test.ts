@@ -6,6 +6,7 @@ import * as accountAdapters from '../../../src/adapters/accounts.js';
 import * as investmentAdapters from '../../../src/adapters/investment-events.js';
 import { getAccountBalances, updateAccount } from '../../../src/controllers/account/account.js';
 import type { Deps, Scoped } from '../../../src/controllers/deps.js';
+import { confirmedDelete } from '../../unit/fixtures/confirmations.js';
 import { deleteInvestmentEvent, openPosition } from '../../../src/controllers/investment/events.js';
 import { accounts, assetPrices, assets } from '../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
@@ -57,7 +58,10 @@ const open = (deps: Deps, account: string, remainingCash: number) =>
   );
 
 const remove = (deps: Deps, id: string) =>
-  scoped.runEffects(() => deleteInvestmentEvent(deps, { id }).map(investmentAdapters.outcomeToDb));
+  confirmedDelete(
+    (input) => scoped.runEffects(() => deleteInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb)),
+    { id },
+  );
 
 describe('updateAccount reads the versioned account before it counts references (Feature Design 023 §7)', () => {
   it('an opening landing after the count conflicts with the update; the retry refuses the change', async () => {

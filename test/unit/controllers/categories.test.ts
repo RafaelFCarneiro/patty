@@ -10,6 +10,7 @@ import { CATEGORY_ENTITY_TAG, CategoryKind, type Category, type SubCategory } fr
 import { PersistOp } from '@rfc0/effect-runner';
 import { Locale } from '../../../src/models/locale.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
+import { confirmedDelete, testConfirmations } from '../fixtures/confirmations.js';
 
 const category = (overrides: Partial<Category> = {}): Category => ({
   id: 'cat-food',
@@ -29,6 +30,7 @@ const subCategory = (overrides: Partial<SubCategory> = {}): SubCategory => ({
 });
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],
@@ -36,6 +38,7 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
     list: async () => [category()],
     countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0 }),
     findRawById: async () => ({ id: 'cat-food', version: 5, shared: false }),
+    countMerchantRules: async () => 0,
   } as unknown as Deps['categories'],
   subCategories: {
     list: async () => [subCategory()],
@@ -106,11 +109,12 @@ describe('deleteCategory — functional core (ADR-021 phase 3a)', () => {
   it('returns a version-guarded remove Persistable for an unreferenced category', async () => {
     const deps = makeDeps();
 
-    const result = await deleteCategory(deps, 'Food');
+    const result = await confirmedDelete((input) => deleteCategory(deps, input), { name: 'Food' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: CATEGORY_ENTITY_TAG, id: 'cat-food', version: 5 },
       { op: PersistOp.enum.delete, entity: CATEGORY_ENTITY_TAG, id: 'cat-food', version: 5 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
@@ -125,7 +129,7 @@ describe('deleteCategory — functional core (ADR-021 phase 3a)', () => {
       } as unknown as Deps['categories'],
     });
 
-    const result = await deleteCategory(deps, 'Food');
+    const result = await deleteCategory(deps, { name: 'Food' });
 
     expect(result.isErr()).toBe(true);
     expect(result._unsafeUnwrapErr()).toEqual({
@@ -148,7 +152,7 @@ describe('shared defaults are read-only', () => {
       } as unknown as Deps['categories'],
     });
 
-    const result = await deleteCategory(deps, 'Food');
+    const result = await deleteCategory(deps, { name: 'Food' });
 
     expect(result._unsafeUnwrapErr()).toEqual({ code: 'validation', issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE] });
     expect(countReferences).not.toHaveBeenCalled();
@@ -161,7 +165,7 @@ describe('shared defaults are read-only', () => {
       } as unknown as Deps['categories'],
     });
 
-    const result = await deleteSubCategory(deps, 'Bus');
+    const result = await deleteSubCategory(deps, { name: 'Bus' });
 
     expect(result._unsafeUnwrapErr()).toEqual({ code: 'validation', issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE] });
   });
@@ -223,14 +227,16 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
     const deps = makeDeps({
       categories: {
         findRawById: async () => ({ id: 'sub-bus', version: 1, shared: false }),
+        countMerchantRules: async () => 0,
       } as unknown as Deps['categories'],
     });
 
-    const result = await deleteSubCategory(deps, 'Bus');
+    const result = await confirmedDelete((input) => deleteSubCategory(deps, input), { name: 'Bus' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: CATEGORY_ENTITY_TAG, id: 'sub-bus', version: 1 },
       { op: PersistOp.enum.delete, entity: CATEGORY_ENTITY_TAG, id: 'sub-bus', version: 1 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
@@ -244,7 +250,7 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
       } as unknown as Deps['subCategories'],
     });
 
-    const result = await deleteSubCategory(deps, 'Bus');
+    const result = await deleteSubCategory(deps, { name: 'Bus' });
 
     expect(result.isErr()).toBe(true);
     expect(result._unsafeUnwrapErr()).toEqual({

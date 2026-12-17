@@ -226,7 +226,7 @@ every guide class against `ui/app.css`):
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
   `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, errorCode,
-  refusal, escapeHtml, toast, current }`; the formatters are all `Intl` with that tag.
+  refusal, escapeHtml, toast, current, deleteAfterPreview }`; the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
@@ -262,6 +262,14 @@ every guide class against `ui/app.css`):
     server's issues followed by its hint, else `fallback` (already translated). `window.PATTY.errorCode` names the codes
     a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
     one), and a code the shell names must be one the API sends.
+  - `window.PATTY.deleteAfterPreview(send, approve)` runs a delete in its two steps (ADR-040 §8). `send(extra)` makes
+    the request with `extra` merged into its JSON body; the first call sends none, and a reply other than `428` is
+    returned as it is (a refusal, or `{ deleted: false }` for a record already gone). On `428` it calls
+    `approve(preview.wouldDelete)`, which shows what would go in the page's confirmation dialog (`confirm`) and answers
+    yes or no; on yes it sends again with `{ confirmation }` and returns that reply, on no it returns `null` and nothing
+    is deleted. `tags.html`, `dashboards.html`, `pending.html`, `cards.html` (a charge, a bill payment's revert),
+    `accounts.html` (a transaction) and `categories.html` (a category or sub-category) delete this way; the dialogs
+    show the preview's counts (a tag's transactions, a category's learned merchant rules, the payment's amount and date).
 - **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
   markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
   (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,

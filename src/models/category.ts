@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue } from './deletion.js';
 import { Id } from './id.js';
 import type { Ambiguous, DuplicateName, InUse, NotFound, ValidationError } from './error.js';
 import type { LabelMap } from './locale.js';
@@ -95,3 +96,17 @@ export const categoryErrors = {
 };
 
 export type HasKind = { kind: Category['kind'] };
+
+/** What deleting a category or sub-category removes: it, and the learned merchant rules that point at it. */
+export const CategoryDeletionPreviewSchema = z.object({
+  name: z.string(),
+  kind: CategoryKind,
+  merchantRules: z.number().int().describe('Learned merchant classification rules removed with it (re-learnable)'),
+});
+export type CategoryDeletionPreview = z.infer<typeof CategoryDeletionPreviewSchema>;
+
+export const DeleteCategoryInputSchema = z.object({
+  name: z.string().min(1),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;

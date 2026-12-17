@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, ensure, makeClient } from './helpers.js';
+import { callTool, ensure, makeClient, callDelete } from './helpers.js';
 
 type Budget = { id?: string; category?: string; subCategory?: string; currency?: string };
 type BudgetStatusLine = { category?: string };
@@ -33,7 +33,7 @@ describe('MCP integration > budgets read surface locale', () => {
   });
 
   afterAll(async () => {
-    await callTool(client, { name: 'delete_budget', args: { id: budgetId } });
+    await callDelete(client, { name: 'delete_budget', args: { id: budgetId } });
     await callTool(client, { name: 'set_locale', args: { locale: 'en', source: 'explicit' } });
     await transport.close();
   });

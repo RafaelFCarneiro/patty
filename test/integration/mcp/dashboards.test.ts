@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callTool, callToolError, makeClient, mcpUrl } from './helpers.js';
+import { callTool, callToolError, makeClient, mcpUrl, callDelete } from './helpers.js';
 
 type ValidationErrorPayload = { error: { code: string; issues: string[] } };
 
@@ -136,7 +136,7 @@ describe('MCP integration > dashboards', () => {
       await client.connect(transport);
       await callTool(client, { name: 'save_dashboard', args: { name, html: '<section></section>' } });
 
-      const result = (await callTool(client, { name: 'delete_dashboard', args: { name } })) as { deleted?: boolean };
+      const result = (await callDelete(client, { name: 'delete_dashboard', args: { name } })) as { deleted?: boolean };
       expect(result.deleted).toBe(true);
 
       const list = (await callTool(client, { name: 'list_dashboards', args: {} })) as Array<Record<string, unknown>>;
@@ -151,7 +151,7 @@ describe('MCP integration > dashboards', () => {
     const { client, transport } = makeClient();
     try {
       await client.connect(transport);
-      const result = (await callTool(client, {
+      const result = (await callDelete(client, {
         name: 'delete_dashboard',
         args: { name: 'dashboard-does-not-exist' },
       })) as { deleted?: boolean };

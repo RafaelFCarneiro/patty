@@ -11,6 +11,7 @@ import { toIsoDate } from '../../../../src/logic/period.js';
 import { billPaymentKey } from '../../../../src/logic/bill.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import { TransactionSource, TransactionType, type RawTransactionView } from '../../../../src/models/transaction.js';
+import { confirmedDelete, testConfirmations } from '../../fixtures/confirmations.js';
 
 const account = (overrides: Partial<Account> = {}): Account => ({
   id: 'acc-checking',
@@ -89,6 +90,7 @@ const billWithItems = (overrides: Partial<BillWithItems> = {}): BillWithItems =>
 });
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { list: async () => [account()], findById: async () => account() } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],
@@ -366,9 +368,12 @@ describe('revertBillPayment — the write is returned as data, not performed (AD
     const paidBill = rawBill({ status: BillStatus.enum.paid });
     const items = [billItem(), paymentItem({ amount: 100 })];
 
-    const { persist, response } = (await revertBillPayment(billsDeps(items, paidBill), revert))._unsafeUnwrap();
+    const { persist, response } = (
+      await confirmedDelete((input) => revertBillPayment(billsDeps(items, paidBill), input), revert)
+    )._unsafeUnwrap();
 
     expect(persist).toEqual([
+      { op: PersistOp.enum.check, entity: 'transaction', id: 'tx-payment', version: 7 },
       {
         op: PersistOp.enum.update,
         entity: 'bill',
@@ -384,11 +389,14 @@ describe('revertBillPayment — the write is returned as data, not performed (AD
     const bill = rawBill({ status: BillStatus.enum.closed });
 
     const { persist, response } = (
-      await revertBillPayment(billsDeps([billItem(), older, newer], bill), { ...revert, paymentId: 'tx-new' })
+      await confirmedDelete((input) => revertBillPayment(billsDeps([billItem(), older, newer], bill), input), {
+        ...revert,
+        paymentId: 'tx-new',
+      })
     )._unsafeUnwrap();
 
-    expect(persist[1]).toEqual({ op: PersistOp.enum.delete, entity: 'transaction', id: 'tx-new', version: 9 });
-    expect((persist[0] as { model: BillModel }).model.status).toBe(BillStatus.enum.closed);
+    expect(persist[2]).toEqual({ op: PersistOp.enum.delete, entity: 'transaction', id: 'tx-new', version: 9 });
+    expect((persist[1] as { model: BillModel }).model.status).toBe(BillStatus.enum.closed);
     expect(response).toMatchObject({
       paidAmount: 60,
       remaining: 40,
@@ -398,25 +406,31 @@ describe('revertBillPayment — the write is returned as data, not performed (AD
   });
 
   it('without a paymentId it undoes the bill’s only payment', async () => {
-    const result = await revertBillPayment(billsDeps([billItem(), older]), revert);
+    const result = await confirmedDelete((input) => revertBillPayment(billsDeps([billItem(), older]), input), revert);
 
-    expect(result._unsafeUnwrap().persist[1]).toMatchObject({ op: PersistOp.enum.delete, id: 'tx-old' });
+    expect(result._unsafeUnwrap().persist[2]).toMatchObject({ op: PersistOp.enum.delete, id: 'tx-old' });
   });
 
   it('with a paymentId it undoes that payment', async () => {
-    const result = await revertBillPayment(billsDeps([billItem(), older, newer]), { ...revert, paymentId: 'tx-old' });
+    const result = await confirmedDelete((input) => revertBillPayment(billsDeps([billItem(), older, newer]), input), {
+      ...revert,
+      paymentId: 'tx-old',
+    });
 
-    expect(result._unsafeUnwrap().persist[1]).toMatchObject({ op: PersistOp.enum.delete, id: 'tx-old' });
+    expect(result._unsafeUnwrap().persist[2]).toMatchObject({ op: PersistOp.enum.delete, id: 'tx-old' });
   });
 
   it('undoing one of two payments of a paid bill flips it back to closed', async () => {
     const paidBill = rawBill({ status: BillStatus.enum.paid });
 
     const { persist, response } = (
-      await revertBillPayment(billsDeps([billItem(), older, newer], paidBill), { ...revert, paymentId: 'tx-new' })
+      await confirmedDelete((input) => revertBillPayment(billsDeps([billItem(), older, newer], paidBill), input), {
+        ...revert,
+        paymentId: 'tx-new',
+      })
     )._unsafeUnwrap();
 
-    expect((persist[0] as { model: BillModel }).model.status).toBe(BillStatus.enum.closed);
+    expect((persist[1] as { model: BillModel }).model.status).toBe(BillStatus.enum.closed);
     expect(response).toMatchObject({ status: BillStatus.enum.closed, remaining: 40 });
   });
 

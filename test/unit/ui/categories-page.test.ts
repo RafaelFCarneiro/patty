@@ -7,7 +7,7 @@ import {
 } from '../../../src/models/category.js';
 import { ambiguous, notFound, validation } from '../../../src/models/error.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE, sharedDefaultErrors } from '../../../src/models/tenancy.js';
-import { contract, PATH, requestIssues, STATUS, type Init, type Sent } from './api-contract.js';
+import { contract, PATH, requestIssues, STATUS, TEST_CONFIRMATION, type Init, type Sent } from './api-contract.js';
 import {
   LANGUAGES,
   loadFragment,
@@ -34,6 +34,14 @@ const refusedMalformed = (status: number, error?: Record<string, unknown>) => ()
     json: () => (error ? Promise.resolve({ error }) : Promise.reject(new Error('not json'))),
   });
 const offline = () => Promise.reject(new Error('offline'));
+
+// Both deletes in their two steps: a preview naming the node and its merchant rules, then the deletion.
+const previewingDeletes = () =>
+  contract()
+    .previewFirst('DELETE', PATH.categoryByName, { name: 'Food', kind: 'expense', merchantRules: 2 })
+    .serve('DELETE', PATH.categoryByName, { deleted: true })
+    .previewFirst('DELETE', PATH.subCategoryByName, { name: 'Groceries', kind: 'expense', merchantRules: 0 })
+    .serve('DELETE', PATH.subCategoryByName, { deleted: true });
 const WRITE_ROUTES = [
   ['POST', PATH.categories],
   ['POST', PATH.subCategories],
@@ -176,7 +184,7 @@ describe('categories.html answers every action in the page language', () => {
     {
       name: 'delete a category',
       prepare: (fragment) => ({ run: () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food & Drink') }),
-      request: { method: 'DELETE', url: '/api/categories/Food%20%26%20Drink' },
+      request: { method: 'DELETE', url: '/api/categories/Food%20%26%20Drink', body: {} },
       success: 'toast_category_deleted',
       fallback: 'error_delete_category_fallback',
       subject: 'Food & Drink',
@@ -184,7 +192,7 @@ describe('categories.html answers every action in the page language', () => {
     {
       name: 'delete a sub-category',
       prepare: (fragment) => ({ run: () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries') }),
-      request: { method: 'DELETE', url: '/api/sub-categories/Groceries' },
+      request: { method: 'DELETE', url: '/api/sub-categories/Groceries', body: {} },
       success: 'toast_subcategory_deleted',
       fallback: 'error_delete_subcategory_fallback',
       subject: 'Groceries',
@@ -301,16 +309,37 @@ describe('categories.html answers every action in the page language', () => {
     });
   });
 
-  it('asks nothing when the user declines the confirm of a delete', async () => {
+  it('confirms nothing when the user declines the preview of a delete', async () => {
     const fragment = pageWith('en-US', { confirmed: false });
-    const { requested, fetch } = recording(listsOf([], []));
+    const api = previewingDeletes();
+    const { writes, fetch } = recording(api.fetch);
     fragment.sandbox.fetch = fetch;
 
     await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
     await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
 
-    expect(requested).toEqual([]);
+    expect(writes).toEqual([
+      { method: 'DELETE', url: '/api/categories/Food', body: {} },
+      { method: 'DELETE', url: '/api/sub-categories/Groceries', body: {} },
+    ]);
+    expect(api.violations()).toEqual([]);
     expect(fragment.toasts).toEqual([]);
+  });
+
+  it('deletes in two steps: the preview, then the confirmation it issued', async () => {
+    const fragment = pageWith('en-US');
+    const api = previewingDeletes();
+    const { writes, fetch } = recording((url, init) => (init?.method ? api.fetch(url, init) : ok([])));
+    fragment.sandbox.fetch = fetch;
+
+    await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
+
+    expect(writes).toEqual([
+      { method: 'DELETE', url: '/api/categories/Food', body: {} },
+      { method: 'DELETE', url: '/api/categories/Food', body: { confirmation: TEST_CONFIRMATION } },
+    ]);
+    expect(api.violations()).toEqual([]);
+    expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['success']);
   });
 
   describe.each(LANGUAGES)('the confirm prompts in %s', (tag, key) => {
@@ -318,14 +347,15 @@ describe('categories.html answers every action in the page language', () => {
       const fragment = pageWith(tag);
       const asked: string[] = [];
       fragment.sandbox.confirm = (question: string) => (asked.push(question), false);
+      fragment.sandbox.fetch = previewingDeletes().fetch;
 
       await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
       await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
 
       const table = tableOf(fragment, key);
       expect(asked).toEqual([
-        fill(table.confirm_delete_category ?? '', { name: 'Food' }),
-        fill(table.confirm_delete_subcategory ?? '', { name: 'Groceries' }),
+        fill(table.confirm_delete_category ?? '', { name: 'Food', merchantRules: '2' }),
+        fill(table.confirm_delete_subcategory ?? '', { name: 'Groceries', merchantRules: '0' }),
       ]);
     });
   });

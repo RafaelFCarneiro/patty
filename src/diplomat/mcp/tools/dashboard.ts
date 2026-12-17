@@ -4,6 +4,7 @@ import { deleteDashboard, listDashboards, renameDashboard, saveDashboard } from 
 import { FRAGMENT_SHAPE, RenameDashboardSchema, SaveDashboardSchema } from '../../../models/dashboard.js';
 import * as dashboardAdapters from '../../../adapters/dashboards.js';
 import { defineTool } from '../definition.js';
+import { confirmationArg, withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -51,11 +52,13 @@ const deleteDashboardTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete dashboard',
-    description: 'Delete a dashboard by name. Idempotent — deleting an already-absent name is not an error.',
-    inputSchema: { name: z.string().min(1).describe('Dashboard name') },
+    description: withPreviewSteps(
+      'Delete a dashboard by name. Idempotent — deleting an already-absent name is not an error.',
+    ),
+    inputSchema: { name: z.string().min(1).describe('Dashboard name'), ...confirmationArg },
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteDashboard(deps, args.name).map(dashboardAdapters.outcomeToDb);
+    const flow = () => deleteDashboard(deps, args).map(dashboardAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

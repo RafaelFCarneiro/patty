@@ -101,7 +101,7 @@ describe('MCP integration > transaction ownership guard (ADR-017/ADR-020)', () =
 
       const err = (await callToolError(client, {
         name: 'delete_account_transaction',
-        args: { id: purchase.transaction.id, confirm: true },
+        args: { id: purchase.transaction.id },
       })) as { error?: { code?: string; issues?: string[]; hint?: string } };
       expect(err.error?.code).toBe('validation');
       expect(err.error?.hint).toBe('use delete_card_transaction');
@@ -129,7 +129,7 @@ describe('MCP integration > transaction ownership guard (ADR-017/ADR-020)', () =
 
       const err = (await callToolError(client, {
         name: 'delete_card_transaction',
-        args: { id: created.transaction.id, confirm: true },
+        args: { id: created.transaction.id },
       })) as { error?: { code?: string; issues?: string[]; hint?: string } };
       expect(err.error?.code).toBe('validation');
       expect(err.error?.hint).toBe('use delete_account_transaction');

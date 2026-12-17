@@ -12,6 +12,7 @@ import { CurrencyCode } from '../../../models/money.js';
 import { CreateBudgetSchema, UpdateBudgetSchema } from '../../../wire/in/budgets.js';
 import * as budgetAdapters from '../../../adapters/budgets.js';
 import { defineTool } from '../definition.js';
+import { confirmationArg, withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -56,11 +57,11 @@ const deleteBudgetTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete budget',
-    description: 'Delete a budget by id. Idempotent — deleting an already-absent id is not an error.',
-    inputSchema: { id: z.string().min(1).describe('Budget id') },
+    description: withPreviewSteps('Delete a budget by id. Idempotent — deleting an already-absent id is not an error.'),
+    inputSchema: { id: z.string().min(1).describe('Budget id'), ...confirmationArg },
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteBudget(deps, args.id).map(budgetAdapters.outcomeToDb);
+    const flow = () => deleteBudget(deps, args).map(budgetAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

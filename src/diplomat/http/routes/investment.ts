@@ -16,6 +16,7 @@ import { CreateTransactionOut } from '../../../wire/out/transactions.js';
 import { AssetViewSchema } from '../../../models/investment/asset.js';
 import {
   DeleteInvestmentEventResultSchema,
+  InvestmentEventDeletionPreviewSchema,
   GetPortfolioSchema,
   InvestmentEventViewSchema,
   ListInvestmentEventsSchema,
@@ -30,17 +31,23 @@ import {
 import { ListAssetsInputSchema, ListAssetsQuerySchema } from '../../../wire/in/investment.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
 import {
+  confirmationBody,
   conflict409,
   idParam,
   notFound404,
   parse,
   parseBody,
   parseBodyWithParam,
+  parseConfirmation,
   pathParam,
+  previewResponse,
   send,
+  sendDeletion,
   sendUpsert,
   validation422,
 } from '../respond.js';
+import { REMEDY_ROUTE } from '../remedy.js';
+import { deletePreviewOut } from '../../../wire/out/deletion.js';
 
 const INVESTMENTS_TAG = 'Investments';
 
@@ -211,21 +218,24 @@ const updateInvestmentEventRoute: RouteDefinition = {
 };
 
 const deleteInvestmentEventRoute: RouteDefinition = {
-  method: 'delete',
+  ...REMEDY_ROUTE.delete_investment_event,
   scope: WRITE_SCOPE,
-  path: '/api/investment-events/:id',
   tags: [INVESTMENTS_TAG],
-  summary: 'Delete an investment event of any type; the last one of an account gives its earlier cash back',
-  request: { params: idParam },
+  summary: 'Delete an investment event: without a confirmation, a 428 with what would go and the confirmation',
+  request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Event deleted, or already gone', DeleteInvestmentEventResultSchema),
+    428: previewResponse(deletePreviewOut(InvestmentEventDeletionPreviewSchema)),
     409: conflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const flow = () => deleteInvestmentEvent(deps, { id: pathParam(req, 'id') }).map(investmentAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
+    const flow = () =>
+      deleteInvestmentEvent(deps, { id: pathParam(req, 'id'), ...body }).map(investmentAdapters.outcomeToDb);
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 

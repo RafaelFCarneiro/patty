@@ -8,6 +8,7 @@ import type { CategoryError } from '../models/category.js';
 import type { CardError } from '../models/credit-card.js';
 import type { CurrencyRateError } from '../models/currency-rate.js';
 import type { DashboardError } from '../models/dashboard.js';
+import type { ConfirmationError } from '../models/deletion.js';
 import type { Conflict } from '../models/error.js';
 import type { InvestmentError } from '../models/investment/core.js';
 import type { LocaleError } from '../models/locale.js';
@@ -29,6 +30,7 @@ export type AppError =
   | AssetError
   | InvestmentError
   | DashboardError
+  | ConfirmationError
   | AuthError
   | Conflict;
 
@@ -113,9 +115,19 @@ const AUTH_FORMATTERS = {
   user_disabled: formatMessage(AUTH_MESSAGES.userDisabled),
 } satisfies Formatters<AuthError['code']>;
 
+const formatOwnMessage = (e: ConfirmationError): string => withCode(e.code, e.message);
+
+const CONFIRMATION_FORMATTERS = {
+  confirmation_invalid: formatOwnMessage,
+  confirmation_expired: formatOwnMessage,
+  confirmation_other_record: formatOwnMessage,
+  record_changed: formatOwnMessage,
+} satisfies Formatters<ConfirmationError['code']>;
+
 const FORMATTERS: Formatters<AppError['code']> = {
   ...LOOKUP_FORMATTERS,
   ...DOMAIN_FORMATTERS,
+  ...CONFIRMATION_FORMATTERS,
   ...AUTH_FORMATTERS,
 };
 
@@ -171,6 +183,10 @@ const HTTP_STATUS = {
   last_admin: STATUS.conflict,
   user_disabled: STATUS.conflict,
   owner_unclaimed: STATUS.conflict,
+  record_changed: STATUS.conflict,
+  confirmation_invalid: STATUS.unprocessable,
+  confirmation_expired: STATUS.unprocessable,
+  confirmation_other_record: STATUS.unprocessable,
   category_kind_mismatch: STATUS.unprocessable,
   not_expense_category: STATUS.unprocessable,
   validation: STATUS.unprocessable,
@@ -186,8 +202,9 @@ export type HintedError = WithoutRemedy<AppError> & { hint?: string };
  * Where an error's `remedy` (a domain operation) becomes words: each edge passes the function that names that
  * operation in its own vocabulary, so the domain never has to.
  */
-export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string): HintedError => {
+export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string | undefined): HintedError => {
   if (!('remedy' in error) || error.remedy === undefined) return error;
   const { remedy, ...rest } = error;
-  return { ...rest, hint: hintFor(remedy) };
+  const hint = hintFor(remedy);
+  return hint === undefined ? rest : { ...rest, hint };
 };

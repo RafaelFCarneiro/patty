@@ -23,3 +23,10 @@ export const tagErrors = {
 };
 
 export type TagLinksResolution = { persistable: Persistable; tags: string[] };
+
+/** What deleting a tag removes: the tag, and its association with each transaction that carries it. */
+export const TagDeletionPreviewSchema = z.object({
+  tag: z.string().describe('Tag name'),
+  transactions: z.number().int().describe('Transactions that lose this tag'),
+});
+export type TagDeletionPreview = z.infer<typeof TagDeletionPreviewSchema>;

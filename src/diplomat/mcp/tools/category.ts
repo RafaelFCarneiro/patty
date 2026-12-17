@@ -11,6 +11,7 @@ import {
 import { CreateCategorySchema, CreateSubCategorySchema } from '../../../wire/in/categories.js';
 import * as categoryAdapters from '../../../adapters/categories.js';
 import { defineTool } from '../definition.js';
+import { confirmationArg, withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -84,11 +85,11 @@ const deleteCategoryTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete category',
-    description: deleteCategoryDescription,
-    inputSchema: { name: z.string().min(1).describe('Category name') },
+    description: withPreviewSteps(deleteCategoryDescription),
+    inputSchema: { name: z.string().min(1).describe('Category name'), ...confirmationArg },
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteCategory(deps, args.name).map(categoryAdapters.outcomeToDb);
+    const flow = () => deleteCategory(deps, args).map(categoryAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
@@ -104,11 +105,11 @@ const deleteSubCategoryTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete sub-category',
-    description: deleteSubCategoryDescription,
-    inputSchema: { name: z.string().min(1).describe('Sub-category name') },
+    description: withPreviewSteps(deleteSubCategoryDescription),
+    inputSchema: { name: z.string().min(1).describe('Sub-category name'), ...confirmationArg },
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteSubCategory(deps, args.name).map(categoryAdapters.outcomeToDb);
+    const flow = () => deleteSubCategory(deps, args).map(categoryAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

@@ -14,10 +14,16 @@ import {
   categoryErrors,
   CATEGORY_ENTITY_TAG,
   type Category,
+  type CategoryDeletionPreview,
+  type CategoryKind,
+  type CategoryVersion,
   type CategoryWriteModel,
   type CreateCategory,
+  type DeleteCategoryInput,
   type SubCategory,
 } from '../models/category.js';
+import { DeleteTarget } from '../models/deletion.js';
+import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
 import { notFound } from '../models/error.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome } from '@rfc0/effect-runner';
@@ -39,21 +45,51 @@ export const createCategory = (deps: Deps, input: CreateCategory): ResultAsync<F
     return ok({ persist, response: category });
   });
 
-export const deleteCategory = (deps: Deps, name: string): ResultAsync<FlowOutcome<{ deleted: boolean }>, AppError> =>
+type CategoryNode = { id: string; name: string; kind: CategoryKind };
+type CategoryDeletion = Deletion<CategoryDeletionPreview, { deleted: boolean }>;
+
+const previewOrDeleteNode = (
+  deps: Deps,
+  node: CategoryNode,
+  raw: CategoryVersion,
+  request: { target: DeleteTarget; confirmation: string | undefined },
+): ResultAsync<FlowOutcome<CategoryDeletion>, AppError> =>
   safeTry(async function* () {
-    const category = yield* resolveCategoryRef(deps, name);
+    const merchantRules = await deps.categories.countMerchantRules(node.id);
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: request.target, id: raw.id, version: raw.version },
+      entity: CATEGORY_ENTITY_TAG,
+      confirmation: request.confirmation,
+      wouldDelete: { name: node.name, kind: node.kind, merchantRules },
+      remove: () =>
+        removalOf({
+          persist: [persistence.remove({ entity: CATEGORY_ENTITY_TAG, id: raw.id, version: raw.version })],
+          response: { deleted: true },
+        }),
+    });
+    return ok(deletion);
+  });
+
+export const deleteCategory = (
+  deps: Deps,
+  input: DeleteCategoryInput,
+): ResultAsync<FlowOutcome<CategoryDeletion>, AppError> =>
+  safeTry(async function* () {
+    const category = yield* resolveCategoryRef(deps, input.name);
     const raw = yield* okOr(await deps.categories.findRawById(category.id), notFound('category', category.id, []));
     yield* guard(!isSharedDefault(raw), sharedDefaultErrors.readOnly);
     const refs = await deps.categories.countReferences(category.id);
     yield* guard(isCategoryUnreferenced(refs), categoryErrors.inUse('category', category.name, refs));
-
-    const persist = [persistence.remove({ entity: CATEGORY_ENTITY_TAG, id: raw.id, version: raw.version })];
-    return ok({ persist, response: { deleted: true } });
+    const request = { target: DeleteTarget.enum.category, confirmation: input.confirmation };
+    return ok(yield* previewOrDeleteNode(deps, category, raw, request));
   });
 
-export const deleteSubCategory = (deps: Deps, name: string): ResultAsync<FlowOutcome<{ deleted: boolean }>, AppError> =>
+export const deleteSubCategory = (
+  deps: Deps,
+  input: DeleteCategoryInput,
+): ResultAsync<FlowOutcome<CategoryDeletion>, AppError> =>
   safeTry(async function* () {
-    const subCategory = yield* resolveSubCategoryRef(deps, name);
+    const subCategory = yield* resolveSubCategoryRef(deps, input.name);
     const raw = yield* okOr(
       await deps.categories.findRawById(subCategory.id),
       notFound('sub_category', subCategory.id, []),
@@ -61,9 +97,8 @@ export const deleteSubCategory = (deps: Deps, name: string): ResultAsync<FlowOut
     yield* guard(!isSharedDefault(raw), sharedDefaultErrors.readOnly);
     const refs = await deps.subCategories.countReferences(subCategory.id);
     yield* guard(isCategoryUnreferenced(refs), categoryErrors.inUse('sub_category', subCategory.name, refs));
-
-    const persist = [persistence.remove({ entity: CATEGORY_ENTITY_TAG, id: raw.id, version: raw.version })];
-    return ok({ persist, response: { deleted: true } });
+    const request = { target: DeleteTarget.enum.sub_category, confirmation: input.confirmation };
+    return ok(yield* previewOrDeleteNode(deps, subCategory, raw, request));
   });
 
 export const listSubCategories = async (deps: Deps, parentId?: string): Promise<SubCategory[]> => {

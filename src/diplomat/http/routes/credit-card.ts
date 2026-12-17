@@ -17,7 +17,7 @@ import {
   updateCardTransaction,
 } from '../../../controllers/credit-card/transaction.js';
 import { buildBulkResult } from '../../../controllers/transaction/bulk.js';
-import { SettledBillSchema } from '../../../models/bill.js';
+import { BillPaymentRemovalPreviewSchema, SettledBillSchema } from '../../../models/bill.js';
 import { CreditCardSchema } from '../../../models/credit-card.js';
 import { TransactionSource, TransactionViewSchema } from '../../../models/transaction.js';
 import {
@@ -30,22 +30,30 @@ import {
 } from '../../../wire/in/bills.js';
 import * as wireInCreditCards from '../../../wire/in/credit-cards.js';
 import { BillViewOut } from '../../../wire/out/bills.js';
-import { DeleteCreditCardResultOut } from '../../../wire/out/credit-cards.js';
-import { BulkResultOut, CreateTransactionOut, DeleteTransactionOut } from '../../../wire/out/transactions.js';
+import { CreditCardDeletedOut, CreditCardDeletionPreviewOut } from '../../../wire/out/credit-cards.js';
+import { deletePreviewOut } from '../../../wire/out/deletion.js';
+import {
+  BulkResultOut,
+  CreateTransactionOut,
+  TransactionDeletedOut,
+  TransactionDeletionPreviewOut,
+} from '../../../wire/out/transactions.js';
 import { REMEDY_ROUTE } from '../remedy.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
 import {
   conflict409,
-  confirmQuery,
+  confirmationBody,
   idParam,
-  isConfirmed,
+  parseConfirmation,
   nameParam,
   notFound404,
   parse,
   parseBody,
   parseBodyWithParam,
   pathParam,
+  previewResponse,
   send,
+  sendDeletion,
   sendUpsert,
   validation422,
 } from '../respond.js';
@@ -176,23 +184,26 @@ const deleteCreditCardRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_credit_card,
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
-  summary: 'Delete credit card',
-  request: { params: nameParam, query: confirmQuery },
+  summary: 'Delete a credit card with its account, bills and transactions; without a confirmation, a 428 preview',
+  request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
-    200: okResponse('Deleted, or dry-run preview when confirm is omitted', DeleteCreditCardResultOut),
+    200: okResponse('Deleted', CreditCardDeletedOut),
+    428: previewResponse(CreditCardDeletionPreviewOut),
     404: notFound404,
     409: conflict409,
+    422: validation422,
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = { card: pathParam(req, 'name'), confirm: isConfirmed(req) };
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
     const flow = () =>
-      deleteCreditCard(deps, input)
+      deleteCreditCard(deps, { card: pathParam(req, 'name'), ...body })
         .map(creditCardAdapters.outcomeToDb)
         .map(accountAdapters.outcomeToDb)
         .map(billAdapters.outcomeToDb)
         .map(transactionAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 
@@ -244,13 +255,14 @@ const revertBillPaymentRoute: RouteDefinition = {
   ...REMEDY_ROUTE.revert_bill_payment,
   scope: WRITE_SCOPE,
   tags: [BILLS_TAG],
-  summary: 'Undo one credit card bill payment',
+  summary: 'Undo one credit card bill payment; removing its transfer takes a confirmation, without one a 428 preview',
   request: { body: jsonBody(RevertBillPayment) },
   responses: {
     200: okResponse(
       'Payment reverted (or no-op when there is no such payment, so a repeat is safe)',
       SettledBillSchema,
     ),
+    428: previewResponse(deletePreviewOut(BillPaymentRemovalPreviewSchema)),
     404: notFound404,
     409: conflict409,
     422: validation422,
@@ -261,7 +273,7 @@ const revertBillPaymentRoute: RouteDefinition = {
     if (!input) return reply;
     const flow = () =>
       revertBillPayment(deps, input).map(billAdapters.outcomeToDb).map(transactionAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 
@@ -301,19 +313,24 @@ const deleteCardTransactionRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_card_transaction,
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
-  summary: 'Delete a credit-card transaction',
-  request: { params: idParam, query: confirmQuery },
+  summary: 'Delete a credit-card transaction; without a confirmation, a 428 preview',
+  request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
-    200: okResponse('Deleted, or dry-run preview when confirm is omitted', DeleteTransactionOut),
+    200: okResponse('Deleted', TransactionDeletedOut),
+    428: previewResponse(TransactionDeletionPreviewOut),
     404: notFound404,
+    409: conflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = { id: pathParam(req, 'id'), confirm: isConfirmed(req) };
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
     const flow = () =>
-      deleteCardTransaction(deps, input).map(billAdapters.outcomeToDb).map(transactionAdapters.outcomeToDb);
-    return send(reply, (await runEffects(flow)).map(transactionAdapters.deleteResultToWireOut));
+      deleteCardTransaction(deps, { id: pathParam(req, 'id'), ...body })
+        .map(billAdapters.outcomeToDb)
+        .map(transactionAdapters.outcomeToDb);
+    return sendDeletion(reply, (await runEffects(flow)).map(transactionAdapters.deleteResultToWireOut));
   },
 };
 

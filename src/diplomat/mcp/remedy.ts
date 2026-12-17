@@ -13,6 +13,13 @@ const REMEDY_TOOL = {
   update_card_transaction: ToolName.enum.update_card_transaction,
   delete_account_transaction: ToolName.enum.delete_account_transaction,
   delete_card_transaction: ToolName.enum.delete_card_transaction,
+  delete_account: ToolName.enum.delete_account,
+  delete_budget: ToolName.enum.delete_budget,
+  delete_category: ToolName.enum.delete_category,
+  delete_sub_category: ToolName.enum.delete_sub_category,
+  delete_tag: ToolName.enum.delete_tag,
+  delete_dashboard: ToolName.enum.delete_dashboard,
+  delete_investment_event: ToolName.enum.delete_investment_event,
 } as const satisfies Record<Remedy, ToolName>;
 
 export const remedyHint = (remedy: Remedy): string => `use ${REMEDY_TOOL[remedy]}`;

@@ -243,10 +243,7 @@ describe('assess', () => {
 
   it('reports the write conditions still open, and that writes through the proxy are refused until they hold', () => {
     const report = assess(facts());
-    expect(report.openWriteConditions).toEqual([
-      WriteCondition.enum.dashboards_sandboxed,
-      WriteCondition.enum.deletes_bound_to_preview,
-    ]);
+    expect(report.openWriteConditions).toEqual([WriteCondition.enum.dashboards_sandboxed]);
     const check = itemOf(report, HostingItem.enum.proxy_writes);
     expect(check.status).toBe(HostingStatus.enum.ok);
     report.openWriteConditions.forEach((condition) => expect(check.message).toContain(condition));
@@ -256,6 +253,10 @@ describe('assess', () => {
 describe('openWriteConditions', () => {
   it('counts records as marked untrusted', () => {
     expect(openWriteConditions()).not.toContain(WriteCondition.enum.records_marked_untrusted);
+  });
+
+  it('counts deletes as bound to their preview, so only the dashboards stay open', () => {
+    expect(openWriteConditions()).toEqual([WriteCondition.enum.dashboards_sandboxed]);
   });
 });
 

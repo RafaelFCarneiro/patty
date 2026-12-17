@@ -86,3 +86,7 @@ export type ScriptTag = { attributes: string; body: string };
 
 export const EXTERNAL_SCRIPT_ISSUE =
   'no external <script src> allowed in a fragment — the shell already loads Chart.js once; fetch data from /api instead';
+
+/** What deleting a dashboard removes: the saved dashboard, by name. */
+export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });
+export type DashboardDeletionPreview = z.infer<typeof DashboardDeletionPreviewSchema>;

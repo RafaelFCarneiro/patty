@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { callTool, callToolError, makeClient, searchTransactions } from './helpers.js';
+import { callTool, callToolError, makeClient, searchTransactions, callDelete } from './helpers.js';
 
 type Balances = {
   balances: Array<{
@@ -74,6 +74,7 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
   });
 
   const tool = (name: string, args: Record<string, unknown> = {}) => callTool(client, { name, args });
+  const deleteEvent = (args: Record<string, unknown>) => callDelete(client, { name: 'delete_investment_event', args });
   const toolError = (name: string, args: Record<string, unknown> = {}) => callToolError(client, { name, args });
   const errorCode = (payload: unknown): string => (payload as { error: { code: string } }).error.code;
   const balancesOf = async (account?: string) =>
@@ -273,11 +274,11 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
       marketValue: 60,
     });
 
-    expect(await tool('delete_investment_event', { id: opened.id })).toEqual({
+    expect(await deleteEvent({ id: opened.id })).toEqual({
       deleted: true,
       restoredCash: { account: 'Brokerage E', initialBalance: 0 },
     });
-    expect(await tool('delete_investment_event', { id: opened.id })).toEqual({ deleted: false });
+    expect(await deleteEvent({ id: opened.id })).toEqual({ deleted: false });
     expect(((await tool('get_portfolio', { account: 'Brokerage E' })) as Portfolio).positions).toEqual([]);
     expect((await balancesOf('Brokerage E')).balances[0]).toMatchObject({ balance: 0 });
     expect(errorCode(await toolError('update_investment_event', { id: opened.id, quantity: 1 }))).toBe(
@@ -361,7 +362,7 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
     })) as { id: string };
     expect((await balancesOf('Brokerage R')).balances[0]).toMatchObject({ balance: 85 });
 
-    expect(await tool('delete_investment_event', { id: opened.id })).toEqual({
+    expect(await deleteEvent({ id: opened.id })).toEqual({
       deleted: true,
       restoredCash: { account: 'Brokerage R', initialBalance: 700 },
     });
@@ -398,7 +399,7 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
         holdings: { cashBalance: 0, holdingsValue: 1000, total: 1000 },
       });
 
-      await tool('delete_investment_event', { id: opened.id });
+      await deleteEvent({ id: opened.id });
       const restored = (await balancesOf('Brokerage F')).balances[0];
       expect(restored).toMatchObject({ balance: 1000 });
       expect(restored!.holdings).toBeUndefined();
@@ -415,7 +416,7 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
       expect(opened.existingActivity).toEqual({ transactions: 2, net: 250 });
       expect((await balancesOf('Brokerage M')).balances[0]).toMatchObject({ balance: 85 });
 
-      await tool('delete_investment_event', { id: opened.id });
+      await deleteEvent({ id: opened.id });
       expect((await balancesOf('Brokerage M')).balances[0]).toMatchObject({ balance: 450 });
     });
 
@@ -459,11 +460,11 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
       const first = await openOn('Brokerage U', 'UUA', 85);
       const second = await openOn('Brokerage U', 'UUB', 85);
 
-      expect(await tool('delete_investment_event', { id: first.id })).toEqual({ deleted: true });
+      expect(await deleteEvent({ id: first.id })).toEqual({ deleted: true });
       const midway = await balancesOf('Brokerage U');
       expect(midway.balances[0]).toMatchObject({ balance: 85, holdings: { holdingsValue: 20 } });
 
-      expect(await tool('delete_investment_event', { id: second.id })).toEqual({
+      expect(await deleteEvent({ id: second.id })).toEqual({
         deleted: true,
         restoredCash: { account: 'Brokerage U', initialBalance: 700 },
       });
@@ -481,8 +482,8 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
       await registerNu(`VVB${suffix}`);
       const opened = [await openOn(name, `VVA${suffix}`, 85), await openOn(name, `VVB${suffix}`, 0)];
 
-      expect(await tool('delete_investment_event', { id: opened[order[0]!]!.id })).toEqual({ deleted: true });
-      expect(await tool('delete_investment_event', { id: opened[order[1]!]!.id })).toEqual({
+      expect(await deleteEvent({ id: opened[order[0]!]!.id })).toEqual({ deleted: true });
+      expect(await deleteEvent({ id: opened[order[1]!]!.id })).toEqual({
         deleted: true,
         restoredCash: { account: name, initialBalance: 700 },
       });
@@ -502,7 +503,7 @@ describe('MCP integration > investment holdings (Feature Design 023 step 1)', ()
     })) as { id: string };
     await tool('update_account', { name: 'Brokerage S', initialBalance: 55 });
 
-    expect(await tool('delete_investment_event', { id: opened.id })).toEqual({ deleted: true });
+    expect(await deleteEvent({ id: opened.id })).toEqual({ deleted: true });
     expect((await balancesOf('Brokerage S')).balances[0]).toMatchObject({ balance: 55 });
   });
 

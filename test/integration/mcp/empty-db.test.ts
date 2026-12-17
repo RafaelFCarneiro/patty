@@ -37,6 +37,7 @@ import { getPreferences, setLocale } from '../../../src/controllers/settings.js'
 import type { Deps } from '../../../src/controllers/deps.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+import { testConfirmations } from '../../unit/fixtures/confirmations.js';
 
 const TEST_KEY = 'b'.repeat(64);
 const MIGRATIONS = fileURLToPath(new URL('../../../drizzle', import.meta.url));
@@ -60,6 +61,7 @@ describe('empty DB (ADR-008)', () => {
 
     const settingsR = settingsRepo(db, OWNER_USER_ID);
     deps = {
+      confirmations: testConfirmations(),
       accounts: accountsRepo(db, OWNER_USER_ID),
       assets: assetsRepo(db),
       assetPrices: assetPricesRepo(db),

@@ -15,8 +15,11 @@ import {
   OpenPositionSchema,
   UpdateInvestmentEventSchema,
   investmentErrors,
+  type DeleteInvestmentEventInput,
   type InvestmentEventEntity,
 } from '../../../../src/models/investment/core.js';
+import type { Deps } from '../../../../src/controllers/deps.js';
+import { confirmedDelete } from '../../fixtures/confirmations.js';
 import { accountCheck, decided, decidedWith, investmentDeps } from '../../fixtures/investment-deps.js';
 import { investmentAccount, kncrAsset, NOW, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
 import * as idempotency from '../../../../src/logic/investment/idempotency.js';
@@ -420,6 +423,14 @@ describe('updateInvestmentEvent', () => {
   });
 });
 
+/** Preview, confirm, and check that the confirmed batch first checks the event's version; answers the rest. */
+const deletedBy = async (deps: Deps, input: DeleteInvestmentEventInput) => {
+  const { persist, response } = (await confirmedDelete((i) => deleteInvestmentEvent(deps, i), input))._unsafeUnwrap();
+  const [check, ...removal] = persist;
+  expect(check).toMatchObject({ op: PersistOp.enum.check, entity: INVESTMENT_EVENT_ENTITY_TAG, id: input.id });
+  return { persist: removal, response };
+};
+
 describe('deleteInvestmentEvent — the account’s conversion state comes back with its last event', () => {
   const converted = (overrides: Partial<AccountEntity> = {}) =>
     account({ initialBalance: 85, cashBeforeHoldings: 700, version: 7, ...overrides });
@@ -429,7 +440,7 @@ describe('deleteInvestmentEvent — the account’s conversion state comes back 
     investmentDeps({ accounts: [acc], assets: [asset(), asset(kncrAsset())], events });
 
   it('the only opening: restores the cash from before, clears it, and says so — one batch, account first', async () => {
-    const { persist, response } = await decided(deleteInvestmentEvent(world2([openingA]), { id: 'A' }));
+    const { persist, response } = await deletedBy(world2([openingA]), { id: 'A' });
     expect(persist).toEqual([
       {
         op: PersistOp.enum.update,
@@ -445,7 +456,7 @@ describe('deleteInvestmentEvent — the account’s conversion state comes back 
   });
 
   it('with another opening on the account: allowed, nothing restored, the account still written', async () => {
-    const { persist, response } = await decided(deleteInvestmentEvent(world2([openingA, openingB]), { id: 'A' }));
+    const { persist, response } = await deletedBy(world2([openingA, openingB]), { id: 'A' });
     expect(persist[0]).toMatchObject({
       entity: ACCOUNT_ENTITY_TAG,
       model: { initialBalance: 85, cashBeforeHoldings: 700, version: 7 },
@@ -455,15 +466,15 @@ describe('deleteInvestmentEvent — the account’s conversion state comes back 
   });
 
   it('any order works: B first restores nothing, then A, now last, gives the 700 back', async () => {
-    const first = await decided(deleteInvestmentEvent(world2([openingA, openingB]), { id: 'B' }));
+    const first = await deletedBy(world2([openingA, openingB]), { id: 'B' });
     expect(first.response).toEqual({ deleted: true });
-    const last = await decided(deleteInvestmentEvent(world2([openingA]), { id: 'A' }));
+    const last = await deletedBy(world2([openingA]), { id: 'A' });
     expect(last.response).toMatchObject({ restoredCash: { initialBalance: 700 } });
   });
 
   it('a conversion that remembered nothing restores nothing, but still writes the account', async () => {
     const plain = world2([openingA], converted({ cashBeforeHoldings: null }));
-    const { persist, response } = await decided(deleteInvestmentEvent(plain, { id: 'A' }));
+    const { persist, response } = await deletedBy(plain, { id: 'A' });
     expect(persist[0]).toMatchObject({ model: { initialBalance: 85, cashBeforeHoldings: null } });
     expect(response).toEqual({ deleted: true });
   });
@@ -481,13 +492,13 @@ describe('deleteInvestmentEvent — the account’s conversion state comes back 
       order.push('events');
       return list(filter);
     };
-    await decided(deleteInvestmentEvent(deps, { id: 'A' }));
-    expect(order).toEqual(['account', 'events']);
+    await deletedBy(deps, { id: 'A' });
+    expect(order).toEqual(['account', 'events', 'account', 'events']);
   });
 
   it('an event of any other type writes the account too, and as the last one restores the cash', async () => {
     const other = world2([eventEntity({ id: 'T', type: InvestmentEventType.enum.buy })]);
-    const { persist, response } = await decided(deleteInvestmentEvent(other, { id: 'T' }));
+    const { persist, response } = await deletedBy(other, { id: 'T' });
     expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
     expect(response).toEqual({
       deleted: true,
@@ -688,9 +699,7 @@ describe('deleteInvestmentEvent — every event type', () => {
   });
 
   it('deletes a sell nothing depends on: the account is written, nothing restored while others remain', async () => {
-    const { persist, response } = await decided(
-      deleteInvestmentEvent(deps([opening, buyEvent, sellEvent]), { id: 'sell-1' }),
-    );
+    const { persist, response } = await deletedBy(deps([opening, buyEvent, sellEvent]), { id: 'sell-1' });
     expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
     expect(response).toEqual({ deleted: true });
   });
@@ -707,7 +716,7 @@ describe('deleteInvestmentEvent — every event type', () => {
         ratioFrom: 1,
         ratioTo: 2,
       });
-      const { persist, response } = await decided(deleteInvestmentEvent(deps([only]), { id: 'only' }));
+      const { persist, response } = await deletedBy(deps([only]), { id: 'only' });
       expect(persist[0]).toMatchObject({ model: { initialBalance: 700, cashBeforeHoldings: null } });
       expect(response).toEqual({
         deleted: true,
@@ -743,20 +752,16 @@ describe('deleteInvestmentEvent — every event type', () => {
   it('deleting a trade settled on another account writes that account too: its balance changes', async () => {
     const cash = account({ id: 'acc-cash', name: 'Checking USD', type: AccountType.enum.checking });
     const settled = eventEntity({ ...buyEvent, cashAccountId: 'acc-cash' });
-    const { persist } = await decided(
-      deleteInvestmentEvent(
-        investmentDeps({ accounts: [converted, cash], assets: [asset()], events: [opening, settled] }),
-        {
-          id: 'buy-1',
-        },
-      ),
+    const { persist } = await deletedBy(
+      investmentDeps({ accounts: [converted, cash], assets: [asset()], events: [opening, settled] }),
+      { id: 'buy-1' },
     );
     expect(persist.map((p) => p.entity)).toEqual([ACCOUNT_ENTITY_TAG, ACCOUNT_ENTITY_TAG, INVESTMENT_EVENT_ENTITY_TAG]);
     expect(persist[1]).toMatchObject({ model: { id: 'acc-cash' } });
   });
 
   it('a deletion that is not the last restores nothing, of any type', async () => {
-    const { persist, response } = await decided(deleteInvestmentEvent(deps([opening, buyEvent]), { id: 'buy-1' }));
+    const { persist, response } = await deletedBy(deps([opening, buyEvent]), { id: 'buy-1' });
     expect(persist[0]).toMatchObject({ model: { initialBalance: 85, cashBeforeHoldings: 700 } });
     expect(response).toEqual({ deleted: true });
   });

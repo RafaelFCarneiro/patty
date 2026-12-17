@@ -17,6 +17,14 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
   let dir: string;
   let client: Client;
 
+  /** The two calls of a delete: the 428 preview, then the same request with the confirmation it issued. */
+  const deleteEvent = async (id: string) => {
+    const url = `/api/investment-events/${id}`;
+    const preview = await ctx.app.inject({ method: 'DELETE', url });
+    if (preview.statusCode !== 428) return preview;
+    return ctx.app.inject({ method: 'DELETE', url, payload: { confirmation: preview.json().confirmation } });
+  };
+
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'patty-holdings-http-'));
     ctx = await buildApp({ dbPath: join(dir, 'test.db') });
@@ -284,10 +292,10 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
     expect(unstored.statusCode).toBe(422);
     expect(unstored.json().error.code).toBe('validation');
 
-    const removed = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    const removed = await deleteEvent(id);
     expect(removed.statusCode).toBe(200);
     expect(removed.json()).toEqual({ deleted: true });
-    const again = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    const again = await deleteEvent(id);
     expect(again.json()).toEqual((await viaTool('delete_investment_event', { id })).payload);
     expect(again.json()).toEqual({ deleted: false });
   });
@@ -317,7 +325,7 @@ describe('GET /api/portfolio, /api/assets, /api/investment-events', () => {
     expect(lowered.statusCode).toBe(422);
     expect(lowered.json().error.issues[0]).toContain('short by 2');
 
-    const removed = await ctx.app.inject({ method: 'DELETE', url: `/api/investment-events/${id}` });
+    const removed = await deleteEvent(id);
     expect(removed.statusCode).toBe(422);
     expect(removed.json().error.issues[0]).toContain('short by 5');
   });

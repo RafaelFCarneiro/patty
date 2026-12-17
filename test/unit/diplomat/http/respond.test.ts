@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { notFound } from '../../../../src/models/error.js';
 import {
   invalidQueryResponse,
-  isConfirmed,
   parse,
   parseBody,
   parseOrIssue,
@@ -124,11 +123,5 @@ describe('request readers', () => {
   it('pathParam reads :name / :id', () => {
     expect(pathParam(requestWith({ params: { name: 'Checking' } }), 'name')).toBe('Checking');
     expect(pathParam(requestWith({ params: { id: 'tx-1' } }), 'id')).toBe('tx-1');
-  });
-
-  it('isConfirmed is true only for ?confirm=true', () => {
-    expect(isConfirmed(requestWith({ query: { confirm: 'true' } }))).toBe(true);
-    expect(isConfirmed(requestWith({ query: { confirm: 'false' } }))).toBe(false);
-    expect(isConfirmed(requestWith({ query: {} }))).toBe(false);
   });
 });

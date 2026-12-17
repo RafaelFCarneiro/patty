@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sharedDefaultErrors } from '../../../src/models/tenancy.js';
 import { conflict, validation } from '../../../src/models/error.js';
 import { dashboardErrors } from '../../../src/models/dashboard.js';
-import { contract, PATH, STATUS } from './api-contract.js';
+import { contract, PATH, STATUS, TEST_CONFIRMATION } from './api-contract.js';
 import { DASHBOARD, DASHBOARD_LIST_ITEM } from './api-examples.js';
 import { LANGUAGES, loadPage, submit, tableOf, messagesOf, fill, type Fragment } from './fragment-sandbox.js';
 
@@ -59,11 +59,16 @@ describe('dashboards.html talks to the API in its real shapes', () => {
     expect(api.violations()).toEqual([]);
   });
 
-  it('deletes by name, in the path', async () => {
+  it('deletes by name, in the path, in two steps: the preview, then the confirmation it issued', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('DELETE', PATH.dashboardByName, { deleted: true });
+    api
+      .previewFirst('DELETE', PATH.dashboardByName, { dashboard: 'overview' })
+      .serve('DELETE', PATH.dashboardByName, { deleted: true });
     await remove(fragment);
-    expect(api.writes).toEqual([{ method: 'DELETE', url: BY_NAME_URL }]);
+    expect(api.writes).toEqual([
+      { method: 'DELETE', url: BY_NAME_URL, body: {} },
+      { method: 'DELETE', url: BY_NAME_URL, body: { confirmation: TEST_CONFIRMATION } },
+    ]);
     expect(api.violations()).toEqual([]);
   });
 });

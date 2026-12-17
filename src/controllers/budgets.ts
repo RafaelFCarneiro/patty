@@ -18,6 +18,8 @@ import { decimalsLookup } from '../logic/money.js';
 import { periodRange } from '../logic/period.js';
 import * as persistence from '../logic/persistence.js';
 import type { Period } from '../models/date.js';
+import { DeleteTarget } from '../models/deletion.js';
+import { previewOrDelete, removalOf, type Deletion } from './deletion.js';
 import {
   budgetErrors,
   BUDGET_ENTITY_TAG,
@@ -119,13 +121,29 @@ export const updateBudget = (deps: Deps, input: UpdateBudget): ResultAsync<FlowO
     return ok({ persist, response: toView(entity, target) });
   });
 
-export const deleteBudget = (deps: Deps, id: string): ResultAsync<FlowOutcome<{ deleted: boolean }>, AppError> =>
+export type DeleteBudgetInput = { id: string; confirmation?: string };
+
+export const deleteBudget = (
+  deps: Deps,
+  input: DeleteBudgetInput,
+): ResultAsync<FlowOutcome<Deletion<BudgetView, { deleted: boolean }>>, AppError> =>
   safeTry(async function* () {
-    const existing = await deps.budgets.findById(id);
+    const existing = await deps.budgets.findById(input.id);
     if (!existing) return ok({ persist: [], response: { deleted: false } });
 
-    const persist = [persistence.remove({ entity: BUDGET_ENTITY_TAG, id: existing.id, version: existing.version })];
-    return ok({ persist, response: { deleted: true } });
+    const target = yield* describeCategoryTarget(deps, existing.categoryId, await deps.locale());
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: DeleteTarget.enum.budget, id: existing.id, version: existing.version },
+      entity: BUDGET_ENTITY_TAG,
+      confirmation: input.confirmation,
+      wouldDelete: toView(existing, target),
+      remove: () =>
+        removalOf({
+          persist: [persistence.remove({ entity: BUDGET_ENTITY_TAG, id: existing.id, version: existing.version })],
+          response: { deleted: true },
+        }),
+    });
+    return ok(deletion);
   });
 
 export const listBudgets = async (deps: Deps): Promise<BudgetView[]> =>

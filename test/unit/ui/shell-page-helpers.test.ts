@@ -258,6 +258,10 @@ const APP_ERROR_CODES = {
   resource_metadata_unavailable: true,
   unknown_asset: true,
   ambiguous_asset: true,
+  confirmation_invalid: true,
+  confirmation_expired: true,
+  confirmation_other_record: true,
+  record_changed: true,
 } satisfies Record<AppError['code'], true>;
 
 const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));

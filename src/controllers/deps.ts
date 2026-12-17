@@ -13,6 +13,7 @@ import type {
   RemovalResult,
 } from '../models/client-config.js';
 import type { KeychainFailure } from '../models/auth/sign-in.js';
+import type { ConfirmationClaims, OpenedConfirmation } from '../models/deletion.js';
 import type { Locale } from '../models/locale.js';
 import type {
   ServiceManifest,
@@ -55,6 +56,13 @@ import type { UsersRepo } from '../diplomat/db/repos/users.js';
 import type { PriceStalenessThresholds } from '../models/investment/asset.js';
 import type { StalenessThresholds } from '../models/currency-rate.js';
 
+/** Signs and reads delete confirmations for the caller these deps serve, with the instance's key, which never leaves
+ *  the shell: a value signed for one caller opens as not signed for another. */
+export type DeleteConfirmations = {
+  seal: (claims: ConfirmationClaims) => Promise<string>;
+  open: (value: string) => Promise<OpenedConfirmation>;
+};
+
 export type Deps = {
   accounts: AccountsRepo;
   assetPrices: AssetPricesRepo;
@@ -79,6 +87,7 @@ export type Deps = {
   clock: () => Date;
   newId: () => string;
   locale: () => Promise<Locale>;
+  confirmations: DeleteConfirmations;
   rateStaleness: StalenessThresholds;
   priceStaleness: PriceStalenessThresholds;
 };

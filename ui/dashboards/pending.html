@@ -1317,6 +1317,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
 const { escapeHtml } = window.PATTY;
 
 // The sentinel keeps an uncategorized transaction apart from a real category named like its label.
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const UNCATEGORIZED_KEY = '\u0000uncategorized';
 const ENTITY_TAGS = ['transaction', 'recurring', 'account', 'category', 'creditCard', 'tag', 'userSettings'];
 const CATEGORY_MULTISELECT = 'category-multiselect';
@@ -1985,7 +1986,7 @@ async function handleConfirmSubmit(e) {
     try {
         const res = await fetch(`/api/transactions/${encodeURIComponent(id)}/confirm`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: JSON_HEADERS,
             body: JSON.stringify(confirmBody(date, amount, listed))
         });
 
@@ -2005,23 +2006,22 @@ async function handleConfirmSubmit(e) {
     }
 }
 
+// The server shows the entry it would delete first; only the person's yes to that deletes it.
 async function deleteTx(id, description) {
     const isActiveFragment = window.PATTY.current();
     const tx = allTransactions.find(t => t.id === id);
     const isCard = tx && (tx.cardId || tx.billId || tx.cardName);
     const deleteUrl = isCard
-        ? `/api/credit-cards/transactions/${encodeURIComponent(id)}?confirm=true`
-        : `/api/accounts/transactions/${encodeURIComponent(id)}?confirm=true`;
-
-    if (!confirm(text.fill('confirm_delete_transaction', { description }))) {
-        return;
-    }
+        ? `/api/credit-cards/transactions/${encodeURIComponent(id)}`
+        : `/api/accounts/transactions/${encodeURIComponent(id)}`;
 
     tableLoading.classList.add('active');
     try {
-        const res = await fetch(deleteUrl, {
-            method: 'DELETE'
-        });
+        const res = await window.PATTY.deleteAfterPreview(
+            (extra) => fetch(deleteUrl, { method: 'DELETE', headers: JSON_HEADERS, body: JSON.stringify(extra) }),
+            (wouldDelete) => confirm(text.fill('confirm_delete_transaction', { description: wouldDelete.description }))
+        );
+        if (res === null) return;
 
         if (!res.ok) {
             const message = await refusalMessage(res, 'error_delete_fallback');

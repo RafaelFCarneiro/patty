@@ -4,6 +4,7 @@ import { remedyHint, remedyRoute, withRouteHint } from '../../../../src/diplomat
 import { buildRouteDefinitions } from '../../../../src/diplomat/http/routes.js';
 import { accountErrors } from '../../../../src/models/account.js';
 import { cardErrors } from '../../../../src/models/credit-card.js';
+import { ConfirmationErrorCode, confirmationErrors, DeleteTarget } from '../../../../src/models/deletion.js';
 import { notFound } from '../../../../src/models/error.js';
 import { Remedy } from '../../../../src/models/remedy.js';
 import { transactionErrors } from '../../../../src/models/transaction.js';
@@ -11,9 +12,22 @@ import { transactionErrors } from '../../../../src/models/transaction.js';
 const routes = buildRouteDefinitions(documentationContext('0.0.0-test'));
 
 describe('REST remedy translation', () => {
-  it.each(Remedy.options)('%s maps to a route that is actually defined', (remedy) => {
-    const [method, path] = remedyRoute(remedy).split(' ') as [string, string];
-    expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
+  it.each(Remedy.options.filter((remedy) => remedy !== Remedy.enum.delete_budget))(
+    '%s maps to a route that is actually defined',
+    (remedy) => {
+      const [method, path] = (remedyRoute(remedy) ?? '').split(' ') as [string, string];
+      expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
+    },
+  );
+
+  it('names no route for an operation REST does not offer, and drops its remedy from the body', () => {
+    expect(remedyRoute(Remedy.enum.delete_budget)).toBeUndefined();
+    const body = withRouteHint(
+      confirmationErrors.of(ConfirmationErrorCode.enum.confirmation_expired, DeleteTarget.enum.budget),
+    );
+    expect(body).not.toHaveProperty('remedy');
+    expect(body).not.toHaveProperty('hint');
+    expect(body).toMatchObject({ code: ConfirmationErrorCode.enum.confirmation_expired });
   });
 
   it('names the route that performs the operation', () => {

@@ -37,6 +37,7 @@ import {
   type PayBillInput,
   type RawBill,
   type RevertBillPayment,
+  type RevertBillPaymentResult,
   type SettledBill,
 } from '../../models/bill.js';
 import { cardErrors, type CreditCard } from '../../models/credit-card.js';
@@ -48,6 +49,8 @@ import {
   type RawTransactionView,
   type TransactionEntity,
 } from '../../models/transaction.js';
+import { DeleteTarget } from '../../models/deletion.js';
+import { previewOrDelete, removalOf } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveCardRef, resolveDecimals } from '../resolve.js';
 
@@ -207,9 +210,9 @@ const buildRevert = (
 export const revertBillPayment = (
   deps: Deps,
   input: RevertBillPayment,
-): ResultAsync<FlowOutcome<SettledBill>, AppError> =>
+): ResultAsync<FlowOutcome<RevertBillPaymentResult>, AppError> =>
   safeTry(async function* () {
-    const { existing, current, total, decimals, rawBill } = yield* loadBillContext(deps, input);
+    const { card, existing, current, total, decimals, rawBill } = yield* loadBillContext(deps, input);
     const settledWithoutPayment = !input.paymentId && R.isEmpty(current.payments) && isBillPaid(existing.bill);
     if (settledWithoutPayment) return ok(buildRevert(rawBill, undefined, total, [], decimals));
 
@@ -220,7 +223,14 @@ export const revertBillPayment = (
       transactionErrors.notFound(payment.id),
     );
     const remaining = R.filter(current.payments, (p) => p.id !== payment.id);
-    return ok(buildRevert(rawBill, transfer, total, remaining, decimals));
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: DeleteTarget.enum.bill_payment, id: transfer.id, version: transfer.version },
+      entity: TRANSACTION_ENTITY_TAG,
+      confirmation: input.confirmation,
+      wouldDelete: { card: card.name, month: rawBill.month, year: rawBill.year, payment },
+      remove: () => removalOf(buildRevert(rawBill, transfer, total, remaining, decimals)),
+    });
+    return ok(deletion);
   });
 
 export const guardTotalCoversPaid = (

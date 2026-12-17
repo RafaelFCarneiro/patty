@@ -137,6 +137,7 @@ export type ShellHelpers = {
   escapeHtml(text: unknown): string;
   errorCode: Record<string, string>;
   refusal(res: unknown, options: { words?: Record<string, (error: any) => string>; fallback: string }): Promise<string>;
+  deleteAfterPreview(send: (extra: object) => unknown, approve: (wouldDelete: any) => boolean): Promise<unknown>;
   toast(message: string, kind?: string): void;
   formatNumber(value: unknown, opts?: Record<string, unknown>): string;
   formatDate(value: unknown, opts?: Record<string, unknown>): string;
@@ -344,6 +345,7 @@ export const loadFragment = (
     escapeHtml: helpers.escapeHtml,
     errorCode: helpers.errorCode,
     refusal: helpers.refusal,
+    deleteAfterPreview: helpers.deleteAfterPreview,
     toast: (message: string, kind?: string) => {
       toastSink = toasts;
       helpers.toast(message, kind);

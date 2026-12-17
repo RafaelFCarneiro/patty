@@ -9,6 +9,9 @@ import type { Deps, Scoped } from '../../../src/controllers/deps.js';
 import { deleteInvestmentEvent, openPosition } from '../../../src/controllers/investment/events.js';
 import { accounts, assets } from '../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
+import { ConfirmationErrorCode } from '../../../src/models/deletion.js';
+import type { DeleteInvestmentEventInput, DeleteInvestmentEventResult } from '../../../src/models/investment/core.js';
+import { previewConfirmation } from '../../unit/fixtures/confirmations.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 let tmpDir: string;
@@ -171,8 +174,12 @@ const interleaved = (between: () => Promise<unknown>): Deps => {
   };
 };
 
-const remove = (deps: Deps, id: string) =>
-  scoped.runEffects(() => deleteInvestmentEvent(deps, { id }).map(investmentAdapters.outcomeToDb));
+const deleteWith = (deps: Deps) => (input: DeleteInvestmentEventInput) =>
+  scoped.runEffects(() => deleteInvestmentEvent(deps, input).map(investmentAdapters.outcomeToDb));
+
+/** Previewed on the plain deps, so `deps`' interleaving lands inside the confirmed delete. */
+const remove = async (deps: Deps, id: string) =>
+  deleteWith(deps)({ id, confirmation: await previewConfirmation(deleteWith(scoped.deps), { id }) });
 
 const eventCount = async (accountId: string) => (await scoped.deps.investments.list({ accountId })).length;
 
@@ -190,17 +197,28 @@ describe('a sibling opening and a deletion on one account conflict on its versio
     expect(await cashBeforeOf('acc-race-5')).toBe(700);
   });
 
-  it('a sibling that opens while a deletion decides makes the deletion retry, and it restores nothing', async () => {
+  it('a sibling opening while a confirmed deletion decides refuses it: the cash it previewed is gone', async () => {
     await createBroker('acc-race-6', 'Broker Race 6', 700);
     const first = (await open(scoped.deps, 'Broker Race 6', 'AAA', 85))._unsafeUnwrap();
 
     const deleting = interleaved(async () => (await open(scoped.deps, 'Broker Race 6', 'BBB', 85))._unsafeUnwrap());
-    const deleted = (await remove(deleting, first.id))._unsafeUnwrap();
+    const refused = await remove(deleting, first.id);
 
-    expect(deleted.restoredCash).toBeUndefined();
-    expect(await eventCount('acc-race-6')).toBe(1);
-    expect(await cashOf('Broker Race 6')).toBe(85);
+    expect(refused._unsafeUnwrapErr().code).toBe(ConfirmationErrorCode.enum.record_changed);
+    expect(await eventCount('acc-race-6')).toBe(2);
     expect(await cashBeforeOf('acc-race-6')).toBe(700);
+  });
+
+  it('a deletion previewed after the sibling opened restores nothing', async () => {
+    await createBroker('acc-race-8', 'Broker Race 8', 700);
+    const first = (await open(scoped.deps, 'Broker Race 8', 'AAA', 85))._unsafeUnwrap();
+    (await open(scoped.deps, 'Broker Race 8', 'BBB', 85))._unsafeUnwrap();
+
+    const deleted = (await remove(scoped.deps, first.id))._unsafeUnwrap();
+
+    expect(deleted).toEqual({ deleted: true });
+    expect(await eventCount('acc-race-8')).toBe(1);
+    expect(await cashBeforeOf('acc-race-8')).toBe(700);
   });
 
   it('with no sibling in between, the last deletion restores the 700 and forgets it', async () => {
@@ -209,7 +227,11 @@ describe('a sibling opening and a deletion on one account conflict on its versio
 
     const deleted = (await remove(scoped.deps, only.id))._unsafeUnwrap();
 
-    expect(deleted.restoredCash).toEqual({ account: 'Broker Race 7', initialBalance: 700 });
+    expect(deleted).toHaveProperty('restoredCash');
+    expect((deleted as DeleteInvestmentEventResult).restoredCash).toEqual({
+      account: 'Broker Race 7',
+      initialBalance: 700,
+    });
     expect(await cashOf('Broker Race 7')).toBe(700);
     expect(await cashBeforeOf('acc-race-7')).toBeNull();
   });

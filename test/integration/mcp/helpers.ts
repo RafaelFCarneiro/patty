@@ -2,6 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { isDeletePreview } from '../../../src/logic/deletion.js';
 
 type JsonObject = Record<string, unknown>;
 export type ToolCallOptions = { name: string; args?: JsonObject };
@@ -66,6 +67,17 @@ export const callTool = async (client: Client, { name, args = {} }: ToolCallOpti
   return payload;
 };
 
+/**
+ * A delete as a client makes it: the call without a confirmation answers the preview, and the same call with the
+ * preview's confirmation deletes. A call refused before any preview (unknown, in use, wrong tool) throws as callTool.
+ */
+export const callDelete = async (client: Client, { name, args = {} }: ToolCallOptions): Promise<unknown> => {
+  const answer = await callTool(client, { name, args });
+  return isDeletePreview(answer)
+    ? callTool(client, { name, args: { ...args, confirmation: answer.confirmation } })
+    : answer;
+};
+
 /** search_transactions returns a `{ items, nextCursor?, total? }` page (ADR-014) — this helper
  *  unwraps `items` so call sites written against the pre-pagination array shape stay simple.
  *  Asserts `items` is actually an array rather than defaulting to `[]`, so a contract regression
@@ -108,10 +120,10 @@ export const deleteTransactions = async (ids: string[]): Promise<void> => {
     await client.connect(transport);
     for (const id of ids) {
       try {
-        await callTool(client, { name: 'delete_account_transaction', args: { id, confirm: true } });
+        await callDelete(client, { name: 'delete_account_transaction', args: { id } });
       } catch {
         try {
-          await callTool(client, { name: 'delete_card_transaction', args: { id, confirm: true } });
+          await callDelete(client, { name: 'delete_card_transaction', args: { id } });
         } catch {
           // best-effort per transaction
         }

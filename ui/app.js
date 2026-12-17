@@ -368,6 +368,20 @@
       });
   }
 
+  var PRECONDITION_REQUIRED = 428;
+
+  // A delete in its two steps. `send(extra)` makes the page's request with `extra` in its body; the first answers a 428
+  // with what would go and a confirmation value, removing nothing. `approve(wouldDelete)` shows that to the person, and
+  // only on their yes is the request sent again with the value. Answers the reply that ended it, or null on a no.
+  function deleteAfterPreview(send, approve) {
+    return Promise.resolve(send({})).then(function (res) {
+      if (res.status !== PRECONDITION_REQUIRED) return res;
+      return Promise.resolve(res.json()).then(function (preview) {
+        return approve(preview.wouldDelete) ? send({ confirmation: preview.confirmation }) : null;
+      });
+    });
+  }
+
   // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
   // and a missing value is EMPTY_VALUE, never a 0 or a 1970 date. Every member reads the current
   // locale and base currency when called, so a reference a fragment holds stays correct after a setting changes.
@@ -389,6 +403,7 @@
       i18n: createI18n,
       errorCode: ERROR_CODE,
       refusal: describeRefusal,
+      deleteAfterPreview: deleteAfterPreview,
       escapeHtml: escapeHtml,
       toast: showToast,
       get baseCurrency() {

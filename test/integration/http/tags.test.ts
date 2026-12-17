@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('GET /api/tags', () => {
   it('lists tags', async () => {
@@ -39,16 +39,35 @@ describe('POST /api/tags', () => {
 });
 
 describe('DELETE /api/tags/:id', () => {
-  it('deletes a tag', async () => {
-    const createRes = await inject({ method: 'POST', url: '/api/tags', payload: { name: 'del-tag' } });
-    const id = createRes.json().id;
-    const res = await inject({ method: 'DELETE', url: `/api/tags/${id}` });
+  it('deletes nothing without a confirmation: a 428 with the preview, then the confirmation deletes it', async () => {
+    const id = (await inject({ method: 'POST', url: '/api/tags', payload: { name: 'del-tag' } })).json().id;
+    const preview = await inject({ method: 'DELETE', url: `/api/tags/${id}` });
+    expect(preview.statusCode).toBe(428);
+    expect(preview.json()).toMatchObject({
+      status: 'needs_confirmation',
+      deleted: false,
+      wouldDelete: { tag: 'del-tag', transactions: 0 },
+    });
+    expect((await inject({ method: 'GET', url: '/api/tags' })).json()).toContainEqual({ id, name: 'del-tag' });
+
+    const res = await injectDelete({
+      method: 'DELETE',
+      url: `/api/tags/${id}`,
+      payload: { confirmation: preview.json().confirmation },
+    });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toHaveProperty('deleted', true);
+    expect(res.json()).toEqual({ deleted: true });
+  });
+
+  it('refuses a value that is not a confirmation, naming the route to preview again', async () => {
+    const id = (await inject({ method: 'POST', url: '/api/tags', payload: { name: 'forged-tag' } })).json().id;
+    const res = await injectDelete({ method: 'DELETE', url: `/api/tags/${id}`, payload: { confirmation: 'forged' } });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toMatchObject({ code: 'confirmation_invalid', hint: 'use DELETE /api/tags/:id' });
   });
 
   it('returns deleted:false for unknown tag', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/tags/00000000-0000-0000-0000-000000000000' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/tags/00000000-0000-0000-0000-000000000000' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', false);
   });

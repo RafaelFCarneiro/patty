@@ -3,8 +3,10 @@ import { listCurrencies } from '../../../src/controllers/currencies.js';
 import type { Deps } from '../../../src/controllers/deps.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { Currency } from '../../../src/models/money.js';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],

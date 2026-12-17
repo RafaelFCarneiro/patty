@@ -2,7 +2,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Result } from 'neverthrow';
 import type { z } from 'zod';
 import { httpStatus, type AppError } from '../../common/errors.js';
-import { ConfirmQuerySchema, IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { DeleteConfirmationBodySchema } from '../../wire/in/deletion.js';
+import { DeletePreviewStatus } from '../../models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../wire/out/errors.js';
 import { okResponse } from './openapi.js';
 import { withRouteHint } from './remedy.js';
@@ -93,8 +95,23 @@ export const sendUpsert = <T extends { created: boolean }>(reply: FastifyReply, 
 export const pathParam = (req: FastifyRequest, key: 'name' | 'id'): string =>
   (req.params as Record<typeof key, string>)[key];
 
-/** `?confirm=true` — the opt-in that turns a destructive route's dry-run preview into the real thing. */
-export const isConfirmed = (req: FastifyRequest): boolean => (req.query as { confirm?: string }).confirm === 'true';
+const PRECONDITION_REQUIRED = 428;
+
+const isPreview = (value: unknown): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  (value as { status?: unknown }).status === DeletePreviewStatus.enum.needs_confirmation;
+
+/** A delete's answer: the preview is a 428, so a client that expected a plain delete fails loudly, never silently. */
+export const sendDeletion = <T>(reply: FastifyReply, result: Result<T, AppError>) =>
+  result.match(
+    (value) => reply.status(isPreview(value) ? PRECONDITION_REQUIRED : 200).send(value),
+    (e) => replyError(reply, e),
+  );
+
+/** A delete route's optional body; `undefined` once a 422 was sent for a body that is not one. */
+export const parseConfirmation = (req: FastifyRequest, reply: FastifyReply): { confirmation?: string } | undefined =>
+  parseBody(DeleteConfirmationBodySchema, req.body ?? {}, reply) ?? undefined;
 
 // OpenAPI response-config shorthands, reused across route modules — composed here (not in
 // openapi.ts) because they're built from wire/out/errors.js schemas, and openapi.ts stays
@@ -102,9 +119,11 @@ export const isConfirmed = (req: FastifyRequest): boolean => (req.query as { con
 export const validation422 = okResponse('Validation error', ValidationErrorOut);
 export const notFound404 = okResponse('Not found', NotFoundErrorOut);
 export const conflict409 = okResponse('Conflict', ConflictErrorOut);
+export const previewResponse = <S extends z.ZodType>(preview: S) =>
+  okResponse('Nothing deleted: the preview, and the confirmation that deletes exactly it', preview);
 export const nameParam = NameParamSchema;
 export const idParam = IdParamSchema;
-export const confirmQuery = ConfirmQuerySchema;
+export const confirmationBody = DeleteConfirmationBodySchema;
 
 // Shared by /ui/:name (routes/dashboard.ts) and /api/openapi.json (routes.ts) — both must never
 // be masked by a stale browser copy.

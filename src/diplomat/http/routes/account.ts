@@ -16,27 +16,35 @@ import {
   updateAccountTransaction,
 } from '../../../controllers/account/transaction.js';
 import { buildBulkResult } from '../../../controllers/transaction/bulk.js';
-import { AccountBalancesResultSchema, AccountSchema } from '../../../models/account.js';
+import { AccountBalancesResultSchema, AccountDeletionPreviewSchema, AccountSchema } from '../../../models/account.js';
 import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { TransactionSource, TransactionViewSchema } from '../../../models/transaction.js';
 import * as wireInAccounts from '../../../wire/in/accounts.js';
 import { DeletedOut } from '../../../wire/out/common.js';
-import { BulkResultOut, CreateTransactionOut, DeleteTransactionOut } from '../../../wire/out/transactions.js';
+import { deletePreviewOut } from '../../../wire/out/deletion.js';
+import {
+  BulkResultOut,
+  CreateTransactionOut,
+  TransactionDeletedOut,
+  TransactionDeletionPreviewOut,
+} from '../../../wire/out/transactions.js';
 import { REMEDY_ROUTE } from '../remedy.js';
 import { jsonBody, okResponse, type RouteDefinition, type RouteHandler } from '../openapi.js';
 import {
   conflict409,
-  confirmQuery,
+  confirmationBody,
   idParam,
   invalidQueryResponse,
-  isConfirmed,
+  parseConfirmation,
   nameParam,
   notFound404,
   parseBody,
   parseBodyWithParam,
   parseOrIssue,
   pathParam,
+  previewResponse,
   send,
+  sendDeletion,
   sendUpsert,
   validation422,
 } from '../respond.js';
@@ -130,22 +138,24 @@ const updateAccountRoute: RouteDefinition = {
 };
 
 const deleteAccountRoute: RouteDefinition = {
-  method: 'delete',
+  ...REMEDY_ROUTE.delete_account,
   scope: WRITE_SCOPE,
-  path: '/api/accounts/:name',
   tags: [ACCOUNTS_TAG],
-  summary: 'Delete account',
-  request: { params: nameParam },
+  summary: 'Delete account; without a confirmation, a 428 preview',
+  request: { params: nameParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Account deleted', DeletedOut),
+    428: previewResponse(deletePreviewOut(AccountDeletionPreviewSchema)),
     404: notFound404,
     409: conflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const flow = () => deleteAccount(deps, pathParam(req, 'name')).map(accountAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
+    const flow = () => deleteAccount(deps, { name: pathParam(req, 'name'), ...body }).map(accountAdapters.outcomeToDb);
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 
@@ -254,18 +264,22 @@ const deleteAccountTransactionRoute: RouteDefinition = {
   ...REMEDY_ROUTE.delete_account_transaction,
   scope: WRITE_SCOPE,
   tags: [ACCOUNTS_TAG],
-  summary: 'Delete an account transaction',
-  request: { params: idParam, query: confirmQuery },
+  summary: 'Delete an account transaction; without a confirmation, a 428 preview',
+  request: { params: idParam, body: jsonBody(confirmationBody) },
   responses: {
-    200: okResponse('Deleted, or dry-run preview when confirm is omitted', DeleteTransactionOut),
+    200: okResponse('Deleted', TransactionDeletedOut),
+    428: previewResponse(TransactionDeletionPreviewOut),
     404: notFound404,
+    409: conflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const input = { id: pathParam(req, 'id'), confirm: isConfirmed(req) };
-    const flow = () => deleteAccountTransaction(deps, input).map(transactionAdapters.outcomeToDb);
-    return send(reply, (await runEffects(flow)).map(transactionAdapters.deleteResultToWireOut));
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
+    const flow = () =>
+      deleteAccountTransaction(deps, { id: pathParam(req, 'id'), ...body }).map(transactionAdapters.outcomeToDb);
+    return sendDeletion(reply, (await runEffects(flow)).map(transactionAdapters.deleteResultToWireOut));
   },
 };
 

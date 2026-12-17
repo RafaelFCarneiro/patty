@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, callToolError, deleteTransactions, makeClient } from './helpers.js';
+import { callTool, callToolError, deleteTransactions, makeClient, callDelete } from './helpers.js';
 
 type Category = { id: string; name: string; kind: string; names: Record<string, string> | null };
 type ErrorPayload<T = unknown> = { error: T };
@@ -50,7 +50,7 @@ describe('MCP integration > categories', () => {
       args: { name: `del-cat-${stamp}`, kind: 'expense' },
     })) as Category;
 
-    const result = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
+    const result = (await callDelete(client, { name: 'delete_category', args: { name: cat.name } })) as {
       deleted: boolean;
     };
     expect(result.deleted).toBe(true);
@@ -133,14 +133,14 @@ describe('MCP integration > categories', () => {
     });
 
     // Delete the transaction so only the learned merchant rule remains
-    await callTool(client, {
+    await callDelete(client, {
       name: 'delete_account_transaction',
-      args: { id: txResult.transaction.id, confirm: true },
+      args: { id: txResult.transaction.id },
     });
     createdTxIds.splice(createdTxIds.indexOf(txResult.transaction.id), 1);
 
     // Category should still delete — merchant rules are not a blocker
-    const result = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
+    const result = (await callDelete(client, { name: 'delete_category', args: { name: cat.name } })) as {
       deleted: boolean;
     };
     expect(result.deleted).toBe(true);

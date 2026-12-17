@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationErrorCode } from '../../models/deletion.js';
 
 // Wire shape of `{ error: AppError }` responses. `common/errors.ts` owns the AppError union and
 // its httpStatus mapping (every code resolves to exactly one of 404 / 409 / 422) — but that
@@ -57,17 +58,34 @@ const CategoryKindMismatchErrorOut = z.object({
   hint: z.string(),
 });
 
+// A delete's confirmation refused (models/deletion.ts): a neutral message, and the hint that names the delete to
+// preview again. record_changed answers 409, the others 422.
+const confirmationErrorOut = (codes: readonly [ConfirmationErrorCode, ...ConfirmationErrorCode[]]) =>
+  z.object({ code: z.enum(codes), message: z.string(), hint: z.string().optional() });
+const RecordChangedErrorOut = confirmationErrorOut([ConfirmationErrorCode.enum.record_changed]);
+const ConfirmationRefusedErrorOut = confirmationErrorOut([
+  ConfirmationErrorCode.enum.confirmation_invalid,
+  ConfirmationErrorCode.enum.confirmation_expired,
+  ConfirmationErrorCode.enum.confirmation_other_record,
+]);
+
 export const NotFoundErrorOut = z.object({
   error: z.union([ResolutionErrorOut, UnknownTransactionErrorOut, UnknownBillErrorOut]),
 });
 export type NotFoundErrorOut = z.infer<typeof NotFoundErrorOut>;
 
 export const ConflictErrorOut = z.object({
-  error: z.union([ResolutionErrorOut, DuplicateNameErrorOut, InUseErrorOut, VersionConflictErrorOut]),
+  error: z.union([
+    ResolutionErrorOut,
+    DuplicateNameErrorOut,
+    InUseErrorOut,
+    VersionConflictErrorOut,
+    RecordChangedErrorOut,
+  ]),
 });
 export type ConflictErrorOut = z.infer<typeof ConflictErrorOut>;
 
 export const ValidationErrorOut = z.object({
-  error: z.union([GenericValidationErrorOut, CategoryKindMismatchErrorOut]),
+  error: z.union([GenericValidationErrorOut, CategoryKindMismatchErrorOut, ConfirmationRefusedErrorOut]),
 });
 export type ValidationErrorOut = z.infer<typeof ValidationErrorOut>;

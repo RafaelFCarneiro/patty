@@ -21,6 +21,8 @@ import { currencyRateApplier, currencyRatesRepo } from '../diplomat/db/repos/cur
 import { dashboardApplier, dashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import { healthRepo } from '../diplomat/db/repos/health.js';
 import { instanceRepo } from '../diplomat/db/repos/instance.js';
+import { readConfirmationKey } from '../diplomat/db/repos/confirmation-key.js';
+import { confirmationsFor } from '../diplomat/auth/confirmations.js';
 import { investmentEventApplier, investmentsRepo } from '../diplomat/db/repos/investments.js';
 import { merchantApplier, merchantCategoryApplier, merchantsRepo } from '../diplomat/db/repos/merchants.js';
 import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurring.js';
@@ -131,11 +133,26 @@ const runnersOn = (
   };
 };
 
+/** The key is read once per process, on the first delete; a failed read is tried again on the next. */
+const confirmationKeyOn = (db: Db): (() => Promise<Buffer>) => {
+  let pending: Promise<Buffer> | undefined;
+  return () =>
+    (pending ??= readConfirmationKey(db).catch((cause: unknown) => {
+      pending = undefined;
+      throw cause;
+    }));
+};
+
 const dropStaleLocale =
   (localeResolver: ReturnType<typeof createLocaleResolver>) =>
   ({ userId, entities }: ChangeEvent): void => {
     if (userId !== null && entities.includes(USER_SETTINGS_ENTITY_TAG)) localeResolver.resetLocale(userId);
   };
+
+const stalenessOf = (config: RuntimeConfig): Pick<Deps, 'rateStaleness' | 'priceStaleness'> => ({
+  rateStaleness: { fiatHours: config.FIAT_RATE_STALE_HOURS, cryptoHours: config.CRYPTO_RATE_STALE_HOURS },
+  priceStaleness: { marketHours: config.PRICE_STALE_HOURS, manualDays: config.MANUAL_PRICE_STALE_DAYS },
+});
 
 export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOptions = {}): Runtime => {
   const onChangeError = options.onChangeError ?? reportChangeError;
@@ -144,11 +161,10 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
   // First subscriber, so it runs before any dashboard stream: another process's `set_locale` reaches this one as a
   // relayed event, and the cached language must be gone by the time the refetch it triggers resolves a locale.
   changeBus.subscribe(dropStaleLocale(localeResolver));
-  const health = healthRepo(db);
-  const instance = instanceRepo(db);
-  const users = usersRepo(db);
-
-  const depsFor: Tenancy['depsFor'] = ({ userId }) => {
+  const [health, instance, users] = [healthRepo(db), instanceRepo(db), usersRepo(db)] as const;
+  const confirmationKey = confirmationKeyOn(db);
+  const depsFor: Tenancy['depsFor'] = (principal) => {
+    const { userId } = principal;
     const settings = settingsRepo(db, userId);
     return {
       ...reposFor(db, userId),
@@ -162,8 +178,8 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
       clock: options.clock ?? (() => new Date()),
       newId: () => randomUUID(),
       locale: () => localeResolver.locale(userId, settings),
-      rateStaleness: { fiatHours: config.FIAT_RATE_STALE_HOURS, cryptoHours: config.CRYPTO_RATE_STALE_HOURS },
-      priceStaleness: { marketHours: config.PRICE_STALE_HOURS, manualDays: config.MANUAL_PRICE_STALE_DAYS },
+      confirmations: confirmationsFor(confirmationKey, principal),
+      ...stalenessOf(config),
     };
   };
 

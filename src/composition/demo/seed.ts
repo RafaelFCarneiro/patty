@@ -1,5 +1,5 @@
 import * as R from 'remeda';
-import { err, ok, type Result, type ResultAsync } from 'neverthrow';
+import { err, ok, okAsync, type Result, type ResultAsync } from 'neverthrow';
 import type { FlowOutcome } from '@rfc0/effect-runner';
 import * as demoAdapters from '../../adapters/demo.js';
 import { formatAppError, type AppError } from '../../common/errors.js';
@@ -19,6 +19,7 @@ import { createTag } from '../../controllers/tags.js';
 import type { Db } from '../../diplomat/db/driver.js';
 import { DEMO_PACKS } from '../../diplomat/db/seed/demo/index.js';
 import { clockDateOf, planDemo } from '../../logic/demo/plan.js';
+import { isDeletePreview } from '../../logic/deletion.js';
 import { toIsoDate } from '../../logic/period.js';
 import { OWNER_PRINCIPAL } from '../../models/auth/principal.js';
 import {
@@ -30,6 +31,7 @@ import {
   type DemoSeedReport,
   type DemoStep,
 } from '../../models/demo/core.js';
+import type { RevertBillPayment } from '../../models/bill.js';
 import { TransactionSource } from '../../models/transaction.js';
 import { instanceSettingsRepo } from '../../diplomat/db/repos/instance-settings.js';
 import { bindAuthRunEffects } from '../auth.js';
@@ -58,6 +60,14 @@ const run = <T>(scoped: Scoped, flow: (deps: Deps) => ResultAsync<FlowOutcome<T>
 
 const K = DemoStepKind.enum;
 
+/** A revert takes the two calls a person's does: the preview, then the confirmation it issued. */
+const revertConfirmed = (scoped: Scoped, input: RevertBillPayment) =>
+  run(scoped, (deps) => revertBillPayment(deps, input)).andThen((answer) =>
+    isDeletePreview(answer)
+      ? run(scoped, (deps) => revertBillPayment(deps, { ...input, confirmation: answer.confirmation }))
+      : okAsync(answer),
+  );
+
 const HANDLERS: Handlers = {
   [K.locale]: (scoped, { input }) => run(scoped, (deps) => setLocale(deps, input)).map(() => scoped.resetLocale()),
   [K.baseCurrency]: (scoped, { input }) => run(scoped, (deps) => setBaseCurrency(deps, input)),
@@ -73,7 +83,7 @@ const HANDLERS: Handlers = {
   [K.transfer]: (scoped, { input }) => run(scoped, (deps) => createTransfer(deps, input, SOURCE)),
   [K.applyDue]: (scoped, { through }) => run(scoped, (deps) => applyDueRecurring(deps, { through })),
   [K.payBill]: (scoped, { input }) => run(scoped, (deps) => payBill(deps, { ...input, source: SOURCE })),
-  [K.revertBill]: (scoped, { input }) => run(scoped, (deps) => revertBillPayment(deps, input)),
+  [K.revertBill]: (scoped, { input }) => revertConfirmed(scoped, input),
 };
 
 // The one cast: TypeScript cannot correlate `step.kind` with the handler picked by it; `Handlers` proves each has one.

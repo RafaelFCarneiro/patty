@@ -12,6 +12,7 @@ import {
   makeClient,
   preferredAccount,
   searchTransactions,
+  callDelete,
 } from './helpers.js';
 
 describe('MCP integration > transactions', () => {
@@ -28,7 +29,7 @@ describe('MCP integration > transactions', () => {
         await client.connect(transport);
         for (const id of [...createdTagIds]) {
           try {
-            await callTool(client, { name: 'delete_tag', args: { id } });
+            await callDelete(client, { name: 'delete_tag', args: { id } });
           } catch {
             // best-effort
           }
@@ -112,13 +113,13 @@ describe('MCP integration > transactions', () => {
       const dryRun = (await callTool(client, {
         name: 'delete_account_transaction',
         args: { id: txId },
-      })) as { dryRun?: boolean; deleted?: boolean };
+      })) as { dryRun?: boolean; deleted?: boolean; confirmation: string };
       expect(dryRun.dryRun).toBe(true);
       expect(dryRun.deleted).toBe(false);
 
-      const deleted = (await callTool(client, {
+      const deleted = (await callDelete(client, {
         name: 'delete_account_transaction',
-        args: { id: txId, confirm: true },
+        args: { id: txId, confirmation: dryRun.confirmation },
       })) as { deleted?: boolean };
       expect(deleted.deleted).toBe(true);
       createdTxIds = createdTxIds.filter((id) => id !== txId);

@@ -163,6 +163,24 @@ with both sides writing the row's `version`, a revocation and an issuance confli
 re-reads. A flow that merely relies on a row staying as it is (the acting admin, the admins left standing, the settings
 row a cap was read from) keeps a check.
 
+### Deletes — the confirmation step
+
+A delete is two calls of the same flow (`controllers/deletion.ts`'s `previewOrDelete`, ADR-040 §8). The flow gathers
+the record and what goes with it, then:
+
+- **Without a confirmation** it returns `persist: []` and the preview as its response: `wouldDelete`, plus a
+  confirmation sealed by `Deps.confirmations` (the shell's HMAC over the claims and the caller, keyed by
+  `settings.confirmation_key`) and its `expiresAt`. Nothing is written, so the runner applies nothing.
+- **With one**, `Deps.confirmations.open` reads it and the pure `logic/deletion.ts`'s `verifyConfirmation` decides
+  against the subject the flow just read (target, id, version, digest of `wouldDelete`) and the clock: invalid
+  (unreadable or another caller), other record, expired, changed — each a `ConfirmationError` whose `Remedy` is the
+  same operation, to preview again. Verified, the flow's own removal runs with `persistence.check` of the record's
+  version listed first, so an edit that lands between this read and the commit conflicts, the engine re-runs the
+  flow, and the re-run sees the new version and refuses as `record_changed`.
+
+The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
+The edges render the preview as a normal MCP result and as REST `428 Precondition Required`.
+
 ### Scoped appliers (ADR-033 §5)
 
 Every applier of an owned entity is built for one user — `ownedTableApplier(table, userId)` (`diplomat/db/effects.ts`),

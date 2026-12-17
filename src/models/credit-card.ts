@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue, type DeletePreview } from './deletion.js';
 import { BillQuerySchema, type BillPeriod, type RawBill } from './bill.js';
 import { Id } from './id.js';
 import { CurrencyCode } from './money.js';
@@ -161,12 +162,6 @@ export const UpdateCardTransactionSchema = z.strictObject(
 );
 export type UpdateCardTransaction = z.infer<typeof UpdateCardTransactionSchema>;
 
-/** `deleteCreditCard`'s dry-run response (`controllers/credit-card/credit-card.ts`) — named so the
- *  string can't drift between the response and its own test's assertion, matching
- *  `DELETE_TRANSACTION_CONFIRM_HINT` (`models/transaction.ts`)'s reason for existing. */
-export const DELETE_CREDIT_CARD_CONFIRM_HINT =
-  'Destructive action: show what would be deleted to the user and call again with confirm: true.';
-
 export type CardError = NotFound<'card'> | Ambiguous<'card'> | DuplicateName<'credit_card'> | ValidationError;
 
 const PAID_BILL_IMMUTABLE_MESSAGE =
@@ -217,13 +212,21 @@ export type CardPurchasePlan = NewTransactionPlan & {
   cardId: string;
 };
 
-export type DeleteCreditCardResult =
-  | { deleted: true; card: string }
-  | {
-      deleted: false;
-      dryRun: true;
-      wouldDelete: { card: string; account: string; transactions: number; bills: number };
-      hint: string;
-    };
+/** What deleting a card removes with it: its internal account, its bills and every transaction tied to it. */
+export const CreditCardDeletionPreviewSchema = z.object({
+  card: z.string(),
+  account: z.string().describe('The card’s internal account, removed with it'),
+  transactions: z.number().int(),
+  bills: z.number().int(),
+});
+export type CreditCardDeletionPreview = z.infer<typeof CreditCardDeletionPreviewSchema>;
+
+export const DeleteCreditCardInputSchema = z.object({
+  card: z.string().min(1).describe('Card name'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteCreditCardInput = z.infer<typeof DeleteCreditCardInputSchema>;
+
+export type DeleteCreditCardResult = { deleted: true; card: string } | DeletePreview<CreditCardDeletionPreview>;
 
 export type BillReassignment = { reassignedBillId: string | undefined; billPersistables: Persistable[] };
