@@ -71,7 +71,8 @@ query>">`, filling `#content`. The frame scrolls itself. `file` dashboards are n
 1. The frame's `patty.js` posts `{ patty: 1, type: 'ready' }` to `parent`.
 2. The shell accepts it only when `event.source` is the `contentWindow` of the frame it created for the current
    load and `event.origin` is `'null'`. It answers with a fresh `MessageChannel`'s port, transferred.
-3. Everything else goes over that port, with request ids. If the frame navigates away, the new document doesn't
+3. Everything else goes over that port, with request ids. The shell answers `get` and `storage.*` only after the
+   frame's first `load`: an earlier request waits, and a second `load` drops it. If the frame navigates away, the new document doesn't
    hold the port, so nothing the shell sends reaches an outside page. A second `load` event on the iframe means the
    frame left its URL: the shell removes it, closes the port and shows "needs updating".
 4. The shell validates every message with a zod-shaped schema; anything unknown or malformed is dropped.
@@ -103,8 +104,10 @@ unclassified.
 
 `window.PATTY` keeps the members dashboards use today (`toast`, `current`, `escapeHtml`, `formatNumber`,
 `formatMoney`, `formatDate`, `formatDateTime`, `baseCurrency`, `i18n`, `locale`, `refusal`, `errorCode`), formatting
-from the init block. New: `PATTY.get(path, query)` → `Promise<{ ok, status, body }>` (queued until the port arrives),
-`PATTY.storage.get/set/remove`, `PATTY.confirm(text)` (native `confirm` is blocked in the sandbox on purpose),
+from the init block. New: `PATTY.get(path, query)` → `Promise<{ ok, status, body }>` (queued until the port arrives;
+the shell answers it only after the frame's first load), `PATTY.storage.get/set/remove`, `PATTY.confirm(text)`
+(native `confirm` is blocked in the sandbox on purpose; the shell's dialog opens with a fixed line, caps the text at
+300 characters and allows one at a time),
 `PATTY.onChange(fn)`, `PATTY.navigate(dashboard, query)`, `PATTY.setQuery(query)`. `location.search` keeps working.
 `patty.js` forwards `window.onerror`, unhandled rejections and `securitypolicyviolation` events as `error`.
 
@@ -180,7 +183,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 
 ## Known limits
 
-ADR-041's two: self-navigation (detected after the request has left) and WebRTC (not blockable by CSP today). Inline
+ADR-041's two: self-navigation (detected on the second `load`; one that starts before the first `load` carries no
+data, since `get` and `storage.*` wait for it) and WebRTC (not blockable by CSP today). Inline
 styles stay allowed in both the frame and the shell; under these CSPs they can't load anything from outside.
 
 ## Implementation prompt
