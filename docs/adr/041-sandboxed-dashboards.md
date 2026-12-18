@@ -1,8 +1,9 @@
-# ADR-041: Dashboards run sandboxed, and only this computer saves scripted ones
+# ADR-041: Agent-saved dashboards run sandboxed, and only this computer saves scripted ones
 
-**Status:** Proposed · **Date:** 2026-12-14 (third revision: option (c), scripted dashboards saved only on this computer) · **Deciders:** Rafael ·
-**Revises ADR-027** (fragment content injected into the shell; live updates through `/ui/events`). One of ADR-040
-§7's conditions before the proxy listener accepts writes.
+**Status:** Proposed · **Date:** 2026-12-18 (fourth revision: only agent-saved dashboards are framed; PATTY's own
+dashboards move under a strict shell CSP) · **Deciders:** Rafael · **Revises ADR-027** (fragment content injected
+into the shell; live updates through `/ui/events`). One of ADR-040 §7's conditions before the proxy listener accepts
+writes.
 
 ## Context
 
@@ -27,36 +28,41 @@ dashboards.
 
 ## Decision
 
-1. **Every dashboard renders in a sandboxed frame,** served from its own URL (`/ui/frame/:name`), not `srcdoc`, so it
-   carries its own headers instead of inheriting the shell's.
+The risk is code PATTY didn't write. `inline` dashboards are saved by agents, which can be steered; `file`
+dashboards are PATTY's own code, reviewed and released with it. Each gets the protection that fits it.
+
+1. **Every `inline` dashboard renders in a sandboxed frame,** served from its own URL (`/ui/frame/:name`), not
+   `srcdoc`, so it carries its own headers instead of inheriting the shell's.
    - The `<iframe>` has `sandbox="allow-scripts"`, without `allow-same-origin`.
    - The frame's response repeats the restriction with a `sandbox allow-scripts` CSP directive.
    - The frame has an opaque origin: no cookie, no `/api`, no shell, no storage.
-2. **The frame's CSP blocks network access:** `connect-src 'none'`, no external scripts, styles, images, fonts or
-   frames, `form-action 'none'`. Inline code is allowed, since a dashboard is one fragment.
-3. **One versioned message contract between shell and frame (`postMessage`), checked against the dashboard's
-   source.** The shell learns which dashboard sent a message from the message's `event.source` (the frame it
-   created for that dashboard), never from a field in the message, so a frame can't claim to be a bundled one.
-   - **Reads:** a named allowlist of GET routes (never auth, users, tokens or sessions), for every dashboard.
-   - **Writes:** a named allowlist of write routes, for `file` dashboards only: the POST and PATCH calls the bundled
-     dashboards make today, listed per route. `inline` dashboards get reads only. A write still runs with the
-     session's scope.
+   - A default saved over with `save_dashboard` becomes `inline` (ADR-027), so it is framed too.
+2. **The frame's CSP blocks network access:** `connect-src 'none'`, no scripts, styles, images, fonts or frames
+   from anywhere but PATTY's own assets, `form-action 'none'`. Inline code is allowed, since a dashboard is one
+   fragment.
+3. **One versioned message contract between shell and frame,** over a channel the shell hands to the frame it
+   created. The shell identifies the frame by `event.source`, never by a field in the message.
+   - **Reads only:** a named allowlist of GET routes (never auth, users, tokens, sessions or another dashboard's
+     content). An `inline` dashboard writes nothing.
    - **Change events:** the shell forwards ADR-027's live-update events to the frame, with the same fields. This is
-     the part of ADR-027 this ADR revises: the frame no longer opens the stream itself.
+     the part of ADR-027 this ADR revises for `inline` dashboards: the frame doesn't open the stream itself.
    - **Storage:** a shell service in place of `sessionStorage`, namespaced per dashboard and cleared by the shell's
      sign-out wipe.
-   - **Shell services:** formatting, i18n, toasts and navigation keep their names. A small client (`patty.js`) wraps
-     the messages, so dashboard code reads like today's.
-4. **The shell gets a strict CSP**, like the login pages, plus `frame-src 'self'`.
+   - **Shell services:** formatting, i18n, toasts, confirmations and navigation keep their names. A small client
+     (`patty.js`) wraps the messages, so dashboard code reads like today's.
+4. **PATTY's own dashboards run in the shell under a strict CSP:** `script-src 'self'` with no `'unsafe-inline'`,
+   `connect-src 'self'`, assets from PATTY only (no CDN), `frame-src 'self'`, `object-src 'none'`,
+   `base-uri 'none'`. Inline styles stay allowed. For that, the bundled dashboards' scripts move to files and their
+   inline event handlers to `addEventListener`. Then markup that reaches the page from data (a poisoned
+   description rendered without escaping) can't run code. A future frontend framework keeps this rule: a build
+   produces no inline scripts.
 5. **Migration.**
-   - The bundled dashboards move to the client in the same change.
    - The dashboard guide (`get_dashboard_guide`) teaches the client.
    - `save_dashboard` refuses a fragment that visibly calls `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket` or
      storage, with a hint naming the client call that replaces it. This is a helpful hint, not the guard: code can
      hide those names. The sandbox and the CSP are what stop it.
    - Existing `inline` dashboards that fail in the frame show a "needs updating" state with the same hint, and an
      agent can re-save them.
-
 6. **Only this computer saves scripted dashboards.** The sandbox narrows what a dashboard can do, but it can't stop
    every leak (see Known limits). So the rule sits on who may save one:
    - `save_dashboard` with a scripted fragment is accepted over stdio and the main port, which are on the person's own
@@ -77,16 +83,18 @@ dashboards.
   directive.
 - Both limits matter for a scripted dashboard an agent saved on this computer after being steered, for example by a
   poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote clients out of it.
-- A `file` dashboard's writes are trusted because the dashboard is released with PATTY. A change to the write
-  allowlist goes through review like any route.
+- A `file` dashboard runs with the session because it is released with PATTY. A bug in one that renders data as
+  markup can still alter the page, but under §4 it can't run code.
 
 ## Consequences
 
-- An `inline` dashboard can only see what the allowlisted reads return, and has no ordinary way to send it anywhere.
+- An `inline` dashboard can only see what the allowlisted reads return, has no ordinary way to send it anywhere, and
+  writes nothing.
 - Remote AI clients can't save scripted dashboards at all (§6). Their other writes open on the proxy listener once
   ADR-040 §7's conditions are met.
-- Dashboard code changes shape (`patty.get(…)` and `patty.send(…)` instead of `fetch`). The guide, the bundled
-  dashboards and the contract test (`test/unit/ui/api-contract.ts`) move together.
-- One message hop per request, which is negligible.
-- A feature design follows: the message schema, both allowlists, the storage service, the client's API, the frame
-  route and headers, and the migration order of the bundled dashboards.
+- Agent-written dashboard code changes shape (`PATTY.get(…)` instead of `fetch`). The guide and the contract test
+  (`test/unit/ui/api-contract.ts`) move together.
+- PATTY's own dashboards keep calling `/api` directly; only where their code lives changes (§4). Moving them to a
+  frontend framework later needs no change to this decision.
+- One message hop per request for `inline` dashboards, which is negligible.
+- Feature Design 029 is the build plan.
