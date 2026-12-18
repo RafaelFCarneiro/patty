@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LOOPBACK_HOST } from '../../../src/common/net.js';
 import { SESSION_COOKIE_NAME } from '../../../src/diplomat/http/cookies.js';
-import { sessions } from '../../../src/diplomat/db/schema.js';
+import { dashboards, sessions } from '../../../src/diplomat/db/schema.js';
 import { authDepsOf } from '../auth/helpers.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { callRoute, callTool, dumpOf, seedTwoUsers, WORLD_A, WORLD_B, type Actor } from './world.js';
@@ -386,5 +386,95 @@ describe('a user is told "not found" about another user’s ids and names, never
     expect(bodyOf(theirs).error.code).toBe(bodyOf(nobodys).error.code);
     expect(bodyOf(theirs).error.candidates).toEqual(bodyOf(nobodys).error.candidates);
     expect(bodyOf(theirs).error.candidates).not.toContain(WORLD_A.card.name);
+  });
+});
+
+describe('the frame page of a dashboard is the caller’s own', () => {
+  const OVERVIEW_COPY_NAME = 'overview';
+  const FRAME_TOKENS = {
+    A: 'frame-token-A-0123456789abcdef0123456789abcdef',
+    B: 'frame-token-B-0123456789abcdef0123456789abcdef',
+  };
+  const PINNED_NOW = new Date('2026-10-16T12:00:00.000Z');
+  let restoreClock: () => void;
+
+  beforeAll(async () => {
+    const deps = authDepsOf(ctx);
+    for (const [label, world] of [
+      ['A', WORLD_A],
+      ['B', WORLD_B],
+    ] as const) {
+      await ctx.db.insert(sessions).values({
+        id: `frame-sess-${label}`,
+        userId: world.userId,
+        tokenHash: deps.secrets.hashSecret(FRAME_TOKENS[label]),
+        createdAt: '2026-10-01T00:00:00.000Z',
+        lastSeenAt: PINNED_NOW.toISOString(),
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      });
+    }
+  });
+  beforeEach(() => {
+    restoreClock = ctx.setClock(() => PINNED_NOW);
+  });
+  afterEach(() => restoreClock());
+  afterAll(async () => {
+    await ctx.db
+      .delete(dashboards)
+      .where(and(eq(dashboards.userId, WORLD_B.userId), eq(dashboards.name, OVERVIEW_COPY_NAME)));
+  });
+
+  const initOf = (html: string) =>
+    JSON.parse(/<script type="application\/json" id="patty-init">([^<]*)<\/script>/.exec(html)![1]!) as {
+      baseCurrency: string;
+    };
+  const frameFor = (label: 'A' | 'B', name: string) =>
+    ctx.app.inject({
+      method: 'GET',
+      url: `/ui/frame/${encodeURIComponent(name)}`,
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${FRAME_TOKENS[label]}` },
+    });
+
+  it('answers 404 for another user’s inline dashboard, as for a name nobody saved', async () => {
+    const own = await frameFor('B', WORLD_B.dashboard.name);
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain(`ZZ-B private dashboard`);
+
+    const theirs = await frameFor('A', WORLD_B.dashboard.name);
+    const nobodys = await frameFor('A', 'nobody-saved-this');
+    expect(theirs.statusCode).toBe(404);
+    expect(theirs.json().error.code).toBe(nobodys.json().error.code);
+    expect(theirs.body).not.toContain('ZZ-B');
+  });
+
+  it('shows each user their own copy over a bundled default, and 404 to the one without a copy', async () => {
+    const saved = await callRoute(ctx.app, b, 'POST', '/api/dashboards', {
+      name: OVERVIEW_COPY_NAME,
+      html: '<section>ZZ-B copy of the overview</section>',
+    });
+    expect(saved.failed, saved.text).toBe(false);
+
+    expect((await frameFor('A', OVERVIEW_COPY_NAME)).statusCode).toBe(404);
+    const mine = await frameFor('B', OVERVIEW_COPY_NAME);
+    expect(mine.statusCode).toBe(200);
+    expect(mine.body).toContain('ZZ-B copy of the overview');
+  });
+
+  it('tells each frame its own base currency', async () => {
+    const baseOf = async (actor: Actor) =>
+      bodyOf(await callRoute(ctx.app, actor, 'GET', '/api/preferences')).baseCurrency;
+    const [baseA, baseB] = [await baseOf(a), await baseOf(b)];
+    expect((await callRoute(ctx.app, a, 'POST', '/api/settings/base-currency', { baseCurrency: 'USD' })).failed).toBe(
+      false,
+    );
+    expect((await callRoute(ctx.app, b, 'POST', '/api/settings/base-currency', { baseCurrency: 'BTC' })).failed).toBe(
+      false,
+    );
+    const forA = await frameFor('A', WORLD_A.dashboard.name);
+    const forB = await frameFor('B', WORLD_B.dashboard.name);
+    expect(initOf(forA.body).baseCurrency).toBe('USD');
+    expect(initOf(forB.body).baseCurrency).toBe('BTC');
+    await callRoute(ctx.app, a, 'POST', '/api/settings/base-currency', { baseCurrency: baseA });
+    await callRoute(ctx.app, b, 'POST', '/api/settings/base-currency', { baseCurrency: baseB });
   });
 });

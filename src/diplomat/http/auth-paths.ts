@@ -1,6 +1,7 @@
 import { API_PATH_PREFIX, MCP_PATH, MCP_PRM_PATH, PRM_WELL_KNOWN_PATH } from '../../models/auth/bearer.js';
 import { CONNECT_PATH, INVITE_PATH, SETUP_PATH, UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { UserAction } from '../../models/auth/users.js';
+import { VENDOR_FONT_ROUTE_PATTERNS, VENDOR_ROUTE_PATTERNS } from './vendor-assets.js';
 
 /** Route paths of the HTTP surface that authentication itself needs to name — one home, so the auth
  *  hook, the auth routes, the UI routes and the health route can never disagree on a literal. */
@@ -35,19 +36,39 @@ export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
 /** The setup page's one script: it moves the code from the fragment into the form. */
 export const UI_SETUP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/setup.js`;
+export const UI_MONEY_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/money.js`;
+export const UI_CORE_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty-core.js`;
+export const UI_FRAME_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty.js`;
+export const UI_BRIDGE_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/bridge.js`;
+export const UI_BRIDGE_ALLOWLIST_PATH = `${UI_ROOT_PATH}/assets/bridge-allowlist.json`;
+export const UI_FRAME_PREFIX = `${UI_ROOT_PATH}/frame/`;
+export const UI_FRAME_PATH = `${UI_FRAME_PREFIX}:name`;
 
 /** After a form POST (login, setup, logout) the browser is sent on with a GET. */
 export const SEE_OTHER = 303;
 
 const GET_METHODS = ['GET', 'HEAD'] as const;
+
+/**
+ * What a frame loads: its stylesheet, its scripts and the vendor files. A frame has an opaque origin, so these
+ * requests carry no cookie and, for a font, an `Origin: null` header: they are public files with nothing in them
+ * that is the person's.
+ */
+const FRAME_ASSET_ROUTES: readonly string[] = [
+  UI_APP_CSS_PATH,
+  UI_MONEY_SCRIPT_PATH,
+  UI_CORE_SCRIPT_PATH,
+  UI_FRAME_SCRIPT_PATH,
+  ...VENDOR_ROUTE_PATTERNS,
+];
 const FORM_METHODS = ['GET', 'HEAD', 'POST'] as const;
 
 /**
  * The ENTIRE unauthenticated surface: liveness, the three pages that create a session, the stylesheet
- * those pages use and the setup page's script. Matched against the route's registered pattern + method, never
- * the raw URL, so path tricks cannot reach it; anything absent here — including a path no route
- * matches — needs a credential. The Protected Resource Metadata (RFC 9728) is public by definition: a client
- * reads it from the 401 challenge, before it holds any token. `/oauth/*` joins in Phase 3.
+ * those pages use, the setup page's script and the files a dashboard's frame loads. Matched against the route's
+ * registered pattern + method, never the raw URL, so path tricks cannot reach it; anything absent here — including a
+ * path no route matches — needs a credential. The Protected Resource Metadata (RFC 9728) is public by definition:
+ * a client reads it from the 401 challenge, before it holds any token. `/oauth/*` joins in Phase 3.
  */
 export const PUBLIC_ROUTES: Readonly<Record<string, readonly string[]>> = {
   [HEALTH_PATH]: GET_METHODS,
@@ -56,9 +77,13 @@ export const PUBLIC_ROUTES: Readonly<Record<string, readonly string[]>> = {
   [INVITE_PATH]: FORM_METHODS,
   [UI_APP_CSS_PATH]: GET_METHODS,
   [UI_SETUP_SCRIPT_PATH]: GET_METHODS,
+  ...Object.fromEntries(FRAME_ASSET_ROUTES.map((route) => [route, GET_METHODS])),
   [PRM_WELL_KNOWN_PATH]: GET_METHODS,
   [MCP_PRM_PATH]: GET_METHODS,
 };
 
 export const isPublicRoute = (routePattern: string | undefined, method: string): boolean =>
   routePattern !== undefined && (PUBLIC_ROUTES[routePattern]?.includes(method.toUpperCase()) ?? false);
+
+export const isFrameFontRoute = (routePattern: string | undefined): boolean =>
+  routePattern !== undefined && VENDOR_FONT_ROUTE_PATTERNS.includes(routePattern);

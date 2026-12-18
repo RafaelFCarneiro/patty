@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { findHtmlValidationIssues } from '../../../src/logic/dashboard.js';
+import {
+  buildFrameInit,
+  findFrameApiIssues,
+  findHtmlValidationIssues,
+  isFramed,
+} from '../../../src/logic/dashboard.js';
+import { DashboardSource } from '../../../src/models/dashboard.js';
 
 const FRAGMENT_ROOT_ISSUE =
   'content must be a fragment (sections + script) — remove the <!doctype>/<html> root; ' +
@@ -7,7 +13,7 @@ const FRAGMENT_ROOT_ISSUE =
 
 describe('findHtmlValidationIssues', () => {
   it('accepts a well-formed data-less fragment with an inline script', () => {
-    const html = '<section><script>fetch("/api/summary");</script></section>';
+    const html = '<section><script>PATTY.get("/api/summary");</script></section>';
     expect(findHtmlValidationIssues(html)).toEqual([]);
   });
 
@@ -119,7 +125,7 @@ describe('findHtmlValidationIssues', () => {
     // A naive [^>]* attribute matcher would stop at the ">" inside "a>b", splitting this single
     // tag into a bogus "closed" tag plus garbage "body" text that fails to compile as JS — even
     // though the actual script content (a plain fetch call) is completely valid.
-    const html = '<script data-note="a>b" type="text/javascript">fetch("/api/summary");</script>';
+    const html = '<script data-note="a>b" type="text/javascript">PATTY.get("/api/summary");</script>';
     expect(findHtmlValidationIssues(html)).toEqual([]);
   });
 
@@ -136,5 +142,43 @@ describe('findHtmlValidationIssues', () => {
     const html = '<script data-note=" type=module ">function( { broken</script>';
     const issues = findHtmlValidationIssues(html);
     expect(issues.some((issue) => issue.includes('syntax error'))).toBe(true);
+  });
+});
+
+describe('findFrameApiIssues', () => {
+  it('names each blocked API a script uses, with its replacement', () => {
+    const issues = findFrameApiIssues('<script>fetch("/api/x"); sessionStorage.a</script>');
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toContain('PATTY.get');
+  });
+
+  it('is empty for a script that reads through PATTY, and for blocked names in markup only', () => {
+    expect(findFrameApiIssues('<script>PATTY.get("/api/x")</script>')).toEqual([]);
+    expect(findFrameApiIssues('<p>fetch the top parent.top</p>')).toEqual([]);
+  });
+
+  it('is part of what refuses a save', () => {
+    expect(findHtmlValidationIssues('<script>fetch("/api/x")</script>')).toHaveLength(1);
+  });
+});
+
+describe('isFramed', () => {
+  const base = { name: 'a', html: '', updatedAt: '2026-01-01T00:00:00.000Z' };
+  it('frames an agent-saved dashboard and not a bundled one', () => {
+    expect(isFramed({ ...base, source: DashboardSource.enum.inline })).toBe(true);
+    expect(isFramed({ ...base, source: DashboardSource.enum.file })).toBe(false);
+  });
+});
+
+describe('buildFrameInit', () => {
+  it('carries settings and each currency’s code, symbol and decimals only', () => {
+    const init = buildFrameInit({
+      dashboard: 'a',
+      locale: 'pt',
+      baseCurrency: 'BRL',
+      currencies: [{ code: 'BRL', symbol: 'R$', name: 'Real', decimals: 2 }],
+    });
+    expect(init.currencies).toEqual([{ code: 'BRL', symbol: 'R$', decimals: 2 }]);
+    expect(init).toMatchObject({ dashboard: 'a', locale: 'pt', baseCurrency: 'BRL', theme: 'dark' });
   });
 });

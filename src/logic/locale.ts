@@ -1,6 +1,12 @@
 import * as R from 'remeda';
 import { CurrencyCode } from '../models/money.js';
-import { Locale, LocaleSource, type SetLocaleSource } from '../models/locale.js';
+import {
+  Locale,
+  LocaleSource,
+  type Preferences,
+  type SetLocaleSource,
+  type UserSettingsEntity,
+} from '../models/locale.js';
 
 export const canAutoSwitchLocale = (
   source: SetLocaleSource,
@@ -22,3 +28,12 @@ const primaryLanguage = (range: string): string =>
 /** The first language of an `Accept-Language` list that the UI speaks, or English; the list is taken in its order. */
 export const fromAcceptLanguage = (acceptLanguage: string | undefined): Locale =>
   R.pipe((acceptLanguage ?? '').split(','), R.map(primaryLanguage), R.find(isLocale)) ?? Locale.enum.en;
+
+export const preferencesOf = (row: UserSettingsEntity | null | undefined): Preferences => {
+  const locale = row?.locale ?? Locale.enum.en;
+  return {
+    locale,
+    localeSource: row?.localeSource ?? LocaleSource.enum.default,
+    baseCurrency: resolveBaseCurrency(row?.baseCurrency, locale),
+  };
+};

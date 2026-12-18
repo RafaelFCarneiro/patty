@@ -1,0 +1,158 @@
+(function () {
+  'use strict';
+
+  var Core = window.PattyCore;
+  var INIT_ELEMENT_ID = 'patty-init';
+  var MESSAGE_TYPE = Core.MESSAGE_TYPE;
+  var ERROR_KIND = Core.ERROR_KIND;
+  var DEFAULT_TOAST_KIND = 'success';
+
+  var init = JSON.parse(document.getElementById(INIT_ELEMENT_ID).textContent);
+  var currentLocale = init.locale;
+  var port = null;
+  var nextRequestId = 0;
+  var waitingForPort = [];
+  var pendingReplies = {};
+  var changeHandlers = [];
+
+  window.__appCurrencies = Object.fromEntries(
+    init.currencies.map(function (currency) {
+      return [currency.code, currency];
+    }),
+  );
+  window.setBaseCurrency(init.baseCurrency);
+
+  function send(message) {
+    var full = Object.assign({ patty: Core.PROTOCOL_VERSION }, message);
+    if (port) port.postMessage(full);
+    else waitingForPort.push(full);
+  }
+
+  function request(type, fields) {
+    return new Promise(function (resolve, reject) {
+      var id = nextRequestId++;
+      pendingReplies[id] = { resolve: resolve, reject: reject };
+      send(Object.assign({ type: type, id: id }, fields));
+    });
+  }
+
+  function settle(message) {
+    var waiting = pendingReplies[message.id];
+    if (!waiting) return;
+    delete pendingReplies[message.id];
+    if (Core.hasOwn(message, 'error')) waiting.reject(new Error(String(message.error)));
+    else waiting.resolve(message.result);
+  }
+
+  function announceChange(entities) {
+    changeHandlers.slice().forEach(function (handler) {
+      handler(entities);
+    });
+    if (typeof window.onAppDataChanged === 'function') window.onAppDataChanged(entities);
+  }
+
+  var FROM_SHELL = {
+    [MESSAGE_TYPE.reply]: settle,
+    [MESSAGE_TYPE.changed]: function (message) {
+      announceChange(message.entities);
+    },
+    [MESSAGE_TYPE.settings]: function (message) {
+      window.setBaseCurrency(message.baseCurrency);
+    },
+  };
+
+  function onPortMessage(event) {
+    var type = Core.typeOfMessage(Core.SHELL_TO_FRAME, event.data);
+    if (type !== null && Core.hasOwn(FROM_SHELL, type)) FROM_SHELL[type](event.data);
+  }
+
+  // The port comes from the page that embeds this one and only once; anything else that posts here is ignored.
+  window.addEventListener('message', function (event) {
+    if (port !== null || event.source !== window.parent || event.ports.length !== 1) return;
+    if (Core.typeOfMessage(Core.SHELL_TO_FRAME, event.data) !== MESSAGE_TYPE.port) return;
+    port = event.ports[0];
+    port.onmessage = onPortMessage;
+    waitingForPort.splice(0).forEach(function (message) {
+      port.postMessage(message);
+    });
+  });
+
+  var api = Core.createApi({
+    locale: function () {
+      return currentLocale;
+    },
+    baseCurrency: function () {
+      return window.BASE_CURRENCY || window.DEFAULT_CURRENCY;
+    },
+  });
+  var refusalOfResponse = api.refusal;
+  api.refusal = function (result, options) {
+    return refusalOfResponse(
+      {
+        json: function () {
+          return Promise.resolve(result && result.body);
+        },
+      },
+      options,
+    );
+  };
+  // The frame is one load of its dashboard: a language change reloads it, so there is nothing to outlive.
+  api.current = function () {
+    return function () {
+      return true;
+    };
+  };
+  api.toast = function (message, kind) {
+    send({ type: MESSAGE_TYPE.toast, message: String(message), kind: kind || DEFAULT_TOAST_KIND });
+  };
+  api.get = function (path, query) {
+    return request(MESSAGE_TYPE.get, { path: path, query: query });
+  };
+  api.storage = {
+    get: function (key) {
+      return request(MESSAGE_TYPE.storageGet, { key: key });
+    },
+    set: function (key, value) {
+      return request(MESSAGE_TYPE.storageSet, { key: key, value: String(value) });
+    },
+    remove: function (key) {
+      return request(MESSAGE_TYPE.storageRemove, { key: key });
+    },
+  };
+  api.confirm = function (text) {
+    return request(MESSAGE_TYPE.confirm, { text: String(text) });
+  };
+  api.onChange = function (handler) {
+    changeHandlers.push(handler);
+    return function () {
+      changeHandlers = changeHandlers.filter(function (existing) {
+        return existing !== handler;
+      });
+    };
+  };
+  api.navigate = function (dashboard, query) {
+    send({ type: MESSAGE_TYPE.navigate, dashboard: dashboard, query: query });
+  };
+  api.setQuery = function (query) {
+    send({ type: MESSAGE_TYPE.setQuery, query: query });
+  };
+  window.PATTY = api;
+
+  function reportError(kind, message) {
+    send({ type: MESSAGE_TYPE.error, kind: kind, message: String(message).slice(0, Core.MAX_TEXT_LENGTH) });
+  }
+
+  window.addEventListener('error', function (event) {
+    reportError(ERROR_KIND.runtime, event.message);
+  });
+  window.addEventListener('unhandledrejection', function (event) {
+    reportError(ERROR_KIND.runtime, event.reason && event.reason.message ? event.reason.message : event.reason);
+  });
+  document.addEventListener('securitypolicyviolation', function (event) {
+    reportError(ERROR_KIND.csp, event.violatedDirective + ' ' + event.blockedURI);
+  });
+
+  Core.syncLanguage(Core.htmlLangOf(currentLocale));
+  Core.applyChartDefaults();
+  window.parent.postMessage({ patty: Core.PROTOCOL_VERSION, type: MESSAGE_TYPE.ready }, Core.ANY_TARGET_ORIGIN);
+})();

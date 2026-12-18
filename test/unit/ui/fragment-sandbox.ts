@@ -8,6 +8,8 @@ import { CURRENCIES } from '../../../src/diplomat/db/seed/currencies.js';
 // do — the fragment is a browser-global script with no module system, so this is the only way to
 // run the deployed code instead of a re-implementation.
 const MONEY_JS_PATH = fileURLToPath(new URL('../../../ui/money.js', import.meta.url));
+const CORE_JS_PATH = fileURLToPath(new URL('../../../ui/patty-core.js', import.meta.url));
+const BRIDGE_JS_PATH = fileURLToPath(new URL('../../../ui/bridge.js', import.meta.url));
 const APP_JS_PATH = fileURLToPath(new URL('../../../ui/app.js', import.meta.url));
 const dashboardPath = (name: string) => fileURLToPath(new URL(`../../../ui/dashboards/${name}.html`, import.meta.url));
 
@@ -227,6 +229,8 @@ export const bootShellHelpers = async (
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox);
+  vm.runInContext(readFileSync(CORE_JS_PATH, 'utf-8'), sandbox);
+  vm.runInContext(readFileSync(BRIDGE_JS_PATH, 'utf-8'), sandbox);
   vm.runInContext(readFileSync(APP_JS_PATH, 'utf-8'), sandbox);
   onReady?.(undefined);
   await new Promise((resolve) => setTimeout(resolve, 20));

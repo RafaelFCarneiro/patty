@@ -125,16 +125,25 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     expect(res.headers.get('www-authenticate')).toContain(`resource_metadata="${PUBLIC_URL}${MCP_PRM_PATH}"`);
   });
 
-  it.each(['/api/accounts', '/ui', '/ui/login', '/ui/setup', '/ui/access/tokens', '/openapi.json', '/nothing'])(
-    'is a plain 404 at %s, even with a valid token',
-    async (path) => {
-      const { base, token } = await ownerWithToken();
-      const res = await fetch(`${base}${path}`, { headers: bearer(token), redirect: 'manual' });
-      expect(res.status).toBe(404);
-      expect(res.headers.get('location')).toBeNull();
-      expect(res.headers.get('www-authenticate')).toBeNull();
-    },
-  );
+  it.each([
+    '/api/accounts',
+    '/ui',
+    '/ui/login',
+    '/ui/setup',
+    '/ui/access/tokens',
+    '/ui/frame/overview',
+    '/ui/assets/patty.js',
+    '/ui/assets/bridge-allowlist.json',
+    '/ui/assets/vendor/chart.js/chart.umd.min.js',
+    '/openapi.json',
+    '/nothing',
+  ])('is a plain 404 at %s, even with a valid token', async (path) => {
+    const { base, token } = await ownerWithToken();
+    const res = await fetch(`${base}${path}`, { headers: bearer(token), redirect: 'manual' });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('www-authenticate')).toBeNull();
+  });
 });
 
 describe('the proxy listener is read-only while its write conditions are open', () => {

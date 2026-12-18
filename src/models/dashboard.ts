@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ConfirmationValue, type Deletion } from './deletion.js';
+import { READ_WITH_PATTY_GET } from './dashboard-bridge.js';
 import { Id } from './id.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import { validation, type DuplicateName, type NotFound, type ValidationError } from './error.js';
@@ -29,7 +30,7 @@ export const DashboardSchema = z.object({
   html: z
     .string()
     .max(DASHBOARD_HTML_MAX_LENGTH)
-    .describe(`${FRAGMENT_SHAPE}. Must fetch data from /api on load — never embeds financial data`),
+    .describe(`${FRAGMENT_SHAPE}. Must ${READ_WITH_PATTY_GET} on load — never embeds financial data`),
   updatedAt: z.string().describe('ISO 8601 timestamp of the last save'),
   source: DashboardSource.describe(
     'inline: DB-stored, editable via save_dashboard. file: a bundled default read from ui/dashboards/, ' +
@@ -85,8 +86,7 @@ export const ATTRIBUTE_PATTERN = /([a-zA-Z][-\w:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^'
 
 export type ScriptTag = { attributes: string; body: string };
 
-export const EXTERNAL_SCRIPT_ISSUE =
-  'no external <script src> allowed in a fragment — the shell already loads Chart.js once; fetch data from /api instead';
+export const EXTERNAL_SCRIPT_ISSUE = `no external <script src> allowed in a fragment — the shell already loads Chart.js once; ${READ_WITH_PATTY_GET} instead`;
 
 /** What deleting a dashboard removes: the saved dashboard, by name. */
 export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });

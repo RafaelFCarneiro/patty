@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   deleteDashboard,
   getDashboard,
+  getFrame,
   listDashboards,
   renameDashboard,
   saveDashboard,
 } from '../../../src/controllers/dashboards.js';
 import type { Deps } from '../../../src/controllers/deps.js';
+import { localeToBaseCurrency } from '../../../src/logic/locale.js';
 import {
   DASHBOARD_ENTITY_TAG,
   DashboardSource,
@@ -293,5 +295,83 @@ describe('getDashboard', () => {
     const result = await getDashboard(deps, 'missing');
     expect(result.isErr()).toBe(true);
     expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_dashboard', query: 'missing', candidates: [] });
+  });
+});
+
+describe('getFrame', () => {
+  const inline: DashboardEntity = {
+    id: 'd1',
+    name: 'overview',
+    html: '<section>mine</section>',
+    updatedAt: FIXED_CLOCK.toISOString(),
+    source: DashboardSource.enum.inline,
+    path: null,
+    shared: false,
+    version: 1,
+  } as DashboardEntity;
+  const withFrameDeps = (get: Deps['dashboards']['get']) => {
+    const deps = makeDeps({ get });
+    deps.currencies = {
+      list: async () => [{ code: 'BRL', symbol: 'R$', name: 'Real', decimals: 2 }],
+    } as unknown as Deps['currencies'];
+    deps.settings = { getLocale: async () => null } as unknown as Deps['settings'];
+    return deps;
+  };
+
+  it('returns the html and settings only, never records, for an inline dashboard', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    const frame = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(frame.html).toBe(inline.html);
+    expect(frame.init).toMatchObject({
+      dashboard: 'overview',
+      locale: 'en',
+      currencies: [{ code: 'BRL', symbol: 'R$', decimals: 2 }],
+    });
+    expect(Object.keys(frame.init).sort()).toEqual(
+      ['baseCurrency', 'currencies', 'dashboard', 'locale', 'protocol', 'theme'].sort(),
+    );
+  });
+
+  it('carries the locale the shell speaks (deps.locale), not the stored one, and the base currency', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'es';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'user', baseCurrency: 'EUR' }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init).toMatchObject({ locale: 'es', baseCurrency: 'EUR' });
+  });
+
+  it('takes the locale from the resolver, the base currency from the stored preferences', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'es';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'explicit', baseCurrency: null }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init.locale).toBe('es');
+    expect(init.baseCurrency).toBe(localeToBaseCurrency('pt'));
+    expect(init.baseCurrency).not.toBe(localeToBaseCurrency('es'));
+  });
+
+  it('carries a stored pt/EUR preference when the shell speaks the same', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'pt';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'user', baseCurrency: 'EUR' }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init).toMatchObject({ locale: 'pt', baseCurrency: 'EUR' });
+  });
+
+  it('is not found for a bundled (file) dashboard', async () => {
+    const file = { ...inline, source: DashboardSource.enum.file } as DashboardEntity;
+    const result = await getFrame(withFrameDeps(vi.fn(async () => file)), 'overview');
+    expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_dashboard', query: 'overview', candidates: [] });
+  });
+
+  it('is not found for an unknown name', async () => {
+    const result = await getFrame(withFrameDeps(vi.fn(async () => null)), 'nope');
+    expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_dashboard', query: 'nope', candidates: [] });
   });
 });

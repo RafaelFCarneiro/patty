@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HttpMethod } from '../../../models/api-contract.js';
+import { READ_WITH_PATTY_GET } from '../../../models/dashboard-bridge.js';
 import { validation } from '../../../models/error.js';
 import { PromptName } from '../../../models/prompts.js';
 import * as apiContract from '../../../logic/api-contract.js';
@@ -27,7 +28,8 @@ const getApiContractTool = defineTool({
     annotations: READ_ONLY,
     title: 'Get API contract',
     description:
-      'The REST API contract a dashboard fetches from. With no input: a compact index of every /api route (method, ' +
+      `The REST API contract a dashboard uses to ${READ_WITH_PATTY_GET}. ` +
+      'With no input: a compact index of every /api route (method, ' +
       'path, summary, query and body parameter names, response type). With `path` (and optionally `method`): that ' +
       'route’s full request and response schema. An unknown path is a validation error that lists the close matches. ' +
       `The same contract as the ${ResourceUri.openapi} resource and GET /api/openapi.json, for clients that only receive tools.`,

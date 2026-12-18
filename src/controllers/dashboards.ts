@@ -1,7 +1,8 @@
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import type { AppError } from '../common/errors.js';
 import { guard, okOr } from '../common/result.js';
-import { findHtmlValidationIssues } from '../logic/dashboard.js';
+import { buildFrameInit, findHtmlValidationIssues, isFramed } from '../logic/dashboard.js';
+import { preferencesOf } from '../logic/locale.js';
 import * as persistence from '../logic/persistence.js';
 import {
   DASHBOARD_ENTITY_TAG,
@@ -12,6 +13,7 @@ import {
   type DashboardDeletion,
   type DeleteDashboardInput,
 } from '../models/dashboard.js';
+import type { DashboardFrame } from '../models/dashboard-bridge.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { DeleteTarget } from '../models/deletion.js';
@@ -110,4 +112,22 @@ export const listDashboards = (deps: Deps): Promise<DashboardListItem[]> => deps
 export const getDashboard = (deps: Deps, name: string): ResultAsync<Dashboard, AppError> =>
   safeTry(async function* () {
     return ok(yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name)));
+  });
+
+export const getFrame = (deps: Deps, name: string): ResultAsync<DashboardFrame, AppError> =>
+  safeTry(async function* () {
+    const dashboard = yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name));
+    yield* guard(isFramed(dashboard), dashboardErrors.notFound(name));
+    const [locale, settingsRow, currencies] = await Promise.all([
+      deps.locale(),
+      deps.settings.getLocale(),
+      deps.currencies.list(),
+    ]);
+    const init = buildFrameInit({
+      dashboard: name,
+      locale,
+      baseCurrency: preferencesOf(settingsRow).baseCurrency,
+      currencies,
+    });
+    return ok({ html: dashboard.html, init });
   });

@@ -1,19 +1,54 @@
 # Building a PATTY dashboard
 
-PATTY dashboards are data-less content **fragments** stored server-side and rendered live inside a shared
-app shell at `GET /ui/:name` (ADR-013, fragment model ADR-027). A fragment is `<section>`s + one inline
-`<script>` — no `<!doctype>`, `<html>`, `<head>` root (a short `<style>` block for layout specific to the
-dashboard is allowed, rule 10): the shell (`ui/shell.html` +
-`ui/app.css` + `ui/app.js`, served by the same PATTY HTTP server) already provides the document, shared
-styling, the menu, and Chart.js. The non-negotiable rule behind everything below: **a dashboard never
-contains data — it fetches it.** The fragment you write is layout, styling, and `fetch()` calls; every
-number, name, or row the user sees comes from a same-origin `/api` response read after the fragment loads,
-every time it loads.
+PATTY dashboards are data-less content **fragments** stored server-side and rendered live at `GET /ui/:name`. A fragment
+is `<section>`s + one inline `<script>` — no `<!doctype>`, `<html>`, `<head>` root (a short `<style>` block for layout
+specific to the dashboard is allowed, rule 10).
 
-`save_dashboard` only rejects content that can't render as a fragment at all (empty content, a full
-`<!doctype>`/`<html>` document root still present, an external `<script src>` reference, or a `<script>`
-syntax error) — it does **not** check for embedded data. Following this checklist is what keeps the
-dashboard data-less; the save endpoint won't catch a violation for you.
+A dashboard you save runs in a **sandboxed frame**. PATTY builds the page around your fragment: the
+document, `ui/app.css`, Chart.js, Flatpickr, Font Awesome, Plus Jakarta Sans and `window.PATTY`. But the frame has
+**no network, no cookie, no storage of its own and no access to the app shell**: it reads PATTY's data only through
+`PATTY.get`, which the shell answers for a fixed list of read routes, and it **writes nothing**. The non-negotiable
+rule behind everything below: **a dashboard never contains data — it reads it.** The fragment you write is layout,
+styling and `PATTY.get(...)` calls; every number, name, or row the user sees comes from a `PATTY.get` answer read
+after the fragment loads, every time it loads.
+
+`save_dashboard` rejects content that can't render as a fragment at all (empty content, a full `<!doctype>`/`<html>`
+document root still present, an external `<script src>` reference, or a `<script>` syntax error) and a script that
+visibly uses a name the frame blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`,
+`localStorage`, `document.cookie`, `parent`, `top`): the message names the `PATTY` call that replaces it. That check is
+a hint, not the guard — the sandbox and the frame's content security policy stop those calls whatever the code hides
+them behind, and a saved dashboard that tries shows a "needs updating" banner in the app. It does **not** check for
+embedded data. Following this checklist is what keeps the dashboard data-less; the save endpoint won't catch a
+violation for you.
+
+## The client: `PATTY` in the frame
+
+`window.PATTY` is ready before your script's first line. Reads go through the shell, which answers only the
+`GET /api/...` routes a dashboard may read (the data routes of `get_api_contract`; never auth, users, tokens, sessions
+or another dashboard's content):
+
+```js
+const res = await PATTY.get('/api/transactions', { month: 3, year: 2026 });
+if (!res.ok) throw new Error(await PATTY.refusal(res, { fallback: text.t('load_failed') }));
+const rows = res.body.items;
+```
+
+- `PATTY.get(path, query)` → `Promise<{ ok, status, body }>`. `path` is a relative `/api/...` path (no query string in
+  it); `query` is an object of strings, numbers and booleans (an array repeats its key). A path off the list rejects.
+  A refused read is `ok: false` with the API's error body, not a rejection.
+- `PATTY.onChange(fn)` calls `fn(entities)` when PATTY's data changed (the entity tags the live-update stream carries,
+  e.g. `"transaction"`, `"account"`). It returns a function that removes the handler. Refetch what `entities` feeds.
+- `PATTY.storage.get(key)`, `.set(key, value)`, `.remove(key)` keep strings for this dashboard in the session
+  (64 KB in all, gone when the person signs out); each returns a promise. `localStorage`, `sessionStorage` and cookies
+  do not exist in the frame.
+- `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and
+  `prompt` are blocked in the frame). The dialog first says, in the person's language, "A dashboard asks:", shows at most 300 characters of your
+  text, and answers `false` at once if another confirm is still open.
+- `PATTY.navigate(dashboard, query)` opens another dashboard; `PATTY.setQuery(query)` updates the address of this one.
+  `location.search` still reads the query the page was opened with.
+- `PATTY.toast`, `PATTY.current`, `PATTY.escapeHtml`, `PATTY.formatMoney`, `PATTY.formatNumber`, `PATTY.formatDate`,
+  `PATTY.formatDateTime`, `PATTY.baseCurrency`, `PATTY.locale`, `PATTY.i18n`, `PATTY.refusal` and `PATTY.errorCode`
+  are as in rule 11.
 
 ## Process
 
@@ -22,8 +57,8 @@ dashboard data-less; the save endpoint won't catch a violation for you.
      query and body parameter names, response type), then call it again with `path` (and `method`) for each route
      you will use, to get its full request and response schema.
    - Alternatives: the `patty://openapi` resource (MCP) or `GET /api/openapi.json` (REST) return the whole document.
-   A request body takes only the fields its schema lists (`additionalProperties: false`): an extra or misspelled
-   field answers `422` with an issue that names it.
+   A dashboard reads with `GET` only, so the routes that matter are the ones whose method is `GET`; a write route of the
+   contract is not reachable from a dashboard.
    The contract is the source of truth for available routes, query params, and response shapes, including the
    localized labels (`typeLabel`, `categoryName`, `periodLabel`, `accountName`, …) the API already resolves
    for the user's locale.
@@ -78,24 +113,23 @@ dashboard data-less; the save endpoint won't catch a violation for you.
    dashboard the user may still want, or default to a new name.
 4. **Start from the baseline fragment as the structural pattern**, not necessarily its content: the seeded
    `overview` dashboard, viewable at `GET /ui/overview` when the HTTP sidecar is running, is `<section>`s +
-   one inline `<script>` (no page chrome of its own — the shell provides that), with one `Api` object mapping
-   section → endpoint, a per-section loading/empty/error state machine, and per-currency grouping. Reuse that
-   shape; change the sections/layout/endpoints to match what the user actually asked for. The fragment's
-   script runs its init immediately at the end of the file (it does **not** wait for `DOMContentLoaded` —
-   that only fires once for the shell page itself, never per dashboard navigation) since the shell only
-   re-executes it after the fragment's markup is already in the page. If you can't view the seeded fragment
-   (sidecar not running, or you're running from the published package with no local source to read), that's
-   fine — the hard rules and self-check below fully specify a compliant fragment without it.
+   one inline `<script>` (no page chrome of its own), with one `Api` object mapping section → endpoint, a
+   per-section loading/empty/error state machine, and per-currency grouping. Reuse that shape; change the
+   sections/layout/endpoints to match what the user actually asked for. **One difference:** the bundled
+   dashboards run in the app shell and call `/api` directly; yours runs in the frame, so every `fetch('/api/…')` of
+   the pattern becomes `PATTY.get('/api/…', query)`, whose answer is `{ ok, status, body }` instead of a `Response`,
+   and it has no write calls. The fragment's script runs its init immediately at the end of the file (it does **not**
+   wait for `DOMContentLoaded`). If you can't view the seeded fragment (sidecar not running, or you're running from
+   the published package with no local source to read), that's fine — the hard rules and self-check below fully
+   specify a compliant fragment without it.
 
-   **Optional: live update (ADR-027 Phase 3).** The shell opens one `EventSource` to `/ui/events` for the
-   page's whole lifetime and, on every message, calls `window.onAppDataChanged(entities)` if the
-   currently-loaded fragment has defined it — `entities` is an array of changed entity tags (e.g.
-   `"transaction"`, `"account"`, `"category"`, `"recurring"`, `"tag"`, `"budget"`). Mirror the baseline
-   fragment's pattern: map each section to the loader it already has and the entity tags that feed it, refetch
-   only the affected ones, and assign the function to `window.onAppDataChanged` as the very last line of
-   the script (after the initial `loadAll()`/equivalent). This is optional — a fragment that never sets it
-   simply has no live update, same as before this phase — but skipping it means the user has to manually
-   reload to see a write reflected.
+   **Optional: live update.** Call `PATTY.onChange(entities => …)` once, as the very last line of the script (after the
+   initial `loadAll()`/equivalent): it runs on every change the person or their assistant makes, and `entities` is an
+   array of changed entity tags (e.g. `"transaction"`, `"account"`, `"category"`, `"recurring"`, `"tag"`, `"budget"`).
+   Map each section to the loader it already has and the entity tags that feed it, and refetch only the affected ones.
+   This is optional — a dashboard that never registers simply has no live update — but skipping it means the user has to
+   manually reload to see a change reflected. (`window.onAppDataChanged = fn`, which dashboards saved before frames set,
+   still works.)
 5. **Record the user's preferences in the dashboard itself** so the next change doesn't re-interrogate them:
    put a design-manifest comment at the top of the HTML. The manifest is **closed-shape only — no freeform
    text fields**, so it structurally cannot carry financial data:
@@ -124,30 +158,33 @@ dashboard data-less; the save endpoint won't catch a violation for you.
 ## Hard rules (never violate these)
 
 1. **Data-less.** No amount, name, date, or other fact from PATTY's data appears literally in the
-   HTML/JS source. Every such value is read from a `fetch('/api/...')` response inside a callback, at
+   HTML/JS source. Every such value is read from a `PATTY.get('/api/...')` answer inside a callback, at
    runtime. Config constants (a row limit, a chart color palette, a static section title) are fine; a
    dollar amount, an account name, or a transaction description baked into the source is not.
 2. **No secrets or tokens** of any kind in the file.
-3. **Same-origin `/api` only, for data.** Every data fetch path is relative (`/api/...`) — never an
-   absolute host — because the dashboard is served from the same PATTY HTTP server it reads from.
-4. **No external references of your own at all.** The shell already loads a pinned Chart.js from a CDN once
-   (`ui/shell.html`) — a fragment just uses the global `Chart` it provides; do not add your own
-   `<script src="...chart.js...">` or any other external host (fonts, icons, analytics, other CDNs). A
-   fragment's only "outside" references are same-origin `/api` data fetches.
+3. **`PATTY.get` only, for data.** Every read path is relative (`/api/...`) and names a `GET` route of the contract;
+   the frame has no `fetch`, `XMLHttpRequest`, `EventSource` or `WebSocket`, and the shell answers only the read
+   routes a dashboard may use. A dashboard **writes nothing**: to change data, the person asks their assistant.
+4. **No external references of your own at all.** The frame already loads Chart.js, Flatpickr, Font Awesome and
+   Plus Jakarta Sans from PATTY — a fragment just uses the global `Chart` it provides; do not add your own
+   `<script src="...chart.js...">` or any other external host (fonts, icons, analytics, other CDNs): the frame's
+   content security policy blocks them. A fragment's only "outside" references are `PATTY.get` reads.
 5. **Never mix currencies in one figure.** Group and render per currency exactly as the `/api`
    summary/aggregate responses already do (a `currencies` array); never sum or display BRL and USD
    together.
 6. **Use the localized labels the API returns** (`typeLabel`, `categoryName`, `periodLabel`,
    `accountName`, …) instead of hardcoding English vocabulary or deriving labels from raw enum values.
-7. **Every fetch-driven section has its own loading, empty, and error state.** A slow or failing endpoint
+7. **Every read-driven section has its own loading, empty, and error state.** A slow or failing endpoint
    degrades that one section — it never blanks or crashes the whole page. Use `aria-live` regions for
    dynamic containers and `role="alert"` on error messages, as the baseline fragment does.
-   A refused write answers `{ error: { code, … } }`: read it with `window.PATTY.refusal(res, { words, fallback })`,
+   A refused read answers `{ ok: false, status, body: { error: { code, … } } }`: read it with
+   `window.PATTY.refusal(res, { words, fallback })`,
    which returns the words your page gives that `error.code` (`words` maps `window.PATTY.errorCode.<name>` to a
    function of the error, built from your own `text.t` / `text.fill`), else the server's `issues` and `hint`, else
-   your `fallback`. Never read `error.message` — the API has none — and never send a field the route does not take.
-8. **Real-time, not cached.** The fragment is re-fetched (no-cache) every time the shell loads it; freshness
-   comes from fetching on every load. Never inline a "data as of <time>" snapshot as if it were live — the
+   your `fallback`. Never read `error.message` — the API has none — and never send a query parameter the route does
+   not take.
+8. **Real-time, not cached.** The fragment is re-read (no-store) every time the shell loads it; freshness
+   comes from reading on every load. Never inline a "data as of <time>" snapshot as if it were live — the
    only "as of" text allowed is a client-side "last updated" label set from `new Date()` at fetch time.
    To flag an old quote, read the flags the API returns — never compare `asOf` dates yourself, since a fiat rate
    or a market price ages by weekday hours: on a position or a holdings block, `priceStale` means the quote is old
@@ -192,7 +229,7 @@ dashboard data-less; the save endpoint won't catch a violation for you.
 11. **Format and translate with `window.PATTY`; keep the script private.** The shell sets the page language from the
     user's PATTY locale and exposes
     `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n,
-    errorCode, refusal, escapeHtml, toast, current }`
+    errorCode, refusal, escapeHtml, toast, current, get, storage, confirm, onChange, navigate, setQuery }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
     language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
@@ -208,25 +245,20 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     `window.PATTY.escapeHtml(text)` (`text.fill` does not escape, so wrap its result in `escapeHtml` before putting
     it into HTML); do not write your own toast container or escaping helper.
 
-    A write that is refused shows why, in the page's language: `const message = await window.PATTY.refusal(res,
-    { words: { [window.PATTY.errorCode.conflict]: () => text.t('conflict') }, fallback: text.t('save_failed') });`
-    then `window.PATTY.toast(message, 'error')`. A code without an entry in `words` shows the server's reasons.
+    A read that is refused shows why, in the page's language: `const message = await window.PATTY.refusal(res,
+    { words: { [window.PATTY.errorCode.unknownAccount]: () => text.t('no_account') }, fallback: text.t('load_failed')
+    });` then `window.PATTY.toast(message, 'error')`. A code without an entry in `words` shows the server's reasons.
 
-    A delete takes two calls: the first answers `428` with `wouldDelete` and a `confirmation`, removing nothing, and
-    only a second call carrying that `confirmation` deletes. `window.PATTY.deleteAfterPreview(url, { method, body },
-    approve)` runs both: it sends the request with `body` as JSON (and the `Content-Type` header), then
-    `approve(wouldDelete)` shows the person what would go (`confirm(...)`) and answers their yes or no. It resolves to
-    the reply that ended it, or `null` on a no. Each route's `wouldDelete` has its own shape: read the route's `428`
-    response in `get_api_contract`. A refused confirmation (expired, or the record changed meanwhile) already reads in
-    the shell's words through `window.PATTY.refusal`.
+    A dashboard has no delete, no save and no other write: `deleteAfterPreview` belongs to the app's own dashboards.
+    If the person wants a button that changes data, say so plainly and offer to do the change in chat.
 
     Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,
     `onchange`, …) on one object named for the page: `window.budgetPage = { toggleRow }`, called as
     `onclick="budgetPage.toggleRow('…')"`. Then a request that outlives its page still reads its own table, and the
-    next dashboard's script cannot replace it. After an `await`, a request that must not write into a page that was
-    reloaded takes `const current = window.PATTY.current();` before the `await` and returns unless `current()` is
-    still true afterwards.
+    next dashboard's script cannot replace it. After an `await`, a request that must not write into the page of a
+    load that was replaced takes `const current = window.PATTY.current();` before the `await` and returns unless
+    `current()` is still true afterwards.
 12. **Charts: a `.chart-box` and `maintainAspectRatio: false`.** Put each `<canvas>` alone inside a
     `.chart-box` (fixed height, `position: relative`) and pass `options: { maintainAspectRatio: false }`. The
     shell already sets `Chart.defaults` (text, grid and legend colors for the dark theme, and the number locale from
@@ -265,12 +297,12 @@ specific environment, not the general-purpose fallback.
 
 ## Self-check before calling save_dashboard
 
-- [ ] Every displayed number/name is set inside a `fetch(...).then(...)` callback — not a literal in the
-      source.
+- [ ] Every displayed number/name is set from a `PATTY.get(...)` answer — not a literal in the source.
 - [ ] No `const|let|var <name> = [...]`/`{...}` holding what looks like real spending, transaction,
       balance, or account data.
-- [ ] Every data fetch path starts with `/api/` (relative, same-origin); no other external reference at all
-      (no own chart-library `<script src>` — the shell already loads one).
+- [ ] Every read is `PATTY.get('/api/…')` of a `GET` route of the contract; no `fetch`, `XMLHttpRequest`,
+      `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`, `parent` or `top`; no other
+      external reference at all (no own chart-library `<script src>` — the frame already loads one).
 - [ ] Every currency-bearing section groups/loops by `currency` — nothing sums two currencies together.
 - [ ] Every section has a loading, empty, and error branch.
 - [ ] Money, numbers and dates are formatted with `window.PATTY.*`, the script runs in an IIFE and exposes only the

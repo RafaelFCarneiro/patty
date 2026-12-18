@@ -7,7 +7,20 @@ import {
   ATTRIBUTE_PATTERN,
   type ScriptTag,
   EXTERNAL_SCRIPT_ISSUE,
+  DashboardSource,
+  type Dashboard,
 } from '../models/dashboard.js';
+import {
+  BRIDGE_PROTOCOL_VERSION,
+  FRAME_API_RULES,
+  FRAME_CURRENCY_FIELDS,
+  FRAME_THEME,
+  frameApiIssue,
+  type FrameApiRule,
+  type FrameInit,
+  type FrameInitFacts,
+} from '../models/dashboard-bridge.js';
+import type { Currency } from '../models/money.js';
 
 export const findHtmlValidationIssues = (html: string): string[] => [
   ...(isNonEmptyContent(html) ? [] : ['content must not be empty']),
@@ -18,6 +31,7 @@ export const findHtmlValidationIssues = (html: string): string[] => [
     : []),
   ...findExternalScriptIssues(html),
   ...findScriptSyntaxIssues(html),
+  ...findFrameApiIssues(html),
 ];
 
 const isNonEmptyContent = (html: string): boolean => html.trim().length > 0;
@@ -52,13 +66,10 @@ const isCheckableInlineScript = (script: ScriptTag): boolean => {
 
 const hasExternalSrc = (script: ScriptTag): boolean => parseAttributes(script.attributes).has('src');
 
+const scriptTagsOf = (html: string): ScriptTag[] => R.map([...html.matchAll(SCRIPT_TAG_PATTERN)], parseScriptTag);
+
 const findExternalScriptIssues = (html: string): string[] =>
-  R.pipe(
-    [...html.matchAll(SCRIPT_TAG_PATTERN)],
-    R.map(parseScriptTag),
-    R.filter(hasExternalSrc),
-    R.map(R.constant(EXTERNAL_SCRIPT_ISSUE)),
-  );
+  R.pipe(scriptTagsOf(html), R.filter(hasExternalSrc), R.map(R.constant(EXTERNAL_SCRIPT_ISSUE)));
 
 const findScriptSyntaxError = (script: ScriptTag): string | null => {
   try {
@@ -70,10 +81,27 @@ const findScriptSyntaxError = (script: ScriptTag): string | null => {
 };
 
 const findScriptSyntaxIssues = (html: string): string[] =>
-  R.pipe(
-    [...html.matchAll(SCRIPT_TAG_PATTERN)],
-    R.map(parseScriptTag),
-    R.filter(isCheckableInlineScript),
-    R.map(findScriptSyntaxError),
-    R.filter(R.isNonNull),
-  );
+  R.pipe(scriptTagsOf(html), R.filter(isCheckableInlineScript), R.map(findScriptSyntaxError), R.filter(R.isNonNull));
+
+const scriptBodiesOf = (html: string): string[] => scriptTagsOf(html).map(({ body }) => body);
+
+const usesFrameApi =
+  (bodies: readonly string[]) =>
+  (rule: FrameApiRule): boolean =>
+    bodies.some((body) => rule.pattern.test(body));
+
+export const findFrameApiIssues = (html: string): string[] =>
+  R.pipe(FRAME_API_RULES, R.filter(usesFrameApi(scriptBodiesOf(html))), R.map(frameApiIssue));
+
+export const isFramed = (dashboard: Dashboard): boolean => dashboard.source === DashboardSource.enum.inline;
+
+const toFrameCurrency = (currency: Currency) => R.pick(currency, FRAME_CURRENCY_FIELDS);
+
+export const buildFrameInit = (facts: FrameInitFacts): FrameInit => ({
+  protocol: BRIDGE_PROTOCOL_VERSION,
+  dashboard: facts.dashboard,
+  locale: facts.locale,
+  baseCurrency: facts.baseCurrency,
+  currencies: facts.currencies.map(toFrameCurrency),
+  theme: FRAME_THEME,
+});
