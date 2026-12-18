@@ -410,15 +410,15 @@
   // confirmation, removing nothing; `approve(wouldDelete)` asks the person, and only on their yes is it sent again
   // with the confirmation. Answers the reply that ended it, or null on a no.
   function deleteAfterPreview(url, request, approve) {
-    function send(extra) {
-      var body = Object.assign({}, request.body, extra);
+    function send(confirmation) {
+      var body = Object.assign({}, request.body, { confirmation: confirmation });
       return fetch(url, { method: request.method, headers: JSON_HEADERS, body: JSON.stringify(body) });
     }
-    return Promise.resolve(send({})).then(function (res) {
+    return Promise.resolve(send(undefined)).then(function (res) {
       if (res.status !== PRECONDITION_REQUIRED) return res;
       return Promise.resolve(res.json()).then(function (preview) {
         return Promise.resolve(approve(preview.wouldDelete)).then(function (approved) {
-          return approved === true ? send({ confirmation: preview.confirmation }) : null;
+          return approved === true ? send(preview.confirmation) : null;
         });
       });
     });

@@ -263,7 +263,7 @@ every guide class against `ui/app.css`):
     a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
     one), and a code the shell names must be one the API sends.
   - `window.PATTY.deleteAfterPreview(url, { method, body }, approve)` runs a delete in its two steps (ADR-040 §8). It
-    sends the request with `body` as JSON (`{}` when none); a reply other than `428` is returned as it is (a refusal,
+    sends the request with `body` as JSON (`{}` when none, and without any `confirmation` it carries); a reply other than `428` is returned as it is (a refusal,
     or `{ deleted: false }` for a record already gone). On `428` it calls `approve(preview.wouldDelete)`, which shows
     what would go in the page's confirmation dialog (`confirm`) and answers yes or no, or a promise of it (only `true`
     sends); on yes it sends the request

@@ -69,6 +69,13 @@ describe('deleteAfterPreview', () => {
     expect(sent).toHaveLength(requests);
   });
 
+  it('previews first even when the body already carries a confirmation, so only a yes deletes', async () => {
+    const { shell, sent } = await shellWith([preview]);
+    const request = { method: 'DELETE', body: { confirmation: 'value-0' } };
+    expect(await shell.deleteAfterPreview(URL, request, () => false)).toBeNull();
+    expect(sent.map(({ body }) => body)).toEqual([{}]);
+  });
+
   it('hands back a reply that is not a preview without asking', async () => {
     const { shell, sent } = await shellWith([replyOf(200, { deleted: false })]);
     let asked = false;
