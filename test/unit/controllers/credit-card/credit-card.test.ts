@@ -251,6 +251,22 @@ describe('deleteCreditCard — functional core, two-entity batch (ADR-021 phase 
     });
   });
 
+  it('previews the card as read with its version, not the earlier list', async () => {
+    const deps = makeDeps({
+      creditCards: {
+        findByName: async () => card(),
+        list: async () => [card()],
+        findRawById: async () => ({ ...card(), name: 'Nubank Gold', version: 8 }) as CreditCardEntity,
+      } as unknown as Deps['creditCards'],
+      bills: { findAllByCard: async () => [] } as unknown as Deps['bills'],
+      transactions: { findAllCorrelatedToCard: async () => [] } as unknown as Deps['transactions'],
+    });
+
+    const { response } = (await deleteCreditCard(deps, { card: 'Nubank' }))._unsafeUnwrap();
+
+    expect(response).toMatchObject({ wouldDelete: { card: 'Nubank Gold', account: 'Card: Nubank Gold' } });
+  });
+
   const CARD_CHECK = { op: PersistOp.enum.check, entity: CREDIT_CARD_ENTITY_TAG, id: 'card-existing', version: 7 };
 
   const confirmedDeps = (overrides: Partial<Deps> = {}): Deps =>

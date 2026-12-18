@@ -72,8 +72,8 @@ export const deleteCreditCard = (
       entity: CREDIT_CARD_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: {
-        card: card.name,
-        account: internalAccountNameFor(card.name),
+        card: rawCard.name,
+        account: internalAccountNameFor(rawCard.name),
         transactions: transactions.length,
         bills: bills.length,
       },
