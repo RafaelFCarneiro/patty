@@ -1,6 +1,3 @@
-// What the shell (ui/app.js) and a dashboard's frame (ui/patty.js) share: the window.PATTY members that need no
-// page (escaping, translation, formatting, refusal words) and the message contract of the bridge between them
-// (ui/bridge.js). Loaded before both, so a dashboard reads the same in either place.
 (function () {
   'use strict';
 
@@ -28,7 +25,6 @@
     'fractionalSecondDigits',
   ];
 
-  // The codes an API refusal carries in `error.code`; a page keys its words by these names.
   var ERROR_CODE = Object.freeze({
     conflict: 'conflict',
     duplicateName: 'duplicate_name',
@@ -52,7 +48,6 @@
     recordChanged: 'record_changed',
   });
 
-  // A refused delete confirmation, in the shell's words: the same for every page, so a page needs none of its own.
   var CONFIRMATION_REFUSALS = {
     en: {
       confirmation_invalid: 'This confirmation is no longer valid. Nothing was deleted: try again.',
@@ -90,7 +85,6 @@
     });
   }
 
-  // The language a page's table is read in: the shell's own, when the table family knows it.
   function languageOf(locale) {
     return hasOwn(HTML_LANG_BY_LOCALE, locale) ? locale : DEFAULT_LANGUAGE;
   }
@@ -167,8 +161,6 @@
     return typeof code === 'string' && Object.hasOwn(table, code) ? table[code] : undefined;
   }
 
-  // The words of a refused request: the page's own words for the error's code, else the reasons the server gives (its
-  // issues, then its hint), else the page's generic words. `words` maps a code to a function of the error body.
   function describeRefusal(res, options, language) {
     return Promise.resolve(res.json())
       .catch(function () {
@@ -212,15 +204,11 @@
     if (font) defaults.font.family = font;
   }
 
-  // The page's language tag, for the document and for the numbers Chart.js writes on axes and tooltips.
   function syncLanguage(tag) {
     document.documentElement.lang = tag;
     if (window.Chart && window.Chart.defaults) window.Chart.defaults.locale = tag;
   }
 
-  // The members of window.PATTY that need no page, everywhere the same. Every one reads the current locale and base
-  // currency when called, so a reference a dashboard holds stays correct after a setting changes. `source` supplies
-  // them: { locale(): 'en' | 'pt' | 'es', baseCurrency(): code }.
   function createApi(source) {
     var htmlLang = function () {
       return htmlLangOf(source.locale());
@@ -256,9 +244,6 @@
     };
   }
 
-  // The bridge's message contract (docs/ui.md § Sandboxed dashboards). Every message is { patty: VERSION, … } and both ends
-  // validate what they receive against these tables: a field is a predicate, and an unknown type or a field that
-  // fails is dropped, never repaired.
   var PROTOCOL_VERSION = 1;
   var MAX_TEXT_LENGTH = 1000;
   var MAX_KEY_LENGTH = 200;
@@ -304,7 +289,6 @@
       typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
     );
   };
-  // A query is a flat object of scalars; an array repeats its key (`?id=a&id=b`).
   var isQuery = function (value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
     var keys = Object.keys(value);
@@ -348,7 +332,6 @@
     [MESSAGE_TYPE.settings]: { baseCurrency: isShortText },
   };
 
-  // The message's type when `data` is a well-formed message of `table`, else null.
   function typeOfMessage(table, data) {
     if (data === null || typeof data !== 'object' || data.patty !== PROTOCOL_VERSION) return null;
     if (typeof data.type !== 'string' || !hasOwn(table, data.type)) return null;

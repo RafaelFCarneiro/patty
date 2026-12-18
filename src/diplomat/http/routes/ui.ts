@@ -41,7 +41,6 @@ const SSE_SESSION_RECHECK_MS = 30_000;
 
 // Where ui/shell.html reserves room for controls that only exist when sessions do (ADR-033).
 const AUTH_CONTROLS_MARKER = '<!--patty:auth-controls-->';
-// Where ui/shell.html reserves room for the vendor files' tags, which the frame page loads from the same list.
 const VENDOR_HEAD_MARKER = '<!--patty:vendor-head-->';
 const TOKENS_CONTROL =
   `<a href="${TOKENS_PATH}" class="sidebar-more-btn sidebar-tokens" aria-label="Access tokens" title="Access tokens">` +

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { Locale } from './locale.js';
 import { CurrencyCode, CurrencySchema, type Currency } from './money.js';
 
-/** The version of the message contract between the shell and a dashboard's frame (`ui/patty-core.js` repeats it). */
 export const BRIDGE_PROTOCOL_VERSION = 1;
 
 export const FRAME_STORAGE_CAP_BYTES = 64 * 1024;
@@ -14,13 +13,8 @@ export type ReadRoute = { method: typeof READ_ROUTE_METHOD; path: string };
 
 const readOf = (path: string): ReadRoute => ({ method: READ_ROUTE_METHOD, path });
 
-/** The sentence every surface uses to tell an agent how a dashboard gets its data. */
 export const READ_WITH_PATTY_GET = 'read data with PATTY.get';
 
-/**
- * The GET routes a dashboard in a frame may read through the bridge: the data routes, as the OpenAPI document spells
- * them. A new GET route is in neither this list nor `EXCLUDED_READS` until someone classifies it; a test fails on it.
- */
 export const READ_ALLOWLIST: readonly ReadRoute[] = [
   '/api/status',
   '/api/accounts',
@@ -91,7 +85,6 @@ export const FRAME_SANDBOX_TOKENS = 'allow-scripts';
 
 export const FRAME_CURRENCY_FIELDS = ['code', 'symbol', 'decimals'] as const;
 
-/** What the frame page tells a dashboard's code before its first line runs: settings only, never a record. */
 export const FrameInitSchema = z.strictObject({
   protocol: z.literal(BRIDGE_PROTOCOL_VERSION),
   dashboard: z.string(),

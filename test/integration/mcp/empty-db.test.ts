@@ -33,8 +33,7 @@ import { Locale, LocaleSource, USER_SETTINGS_ENTITY_TAG } from '../../../src/mod
 import { conflict } from '../../../src/models/error.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { listCategories } from '../../../src/controllers/categories.js';
-import { readPreferences } from '../../../src/controllers/resolve.js';
-import { setLocale } from '../../../src/controllers/settings.js';
+import { getPreferences, setLocale } from '../../../src/controllers/settings.js';
 import type { Deps } from '../../../src/controllers/deps.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
@@ -105,7 +104,7 @@ describe('empty DB (ADR-008)', () => {
   });
 
   it('get_preferences returns default locale on fresh DB, base currency derived from it', async () => {
-    const prefs = await readPreferences(deps);
+    const prefs = await getPreferences(deps);
     expect(prefs).toEqual({
       locale: Locale.enum.en,
       localeSource: LocaleSource.enum.default,
@@ -121,7 +120,7 @@ describe('empty DB (ADR-008)', () => {
       flow,
     );
     expect(result._unsafeUnwrap()).toEqual({ locale: Locale.enum.pt, localeSource: LocaleSource.enum.inferred });
-    const prefs = await readPreferences(deps);
+    const prefs = await getPreferences(deps);
     expect(prefs).toEqual({
       locale: Locale.enum.pt,
       localeSource: LocaleSource.enum.inferred,

@@ -7,7 +7,6 @@ import { frameHeaders, isSafeOrigin, renderFramePage } from '../frame-page.js';
 import { HTML_CONTENT_TYPE } from '../ui-files.js';
 import { pathParam, replyError } from '../respond.js';
 
-/** An agent-saved dashboard as a full page for its sandboxed frame; not in the `/api` document, main port only. */
 export const registerFrameRoute = (app: FastifyInstance, tenancy: Tenancy): void => {
   app.get(UI_FRAME_PATH, async (req, reply) => {
     if (!req.principal) return replyError(reply, authErrors.unauthenticated);

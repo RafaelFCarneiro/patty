@@ -36,7 +36,6 @@ export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
 /** The setup page's one script: it moves the code from the fragment into the form. */
 export const UI_SETUP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/setup.js`;
-/** The scripts and the page a dashboard's sandboxed frame loads, and the shell's own bridge to it. */
 export const UI_MONEY_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/money.js`;
 export const UI_CORE_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty-core.js`;
 export const UI_FRAME_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty.js`;
@@ -51,7 +50,7 @@ export const SEE_OTHER = 303;
 const GET_METHODS = ['GET', 'HEAD'] as const;
 
 /**
- * What a frame loads: its stylesheet, three scripts and the vendor files. A frame has an opaque origin, so these
+ * What a frame loads: its stylesheet, its scripts and the vendor files. A frame has an opaque origin, so these
  * requests carry no cookie and, for a font, an `Origin: null` header: they are public files with nothing in them
  * that is the person's.
  */
@@ -86,6 +85,5 @@ export const PUBLIC_ROUTES: Readonly<Record<string, readonly string[]>> = {
 export const isPublicRoute = (routePattern: string | undefined, method: string): boolean =>
   routePattern !== undefined && (PUBLIC_ROUTES[routePattern]?.includes(method.toUpperCase()) ?? false);
 
-/** The routes a frame fetches in CORS mode (its fonts): the request says `Origin: null`. */
 export const isFrameFontRoute = (routePattern: string | undefined): boolean =>
   routePattern !== undefined && VENDOR_FONT_ROUTE_PATTERNS.includes(routePattern);

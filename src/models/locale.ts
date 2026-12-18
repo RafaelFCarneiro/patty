@@ -44,7 +44,7 @@ export type SetBaseCurrencyInput = {
 };
 
 /** `setLocale`'s own response shape — only the fields it actually changes, so it never has to
- *  fabricate a `baseCurrency` it didn't touch (`readPreferences` returns the full `Preferences`). */
+ *  fabricate a `baseCurrency` it didn't touch (`getPreferences` returns the full `Preferences`). */
 export type LocalePreferences = Pick<Preferences, 'locale' | 'localeSource'>;
 
 /** `setBaseCurrency`'s own response shape, mirroring `LocalePreferences`. */

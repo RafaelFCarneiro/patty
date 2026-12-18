@@ -1,6 +1,3 @@
-// The shell's end of the bridge to a dashboard's sandboxed frame. The frame has an
-// opaque origin: no cookie, no /api, no storage. Everything it gets from PATTY comes through here, over one
-// MessageChannel port that this file hands to the frame it created, never to a window it merely heard from.
 (function () {
   'use strict';
 
@@ -22,7 +19,6 @@
     unavailable: 'unavailable',
   });
 
-  // The "needs updating" banner above an agent-saved dashboard's frame (shell words; the replacement is a call).
   var FRAME_TEXT = {
     en: {
       frame_title: 'This dashboard needs updating',
@@ -72,7 +68,6 @@
     return new RegExp('^' + segments.join('/') + '$');
   }
 
-  // The reads of the allowlist document (GET /ui/assets/bridge-allowlist.json) as a test of one path.
   function createReadMatcher(reads) {
     var patterns = reads
       .filter(function (route) {
@@ -89,7 +84,6 @@
     };
   }
 
-  // A flat object of scalars (an array repeats its key) as a query string, without the `?`.
   function queryString(query) {
     var params = new URLSearchParams();
     Object.keys(query || {}).forEach(function (key) {
@@ -100,8 +94,6 @@
     return params.toString();
   }
 
-  // The names of the allowlist document's `unsupportedApis` that the scripts of a saved fragment use. A hint for
-  // the "needs updating" banner: the sandbox and the frame's CSP are what stop the calls, whatever hides them.
   function findUnsupportedApis(html, rules) {
     var bodies = Array.from(String(html).matchAll(SCRIPT_PATTERN)).map(function (match) {
       return match[1];
@@ -157,7 +149,6 @@
     };
   }
 
-  // The bridge of one frame load.
   function createFrameHost(options) {
     var port = null;
     var loads = 0;
@@ -198,7 +189,6 @@
       return options.read(message.path, message.query);
     }
 
-    // Each frame message to what the shell does with it; the answer of a request is replied by its id.
     function replyWith(message, run) {
       reply(message.id, Promise.resolve().then(run));
     }
@@ -219,7 +209,6 @@
       reply(message.id, answer);
     }
 
-    // Data goes only to the page the shell asked for.
     function afterFirstLoad(handle) {
       return function (message) {
         if (loads === 0) waiting.push(() => handle(message));
@@ -276,7 +265,6 @@
       ]);
     }
 
-    // A second load means the frame navigated away from the page the shell asked for.
     function onLoad() {
       loads += 1;
       if (loads === 1) {
@@ -322,8 +310,6 @@
     banner.hidden = false;
   }
 
-  // Shows an agent-saved dashboard in its frame inside `options.container`, with the "needs updating" banner above
-  // it, and answers the bridge host, which the caller closes.
   function mountFrame(options) {
     var doc = options.document;
     var name = options.dashboard.name;

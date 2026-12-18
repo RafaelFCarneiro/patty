@@ -6,10 +6,6 @@ import {
 } from '../../models/dashboard-bridge.js';
 import { UI_FRAME_PREFIX } from './auth-paths.js';
 
-/**
- * What the shell reads at `GET /ui/assets/bridge-allowlist.json`: the read allowlist and the names a frame cannot
- * use, rendered from `models/dashboard-bridge.ts` so the shell holds no copy of either.
- */
 export const bridgeConfig = () => ({
   sandbox: FRAME_SANDBOX_TOKENS,
   framePathPrefix: UI_FRAME_PREFIX,
