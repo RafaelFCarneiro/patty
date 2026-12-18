@@ -18877,7 +18877,7 @@
                   "html": {
                     "type": "string",
                     "maxLength": 500000,
-                    "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must fetch data from /api on load — never embeds financial data"
+                    "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must read data with PATTY.get on load — never embeds financial data"
                   }
                 },
                 "required": [
@@ -18905,7 +18905,7 @@
                     "html": {
                       "type": "string",
                       "maxLength": 500000,
-                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must fetch data from /api on load — never embeds financial data"
+                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must read data with PATTY.get on load — never embeds financial data"
                     },
                     "updatedAt": {
                       "type": "string",
@@ -19062,7 +19062,7 @@
                     "html": {
                       "type": "string",
                       "maxLength": 500000,
-                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must fetch data from /api on load — never embeds financial data"
+                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must read data with PATTY.get on load — never embeds financial data"
                     },
                     "updatedAt": {
                       "type": "string",
@@ -19571,7 +19571,7 @@
                     "html": {
                       "type": "string",
                       "maxLength": 500000,
-                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must fetch data from /api on load — never embeds financial data"
+                      "description": "a content fragment: <section>s, one inline <script> and, only if needed, one short <style> for layout specific to this dashboard; no <!doctype>/<html>/<head>/<body> — the app shell provides them, plus shared classes and window.PATTY. Must read data with PATTY.get on load — never embeds financial data"
                     },
                     "updatedAt": {
                       "type": "string",

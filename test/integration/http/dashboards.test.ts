@@ -65,6 +65,20 @@ describe('POST /api/dashboards', () => {
     expect(stored.statusCode).toBe(404);
   });
 
+  it('rejects a script that uses a name the sandboxed frame blocks (422) and does not save it', async () => {
+    const html = '<section><script>new WebSocket("ws://x")</script></section>';
+    const res = await inject({
+      method: 'POST',
+      url: '/api/dashboards',
+      payload: { name: 'unrenderable-blocked-api', html },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.issues.some((issue: string) => issue.includes('WebSocket is blocked'))).toBe(true);
+
+    const stored = await inject({ method: 'GET', url: '/api/dashboards/unrenderable-blocked-api' });
+    expect(stored.statusCode).toBe(404);
+  });
+
   it('rejects html with a broken inline <script> (422) and does not save it', async () => {
     const html = '<section><script>function( { broken</script></section>';
     const res = await inject({

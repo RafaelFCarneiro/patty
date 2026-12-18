@@ -90,6 +90,8 @@ const bootShell = async (
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(read('money.js'), sandbox);
+  vm.runInContext(read('patty-core.js'), sandbox);
+  vm.runInContext(read('bridge.js'), sandbox);
   vm.runInContext(read('app.js'), sandbox);
   onReady?.();
   await new Promise((resolve) => setTimeout(resolve, 20));
