@@ -52,23 +52,21 @@ Real, version-controlled files at the package root, sibling to `src/`/`drizzle/`
 import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works under `tsx src/...` (dev) and
 `node dist/...` (published) regardless of `cwd`.
 
-- **`ui/shell.html`** — shared `<head>` (links `ui/app.css`; loads Chart.js, Flatpickr, and Font Awesome from
-  a CDN, each version-pinned with an SRI `integrity` hash (#165); Google Fonts' CSS2 API is the one
-  intentional exception — its response varies by requesting User-Agent, so there's no single fixed body that
-  an SRI hash could pin, documented inline at that `<link>`), the left nav menu (`#dashboard-menu`), and the
-  `#content` container fragments render into. Fragments load none of these themselves — Chart.js and
-  Flatpickr are called as shell-provided globals (`ui/dashboards/*.html`'s date inputs call `flatpickr(...)`
-  directly) — so the shell's `<head>` is the *only* place external hosts are referenced; a fragment carrying
-  its own `<script src>`/`<link>` is rejected by `save_dashboard` (see Management flows below).
-  `test/integration/http/dashboard-template.test.ts` pins the allowed host+version list for both the shell and
-  every fragment.
+- **`ui/shell.html`** — shared `<head>` (links `ui/app.css`; the vendor tags are the `<!--patty:vendor-head-->` marker,
+  which `registerUiRoutes` replaces with `renderVendorHead` — Chart.js, Flatpickr (dark theme, pt and es locales),
+  Font Awesome and Plus Jakarta Sans from `/ui/assets/vendor/`, no CDN and no third-party host), the left nav menu
+  (`#dashboard-menu`), and the `#content` container dashboards render into. A bundled (`file`) fragment loads none of
+  these itself — Chart.js and Flatpickr are shell-provided globals — and a fragment carrying its own
+  `<script src>`/`<link>` is rejected by `save_dashboard` (see Management flows below).
+  `test/integration/http/dashboard-template.test.ts` lists the served vendor files instead of CDN hosts: no page
+  carries an external URL.
 - **`ui/app.css`** — shell/layout styling for the sidebar-nav shell (menu, toolbar chrome, Flatpickr theme
   overrides), reworked from the original per-dashboard `<style>` blocks rather than a verbatim lift of them.
   Also owns the shared dashboard-fragment component classes — see below.
 - **`ui/app.js`** — the shell client: renders the menu from `GET /api/dashboards` (see the `source`
   discriminator section above for how defaults vs. customs are placed), resolves the active dashboard name
-  from `location.pathname`, fetches its fragment (`GET /api/dashboards/:name`), and injects it into
-  `#content`. Handles menu clicks (`history.pushState`, no reload) and direct/refresh navigation to
+  from `location.pathname`, fetches its fragment (`GET /api/dashboards/:name`), and injects a bundled one into
+  `#content`; an agent-saved (`inline`) one renders in a sandboxed frame instead (see the next section). Handles menu clicks (`history.pushState`, no reload) and direct/refresh navigation to
   `/ui/:name`. A fragment's `<script>` is inert once inserted via `innerHTML`, so `app.js` replaces it with a
   freshly created `<script>` element (standard SPA workaround) to execute it; the fragment's script runs its
   init **synchronously** at that point rather than waiting for `DOMContentLoaded` (which fires once, for the
@@ -286,18 +284,59 @@ every guide class against `ui/app.css`):
   format their numbers the way the rest of the page does. A chart sits in a `.chart-box` with
   `maintainAspectRatio: false`.
 
+## Sandboxed dashboards (ADR-041, Feature Design 029)
+
+An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mounts it with `PattyBridge.mountFrame`
+(`ui/bridge.js`) in `<iframe sandbox="allow-scripts">`, without `allow-same-origin`, so the frame has an opaque origin
+and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
+
+- **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
+  the login redirect), main port only, inline dashboards only (a `file` one is 404). It is PATTY's fixed head (vendor
+  tags, `app.css`, `money.js`, `patty-core.js`, a `patty-init` JSON block of settings only — locale, base currency,
+  currency codes, symbols and decimals, never a record — then `patty.js`) plus the fragment as saved. Its CSP is
+  `sandbox allow-scripts` with `connect-src 'none'`, `form-action 'none'`, scripts, styles and fonts from
+  `/ui/assets/` only, images `data:`/`blob:`, and `frame-ancestors 'self'`; `no-store`, `nosniff` and
+  `no-referrer` too. The shell's query string is passed through to the frame URL.
+- **The handshake.** The frame posts `ready` to its parent; the shell accepts it only from the iframe it created
+  (`event.source`), with origin `'null'`, before the iframe's first `load` event, and once, then answers with a
+  transferred `MessageChannel` port. Everything else goes over that port, with request ids, and each message is
+  checked against a table in `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts`
+  pins the protocol version). A second `load` means the frame navigated away: the shell closes the host, removes the
+  frame and the banner says so.
+- **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves
+  `{ ok, status, body }`; `storage.get/set/remove`, `confirm`, `onChange`, `navigate`, `setQuery`, `toast`, plus the
+  formatters, `i18n`, `refusal` and `escapeHtml` that fragments already use. A dashboard reads only: there is no send.
+- **The read allowlist** is `READ_ALLOWLIST` in `models/dashboard-bridge.ts` (GET routes in OpenAPI `{param}` form),
+  rendered as `bridge-allowlist.json`. `test/integration/http/bridge-allowlist.test.ts` classifies every GET route of
+  the OpenAPI document as allowed or excluded by name, so a new read route fails until someone decides. The shell
+  checks a path is canonical, then matches it; anything else is answered `not_allowed`.
+- **Storage** lives in the shell's `sessionStorage` under `patty.<encoded name>:<key>`, at most 64 KB per dashboard
+  (`quota_exceeded` beyond it), and the sign-out wipe of every `patty.` key clears it.
+- **The banner.** Above the frame, a "needs updating" banner (shell i18n, en/pt/es) lists a blocked API a script seems to
+  use (`FRAME_API_RULES`, the same rules `save_dashboard` refuses; a hint, the sandbox is the guard), a CSP violation
+  the frame reports, or that the frame left its page.
+- **`test/fixtures/sandbox-canary-dashboard.html`** is a dashboard that attempts every escape; its header comment
+  holds the live check. `test/unit/ui/dashboard-guide-reads.test.ts` holds the guide's `PATTY.get` examples to the
+  allowlist and to the route schemas.
+
 ## Routes
 
 - **`GET /ui` and `GET /ui/:name`** (`registerUiRoutes`, `diplomat/http/routes/ui.ts`) both serve the **same
   shell file**, always `200`, `cache-control: no-cache`. There is **no server-side existence check** on
   `:name` — the shell resolves it client-side and shows a not-found state inside `#content` if the fragment
   fetch 404s; `overview` is the default for bare `/ui`.
-- **`GET /ui/assets/app.css` / `app.js` / `money.js` / `setup.js`** — four fixed routes
-  reading four fixed files (not a general static server), also `no-cache`.
+- **`GET /ui/assets/app.css` / `app.js` / `money.js` / `patty-core.js` / `patty.js` / `bridge.js` / `setup.js`** —
+  fixed routes reading fixed files (not a general static server), also `no-cache`; `bridge-allowlist.json` is the
+  read allowlist and settings the shell fetches (`diplomat/http/bridge-config.ts`).
+- **`GET /ui/assets/vendor/…`** — the vendored packages at fixed paths (`models/vendor-assets.ts`): `chart.js/`,
+  `flatpickr/` (with `themes/dark.css` and `l10n/{pt,es}.js`), `fontawesome/css/all.min.css` plus `webfonts/:file`,
+  `plus-jakarta-sans/{300,400,500,600,700}.css` plus `files/:file`. Served from `node_modules` with the right content
+  type, `no-cache` and `access-control-allow-origin: *`.
+- **`GET /ui/frame/:name`** — the page of an inline dashboard (next section).
 - **`GET /ui/events`** — the SSE live-update stream (see below).
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css` and `setup.js` are public; `POST /ui/logout` is an
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js` and the files a dashboard frame loads (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no cookie; `POST /ui/logout` is an
   authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
   `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
@@ -362,12 +401,12 @@ state, so a slow or failing endpoint degrades one card, not the page.
 **Every fragment embeds zero financial data or secrets** — the ADR-013 non-negotiable, held equally across all
 ten. `test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
 names: each fragment must contain a `fetch()` call, match no inline-data-blob pattern, carry no full document
-root, reference no external host outside the pinned CDN allowlist, fetch only `/api` paths that exist in the
+root, reference no external host, fetch only `/api` paths that exist in the
 live OpenAPI document, and — checked independently of that OpenAPI-membership check, so a fetch target that
 isn't a documented `/api` path fails loudly instead of silently passing through unchecked — target only a
 same-origin `/api/*` path when expressed as a literal or template literal (no `/mcp`, no other origin; a
 `fetch(someVariable)` call is opaque to this static check either way and stays uncovered); a companion test
-asserts `GET /ui` (the shell itself) references no external host outside that same allowlist.
+asserts `GET /ui` (the shell itself) references no external host and loads exactly the served vendor files.
 
 `ui/guides/dashboard-building.md` is the guardrail checklist an MCP client follows to build or adapt a
 dashboard, from any client: `get_dashboard_guide` returns it and `get_api_contract` the routes (the index, then each
