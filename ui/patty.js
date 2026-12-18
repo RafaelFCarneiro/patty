@@ -1,7 +1,3 @@
-// window.PATTY inside the sandboxed frame of an agent-saved dashboard. The frame has
-// no network, cookie, storage or shell: reads, storage, dialogs and navigation are requests to the shell over the one
-// MessageChannel port it hands this page after `ready` (see ui/bridge.js). A request made before the port arrives
-// waits for it. Formatting and translation need no request: the settings they read are in the page's init block.
 (function () {
   'use strict';
 
@@ -90,7 +86,6 @@
     },
   });
   var refusalOfResponse = api.refusal;
-  // A frame has no Response: a refused read is the `{ ok, status, body }` that `get` answered.
   api.refusal = function (result, options) {
     return refusalOfResponse(
       {

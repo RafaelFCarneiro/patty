@@ -4,7 +4,6 @@ import type { AppError } from '../common/errors.js';
 import { okOr } from '../common/result.js';
 import { buildSynonyms, resolveAndSort } from '../logic/category.js';
 import { normalizeMerchant } from '../logic/merchant.js';
-import { resolveBaseCurrency } from '../logic/locale.js';
 import { decimalsLookup } from '../logic/money.js';
 import { resolveByName, resolveByNames } from '../logic/resolve.js';
 import { resolveTagIds, resolveTagNames, tagSetPersistable } from '../logic/tag.js';
@@ -13,7 +12,6 @@ import type { Asset } from '../models/investment/asset.js';
 import type { Category, SubCategory } from '../models/category.js';
 import type { CreditCard } from '../models/credit-card.js';
 import { ambiguous, notFound } from '../models/error.js';
-import { Locale, LocaleSource, type Preferences } from '../models/locale.js';
 import type { CurrencyCode } from '../models/money.js';
 import type { CategorySelection, MerchantMatch, TransactionView } from '../models/transaction.js';
 import type { Deps } from './deps.js';
@@ -97,15 +95,5 @@ export const resolveTagLinks = async (
   return {
     persistable: tagSetPersistable(transactionId, resolveTagIds(tagNames, allTags)),
     tags: resolveTagNames(tagNames, allTags),
-  };
-};
-
-export const readPreferences = async (deps: Deps): Promise<Preferences> => {
-  const row = await deps.settings.getLocale();
-  const locale = row?.locale ?? Locale.enum.en;
-  return {
-    locale,
-    localeSource: row?.localeSource ?? LocaleSource.enum.default,
-    baseCurrency: resolveBaseCurrency(row?.baseCurrency, locale),
   };
 };

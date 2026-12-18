@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  BRIDGE_PROTOCOL_VERSION,
   EXCLUDED_READS,
   FRAME_API_RULES,
   FrameInitSchema,
@@ -109,5 +112,12 @@ describe('FrameInitSchema', () => {
     expect(FrameInitSchema.safeParse({ ...init, locale: 'fr' }).success).toBe(false);
     const { theme: _theme, ...withoutTheme } = init;
     expect(FrameInitSchema.safeParse(withoutTheme).success).toBe(false);
+  });
+});
+
+describe('BRIDGE_PROTOCOL_VERSION', () => {
+  it('is the version ui/patty-core.js declares', () => {
+    const core = readFileSync(fileURLToPath(new URL('../../../ui/patty-core.js', import.meta.url)), 'utf8');
+    expect(Number(/var PROTOCOL_VERSION = (\d+);/.exec(core)?.[1])).toBe(BRIDGE_PROTOCOL_VERSION);
   });
 });

@@ -16,7 +16,6 @@ const ASSETS_PATH = `${UI_ROOT_PATH}/assets/`;
 // `<` is escaped so no dashboard-controlled setting can close the script element it is written in.
 const jsonForScriptElement = (init: FrameInit): string => JSON.stringify(init).replaceAll('<', '\\u003c');
 
-/** The full page of an agent-saved dashboard: PATTY's fixed head, then the fragment as it was saved. */
 export const renderFramePage = (frame: DashboardFrame): string =>
   `<!doctype html>
 <html>

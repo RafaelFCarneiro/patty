@@ -77,7 +77,7 @@
 
   var DEFAULT_DASHBOARD_NAME = 'overview';
   var BRIDGE_CONFIG_PATH = '/ui/assets/bridge-allowlist.json';
-  var FRAMED_SOURCE = 'inline'; // an agent-saved dashboard runs in a sandboxed frame, never in the shell
+  var FRAMED_SOURCE = 'inline';
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
@@ -175,7 +175,6 @@
   var loadTicket = 0;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
-  // The bridge to the frame on screen (null when the dashboard is not framed), and the allowlist it reads from.
   var activeFrameHost = null;
   var bridgeConfigRequest = null;
 
@@ -405,7 +404,6 @@
     activeFrameHost = null;
   }
 
-  // What a frame asks the shell to read, as the shell's own session sends it; only paths of the allowlist reach it.
   function readForFrame(path, query) {
     var search = PattyBridge.queryString(query);
     return fetch(search ? path + '?' + search : path, { headers: JSON_ACCEPT }).then(function (res) {
@@ -431,7 +429,6 @@
     window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
   }
 
-  // An agent-saved dashboard: its own page, in a sandboxed frame of an opaque origin.
   function renderFrame(container, dashboard, ticket) {
     window.onAppDataChanged = null;
     return loadBridgeConfig().then(function (config) {

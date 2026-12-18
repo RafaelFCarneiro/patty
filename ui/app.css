@@ -1045,7 +1045,6 @@ main#content.hosts-frame {
   color: var(--text-muted);
 }
 
-/* The page inside that frame has no sidebar to make room for. */
 body.in-frame main#content {
   margin-left: 0;
   width: 100%;

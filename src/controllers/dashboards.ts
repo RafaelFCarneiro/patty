@@ -2,6 +2,7 @@ import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import type { AppError } from '../common/errors.js';
 import { guard, okOr } from '../common/result.js';
 import { buildFrameInit, findHtmlValidationIssues, isFramed } from '../logic/dashboard.js';
+import { preferencesOf } from '../logic/locale.js';
 import * as persistence from '../logic/persistence.js';
 import {
   DASHBOARD_ENTITY_TAG,
@@ -17,7 +18,6 @@ import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { DeleteTarget } from '../models/deletion.js';
 import { previewOrDelete } from './deletion.js';
-import { readPreferences } from './resolve.js';
 import type { Deps } from './deps.js';
 
 export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsync<FlowOutcome<Dashboard>, AppError> =>
@@ -114,20 +114,19 @@ export const getDashboard = (deps: Deps, name: string): ResultAsync<Dashboard, A
     return ok(yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name)));
   });
 
-/** What a frame page needs for an agent-saved dashboard; a bundled one is not served framed, so it is unknown here. */
 export const getFrame = (deps: Deps, name: string): ResultAsync<DashboardFrame, AppError> =>
   safeTry(async function* () {
     const dashboard = yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name));
     yield* guard(isFramed(dashboard), dashboardErrors.notFound(name));
-    const [locale, preferences, currencies] = await Promise.all([
+    const [locale, settingsRow, currencies] = await Promise.all([
       deps.locale(),
-      readPreferences(deps),
+      deps.settings.getLocale(),
       deps.currencies.list(),
     ]);
     const init = buildFrameInit({
       dashboard: name,
       locale,
-      baseCurrency: preferences.baseCurrency,
+      baseCurrency: preferencesOf(settingsRow).baseCurrency,
       currencies,
     });
     return ok({ html: dashboard.html, init });

@@ -90,11 +90,9 @@ const usesFrameApi =
   (rule: FrameApiRule): boolean =>
     bodies.some((body) => rule.pattern.test(body));
 
-/** A hint, not the guard: the frame's sandbox and CSP stop these calls whatever the code hides them behind. */
 export const findFrameApiIssues = (html: string): string[] =>
   R.pipe(FRAME_API_RULES, R.filter(usesFrameApi(scriptBodiesOf(html))), R.map(frameApiIssue));
 
-/** A bundled dashboard is PATTY's own code; only an agent-saved one is framed. */
 export const isFramed = (dashboard: Dashboard): boolean => dashboard.source === DashboardSource.enum.inline;
 
 const toFrameCurrency = (currency: Currency) => R.pick(currency, FRAME_CURRENCY_FIELDS);
