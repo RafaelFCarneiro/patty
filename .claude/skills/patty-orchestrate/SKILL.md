@@ -45,6 +45,10 @@ Two phases: the verifiers clear the branch on Sonnet first, then you review it o
    changes, then the parity list), and any proposed issues.
 
 Your deep review always includes:
+- **Comment rule and `resolve.ts`**, checked by you even when the verifiers passed: any new comment that a name, a
+  declarative structure or a test could carry is blocking; any function added to `controllers/resolve.ts` (issue
+  #345), or a controller helper mixing a read with a rule outside a flow, is blocking (rule to `logic/`, read stays in
+  each flow).
 - **Claims checked:** every bug the subagent says it fixed, confirmed against src/ and its test confirmed to fail
   on main (add a worktree of origin/main, copy the new test into it, run it there, and remove the worktree).
   Anything it calls clean: spot-check two cases yourself.

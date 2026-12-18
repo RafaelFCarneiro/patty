@@ -25,11 +25,11 @@ Check:
    `satisfies Record<…>` table. No redundant parameters (a value passed alongside the object that already holds it).
 5. **Comments.** A comment stays only when a name, a declarative structure or a test cannot carry the reason. For each
    comment in the diff, say keep (and why) or remove (what already says it). No ADR or design numbers or history in
-   code comments.
+   code comments. A new comment marked remove is a blocking finding, not should change.
 6. **Exported-name guard.** A new `ALLOWED_TERMS` entry in `test/unit/architecture/exported-names.test.ts` needs a
    reason that names a domain term, not the module's context. A name the guard misses (a private helper, or a word
    not in the file or folder name) is still checked by eye against item 3.
 7. **Dead code.** Unused types, exports, helpers or test fixtures left by the change.
 
-Report each finding as `path:line — what — the fix`, grouped as should change / nit, and a table of every new comment
-with keep/remove.
+Report each finding as `path:line — what — the fix`, grouped as blocking / should change / nit, and a table of
+every new comment with keep/remove.
