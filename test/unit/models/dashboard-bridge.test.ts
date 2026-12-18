@@ -41,6 +41,10 @@ describe('FRAME_API_RULES', () => {
     ['self.top.location.href', 'top'],
     ['const w = window.parent', 'parent'],
     ['top.document.body', 'top'],
+    ['top["location"] = u', 'top'],
+    ["parent['postMessage'](1)", 'parent'],
+    ['window["top"].location', 'top'],
+    ["self['parent']", 'parent'],
     ['parent.postMessage(1, "*")', 'parent'],
     ['if (top !== self) { top.location = self.location }', 'top'],
   ])('names %s', (code, api) => {
@@ -58,6 +62,9 @@ describe('FRAME_API_RULES', () => {
     'const parent = cats[0]; parent.name',
     'items.forEach(function (top) { top.name })',
     'parent.children.map(f)',
+    'const top = rows; top[0]',
+    'top[i].total',
+    'parent["name"]',
     'const { top, parent } = pick(x); top.total + parent.total',
   ])('leaves %s alone', (code) => {
     expect(namesIn(code)).toEqual([]);

@@ -325,26 +325,28 @@
     return Number.isSafeInteger(value) && value >= 0;
   };
 
-  var FRAME_TO_SHELL = {};
-  FRAME_TO_SHELL[MESSAGE_TYPE.ready] = {};
-  FRAME_TO_SHELL[MESSAGE_TYPE.get] = { id: isRequestId, path: isShortText, query: optional(isQuery) };
-  FRAME_TO_SHELL[MESSAGE_TYPE.storageGet] = { id: isRequestId, key: isShortText };
-  FRAME_TO_SHELL[MESSAGE_TYPE.storageSet] = { id: isRequestId, key: isShortText, value: isText(Infinity) };
-  FRAME_TO_SHELL[MESSAGE_TYPE.storageRemove] = { id: isRequestId, key: isShortText };
-  FRAME_TO_SHELL[MESSAGE_TYPE.confirm] = { id: isRequestId, text: isLongText };
-  FRAME_TO_SHELL[MESSAGE_TYPE.toast] = { message: isLongText, kind: isOneOf(TOAST_KINDS) };
-  FRAME_TO_SHELL[MESSAGE_TYPE.navigate] = { dashboard: isShortText, query: optional(isQuery) };
-  FRAME_TO_SHELL[MESSAGE_TYPE.setQuery] = { query: isQuery };
-  FRAME_TO_SHELL[MESSAGE_TYPE.error] = { message: isLongText, kind: isOneOf(ERROR_KINDS) };
-  var SHELL_TO_FRAME = {};
-  SHELL_TO_FRAME[MESSAGE_TYPE.port] = {};
-  SHELL_TO_FRAME[MESSAGE_TYPE.reply] = { id: isRequestId };
-  SHELL_TO_FRAME[MESSAGE_TYPE.changed] = {
-    entities: function (value) {
-      return Array.isArray(value) && value.length <= MAX_KEY_LENGTH && value.every(isShortText);
-    },
+  var FRAME_TO_SHELL = {
+    [MESSAGE_TYPE.ready]: {},
+    [MESSAGE_TYPE.get]: { id: isRequestId, path: isShortText, query: optional(isQuery) },
+    [MESSAGE_TYPE.storageGet]: { id: isRequestId, key: isShortText },
+    [MESSAGE_TYPE.storageSet]: { id: isRequestId, key: isShortText, value: isText(Infinity) },
+    [MESSAGE_TYPE.storageRemove]: { id: isRequestId, key: isShortText },
+    [MESSAGE_TYPE.confirm]: { id: isRequestId, text: isLongText },
+    [MESSAGE_TYPE.toast]: { message: isLongText, kind: isOneOf(TOAST_KINDS) },
+    [MESSAGE_TYPE.navigate]: { dashboard: isShortText, query: optional(isQuery) },
+    [MESSAGE_TYPE.setQuery]: { query: isQuery },
+    [MESSAGE_TYPE.error]: { message: isLongText, kind: isOneOf(ERROR_KINDS) },
   };
-  SHELL_TO_FRAME[MESSAGE_TYPE.settings] = { baseCurrency: isShortText };
+  var SHELL_TO_FRAME = {
+    [MESSAGE_TYPE.port]: {},
+    [MESSAGE_TYPE.reply]: { id: isRequestId },
+    [MESSAGE_TYPE.changed]: {
+      entities: function (value) {
+        return Array.isArray(value) && value.length <= MAX_KEY_LENGTH && value.every(isShortText);
+      },
+    },
+    [MESSAGE_TYPE.settings]: { baseCurrency: isShortText },
+  };
 
   // The message's type when `data` is a well-formed message of `table`, else null.
   function typeOfMessage(table, data) {

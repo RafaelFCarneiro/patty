@@ -461,6 +461,9 @@ describe('the frame page of a dashboard is the caller’s own', () => {
   });
 
   it('tells each frame its own base currency', async () => {
+    const baseOf = async (actor: Actor) =>
+      bodyOf(await callRoute(ctx.app, actor, 'GET', '/api/preferences')).baseCurrency;
+    const [baseA, baseB] = [await baseOf(a), await baseOf(b)];
     expect((await callRoute(ctx.app, a, 'POST', '/api/settings/base-currency', { baseCurrency: 'USD' })).failed).toBe(
       false,
     );
@@ -471,5 +474,7 @@ describe('the frame page of a dashboard is the caller’s own', () => {
     const forB = await frameFor('B', WORLD_B.dashboard.name);
     expect(initOf(forA.body).baseCurrency).toBe('USD');
     expect(initOf(forB.body).baseCurrency).toBe('BTC');
+    await callRoute(ctx.app, a, 'POST', '/api/settings/base-currency', { baseCurrency: baseA });
+    await callRoute(ctx.app, b, 'POST', '/api/settings/base-currency', { baseCurrency: baseB });
   });
 });

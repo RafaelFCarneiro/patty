@@ -8,6 +8,8 @@ import {
   saveDashboard,
 } from '../../../src/controllers/dashboards.js';
 import type { Deps } from '../../../src/controllers/deps.js';
+import { getPreferences } from '../../../src/controllers/settings.js';
+import { localeToBaseCurrency } from '../../../src/logic/locale.js';
 import {
   DASHBOARD_ENTITY_TAG,
   DashboardSource,
@@ -339,6 +341,19 @@ describe('getFrame', () => {
     } as unknown as Deps['settings'];
     const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
     expect(init).toMatchObject({ locale: 'es', baseCurrency: 'EUR' });
+  });
+
+  it('takes the locale from the resolver, the base currency from the stored preferences', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'es';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'explicit', baseCurrency: null }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init.locale).toBe('es');
+    expect(init.baseCurrency).toBe((await getPreferences(deps)).baseCurrency);
+    expect(init.baseCurrency).toBe(localeToBaseCurrency('pt'));
+    expect(init.baseCurrency).not.toBe(localeToBaseCurrency('es'));
   });
 
   it('carries a stored pt/EUR preference when the shell speaks the same', async () => {

@@ -1,6 +1,5 @@
 import { ToolName } from '../tool-name.js';
-import { setBaseCurrency, setLocale } from '../../../controllers/settings.js';
-import { readPreferences } from '../../../controllers/resolve.js';
+import { getPreferences, setBaseCurrency, setLocale } from '../../../controllers/settings.js';
 import { getStatus } from '../../../controllers/status.js';
 import * as hostingControllers from '../../../controllers/hosting.js';
 import { Locale, LocaleSource } from '../../../models/locale.js';
@@ -54,7 +53,7 @@ const getPreferencesTool = defineTool({
     inputSchema: {},
   },
   handle: async (_args, { deps }) => {
-    return json(await readPreferences(deps));
+    return json(await getPreferences(deps));
   },
 });
 

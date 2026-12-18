@@ -1,5 +1,4 @@
-import { setBaseCurrency } from '../../../controllers/settings.js';
-import { readPreferences } from '../../../controllers/resolve.js';
+import { getPreferences, setBaseCurrency } from '../../../controllers/settings.js';
 import { PreferencesSchema } from '../../../models/locale.js';
 import * as settingsAdapters from '../../../adapters/settings.js';
 import { SetBaseCurrencySchema } from '../../../wire/in/settings.js';
@@ -16,7 +15,7 @@ const getPreferencesRoute: RouteDefinition = {
   tags: [SETTINGS_TAG],
   summary: 'Get user preferences',
   responses: { 200: okResponse('Preferences', PreferencesSchema) },
-  handler: async (_req, _reply, scope) => readPreferences(scope().deps),
+  handler: async (_req, _reply, scope) => getPreferences(scope().deps),
 };
 
 const setBaseCurrencyRoute: RouteDefinition = {
