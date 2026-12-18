@@ -170,8 +170,8 @@ describe('shell boot (ui/app.js)', () => {
 
   describe('a dashboard in a sandboxed frame', () => {
     const bridgeConfig = {
-      version: 1,
       sandbox: 'allow-scripts',
+      framePathPrefix: '/ui/frame/',
       storageCapBytes: 1024,
       reads: [],
       unsupportedApis: [],
@@ -203,6 +203,42 @@ describe('shell boot (ui/app.js)', () => {
       expect(frames).toHaveLength(1);
       expect(frames[0]?.attributes['title']).toBe('b');
       expect(frames[0]?.attributes['src']).toBe('/ui/frame/b');
+    });
+  });
+
+  describe('a rejected allowlist request', () => {
+    it('is asked again on the next load, which then mounts its frame', async () => {
+      let asked = 0;
+      const { sandbox, windowHandlers, created } = await bootShell({
+        '/api/dashboards/a': () => ({ name: 'a', html: '<p>ok</p>', source: 'inline' }),
+        '/api/dashboards/b': () => ({ name: 'b', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => {
+          asked += 1;
+          if (asked === 1) throw new Error('down');
+          return {
+            sandbox: 'allow-scripts',
+            framePathPrefix: '/ui/frame/',
+            storageCapBytes: 1024,
+            reads: [],
+            unsupportedApis: [],
+          };
+        },
+      });
+      const location = sandbox.location as { pathname: string };
+
+      location.pathname = '/ui/a';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(created.filter(({ tag }) => tag === 'iframe')).toEqual([]);
+
+      location.pathname = '/ui/b';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(asked).toBe(2);
+      const frames = created.filter(({ tag }) => tag === 'iframe');
+      expect(frames).toHaveLength(1);
+      expect(frames[0]?.attributes['title']).toBe('b');
     });
   });
 

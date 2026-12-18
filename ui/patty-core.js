@@ -263,8 +263,29 @@
   var MAX_TEXT_LENGTH = 1000;
   var MAX_KEY_LENGTH = 200;
   var MAX_QUERY_ENTRIES = 50;
+  // A document with an opaque origin can only be addressed as '*'; the port it is given is what carries the data.
+  var ANY_TARGET_ORIGIN = '*';
   var TOAST_KINDS = ['success', 'error', 'info'];
-  var ERROR_KINDS = ['runtime', 'csp'];
+  var MESSAGE_TYPE = Object.freeze({
+    ready: 'ready',
+    port: 'port',
+    get: 'get',
+    reply: 'reply',
+    changed: 'changed',
+    settings: 'settings',
+    storageGet: 'storage.get',
+    storageSet: 'storage.set',
+    storageRemove: 'storage.remove',
+    confirm: 'confirm',
+    toast: 'toast',
+    navigate: 'navigate',
+    setQuery: 'setQuery',
+    error: 'error',
+  });
+  var ERROR_KIND = Object.freeze({ runtime: 'runtime', csp: 'csp' });
+  var ERROR_KINDS = Object.keys(ERROR_KIND).map(function (name) {
+    return ERROR_KIND[name];
+  });
 
   var isText = function (limit) {
     return function (value) {
@@ -304,28 +325,26 @@
     return Number.isSafeInteger(value) && value >= 0;
   };
 
-  var FRAME_TO_SHELL = {
-    ready: {},
-    get: { id: isRequestId, path: isShortText, query: optional(isQuery) },
-    'storage.get': { id: isRequestId, key: isShortText },
-    'storage.set': { id: isRequestId, key: isShortText, value: isText(Infinity) },
-    'storage.remove': { id: isRequestId, key: isShortText },
-    confirm: { id: isRequestId, text: isLongText },
-    toast: { message: isLongText, kind: isOneOf(TOAST_KINDS) },
-    navigate: { dashboard: isShortText, query: optional(isQuery) },
-    setQuery: { query: isQuery },
-    error: { message: isLongText, kind: isOneOf(ERROR_KINDS) },
-  };
-  var SHELL_TO_FRAME = {
-    port: {},
-    reply: { id: isRequestId },
-    changed: {
-      entities: function (value) {
-        return Array.isArray(value) && value.length <= MAX_KEY_LENGTH && value.every(isShortText);
-      },
+  var FRAME_TO_SHELL = {};
+  FRAME_TO_SHELL[MESSAGE_TYPE.ready] = {};
+  FRAME_TO_SHELL[MESSAGE_TYPE.get] = { id: isRequestId, path: isShortText, query: optional(isQuery) };
+  FRAME_TO_SHELL[MESSAGE_TYPE.storageGet] = { id: isRequestId, key: isShortText };
+  FRAME_TO_SHELL[MESSAGE_TYPE.storageSet] = { id: isRequestId, key: isShortText, value: isText(Infinity) };
+  FRAME_TO_SHELL[MESSAGE_TYPE.storageRemove] = { id: isRequestId, key: isShortText };
+  FRAME_TO_SHELL[MESSAGE_TYPE.confirm] = { id: isRequestId, text: isLongText };
+  FRAME_TO_SHELL[MESSAGE_TYPE.toast] = { message: isLongText, kind: isOneOf(TOAST_KINDS) };
+  FRAME_TO_SHELL[MESSAGE_TYPE.navigate] = { dashboard: isShortText, query: optional(isQuery) };
+  FRAME_TO_SHELL[MESSAGE_TYPE.setQuery] = { query: isQuery };
+  FRAME_TO_SHELL[MESSAGE_TYPE.error] = { message: isLongText, kind: isOneOf(ERROR_KINDS) };
+  var SHELL_TO_FRAME = {};
+  SHELL_TO_FRAME[MESSAGE_TYPE.port] = {};
+  SHELL_TO_FRAME[MESSAGE_TYPE.reply] = { id: isRequestId };
+  SHELL_TO_FRAME[MESSAGE_TYPE.changed] = {
+    entities: function (value) {
+      return Array.isArray(value) && value.length <= MAX_KEY_LENGTH && value.every(isShortText);
     },
-    settings: { baseCurrency: isShortText },
   };
+  SHELL_TO_FRAME[MESSAGE_TYPE.settings] = { baseCurrency: isShortText };
 
   // The message's type when `data` is a well-formed message of `table`, else null.
   function typeOfMessage(table, data) {
@@ -340,14 +359,15 @@
 
   window.PattyCore = {
     PROTOCOL_VERSION: PROTOCOL_VERSION,
-    EMPTY_VALUE: EMPTY_VALUE,
-    ERROR_CODE: ERROR_CODE,
+    MESSAGE_TYPE: MESSAGE_TYPE,
+    ERROR_KIND: ERROR_KIND,
+    ANY_TARGET_ORIGIN: ANY_TARGET_ORIGIN,
+    MAX_TEXT_LENGTH: MAX_TEXT_LENGTH,
     FRAME_TO_SHELL: FRAME_TO_SHELL,
     SHELL_TO_FRAME: SHELL_TO_FRAME,
-    TOAST_KINDS: TOAST_KINDS,
     DEFAULT_LANGUAGE: DEFAULT_LANGUAGE,
+    hasOwn: hasOwn,
     escapeHtml: escapeHtml,
-    languageOf: languageOf,
     htmlLangOf: htmlLangOf,
     createApi: createApi,
     applyChartDefaults: applyChartDefaults,

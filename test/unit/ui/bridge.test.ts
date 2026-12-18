@@ -221,8 +221,19 @@ describe('createFrameHost', () => {
     expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
   });
 
-  it('gives no port after the frame has loaded', () => {
+  it('gives the port when ready lands after the first load, once', () => {
     const { frame, ready } = setup();
+    frame.fire('load');
+    ready();
+    expect(portOf(frame)).toHaveLength(1);
+    ready();
+    expect(portOf(frame)).toHaveLength(1);
+    portOf(frame)[0]?.close();
+  });
+
+  it('gives no port when ready lands after a second load', () => {
+    const { frame, ready } = setup();
+    frame.fire('load');
     frame.fire('load');
     ready();
     expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
@@ -404,7 +415,10 @@ describe('mountFrame', () => {
       addEventListener: events.addEventListener,
       removeEventListener: events.removeEventListener,
       setAttribute: (key: string, value: string) => void (element.attributes[key] = value),
-      appendChild: (child: Element) => void element.children.push(child),
+      appendChild: (child: Element) => {
+        child.srcSetBeforeAttach = 'src' in child.attributes;
+        element.children.push(child);
+      },
       remove: () => void (element.removed = true),
       classList: { add: (name: string) => void element.classes.push(name) },
     };
@@ -419,7 +433,7 @@ describe('mountFrame', () => {
       Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, value), english[key] as string),
   };
 
-  const mount = (dashboard: { name: string; html: string }, search = '') => {
+  const mount = (dashboard: { name: string; html: string }, search = '', words = text) => {
     const listen = target();
     const container = makeElement('div');
     const services = { read: vi.fn(), confirm: vi.fn(), toast: vi.fn(), navigate: vi.fn(), setQuery: vi.fn() };
@@ -430,7 +444,7 @@ describe('mountFrame', () => {
       dashboard,
       search,
       config: bridgeConfig(),
-      text,
+      text: words,
       sessionStorage: memoryStorage(),
       storagePrefix: 'patty.',
       encoder: new TextEncoder(),
@@ -471,6 +485,29 @@ describe('mountFrame', () => {
       '/ui/frame/my%20dash%2F%C3%A9?month=3&tag=a',
     );
     expect(mount({ name: 'budget', html: '' }).frame.attributes['src']).toBe('/ui/frame/budget');
+  });
+
+  it.each(['pt', 'es'])('words the note in the language of the shell (%s)', async (language) => {
+    const words = B.FRAME_TEXT[language] as Record<string, string>;
+    const translated = {
+      t: (key: string) => words[key] as string,
+      fill: (key: string, values: Record<string, string>) =>
+        Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, value), words[key] as string),
+    };
+    const ctx = mount({ name: 'old', html: '<script>fetch("/api/a")</script>' }, '', translated);
+    expect(ctx.notes()).toEqual([
+      translated.fill('frame_uses_api', { api: 'fetch', replacement: 'PATTY.get(path, query)' }),
+    ]);
+    expect(ctx.notes()[0]).not.toBe(
+      text.fill('frame_uses_api', { api: 'fetch', replacement: 'PATTY.get(path, query)' }),
+    );
+  });
+
+  it('sets the frame source before it is attached, so no blank load is counted', () => {
+    const { container, frame } = mount({ name: 'budget', html: '' });
+    expect(container.children[1]).toBe(frame);
+    expect(frame.attributes['src']).toBe('/ui/frame/budget');
+    expect(frame.srcSetBeforeAttach).toBe(true);
   });
 
   it('puts the hidden banner before the frame in a container marked as hosting one', () => {
@@ -544,6 +581,22 @@ describe('the banner words (FRAME_TEXT)', () => {
 });
 
 describe('the protocol of a frame', () => {
+  const messageTypes = core as unknown as {
+    MESSAGE_TYPE: Record<string, string>;
+    ERROR_KIND: Record<string, string>;
+    FRAME_TO_SHELL: Record<string, unknown>;
+    SHELL_TO_FRAME: Record<string, unknown>;
+  };
+
+  it('names every message type of both tables once, in frozen constants', () => {
+    const named = Object.values(messageTypes.MESSAGE_TYPE).sort();
+    expect(named).toEqual(
+      [...Object.keys(messageTypes.FRAME_TO_SHELL), ...Object.keys(messageTypes.SHELL_TO_FRAME)].sort(),
+    );
+    expect(Object.isFrozen(messageTypes.MESSAGE_TYPE)).toBe(true);
+    expect(Object.isFrozen(messageTypes.ERROR_KIND)).toBe(true);
+  });
+
   it('speaks the protocol version the model names', async () => {
     const { BRIDGE_PROTOCOL_VERSION } = await import('../../../src/models/dashboard-bridge.js');
     expect(core.PROTOCOL_VERSION).toBe(BRIDGE_PROTOCOL_VERSION);

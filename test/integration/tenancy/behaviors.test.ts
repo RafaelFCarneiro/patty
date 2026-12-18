@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LOOPBACK_HOST } from '../../../src/common/net.js';
 import { SESSION_COOKIE_NAME } from '../../../src/diplomat/http/cookies.js';
-import { sessions } from '../../../src/diplomat/db/schema.js';
+import { dashboards, sessions } from '../../../src/diplomat/db/schema.js';
 import { authDepsOf } from '../auth/helpers.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { callRoute, callTool, dumpOf, seedTwoUsers, WORLD_A, WORLD_B, type Actor } from './world.js';
@@ -390,6 +390,7 @@ describe('a user is told "not found" about another user’s ids and names, never
 });
 
 describe('the frame page of a dashboard is the caller’s own', () => {
+  const OVERVIEW_COPY_NAME = 'overview';
   const FRAME_TOKENS = {
     A: 'frame-token-A-0123456789abcdef0123456789abcdef',
     B: 'frame-token-B-0123456789abcdef0123456789abcdef',
@@ -417,7 +418,16 @@ describe('the frame page of a dashboard is the caller’s own', () => {
     restoreClock = ctx.setClock(() => PINNED_NOW);
   });
   afterEach(() => restoreClock());
+  afterAll(async () => {
+    await ctx.db
+      .delete(dashboards)
+      .where(and(eq(dashboards.userId, WORLD_B.userId), eq(dashboards.name, OVERVIEW_COPY_NAME)));
+  });
 
+  const initOf = (html: string) =>
+    JSON.parse(/<script type="application\/json" id="patty-init">([^<]*)<\/script>/.exec(html)![1]!) as {
+      baseCurrency: string;
+    };
   const frameFor = (label: 'A' | 'B', name: string) =>
     ctx.app.inject({
       method: 'GET',
@@ -439,14 +449,27 @@ describe('the frame page of a dashboard is the caller’s own', () => {
 
   it('shows each user their own copy over a bundled default, and 404 to the one without a copy', async () => {
     const saved = await callRoute(ctx.app, b, 'POST', '/api/dashboards', {
-      name: 'overview',
+      name: OVERVIEW_COPY_NAME,
       html: '<section>ZZ-B copy of the overview</section>',
     });
     expect(saved.failed, saved.text).toBe(false);
 
-    expect((await frameFor('A', 'overview')).statusCode).toBe(404);
-    const mine = await frameFor('B', 'overview');
+    expect((await frameFor('A', OVERVIEW_COPY_NAME)).statusCode).toBe(404);
+    const mine = await frameFor('B', OVERVIEW_COPY_NAME);
     expect(mine.statusCode).toBe(200);
     expect(mine.body).toContain('ZZ-B copy of the overview');
+  });
+
+  it('tells each frame its own base currency', async () => {
+    expect((await callRoute(ctx.app, a, 'POST', '/api/settings/base-currency', { baseCurrency: 'USD' })).failed).toBe(
+      false,
+    );
+    expect((await callRoute(ctx.app, b, 'POST', '/api/settings/base-currency', { baseCurrency: 'BTC' })).failed).toBe(
+      false,
+    );
+    const forA = await frameFor('A', WORLD_A.dashboard.name);
+    const forB = await frameFor('B', WORLD_B.dashboard.name);
+    expect(initOf(forA.body).baseCurrency).toBe('USD');
+    expect(initOf(forB.body).baseCurrency).toBe('BTC');
   });
 });

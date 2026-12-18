@@ -16,9 +16,6 @@ import {
 } from '../models/locale.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import type { Deps } from './deps.js';
-import { readPreferences } from './resolve.js';
-
-export const getPreferences = readPreferences;
 
 export const setLocale = (deps: Deps, input: SetLocaleInput): ResultAsync<FlowOutcome<LocalePreferences>, AppError> =>
   safeTry(async function* () {

@@ -38,6 +38,11 @@ describe('FRAME_API_RULES', () => {
     ['window.parent.postMessage(1)', 'parent'],
     ['top.location = u', 'top'],
     ['window.top["location"]', 'top'],
+    ['self.top.location.href', 'top'],
+    ['const w = window.parent', 'parent'],
+    ['top.document.body', 'top'],
+    ['parent.postMessage(1, "*")', 'parent'],
+    ['if (top !== self) { top.location = self.location }', 'top'],
   ])('names %s', (code, api) => {
     expect(namesIn(code)).toContain(api);
   });
@@ -49,6 +54,11 @@ describe('FRAME_API_RULES', () => {
     'node.parent.name',
     'prefetch(x)',
     'topSpending.map(f)',
+    'const top = rows.slice(0, 5); top.forEach(f)',
+    'const parent = cats[0]; parent.name',
+    'items.forEach(function (top) { top.name })',
+    'parent.children.map(f)',
+    'const { top, parent } = pick(x); top.total + parent.total',
   ])('leaves %s alone', (code) => {
     expect(namesIn(code)).toEqual([]);
   });
@@ -81,6 +91,10 @@ describe('FrameInitSchema', () => {
         currencies: [{ code: 'USD', symbol: '$', decimals: 2, name: 'US Dollar' }],
       }).success,
     ).toBe(false);
+  });
+
+  it('refuses a key at the top level that it does not name', () => {
+    expect(FrameInitSchema.safeParse({ ...init, token: 'secret' }).success).toBe(false);
   });
 
   it('refuses a protocol other than the current one, a locale it does not know and a missing theme', () => {

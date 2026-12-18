@@ -331,6 +331,26 @@ describe('getFrame', () => {
     );
   });
 
+  it('carries the locale the shell speaks (deps.locale), not the stored one, and the base currency', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'es';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'user', baseCurrency: 'EUR' }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init).toMatchObject({ locale: 'es', baseCurrency: 'EUR' });
+  });
+
+  it('carries a stored pt/EUR preference when the shell speaks the same', async () => {
+    const deps = withFrameDeps(vi.fn(async () => inline));
+    deps.locale = async () => 'pt';
+    deps.settings = {
+      getLocale: async () => ({ locale: 'pt', localeSource: 'user', baseCurrency: 'EUR' }),
+    } as unknown as Deps['settings'];
+    const { init } = (await getFrame(deps, 'overview'))._unsafeUnwrap();
+    expect(init).toMatchObject({ locale: 'pt', baseCurrency: 'EUR' });
+  });
+
   it('is not found for a bundled (file) dashboard', async () => {
     const file = { ...inline, source: DashboardSource.enum.file } as DashboardEntity;
     const result = await getFrame(withFrameDeps(vi.fn(async () => file)), 'overview');
