@@ -1,6 +1,6 @@
 # Feature Design 029: Sandboxed dashboards
 
-**Type:** Feature design · **Design status:** Proposed · **Implementation status:** Not started ·
+**Type:** Feature design · **Design status:** Proposed · **Implementation status:** In progress ·
 **Date:** 2026-12-18 (second revision: only agent-saved dashboards are framed) · Builds ADR-041 (revises ADR-027).
 Its last step meets ADR-040 §7's last open condition, `dashboards_sandboxed`.
 
