@@ -256,7 +256,7 @@
     };
   }
 
-  // The bridge's message contract (docs/ui.md § The bridge). Every message is { patty: VERSION, … } and both ends
+  // The bridge's message contract (docs/ui.md § Sandboxed dashboards). Every message is { patty: VERSION, … } and both ends
   // validate what they receive against these tables: a field is a predicate, and an unknown type or a field that
   // fails is dropped, never repaired.
   var PROTOCOL_VERSION = 1;

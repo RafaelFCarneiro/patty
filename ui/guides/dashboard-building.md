@@ -1,10 +1,9 @@
 # Building a PATTY dashboard
 
-PATTY dashboards are data-less content **fragments** stored server-side and rendered live at `GET /ui/:name`
-(ADR-013, fragment model ADR-027). A fragment is `<section>`s + one inline `<script>` — no `<!doctype>`, `<html>`,
+PATTY dashboards are data-less content **fragments** stored server-side and rendered live at `GET /ui/:name`. A fragment is `<section>`s + one inline `<script>` — no `<!doctype>`, `<html>`,
 `<head>` root (a short `<style>` block for layout specific to the dashboard is allowed, rule 10).
 
-A dashboard you save runs in a **sandboxed frame** (ADR-041). PATTY builds the page around your fragment: the
+A dashboard you save runs in a **sandboxed frame**. PATTY builds the page around your fragment: the
 document, `ui/app.css`, Chart.js, Flatpickr, Font Awesome, Plus Jakarta Sans and `window.PATTY`. But the frame has
 **no network, no cookie, no storage of its own and no access to the app shell**: it reads PATTY's data only through
 `PATTY.get`, which the shell answers for a fixed list of read routes, and it **writes nothing**. The non-negotiable
@@ -41,7 +40,7 @@ const rows = res.body.items;
 - `PATTY.storage.get(key)`, `.set(key, value)`, `.remove(key)` keep strings for this dashboard in the session
   (64 KB in all, gone when the person signs out); each returns a promise. `localStorage`, `sessionStorage` and cookies
   do not exist in the frame.
-- `PATTY.confirm(text)` → `Promise<boolean>`, from the app's own dialog (`confirm`, `alert` and `prompt` are blocked).
+- `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and `prompt` are blocked in the frame).
 - `PATTY.navigate(dashboard, query)` opens another dashboard; `PATTY.setQuery(query)` updates the address of this one.
   `location.search` still reads the query the page was opened with.
 - `PATTY.toast`, `PATTY.current`, `PATTY.escapeHtml`, `PATTY.formatMoney`, `PATTY.formatNumber`, `PATTY.formatDate`,

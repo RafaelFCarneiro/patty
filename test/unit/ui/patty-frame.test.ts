@@ -109,6 +109,32 @@ describe('PATTY in the frame', () => {
     await expect(refused).rejects.toThrow('not_allowed');
   });
 
+  it('ignores a reply with an id it never sent and a second reply to a request already settled', async () => {
+    const { api, port, givePort } = boot();
+    givePort();
+    const read = api.get('/api/accounts');
+    port.onmessage?.({ data: { patty: 1, type: 'reply', id: 99, result: { ok: true, status: 200, body: 'stray' } } });
+    port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: { ok: true, status: 200, body: 'first' } } });
+    port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: { ok: true, status: 200, body: 'second' } } });
+    await expect(read).resolves.toEqual({ ok: true, status: 200, body: 'first' });
+  });
+
+  it('drops a message of another protocol version', () => {
+    const { api, port, givePort } = boot();
+    givePort();
+    const handler = vi.fn();
+    api.onChange(handler);
+    port.onmessage?.({ data: { patty: 2, type: 'changed', entities: ['account'] } });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('does not take a port that comes with another protocol version', () => {
+    const { api, port, givePort } = boot();
+    givePort({ data: { patty: 2, type: 'port' } });
+    void api.get('/api/accounts');
+    expect(port.postMessage).not.toHaveBeenCalled();
+  });
+
   it('takes the port only from its parent, once, as the one port of a port message', () => {
     const { api, port, givePort } = boot();
     givePort({ source: {} });

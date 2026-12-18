@@ -76,11 +76,17 @@ describe('FrameInitSchema', () => {
 
   it('refuses a currency that carries more than its code, symbol and decimals', () => {
     expect(
-      FrameInitSchema.strict().safeParse({
+      FrameInitSchema.safeParse({
         ...init,
-        currencies: [{ code: 'USD', symbol: '$', decimals: 2, name: 'x' }],
+        currencies: [{ code: 'USD', symbol: '$', decimals: 2, name: 'US Dollar' }],
       }).success,
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it('refuses a protocol other than the current one, a locale it does not know and a missing theme', () => {
     expect(FrameInitSchema.safeParse({ ...init, protocol: 2 }).success).toBe(false);
+    expect(FrameInitSchema.safeParse({ ...init, locale: 'fr' }).success).toBe(false);
+    const { theme: _theme, ...withoutTheme } = init;
+    expect(FrameInitSchema.safeParse(withoutTheme).success).toBe(false);
   });
 });

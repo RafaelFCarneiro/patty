@@ -77,7 +77,7 @@
 
   var DEFAULT_DASHBOARD_NAME = 'overview';
   var BRIDGE_CONFIG_PATH = '/ui/assets/bridge-allowlist.json';
-  var FRAMED_SOURCE = 'inline'; // an agent-saved dashboard (ADR-041): it runs in a sandboxed frame, never in the shell
+  var FRAMED_SOURCE = 'inline'; // an agent-saved dashboard runs in a sandboxed frame, never in the shell
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
@@ -179,31 +179,6 @@
   var activeFrameHost = null;
   var bridgeConfigRequest = null;
 
-  // The "needs updating" banner above an agent-saved dashboard's frame (shell words; the replacement is a call).
-  var FRAME_TEXT = {
-    en: {
-      frame_title: 'This dashboard needs updating',
-      frame_uses_api: 'It uses {api}, which is blocked here. Use {replacement} instead.',
-      frame_blocked: 'The browser blocked something it tried to do: {message}',
-      frame_left: 'It tried to leave its own page, so PATTY closed it.',
-      frame_hint: 'Ask your AI assistant to update this dashboard and save it again.',
-    },
-    pt: {
-      frame_title: 'Este dashboard precisa ser atualizado',
-      frame_uses_api: 'Ele usa {api}, que está bloqueado aqui. Use {replacement} no lugar.',
-      frame_blocked: 'O navegador bloqueou algo que ele tentou fazer: {message}',
-      frame_left: 'Ele tentou sair da própria página, então o PATTY o fechou.',
-      frame_hint: 'Peça ao seu assistente de IA para atualizar este dashboard e salvá-lo de novo.',
-    },
-    es: {
-      frame_title: 'Este dashboard necesita una actualización',
-      frame_uses_api: 'Usa {api}, que está bloqueado aquí. Usa {replacement} en su lugar.',
-      frame_blocked: 'El navegador bloqueó algo que intentó hacer: {message}',
-      frame_left: 'Intentó salir de su propia página, así que PATTY la cerró.',
-      frame_hint: 'Pide a tu asistente de IA que actualice este dashboard y lo guarde de nuevo.',
-    },
-  };
-
   function htmlLang() {
     return PattyCore.htmlLangOf(currentLocale);
   }
@@ -270,10 +245,8 @@
     });
   }
 
-  // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
-  // and a missing value is EMPTY_VALUE, never a 0 or a 1970 date (ui/patty-core.js holds the members the shell and
-  // a dashboard's frame share). Every member reads the current locale and base currency when called, so a reference
-  // a fragment holds stays correct after a setting changes.
+  // Every member reads the current locale and base currency when called, so a reference a fragment holds stays
+  // correct after a setting changes.
   function exposeShellApi() {
     syncLanguage();
     PattyCore.applyChartDefaults();
@@ -458,7 +431,7 @@
     window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
   }
 
-  // An agent-saved dashboard: its own page, in a sandboxed frame of an opaque origin (ADR-041 §1).
+  // An agent-saved dashboard: its own page, in a sandboxed frame of an opaque origin.
   function renderFrame(container, dashboard, ticket) {
     window.onAppDataChanged = null;
     return loadBridgeConfig().then(function (config) {
@@ -471,7 +444,7 @@
         dashboard: dashboard,
         search: window.location.search,
         config: config,
-        text: window.PATTY.i18n(FRAME_TEXT),
+        text: window.PATTY.i18n(PattyBridge.FRAME_TEXT),
         sessionStorage: window.sessionStorage,
         storagePrefix: SESSION_KEY_PREFIX,
         encoder: new TextEncoder(),

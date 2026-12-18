@@ -1,4 +1,4 @@
-// The shell's end of the bridge to a dashboard's sandboxed frame (ADR-041, Feature Design 029 §3). The frame has an
+// The shell's end of the bridge to a dashboard's sandboxed frame. The frame has an
 // opaque origin: no cookie, no /api, no storage. Everything it gets from PATTY comes through here, over one
 // MessageChannel port that this file hands to the frame it created, never to a window it merely heard from.
 (function () {
@@ -13,8 +13,6 @@
   var SCRIPT_PATTERN = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
   var PATH_DELIMITERS = /[?#\\]/;
   var PATH_PARAMETER = /^\{\w+\}$/;
-  // The one permission a frame gets. Never `allow-same-origin`: that would give it PATTY's origin back (ADR-041 §1).
-  var FRAME_SANDBOX = 'allow-scripts';
   var FRAME_PATH_PREFIX = '/ui/frame/';
   var FRAME_HOST_CLASS = 'hosts-frame';
   var FRAME_CLASS = 'dashboard-frame';
@@ -25,6 +23,31 @@
     quotaExceeded: 'quota_exceeded',
     unavailable: 'unavailable',
   });
+
+  // The "needs updating" banner above an agent-saved dashboard's frame (shell words; the replacement is a call).
+  var FRAME_TEXT = {
+    en: {
+      frame_title: 'This dashboard needs updating',
+      frame_uses_api: 'It uses {api}, which is blocked here. Use {replacement} instead.',
+      frame_blocked: 'The browser blocked something it tried to do: {message}',
+      frame_left: 'It tried to leave its own page, so PATTY closed it.',
+      frame_hint: 'Ask your AI assistant to update this dashboard and save it again.',
+    },
+    pt: {
+      frame_title: 'Este dashboard precisa ser atualizado',
+      frame_uses_api: 'Ele usa {api}, que está bloqueado aqui. Use {replacement} no lugar.',
+      frame_blocked: 'O navegador bloqueou algo que ele tentou fazer: {message}',
+      frame_left: 'Ele tentou sair da própria página, então o PATTY o fechou.',
+      frame_hint: 'Peça ao seu assistente de IA para atualizar este dashboard e salvá-lo de novo.',
+    },
+    es: {
+      frame_title: 'Este dashboard necesita una actualización',
+      frame_uses_api: 'Usa {api}, que está bloqueado aquí. Usa {replacement} en su lugar.',
+      frame_blocked: 'El navegador bloqueó algo que intentó hacer: {message}',
+      frame_left: 'Intentó salir de su propia página, así que PATTY la cerró.',
+      frame_hint: 'Pide a tu asistente de IA que actualice este dashboard y lo guarde de nuevo.',
+    },
+  };
 
   function escapeRegExp(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -133,9 +156,7 @@
     };
   }
 
-  // The bridge of one frame load. `options`: frame (the iframe the shell created), listen (the window that hears
-  // the frame's first message), isReadAllowed(path), read(path, query), storage, confirm(text), toast(message, kind),
-  // navigate(dashboard, query), setQuery(query), onError(kind, message) and onLeft() (the frame left its URL).
+  // The bridge of one frame load.
   function createFrameHost(options) {
     var port = null;
     var loads = 0;
@@ -270,9 +291,7 @@
   }
 
   // Shows an agent-saved dashboard in its frame inside `options.container`, with the "needs updating" banner above
-  // it. `options`: document, listen, container, dashboard ({ name, html }), search (the shell URL's query, passed on
-  // to the frame), config (the allowlist document), text (the banner's words), sessionStorage, encoder and
-  // services { read, confirm, toast, navigate, setQuery }. Answers the bridge host, which the caller closes.
+  // it, and answers the bridge host, which the caller closes.
   function mountFrame(options) {
     var doc = options.document;
     var name = options.dashboard.name;
@@ -282,7 +301,7 @@
     banner.setAttribute('role', 'alert');
     banner.hidden = true;
     var frame = doc.createElement('iframe');
-    frame.setAttribute('sandbox', FRAME_SANDBOX);
+    frame.setAttribute('sandbox', options.config.sandbox);
     frame.className = FRAME_CLASS;
     frame.setAttribute('title', name);
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -335,8 +354,8 @@
 
   window.PattyBridge = {
     FRAME_HOST_CLASS: FRAME_HOST_CLASS,
-    FRAME_SANDBOX: FRAME_SANDBOX,
     mountFrame: mountFrame,
+    FRAME_TEXT: FRAME_TEXT,
     REPLY_ERROR: REPLY_ERROR,
     isCanonicalPath: isCanonicalPath,
     createReadMatcher: createReadMatcher,

@@ -8,7 +8,7 @@ import { AuthMode } from '../../../models/auth/mode.js';
 import { type CsrfRequest, isUiPath } from '../../../models/auth/origin.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../models/auth/principal.js';
 import { safeNextPath } from '../../../wire/in/auth.js';
-import { isFramePath, isFrameAssetRoute, isPublicRoute, LOGIN_PATH, SEE_OTHER, SETUP_PATH } from '../auth-paths.js';
+import { isFrameFontRoute, isPublicRoute, LOGIN_PATH, SEE_OTHER, SETUP_PATH, UI_FRAME_PATH } from '../auth-paths.js';
 import type { HttpAuth } from '../context.js';
 import { rejectWithChallenge } from '../bearer.js';
 import { replyError as reject } from '../respond.js';
@@ -55,8 +55,8 @@ type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
 
 const admitOwnerOnLoopback = async (req: FastifyRequest, reply: FastifyReply) => {
   // Never echo the offending header back: the hint is a constant.
-  // A frame's font requests say `Origin: null` (an opaque origin): for its public assets the `Host` check stays.
-  const origin = isFrameAssetRoute(req.routeOptions.url) ? undefined : req.headers.origin;
+  // A frame's font requests say `Origin: null` (an opaque origin): for those routes the `Host` check stays alone.
+  const origin = isFrameFontRoute(req.routeOptions.url) ? undefined : req.headers.origin;
   if (!isLoopbackRequest({ host: req.headers.host, origin })) {
     return reject(reply, authErrors.nonLoopbackRequest);
   }
@@ -66,7 +66,7 @@ const admitOwnerOnLoopback = async (req: FastifyRequest, reply: FastifyReply) =>
 
 const rejectUnauthenticated = async (auth: RequiredAuth, req: FastifyRequest, reply: FastifyReply) => {
   // A page redirected to sign-in would draw the sign-in page inside the frame; the frame's answer is a plain 401.
-  const isBrowserPage = isUiPath(pathOf(req.url)) && !isFramePath(pathOf(req.url));
+  const isBrowserPage = isUiPath(pathOf(req.url)) && req.routeOptions.url !== UI_FRAME_PATH;
   if (!isBrowserPage) return rejectWithChallenge(req, reply, auth.publicUrl, authErrors.unauthenticated);
   const target = (await startsAtSetup(auth.deps)) ? SETUP_PATH : loginRedirectTarget(req);
   return reply.redirect(target, SEE_OTHER);

@@ -334,11 +334,11 @@ describe('getFrame', () => {
   it('is not found for a bundled (file) dashboard', async () => {
     const file = { ...inline, source: DashboardSource.enum.file } as DashboardEntity;
     const result = await getFrame(withFrameDeps(vi.fn(async () => file)), 'overview');
-    expect(result.isErr()).toBe(true);
+    expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_dashboard', query: 'overview', candidates: [] });
   });
 
   it('is not found for an unknown name', async () => {
     const result = await getFrame(withFrameDeps(vi.fn(async () => null)), 'nope');
-    expect(result.isErr()).toBe(true);
+    expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_dashboard', query: 'nope', candidates: [] });
   });
 });

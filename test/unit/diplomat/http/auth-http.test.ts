@@ -19,7 +19,7 @@ import {
   MCP_PRM_PATH,
   PRM_WELL_KNOWN_PATH,
 } from '../../../../src/diplomat/http/auth-paths.js';
-import { VENDOR_ROUTE_PATTERNS } from '../../../../src/models/vendor-assets.js';
+import { VENDOR_ROUTE_PATTERNS } from '../../../../src/diplomat/http/vendor-assets.js';
 import {
   clearedSessionCookie,
   readCookie,

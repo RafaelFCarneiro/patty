@@ -1,6 +1,8 @@
+import { DashboardSource } from '../../models/dashboard.js';
 import {
   BRIDGE_PROTOCOL_VERSION,
   FRAME_API_RULES,
+  FRAME_SANDBOX_TOKENS,
   FRAME_STORAGE_CAP_BYTES,
   READ_ALLOWLIST,
 } from '../../models/dashboard-bridge.js';
@@ -11,6 +13,8 @@ import {
  */
 export const bridgeConfig = () => ({
   version: BRIDGE_PROTOCOL_VERSION,
+  sandbox: FRAME_SANDBOX_TOKENS,
+  framedSource: DashboardSource.enum.inline,
   storageCapBytes: FRAME_STORAGE_CAP_BYTES,
   reads: READ_ALLOWLIST,
   unsupportedApis: FRAME_API_RULES.map(({ api, pattern, replacement }) => ({

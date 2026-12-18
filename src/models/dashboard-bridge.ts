@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import { Locale } from './locale.js';
-import { CurrencyCode, CurrencySchema } from './money.js';
+import { CurrencyCode, CurrencySchema, type Currency } from './money.js';
 
 /** The version of the message contract between the shell and a dashboard's frame (`ui/patty-core.js` repeats it). */
 export const BRIDGE_PROTOCOL_VERSION = 1;
 
-/** What one dashboard may keep in the shell's session storage, keys and values together. */
 export const FRAME_STORAGE_CAP_BYTES = 64 * 1024;
 
 export const READ_ROUTE_METHOD = 'GET';
@@ -43,14 +42,12 @@ export const READ_ALLOWLIST: readonly ReadRoute[] = [
   '/api/investment-events',
 ].map(readOf);
 
-/** The GET routes a dashboard in a frame never reads, each with why. */
 export const EXCLUDED_READS: Readonly<Record<string, string>> = {
   '/api/health': 'a liveness probe, nothing a dashboard shows',
   '/api/hosting': 'how this installation is exposed, not data',
   '/api/dashboards/{name}': "another dashboard's content, which a frame never needs",
 };
 
-/** Names a frame's code may not use, with the `PATTY` call that does the same job inside a frame. */
 export type FrameApiRule = { api: string; pattern: RegExp; replacement: string };
 
 const FRAME_READ_CALL = 'PATTY.get(path, query)';
@@ -75,16 +72,21 @@ export const frameApiIssue = (rule: FrameApiRule): string =>
 
 export const FRAME_THEME = 'dark';
 
+export const FRAME_SANDBOX_TOKENS = 'allow-scripts';
+
 /** What the frame page tells a dashboard's code before its first line runs: settings only, never a record. */
 export const FrameInitSchema = z.object({
   protocol: z.literal(BRIDGE_PROTOCOL_VERSION),
   dashboard: z.string(),
   locale: Locale,
   baseCurrency: CurrencyCode,
-  currencies: z.array(CurrencySchema.pick({ code: true, symbol: true, decimals: true })),
+  currencies: z.array(CurrencySchema.pick({ code: true, symbol: true, decimals: true }).strict()),
   theme: z.literal(FRAME_THEME),
 });
 export type FrameInit = z.infer<typeof FrameInitSchema>;
 
-/** An inline dashboard, ready to be served in its frame page. */
+export type FrameInitFacts = Pick<FrameInit, 'dashboard' | 'locale' | 'baseCurrency'> & {
+  currencies: readonly Currency[];
+};
+
 export type DashboardFrame = { html: string; init: FrameInit };

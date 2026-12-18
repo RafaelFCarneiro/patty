@@ -388,3 +388,65 @@ describe('a user is told "not found" about another user’s ids and names, never
     expect(bodyOf(theirs).error.candidates).not.toContain(WORLD_A.card.name);
   });
 });
+
+describe('the frame page of a dashboard is the caller’s own', () => {
+  const FRAME_TOKENS = {
+    A: 'frame-token-A-0123456789abcdef0123456789abcdef',
+    B: 'frame-token-B-0123456789abcdef0123456789abcdef',
+  };
+  const PINNED_NOW = new Date('2026-10-16T12:00:00.000Z');
+  let restoreClock: () => void;
+
+  beforeAll(async () => {
+    const deps = authDepsOf(ctx);
+    for (const [label, world] of [
+      ['A', WORLD_A],
+      ['B', WORLD_B],
+    ] as const) {
+      await ctx.db.insert(sessions).values({
+        id: `frame-sess-${label}`,
+        userId: world.userId,
+        tokenHash: deps.secrets.hashSecret(FRAME_TOKENS[label]),
+        createdAt: '2026-10-01T00:00:00.000Z',
+        lastSeenAt: PINNED_NOW.toISOString(),
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      });
+    }
+  });
+  beforeEach(() => {
+    restoreClock = ctx.setClock(() => PINNED_NOW);
+  });
+  afterEach(() => restoreClock());
+
+  const frameFor = (label: 'A' | 'B', name: string) =>
+    ctx.app.inject({
+      method: 'GET',
+      url: `/ui/frame/${encodeURIComponent(name)}`,
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${FRAME_TOKENS[label]}` },
+    });
+
+  it('answers 404 for another user’s inline dashboard, as for a name nobody saved', async () => {
+    const own = await frameFor('B', WORLD_B.dashboard.name);
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain(`ZZ-B private dashboard`);
+
+    const theirs = await frameFor('A', WORLD_B.dashboard.name);
+    const nobodys = await frameFor('A', 'nobody-saved-this');
+    expect(theirs.statusCode).toBe(404);
+    expect(theirs.json().error.code).toBe(nobodys.json().error.code);
+    expect(theirs.body).not.toContain('ZZ-B');
+  });
+
+  it('shows each user their own copy over a bundled default, and 404 to the one without a copy', async () => {
+    const saved = await callRoute(ctx.app, b, 'POST', '/api/dashboards', {
+      name: 'overview',
+      html: '<section>ZZ-B copy of the overview</section>',
+    });
+    expect(saved.failed, saved.text).toBe(false);
+
+    expect((await frameFor('A', 'overview')).statusCode).toBe(404);
+    const mine = await frameFor('B', 'overview');
+    expect(mine.statusCode).toBe(200);
+    expect(mine.body).toContain('ZZ-B copy of the overview');
+  });
+});

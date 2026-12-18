@@ -27,7 +27,7 @@ const getApiContractTool = defineTool({
     annotations: READ_ONLY,
     title: 'Get API contract',
     description:
-      'The REST API contract a dashboard fetches from. With no input: a compact index of every /api route (method, ' +
+      'The REST API contract a dashboard reads from with PATTY.get. With no input: a compact index of every /api route (method, ' +
       'path, summary, query and body parameter names, response type). With `path` (and optionally `method`): that ' +
       'route’s full request and response schema. An unknown path is a validation error that lists the close matches. ' +
       `The same contract as the ${ResourceUri.openapi} resource and GET /api/openapi.json, for clients that only receive tools.`,

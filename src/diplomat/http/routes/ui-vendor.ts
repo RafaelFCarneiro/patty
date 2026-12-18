@@ -9,7 +9,8 @@ import {
   VENDOR_FONT_PARAM,
   VENDOR_PACKAGES,
   type VendorPackage,
-} from '../../../models/vendor-assets.js';
+} from '../vendor-assets.js';
+import { STATUS } from '../../../common/errors.js';
 import { CACHE_CONTROL_NO_CACHE } from '../respond.js';
 import { readCachedBytes } from '../ui-files.js';
 
@@ -31,38 +32,32 @@ const packageFolder = (packageName: string): string => {
   return folder;
 };
 
-const NOT_FOUND = 404;
-// A font is fetched with CORS from a frame whose origin is opaque, so the answer has to be readable by any origin;
-// these are public package files.
+// A font is fetched in CORS mode from a frame whose origin is opaque, so its answer has to be readable by any origin.
 const ANY_ORIGIN = '*';
 
-const sendVendorFile = async (reply: FastifyReply, path: string): Promise<FastifyReply> => {
+const sendVendorFile = async (reply: FastifyReply, path: string, isFont: boolean): Promise<FastifyReply> => {
   const contentType = VENDOR_CONTENT_TYPES[extname(path)];
   const bytes = await readCachedBytes(path).catch(() => null);
-  if (contentType === undefined || bytes === null) return reply.code(NOT_FOUND).send();
-  return reply
-    .header('cache-control', CACHE_CONTROL_NO_CACHE)
-    .header('access-control-allow-origin', ANY_ORIGIN)
-    .type(contentType)
-    .send(bytes);
+  if (contentType === undefined || bytes === null) return reply.code(STATUS.notFound).send();
+  const answer = reply.header('cache-control', CACHE_CONTROL_NO_CACHE);
+  return (isFont ? answer.header('access-control-allow-origin', ANY_ORIGIN) : answer).type(contentType).send(bytes);
 };
 
 const registerPackage = (app: FastifyInstance, vendor: VendorPackage): void => {
   const root = join(packageFolder(vendor.packageName), vendor.root);
   const served = `${VENDOR_ASSETS_PATH}/${vendor.directory}`;
   vendor.files.forEach((file) => {
-    app.get(`${served}/${file}`, async (_req, reply) => sendVendorFile(reply, join(root, file)));
+    app.get(`${served}/${file}`, async (_req, reply) => sendVendorFile(reply, join(root, file), false));
   });
   vendor.folders.forEach((folder) => {
     app.get(`${served}/${folder}/:${VENDOR_FONT_PARAM}`, async (req, reply) => {
       const file = (req.params as Record<string, string>)[VENDOR_FONT_PARAM] ?? '';
-      if (!VENDOR_FONT_FILE_PATTERN.test(file)) return reply.code(NOT_FOUND).send();
-      return sendVendorFile(reply, join(root, folder, file));
+      if (!VENDOR_FONT_FILE_PATTERN.test(file)) return reply.code(STATUS.notFound).send();
+      return sendVendorFile(reply, join(root, folder, file), true);
     });
   });
 };
 
-/** The libraries the shell and the frames load (`models/vendor-assets.ts`): fixed paths over the packages' files. */
 export const registerVendorRoutes = (app: FastifyInstance): void => {
   VENDOR_PACKAGES.forEach((vendor) => registerPackage(app, vendor));
 };

@@ -1,4 +1,4 @@
-// window.PATTY inside the sandboxed frame of an agent-saved dashboard (ADR-041, Feature Design 029 §5). The frame has
+// window.PATTY inside the sandboxed frame of an agent-saved dashboard. The frame has
 // no network, cookie, storage or shell: reads, storage, dialogs and navigation are requests to the shell over the one
 // MessageChannel port it hands this page after `ready` (see ui/bridge.js). A request made before the port arrives
 // waits for it. Formatting and translation need no request: the settings they read are in the page's init block.
@@ -52,7 +52,6 @@
     changeHandlers.slice().forEach(function (handler) {
       handler(entities);
     });
-    // Dashboards saved before frames set this slot; it keeps working here.
     if (typeof window.onAppDataChanged === 'function') window.onAppDataChanged(entities);
   }
 

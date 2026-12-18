@@ -16,9 +16,8 @@ import type { DashboardFrame } from '../models/dashboard-bridge.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import { DeleteTarget } from '../models/deletion.js';
-import { listCurrencies } from './currencies.js';
 import { previewOrDelete } from './deletion.js';
-import { getPreferences } from './settings.js';
+import { readPreferences } from './resolve.js';
 import type { Deps } from './deps.js';
 
 export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsync<FlowOutcome<Dashboard>, AppError> =>
@@ -120,11 +119,12 @@ export const getFrame = (deps: Deps, name: string): ResultAsync<DashboardFrame, 
   safeTry(async function* () {
     const dashboard = yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name));
     yield* guard(isFramed(dashboard), dashboardErrors.notFound(name));
-    const [locale, preferences, currencies] = await Promise.all([
-      deps.locale(),
-      getPreferences(deps),
-      listCurrencies(deps),
-    ]);
-    const init = buildFrameInit({ dashboard: name, locale, baseCurrency: preferences.baseCurrency, currencies });
+    const [preferences, currencies] = await Promise.all([readPreferences(deps), deps.currencies.list()]);
+    const init = buildFrameInit({
+      dashboard: name,
+      locale: preferences.locale,
+      baseCurrency: preferences.baseCurrency,
+      currencies,
+    });
     return ok({ html: dashboard.html, init });
   });

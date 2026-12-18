@@ -86,7 +86,7 @@ export const ATTRIBUTE_PATTERN = /([a-zA-Z][-\w:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^'
 export type ScriptTag = { attributes: string; body: string };
 
 export const EXTERNAL_SCRIPT_ISSUE =
-  'no external <script src> allowed in a fragment — the shell already loads Chart.js once; fetch data from /api instead';
+  'no external <script src> allowed in a fragment — the shell already loads Chart.js once; read data with PATTY.get instead';
 
 /** What deleting a dashboard removes: the saved dashboard, by name. */
 export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });

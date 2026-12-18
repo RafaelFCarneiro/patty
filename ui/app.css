@@ -1007,7 +1007,7 @@ body[data-instance-kind='demo'] .sidebar {
   width: 1px;
 }
 
-/* An agent-saved dashboard (ADR-041): the shell hands #content to its sandboxed frame, which scrolls itself. */
+/* An agent-saved dashboard: the shell hands #content to its sandboxed frame, which scrolls itself. */
 main#content.hosts-frame {
   padding: 0;
   gap: 0;
