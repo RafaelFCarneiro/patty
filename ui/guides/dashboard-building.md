@@ -42,7 +42,8 @@ const rows = res.body.items;
   (64 KB in all, gone when the person signs out); each returns a promise. `localStorage`, `sessionStorage` and cookies
   do not exist in the frame.
 - `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and
-  `prompt` are blocked in the frame).
+  `prompt` are blocked in the frame). The dialog first says, in the person's language, "A dashboard asks:", shows at most 300 characters of your
+  text, and answers `false` at once if another confirm is still open.
 - `PATTY.navigate(dashboard, query)` opens another dashboard; `PATTY.setQuery(query)` updates the address of this one.
   `location.search` still reads the query the page was opened with.
 - `PATTY.toast`, `PATTY.current`, `PATTY.escapeHtml`, `PATTY.formatMoney`, `PATTY.formatNumber`, `PATTY.formatDate`,

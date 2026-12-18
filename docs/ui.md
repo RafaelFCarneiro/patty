@@ -305,9 +305,15 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   the head, so it may land on either side of it), and once, then answers with a transferred `MessageChannel` port.
   Everything else goes over that port, with request ids, and each message is checked against a table in
   `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts` pins the protocol version). A second
-  `load` means the frame navigated away: the shell closes the host, removes the frame and the banner says so.
+  `load` means the frame navigated away: the shell closes the host, removes the frame and the banner says so. The
+  bridge answers `get` and `storage.*` only after the first `load`: a request that lands earlier waits and is
+  answered after it, so data flows only to the page the shell asked for, and a navigation that starts before that
+  load carries none. A second load drops what still waits and the reply of what is in flight. `confirm`, `toast`,
+  `navigate` and `setQuery` move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
-  `storage.get/set/remove`, `confirm` (the shell's dialog; the browser's `confirm()` is blocked in the sandbox),
+  `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
+  language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while
+  one is open answers `false`; the browser's `confirm()` is blocked in the sandbox),
   `onChange`, `navigate`, `setQuery`, `toast`, plus the formatters, `i18n`, `refusal` and `escapeHtml` that fragments
   already use. A dashboard reads only: there is no send.
 - **The read allowlist** is `READ_ALLOWLIST` in `models/dashboard-bridge.ts` (GET routes in OpenAPI `{param}` form),

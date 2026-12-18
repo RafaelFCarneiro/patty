@@ -15,6 +15,7 @@
   var FRAME_HOST_CLASS = 'hosts-frame';
   var FRAME_CLASS = 'dashboard-frame';
   var FRAME_BANNER_CLASS = 'frame-banner';
+  var MAX_CONFIRM_TEXT_LENGTH = 300;
   var REPLY_ERROR = Object.freeze({
     notAllowed: 'not_allowed',
     quotaExceeded: 'quota_exceeded',
@@ -29,6 +30,7 @@
       frame_blocked: 'The browser blocked something it tried to do: {message}',
       frame_left: 'It tried to leave its own page, so PATTY closed it.',
       frame_hint: 'Ask your AI assistant to update this dashboard and save it again.',
+      confirm_prefix: 'A dashboard asks:',
     },
     pt: {
       frame_title: 'Este dashboard precisa ser atualizado',
@@ -36,6 +38,7 @@
       frame_blocked: 'O navegador bloqueou algo que ele tentou fazer: {message}',
       frame_left: 'Ele tentou sair da própria página, então o PATTY o fechou.',
       frame_hint: 'Peça ao seu assistente de IA para atualizar este dashboard e salvá-lo de novo.',
+      confirm_prefix: 'Um dashboard pergunta:',
     },
     es: {
       frame_title: 'Este dashboard necesita una actualización',
@@ -43,6 +46,7 @@
       frame_blocked: 'El navegador bloqueó algo que intentó hacer: {message}',
       frame_left: 'Intentó salir de su propia página, así que PATTY la cerró.',
       frame_hint: 'Pide a tu asistente de IA que actualice este dashboard y lo guarde de nuevo.',
+      confirm_prefix: 'Un dashboard pregunta:',
     },
   };
 
@@ -158,11 +162,14 @@
     var port = null;
     var loads = 0;
     var isClosed = false;
+    var isConfirmOpen = false;
+    var waiting = [];
 
     function close() {
       isClosed = true;
       options.listen.removeEventListener('message', onWindowMessage);
       options.frame.removeEventListener('load', onLoad);
+      waiting = [];
       if (port) port.close();
       port = null;
     }
@@ -196,25 +203,44 @@
       reply(message.id, Promise.resolve().then(run));
     }
 
+    function confirmText(text) {
+      return options.confirmPrefix + '\n\n' + text.slice(0, MAX_CONFIRM_TEXT_LENGTH);
+    }
+
+    function confirmOnce(message) {
+      if (isConfirmOpen) return reply(message.id, false);
+      isConfirmOpen = true;
+      var answer = Promise.resolve()
+        .then(() => options.confirm(confirmText(message.text)))
+        .then((accepted) => accepted === true)
+        .finally(() => {
+          isConfirmOpen = false;
+        });
+      reply(message.id, answer);
+    }
+
+    // Data goes only to the page the shell asked for.
+    function afterFirstLoad(handle) {
+      return function (message) {
+        if (loads === 0) waiting.push(() => handle(message));
+        else handle(message);
+      };
+    }
+
     var HANDLERS = {
-      [MESSAGE_TYPE.get]: function (message) {
+      [MESSAGE_TYPE.get]: afterFirstLoad(function (message) {
         reply(message.id, read(message));
-      },
-      [MESSAGE_TYPE.storageGet]: function (message) {
+      }),
+      [MESSAGE_TYPE.storageGet]: afterFirstLoad(function (message) {
         replyWith(message, () => options.storage.get(message.key));
-      },
-      [MESSAGE_TYPE.storageSet]: function (message) {
+      }),
+      [MESSAGE_TYPE.storageSet]: afterFirstLoad(function (message) {
         replyWith(message, () => options.storage.set(message.key, message.value));
-      },
-      [MESSAGE_TYPE.storageRemove]: function (message) {
+      }),
+      [MESSAGE_TYPE.storageRemove]: afterFirstLoad(function (message) {
         replyWith(message, () => options.storage.remove(message.key));
-      },
-      [MESSAGE_TYPE.confirm]: function (message) {
-        reply(
-          message.id,
-          Promise.resolve(options.confirm(message.text)).then((answer) => answer === true),
-        );
-      },
+      }),
+      [MESSAGE_TYPE.confirm]: confirmOnce,
       [MESSAGE_TYPE.toast]: function (message) {
         options.toast(message.message, message.kind);
       },
@@ -253,7 +279,14 @@
     // A second load means the frame navigated away from the page the shell asked for.
     function onLoad() {
       loads += 1;
-      if (loads < 2) return;
+      if (loads === 1) {
+        var held = waiting;
+        waiting = [];
+        held.forEach(function (run) {
+          run();
+        });
+        return;
+      }
       close();
       options.onLeft();
     }
@@ -323,6 +356,7 @@
       isReadAllowed: createReadMatcher(options.config.reads),
       read: services.read,
       confirm: services.confirm,
+      confirmPrefix: options.text.t('confirm_prefix'),
       toast: services.toast,
       navigate: services.navigate,
       setQuery: services.setQuery,
@@ -354,6 +388,7 @@
 
   window.PattyBridge = {
     FRAME_HOST_CLASS: FRAME_HOST_CLASS,
+    MAX_CONFIRM_TEXT_LENGTH: MAX_CONFIRM_TEXT_LENGTH,
     mountFrame: mountFrame,
     FRAME_TEXT: FRAME_TEXT,
     REPLY_ERROR: REPLY_ERROR,
