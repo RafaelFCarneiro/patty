@@ -472,6 +472,18 @@ describe('revertBillPayment — the write is returned as data, not performed (AD
     expect(response).toMatchObject({ status: BillStatus.enum.closed });
   });
 
+  it('a confirmation for a payment since gone leaves a paid bill with no payment as it is', async () => {
+    const paidBill = rawBill({ status: BillStatus.enum.paid });
+    const deps = billsDeps([billItem({ type: 'income', amount: 30 })], paidBill);
+
+    const { persist, response } = (
+      await revertBillPayment(deps, { ...revert, confirmation: 'for-a-removed-payment' })
+    )._unsafeUnwrap();
+
+    expect(persist).toEqual([]);
+    expect(response).toMatchObject({ status: BillStatus.enum.paid });
+  });
+
   it('a bill with no payment is idempotent: empty persist, the settled bill as response', async () => {
     const deps = makeDeps({
       bills: {

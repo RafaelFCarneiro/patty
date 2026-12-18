@@ -265,7 +265,8 @@ every guide class against `ui/app.css`):
   - `window.PATTY.deleteAfterPreview(url, { method, body }, approve)` runs a delete in its two steps (ADR-040 §8). It
     sends the request with `body` as JSON (`{}` when none); a reply other than `428` is returned as it is (a refusal,
     or `{ deleted: false }` for a record already gone). On `428` it calls `approve(preview.wouldDelete)`, which shows
-    what would go in the page's confirmation dialog (`confirm`) and answers yes or no; on yes it sends the request
+    what would go in the page's confirmation dialog (`confirm`) and answers yes or no, or a promise of it (only `true`
+    sends); on yes it sends the request
     again with `confirmation` added to its body and returns that reply, on no it returns `null` and nothing is
     deleted. `tags.html`, `dashboards.html`, `pending.html`, `cards.html` (a charge, a bill payment's revert),
     `accounts.html` (a transaction) and `categories.html` (a category or sub-category) delete this way; the dialogs

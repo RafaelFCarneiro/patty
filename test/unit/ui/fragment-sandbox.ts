@@ -140,7 +140,7 @@ export type ShellHelpers = {
   deleteAfterPreview(
     url: string,
     request: { method: string; body?: object },
-    approve: (wouldDelete: any) => boolean,
+    approve: (wouldDelete: any) => boolean | Promise<boolean>,
   ): Promise<unknown>;
   toast(message: string, kind?: string): void;
   formatNumber(value: unknown, opts?: Record<string, unknown>): string;
@@ -354,7 +354,11 @@ export const loadFragment = (
     escapeHtml: helpers.escapeHtml,
     errorCode: helpers.errorCode,
     refusal: helpers.refusal,
-    deleteAfterPreview: (url: string, request: { method: string; body?: object }, approve: (w: any) => boolean) => {
+    deleteAfterPreview: (
+      url: string,
+      request: { method: string; body?: object },
+      approve: (w: any) => boolean | Promise<boolean>,
+    ) => {
       fetchSink = (target, init) => (sandbox.fetch as (u: string, i?: unknown) => unknown)(target, init);
       return helpers.deleteAfterPreview(url, request, approve).finally(() => {
         fetchSink = null;

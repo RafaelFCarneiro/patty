@@ -213,7 +213,8 @@ export const revertBillPayment = (
 ): ResultAsync<FlowOutcome<RevertBillPaymentResult>, AppError> =>
   safeTry(async function* () {
     const { card, existing, current, total, decimals, rawBill } = yield* loadBillContext(deps, input);
-    const settledWithoutPayment = !input.paymentId && R.isEmpty(current.payments) && isBillPaid(existing.bill);
+    const settledWithoutPayment =
+      !input.paymentId && !input.confirmation && R.isEmpty(current.payments) && isBillPaid(existing.bill);
     if (settledWithoutPayment) return ok(buildRevert(rawBill, undefined, total, [], decimals));
 
     const payment = yield* pickPayment(current.payments, input.paymentId);

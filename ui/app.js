@@ -417,7 +417,9 @@
     return Promise.resolve(send({})).then(function (res) {
       if (res.status !== PRECONDITION_REQUIRED) return res;
       return Promise.resolve(res.json()).then(function (preview) {
-        return approve(preview.wouldDelete) ? send({ confirmation: preview.confirmation }) : null;
+        return Promise.resolve(approve(preview.wouldDelete)).then(function (approved) {
+          return approved === true ? send({ confirmation: preview.confirmation }) : null;
+        });
       });
     });
   }

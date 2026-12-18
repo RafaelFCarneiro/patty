@@ -60,6 +60,15 @@ describe('deleteAfterPreview', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it.each([
+    [true, 2],
+    [false, 1],
+  ])('waits for an approval that answers later (%s) before sending the confirmation', async (answer, requests) => {
+    const { shell, sent } = await shellWith([preview, replyOf(200, { deleted: true })]);
+    await shell.deleteAfterPreview(URL, { method: 'DELETE' }, () => Promise.resolve(answer));
+    expect(sent).toHaveLength(requests);
+  });
+
   it('hands back a reply that is not a preview without asking', async () => {
     const { shell, sent } = await shellWith([replyOf(200, { deleted: false })]);
     let asked = false;
