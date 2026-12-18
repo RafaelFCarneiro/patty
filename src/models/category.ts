@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { ConfirmationValue, type Deletion } from './deletion.js';
 import { Id } from './id.js';
 import type { Ambiguous, DuplicateName, InUse, NotFound, ValidationError } from './error.js';
 import type { LabelMap } from './locale.js';
+import { Remedy } from './remedy.js';
 
 export const CategoryKind = z.enum(['expense', 'income', 'both']);
 export type CategoryKind = z.infer<typeof CategoryKind>;
@@ -67,7 +69,7 @@ export const CreateSubCategorySchema = z.object({
   parentId: Id.describe('ID of the parent category'),
 });
 
-export type CategoryReferences = { transactions: number; recurring: number; subCategories: number };
+export type CategoryReferences = { transactions: number; recurring: number; subCategories: number; budgets: number };
 
 export type CategoryError =
   | NotFound<'category'>
@@ -91,7 +93,30 @@ export const categoryErrors = {
     entity,
     name,
     references,
+    ...(references.budgets > 0 && { remedy: Remedy.enum.delete_budget }),
   }),
 };
 
 export type HasKind = { kind: Category['kind'] };
+
+/** What deleting a category or sub-category removes: it, and the learned merchant rules that point at it. */
+export const CategoryDeletionPreviewSchema = z.object({
+  name: z.string(),
+  kind: CategoryKind,
+  merchantRules: z.number().int().describe('Learned merchant classification rules removed with it (re-learnable)'),
+});
+export type CategoryDeletionPreview = z.infer<typeof CategoryDeletionPreviewSchema>;
+
+export const DeleteCategoryInputSchema = z.strictObject({
+  name: z.string().min(1).describe('Category name'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;
+export const DeleteSubCategoryInputSchema = z.strictObject({
+  ...DeleteCategoryInputSchema.shape,
+  name: z.string().min(1).describe('Sub-category name'),
+});
+
+/** A category or sub-category, as its delete previews it. */
+export type CategoryNode = { id: string; name: string; kind: CategoryKind };
+export type CategoryDeletion = Deletion<CategoryDeletionPreview, { deleted: boolean }>;

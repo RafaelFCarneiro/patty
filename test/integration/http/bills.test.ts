@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('GET /api/bills', () => {
   it('returns a bill for an existing card', async () => {
@@ -256,7 +256,7 @@ describe('POST /api/bills/revert', () => {
     });
     expect(paid.json().status).toBe('paid');
 
-    const reverted = await inject({
+    const reverted = await injectDelete({
       method: 'POST',
       url: '/api/bills/revert',
       payload: { card: 'RevertBillCard', month: 6, year: 2026 },
@@ -286,7 +286,7 @@ describe('POST /api/bills/revert', () => {
         card: 'NoopRevertCard',
       },
     });
-    const res = await inject({
+    const res = await injectDelete({
       method: 'POST',
       url: '/api/bills/revert',
       payload: { card: 'NoopRevertCard', month: 6, year: 2026 },
@@ -296,7 +296,7 @@ describe('POST /api/bills/revert', () => {
   });
 
   it('returns 404 for unknown bill', async () => {
-    const res = await inject({
+    const res = await injectDelete({
       method: 'POST',
       url: '/api/bills/revert',
       payload: { card: 'Nonexistent Revert Card', month: 1, year: 2026 },
@@ -361,10 +361,10 @@ describe('partial bill payment over REST (Feature Design 025)', () => {
     await inject({ method: 'POST', url: '/api/bills/pay', payload: { ...bill, amount: 20 } });
     const [firstPayment] = first.json().payments;
 
-    const tie = await inject({ method: 'POST', url: '/api/bills/revert', payload: bill });
+    const tie = await injectDelete({ method: 'POST', url: '/api/bills/revert', payload: bill });
     expect(tie.statusCode).toBe(422);
 
-    const res = await inject({
+    const res = await injectDelete({
       method: 'POST',
       url: '/api/bills/revert',
       payload: { ...bill, paymentId: firstPayment.id },

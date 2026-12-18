@@ -53,7 +53,7 @@ export type WriteCondition = z.infer<typeof WriteCondition>;
 /** Which conditions this build meets. The proxy listener refuses writes while any is open. */
 export const WRITE_CONDITIONS_MET = {
   [WriteCondition.enum.dashboards_sandboxed]: false,
-  [WriteCondition.enum.deletes_bound_to_preview]: false,
+  [WriteCondition.enum.deletes_bound_to_preview]: true,
   [WriteCondition.enum.records_marked_untrusted]: true,
 } as const satisfies Record<WriteCondition, boolean>;
 

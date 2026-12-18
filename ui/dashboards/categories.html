@@ -610,10 +610,10 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'Sub-category "{name}" no longer exists.',
         error_duplicate_category: 'A category named "{name}" already exists.',
         error_duplicate_subcategory: 'A sub-category named "{name}" already exists in this category.',
-        error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}).',
-        error_subcategory_in_use: 'Sub-category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}).',
-        confirm_delete_category: 'Delete the category "{name}"?\n(This cannot be undone, and no transaction or sub-category may use it.)',
-        confirm_delete_subcategory: 'Delete the sub-category "{name}"?\n(This cannot be undone, and no transaction may use it.)'
+        error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}, budgets: {budgets}).',
+        error_subcategory_in_use: 'Sub-category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, budgets: {budgets}).',
+        confirm_delete_category: 'Delete the category "{name}"?\n(This cannot be undone, and no transaction or sub-category may use it. Its {merchantRules} merchant rule(s) go with it.)',
+        confirm_delete_subcategory: 'Delete the sub-category "{name}"?\n(This cannot be undone, and no transaction may use it. Its {merchantRules} merchant rule(s) go with it.)'
     },
     pt: {
         page_title: "Árvore de Categorias",
@@ -654,10 +654,10 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'A subcategoria "{name}" não existe mais.',
         error_duplicate_category: 'Já existe uma categoria chamada "{name}".',
         error_duplicate_subcategory: 'Já existe uma subcategoria chamada "{name}" nesta categoria.',
-        error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}).',
-        error_subcategory_in_use: 'A subcategoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}).',
-        confirm_delete_category: 'Deseja realmente excluir a categoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento ou subcategoria esteja vinculado a ela.)',
-        confirm_delete_subcategory: 'Deseja realmente excluir a subcategoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento esteja vinculado a ela.)'
+        error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}, orçamentos: {budgets}).',
+        error_subcategory_in_use: 'A subcategoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, orçamentos: {budgets}).',
+        confirm_delete_category: 'Deseja realmente excluir a categoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento ou subcategoria esteja vinculado a ela. Suas {merchantRules} regra(s) de estabelecimento vão junto.)',
+        confirm_delete_subcategory: 'Deseja realmente excluir a subcategoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento esteja vinculado a ela. Suas {merchantRules} regra(s) de estabelecimento vão junto.)'
     },
     es: {
         page_title: "Árbol de Categorías",
@@ -698,10 +698,10 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'La subcategoría "{name}" ya no existe.',
         error_duplicate_category: 'Ya existe una categoría llamada "{name}".',
         error_duplicate_subcategory: 'Ya existe una subcategoría llamada "{name}" en esta categoría.',
-        error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}).',
-        error_subcategory_in_use: 'La subcategoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}).',
-        confirm_delete_category: '¿Realmente deseas eliminar la categoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento ni subcategoría esté vinculado a ella.)',
-        confirm_delete_subcategory: '¿Realmente deseas eliminar la subcategoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento esté vinculado a ella.)'
+        error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}, presupuestos: {budgets}).',
+        error_subcategory_in_use: 'La subcategoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, presupuestos: {budgets}).',
+        confirm_delete_category: '¿Realmente deseas eliminar la categoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento ni subcategoría esté vinculado a ella. Sus {merchantRules} regla(s) de comercio se eliminan con ella.)',
+        confirm_delete_subcategory: '¿Realmente deseas eliminar la subcategoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento esté vinculado a ella. Sus {merchantRules} regla(s) de comercio se eliminan con ella.)'
     }
 };
 
@@ -758,6 +758,7 @@ function inUseValues(error) {
         transactions: window.PATTY.formatNumber(references.transactions),
         recurring: window.PATTY.formatNumber(references.recurring),
         subCategories: window.PATTY.formatNumber(references.subCategories),
+        budgets: window.PATTY.formatNumber(references.budgets),
     };
 }
 
@@ -987,10 +988,15 @@ function refusalMessage(res, write) {
     return window.PATTY.refusal(res, { words, fallback: text.t(write.fallback) });
 }
 
-async function sendWrite({ write, url, method, body, name }) {
-    const init = body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) };
+const requestOf = ({ url, method, body, approve }) => {
+    if (approve) return window.PATTY.deleteAfterPreview(url, { method, body }, approve);
+    return fetch(url, body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
+};
+
+async function sendWrite({ write, url, method, body, approve, name }) {
     try {
-        const res = await fetch(url, init);
+        const res = await requestOf({ url, method, body, approve });
+        if (res === null) return { done: false, declined: true };
         return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write) };
     } catch (err) {
         console.error('Write failed', err);
@@ -998,11 +1004,12 @@ async function sendWrite({ write, url, method, body, name }) {
     }
 }
 
-async function runWrite({ write, url, method, body, name, afterSuccess = NOTHING }) {
+async function runWrite({ write, url, method, body, approve, name, afterSuccess = NOTHING }) {
     const isActiveFragment = window.PATTY.current();
     setBusy(true);
     try {
-        const outcome = await sendWrite({ write, url, method, body, name });
+        const outcome = await sendWrite({ write, url, method, body, approve, name });
+        if (outcome.declined) return;
         if (!outcome.done) return window.PATTY.toast(outcome.message, TOAST_ERROR);
         window.PATTY.toast(text.fill(write.success, { name }), TOAST_SUCCESS);
         if (!isActiveFragment()) return;
@@ -1052,8 +1059,9 @@ async function saveSubcategory(trigger) {
 }
 
 async function deleteNode({ confirmKey, write, url, name }) {
-    if (!window.confirm(text.fill(confirmKey, { name }))) return;
-    await runWrite({ write, url, method: METHOD.delete, name });
+    const approve = (wouldDelete) =>
+        window.confirm(text.fill(confirmKey, { name: wouldDelete.name, merchantRules: wouldDelete.merchantRules }));
+    await runWrite({ write, url, method: METHOD.delete, approve, name });
 }
 
 function handleDeleteCategory(name) {

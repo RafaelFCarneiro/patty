@@ -4,10 +4,12 @@ import type { Deps } from '../../../src/controllers/deps.js';
 import { CURRENCY_RATE_ENTITY_TAG, type CurrencyRateEntity } from '../../../src/models/currency-rate.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { PersistOp } from '@rfc0/effect-runner';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const { USD, BRL } = CurrencyCode.enum;
 
 const makeDeps = (overrides?: Partial<Deps['currencyRates']>): Deps => ({
+  confirmations: testConfirmations(),
   currencyRates: {
     findByPair: async () => null,
     list: async () => [],

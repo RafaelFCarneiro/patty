@@ -9,6 +9,7 @@ import {
   ensure,
   makeClient,
   searchTransactions,
+  callDelete,
 } from './helpers.js';
 
 describe('MCP integration > transaction ↔ bill assignment (Design 012)', () => {
@@ -424,7 +425,7 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
       // Delete the (ordinary, non-payment-transfer) purchase — also rejected.
       const deleteErr = (await callToolError(client, {
         name: 'delete_card_transaction',
-        args: { id: purchase.transaction.id, confirm: true },
+        args: { id: purchase.transaction.id },
       })) as { error?: { code?: string; issues?: string[]; hint?: string } };
       expect(deleteErr.error?.code).toBe('validation');
       expect(deleteErr.error?.hint).toBe('use revert_bill_payment');
@@ -477,7 +478,7 @@ describe('MCP integration > transaction ↔ bill assignment (Design 012)', () =>
       })) as { error?: { code?: string } };
       expect(blocked.error?.code).toBe('validation');
 
-      const reverted = (await callTool(client, {
+      const reverted = (await callDelete(client, {
         name: 'revert_bill_payment',
         args: { card: cardName, month, year },
       })) as { status?: string };

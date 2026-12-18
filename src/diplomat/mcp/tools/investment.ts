@@ -38,6 +38,7 @@ import * as transactionAdapters from '../../../adapters/transactions.js';
 import { SetAssetPricesSchema } from '../../../wire/in/assets.js';
 import { PromptName } from '../../../models/prompts.js';
 import { PRODUCT_NAME } from '../../../models/package.js';
+import { withPreviewSteps } from '../deletion.js';
 import { defineTool } from '../definition.js';
 import { workflowCall } from '../workflow-call.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
@@ -179,13 +180,15 @@ const deleteInvestmentEventTool = defineTool({
     annotations: MUTATING,
     title: 'Delete investment event',
     description: withUntrustedRecords(
-      `Delete an event by id, of any type; the position is recomputed (an opening's disappears from ` +
-        `${T.get_portfolio}), and a deletion that leaves a later sell short is refused, with the date and the ` +
-        'shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the ' +
-        "account's LAST investment event gives back, in the same write, the cash it held before its holdings " +
-        '(`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or ' +
-        'sell takes its cash leg with it. Adjust the cash afterwards with ' +
-        `${T.update_account} if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).`,
+      withPreviewSteps(
+        `Delete an event by id, of any type; the position is recomputed (an opening's disappears from ` +
+          `${T.get_portfolio}), and a deletion that leaves a later sell short is refused, with the date and the ` +
+          'shortfall. The cash that stayed in the account (its initialBalance) stays as it is, except that deleting the ' +
+          "account's LAST investment event gives back, in the same write, the cash it held before its holdings " +
+          '(`restoredCash` in the response); deleting an event while others remain restores nothing. A deleted buy or ' +
+          'sell takes its cash leg with it. Adjust the cash afterwards with ' +
+          `${T.update_account} if needed. An id that isn't yours or is already gone deletes nothing ({ deleted: false }).`,
+      ),
     ),
     inputSchema: DeleteInvestmentEventSchema.shape,
   },

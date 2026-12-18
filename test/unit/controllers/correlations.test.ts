@@ -15,10 +15,12 @@ import type {
   SpendingShiftDbRow,
 } from '../../../src/wire/db/correlations.js';
 import { SEEDED_CURRENCIES } from '../fixtures/currencies.js';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const foodCategory: Category = { id: 'cat-food', name: 'Food', kind: CategoryKind.enum.expense, names: null };
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   assets: {} as Deps['assets'],

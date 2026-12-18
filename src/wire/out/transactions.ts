@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { deletePreviewOut } from './deletion.js';
 import { ClassificationMethod, TransactionViewSchema } from '../../models/transaction.js';
 
 // ─── Outbound wire schemas ────────────────────────────────────────────────────
@@ -49,14 +50,11 @@ export const BulkResultOut = z.object({
 });
 export type BulkResultOut = z.infer<typeof BulkResultOut>;
 
+export const TransactionDeletedOut = z.object({ deleted: z.literal(true), transaction: TransactionViewSchema });
+export const TransactionDeletionPreviewOut = deletePreviewOut(TransactionViewSchema);
 export const DeleteTransactionOut = z.discriminatedUnion('deleted', [
-  z.object({ deleted: z.literal(true), transaction: TransactionViewSchema }),
-  z.object({
-    deleted: z.literal(false),
-    dryRun: z.literal(true),
-    wouldDelete: TransactionViewSchema,
-    hint: z.string(),
-  }),
+  TransactionDeletedOut,
+  TransactionDeletionPreviewOut,
 ]);
 export type DeleteTransactionOut = z.infer<typeof DeleteTransactionOut>;
 

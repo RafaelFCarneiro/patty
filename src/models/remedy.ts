@@ -15,5 +15,12 @@ export const Remedy = z.enum([
   'update_card_transaction',
   'delete_account_transaction',
   'delete_card_transaction',
+  'delete_account',
+  'delete_budget',
+  'delete_category',
+  'delete_sub_category',
+  'delete_tag',
+  'delete_dashboard',
+  'delete_investment_event',
 ]);
 export type Remedy = z.infer<typeof Remedy>;

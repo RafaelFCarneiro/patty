@@ -6,7 +6,7 @@ import { cardErrors, CreditCardSchema } from '../../../src/models/credit-card.js
 import { ambiguous, conflict, notFound, validation } from '../../../src/models/error.js';
 import { withRouteHint } from '../../../src/diplomat/http/remedy.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
-import { contract, PATH, STATUS } from './api-contract.js';
+import { contract, PATH, STATUS, TEST_CONFIRMATION } from './api-contract.js';
 import {
   ACCOUNT,
   BILL_VIEW,
@@ -193,7 +193,7 @@ const WRITES: Write[] = [
     run: deleteCharge,
     method: 'DELETE',
     path: PATH.cardTx,
-    url: `${PATH.cards}/transactions/${TX_ID}?confirm=true`,
+    url: `${PATH.cards}/transactions/${TX_ID}`,
     status: STATUS.ok,
     answer: { deleted: true, transaction: TRANSACTION },
     failure: 'toast_delete_error',
@@ -291,6 +291,88 @@ describe.each(LANGUAGES)('cards.html in %s shows a card without a limit as no li
     fragment.sandbox.cardsPage.updateCardEditPreview();
     expect(fragment.document.getElementById('card-preview-element').innerHTML).toContain(NO_LIMIT);
     expect(fragment.document.getElementById('card-edit-preview-element').innerHTML).toContain(NO_LIMIT);
+  });
+});
+
+describe('cards.html deletes a charge and reverts a payment in two steps, the preview shown in between', () => {
+  const PAYMENT = { id: 'tx-payment', date: '2026-07-10', amount: 12.5, account: ACCOUNT.name };
+
+  const twoSteps = async (
+    run: (fragment: Fragment) => Promise<unknown>,
+    method: string,
+    path: string,
+    wouldDelete: unknown,
+    answer: unknown,
+    approves = true,
+  ) => {
+    const { fragment, api } = pageWith('en-US');
+    const asked: string[] = [];
+    fragment.sandbox.confirm = (question: string) => asked.push(question) > 0 && approves;
+    api.previewFirst(method, path, wouldDelete).serve(method, path, answer);
+    await run(fragment);
+    expect(api.violations()).toEqual([]);
+    return { fragment, api, asked };
+  };
+
+  it('deletes a charge: the previewed charge is asked about, then the confirmation it issued is sent', async () => {
+    const { api, asked, fragment } = await twoSteps(deleteCharge, 'DELETE', PATH.cardTx, TRANSACTION, {
+      deleted: true,
+      transaction: TRANSACTION,
+    });
+    const url = `${PATH.cards}/transactions/${TX_ID}`;
+    expect(api.writes).toEqual([
+      { method: 'DELETE', url, body: {} },
+      { method: 'DELETE', url, body: { confirmation: TEST_CONFIRMATION } },
+    ]);
+    expect(asked).toEqual([
+      fill(tableOf(fragment, 'en').confirm_delete_charge as string, { description: TRANSACTION.description }),
+    ]);
+  });
+
+  it('reverts a payment: asks about the previewed payment, then sends the revert with its confirmation', async () => {
+    const { api, asked } = await twoSteps(
+      revertPayment,
+      'POST',
+      PATH.revert,
+      { card: CREDIT_CARD.name, month: 7, year: 2026, payment: PAYMENT },
+      SETTLED_BILL,
+    );
+    const [preview, confirmed] = api.writes;
+    expect(preview?.body).toMatchObject({ paymentId: 'tx-payment' });
+    expect(preview?.body).not.toHaveProperty('confirmation');
+    expect(confirmed?.body).toEqual({ ...(preview?.body as object), confirmation: TEST_CONFIRMATION });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(CREDIT_CARD.name);
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('asks before reopening a paid bill with no payment to undo (yes: %s)', async (approves, writes) => {
+    const { fragment, api } = pageWith('en-US');
+    const asked: string[] = [];
+    fragment.sandbox.confirm = (question: string) => asked.push(question) > 0 && approves;
+    api.serve('POST', PATH.revert, SETTLED_BILL);
+    await fragment.scope.submitRevert(undefined);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(CREDIT_CARD.name);
+    expect(api.writes).toHaveLength(writes);
+  });
+
+  it('a no to the preview sends nothing more and says nothing', async () => {
+    const { api, fragment } = await twoSteps(
+      deleteCharge,
+      'DELETE',
+      PATH.cardTx,
+      TRANSACTION,
+      {
+        deleted: true,
+        transaction: TRANSACTION,
+      },
+      false,
+    );
+    expect(api.writes).toHaveLength(1);
+    expect(fragment.toasts).toEqual([]);
   });
 });
 

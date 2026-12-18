@@ -1,3 +1,4 @@
+import { DeleteCategoryInputSchema, DeleteSubCategoryInputSchema } from '../../../models/category.js';
 import { ToolName } from '../tool-name.js';
 import { z } from 'zod';
 import {
@@ -11,6 +12,7 @@ import {
 import { CreateCategorySchema, CreateSubCategorySchema } from '../../../wire/in/categories.js';
 import * as categoryAdapters from '../../../adapters/categories.js';
 import { defineTool } from '../definition.js';
+import { withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
@@ -75,7 +77,7 @@ const listSubCategoriesTool = defineTool({
 });
 
 const deleteCategoryDescription =
-  'Delete a category by name. Blocked if any transactions, recurring rules, or sub-categories reference it — ' +
+  'Delete a category by name. Blocked if any transactions, recurring rules, sub-categories or budgets reference it — ' +
   'returns an in_use error with reference counts so you can guide the user to clear them first. ' +
   "On success, also removes the category's learned merchant classification rules (re-learnable).";
 
@@ -84,18 +86,18 @@ const deleteCategoryTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete category',
-    description: deleteCategoryDescription,
-    inputSchema: { name: z.string().min(1).describe('Category name') },
+    description: withPreviewSteps(deleteCategoryDescription),
+    inputSchema: DeleteCategoryInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteCategory(deps, args.name).map(categoryAdapters.outcomeToDb);
+    const flow = () => deleteCategory(deps, args).map(categoryAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });
 
 const deleteSubCategoryDescription =
   'Delete a sub-category by name. Blocked if any transactions, recurring rules, ' +
-  'or child sub-categories reference it — ' +
+  'child sub-categories or budgets reference it — ' +
   'returns an in_use error with reference counts. ' +
   'On success, also removes learned merchant classification rules for this sub-category.';
 
@@ -104,11 +106,11 @@ const deleteSubCategoryTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete sub-category',
-    description: deleteSubCategoryDescription,
-    inputSchema: { name: z.string().min(1).describe('Sub-category name') },
+    description: withPreviewSteps(deleteSubCategoryDescription),
+    inputSchema: DeleteSubCategoryInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
-    const flow = () => deleteSubCategory(deps, args.name).map(categoryAdapters.outcomeToDb);
+    const flow = () => deleteSubCategory(deps, args).map(categoryAdapters.outcomeToDb);
     return fromResult(await runEffects(flow));
   },
 });

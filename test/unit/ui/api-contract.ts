@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { documentationContext } from '../../../src/diplomat/http/context.js';
 import type { RouteDefinition } from '../../../src/diplomat/http/openapi.js';
 import { buildRouteDefinitions } from '../../../src/diplomat/http/routes.js';
+import { DELETE_PREVIEW_HINT, DeletePreviewStatus } from '../../../src/models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../../src/wire/out/errors.js';
 
 // What a dashboard sends to /api and reads back, checked against the API's own schemas: the route definitions
@@ -40,7 +41,25 @@ export const PATH = {
 export type Init = { method?: string; body?: string; headers?: Record<string, string> };
 export type Sent = { method: string; url: string; body?: unknown };
 
-export const STATUS = { ok: 200, created: 201, notFound: 404, conflict: 409, unprocessable: 422 } as const;
+export const STATUS = {
+  ok: 200,
+  created: 201,
+  notFound: 404,
+  conflict: 409,
+  unprocessable: 422,
+  preconditionRequired: 428,
+} as const;
+
+/** The value a previewed delete hands out in these tests, and the one its confirming call must send back. */
+export const TEST_CONFIRMATION = 'test-confirmation';
+
+/** A bare fetch that answers every request with the 428 preview of `wouldDelete`: the first step of any delete. */
+export const previewingFetch = (wouldDelete: unknown) => () =>
+  Promise.resolve({
+    ok: false,
+    status: STATUS.preconditionRequired,
+    json: () => Promise.resolve({ wouldDelete, confirmation: TEST_CONFIRMATION }),
+  });
 const JSON_CONTENT = 'application/json';
 const ARRAY_STEP = '[]';
 const ARRAY_INDEX = /^\d+$/;
@@ -230,6 +249,11 @@ type Contract = {
    * Answers the route with an error reply whose body is parsed by the error bucket of that status.
    */
   refuse: (method: string, path: string, status: number, error: unknown) => Contract;
+  /**
+   * Makes the route a two-step delete: a request without `confirmation` in its body answers the 428 preview of
+   * `wouldDelete` (parsed by the route's own 428 schema); one with it gets what `serve` / `refuse` gave the route.
+   */
+  previewFirst: (method: string, path: string, wouldDelete: unknown) => Contract;
   sent: Sent[];
   writes: Sent[];
   /**
@@ -241,6 +265,7 @@ type Contract = {
 
 export const contract = (): Contract => {
   const answers = new Map<string, Answer>();
+  const previews = new Map<string, Answer>();
   const sent: Sent[] = [];
   const unanswered: string[] = [];
   // Judged when the page reads, against the answer of the reply the field came from: a later answer changes neither.
@@ -265,11 +290,31 @@ export const contract = (): Contract => {
       answers.set(routeKey(definition), { kind: 'refused', status, body, shapes: shapesOf(schema, body) });
       return self;
     },
+    previewFirst(method, path, wouldDelete) {
+      const definition = route(method, path);
+      const status = STATUS.preconditionRequired;
+      const schema = responseSchemaOf(definition, status);
+      const preview = {
+        status: DeletePreviewStatus.enum.needs_confirmation,
+        deleted: false,
+        dryRun: true,
+        wouldDelete,
+        confirmation: TEST_CONFIRMATION,
+        expiresAt: '2026-06-01T00:05:00.000Z',
+        hint: DELETE_PREVIEW_HINT,
+      };
+      schema.parse(preview);
+      previews.set(routeKey(definition), { kind: 'ok', status, produce: () => preview, schema });
+      return self;
+    },
     fetch(url, init) {
       const method = init?.method ?? 'GET';
-      sent.push({ method, url, body: init?.body === undefined ? undefined : JSON.parse(init.body) });
+      const body = init?.body === undefined ? undefined : JSON.parse(init.body);
+      sent.push({ method, url, body });
       const definition = routeFor(method, url);
-      const answer = definition ? answers.get(routeKey(definition)) : undefined;
+      const isConfirmed = (body as { confirmation?: unknown } | undefined)?.confirmation !== undefined;
+      const preview = definition && !isConfirmed ? previews.get(routeKey(definition)) : undefined;
+      const answer = preview ?? (definition ? answers.get(routeKey(definition)) : undefined);
       if (!definition || !answer) {
         if (definition) unanswered.push(`${method} ${url}: no answer was given for this route`);
         return Promise.reject(new Error(`nothing answers ${method} ${url}`));

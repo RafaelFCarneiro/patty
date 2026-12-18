@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { callTool, callToolError, deleteTransactions, ensure, makeClient } from './helpers.js';
+import { callTool, callToolError, deleteTransactions, ensure, makeClient, callDelete } from './helpers.js';
 
 type Budget = {
   id?: string;
@@ -40,7 +40,7 @@ afterEach(async () => {
     await client.connect(transport);
     for (const id of [...createdBudgetIds]) {
       try {
-        await callTool(client, { name: 'delete_budget', args: { id } });
+        await callDelete(client, { name: 'delete_budget', args: { id } });
       } catch {
         // best-effort
       }
@@ -276,7 +276,7 @@ describe('MCP integration > budgets', () => {
       ensure(budget.id, 'Budget id missing');
       const budgetId = budget.id;
 
-      const result = (await callTool(client, { name: 'delete_budget', args: { id: budgetId } })) as {
+      const result = (await callDelete(client, { name: 'delete_budget', args: { id: budgetId } })) as {
         deleted?: boolean;
       };
       expect(result.deleted).toBe(true);
@@ -293,7 +293,7 @@ describe('MCP integration > budgets', () => {
     const { client, transport } = makeClient();
     try {
       await client.connect(transport);
-      const result = (await callTool(client, {
+      const result = (await callDelete(client, {
         name: 'delete_budget',
         args: { id: 'budget-does-not-exist' },
       })) as { deleted?: boolean };

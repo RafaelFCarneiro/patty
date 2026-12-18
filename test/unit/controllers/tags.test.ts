@@ -4,8 +4,10 @@ import type { Deps } from '../../../src/controllers/deps.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import { TAG_ENTITY_TAG, type Tag, type TagEntity } from '../../../src/models/tag.js';
 import { Locale } from '../../../src/models/locale.js';
+import { confirmedDelete, testConfirmations } from '../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],
@@ -70,14 +72,15 @@ describe('createTag — functional core (ADR-021 phase 3a)', () => {
 describe('deleteTag — functional core (ADR-021 phase 3a)', () => {
   it('returns a version-guarded remove Persistable when the tag exists', async () => {
     const deps = makeDeps({
-      tags: { findById: async () => tagEntity() } as unknown as Deps['tags'],
+      tags: { findById: async () => tagEntity(), countLinks: async () => 2 } as unknown as Deps['tags'],
     });
 
-    const result = await deleteTag(deps, 'tag-existing');
+    const result = await confirmedDelete((input) => deleteTag(deps, input), { id: 'tag-existing' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: TAG_ENTITY_TAG, id: 'tag-existing', version: 4 },
       { op: PersistOp.enum.delete, entity: TAG_ENTITY_TAG, id: 'tag-existing', version: 4 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
@@ -86,7 +89,7 @@ describe('deleteTag — functional core (ADR-021 phase 3a)', () => {
   it('returns deleted:false with an empty batch when the id does not exist (unchanged behavior)', async () => {
     const deps = makeDeps({ tags: { findById: async () => null } as unknown as Deps['tags'] });
 
-    const result = await deleteTag(deps, 'nonexistent');
+    const result = await deleteTag(deps, { id: 'nonexistent' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();

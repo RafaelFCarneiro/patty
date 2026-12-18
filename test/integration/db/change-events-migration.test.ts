@@ -72,8 +72,10 @@ describe('migration 0029 — change_events (ADR-036 §1)', () => {
       { name: 'change_events_created_at_idx' },
     ]);
     expect(await db.all(sql`SELECT COUNT(*) AS n FROM change_events`)).toEqual([{ n: 0 }]);
+    // A later migration (0034) adds the delete confirmation key beside the settings it leaves as they were.
+    const settingsAfter = await db.all<Record<string, unknown>>(sql`SELECT * FROM settings`);
     expect({
-      settings: await db.all(sql`SELECT * FROM settings`),
+      settings: settingsAfter.map(({ confirmation_key: _key, ...row }) => row),
       users: await db.all(sql`SELECT * FROM users`),
     }).toEqual(before);
   });

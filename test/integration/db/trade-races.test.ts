@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as investmentAdapters from '../../../src/adapters/investment-events.js';
+import { ConfirmationErrorCode } from '../../../src/models/deletion.js';
+import { confirmedDelete, previewConfirmation } from '../../unit/fixtures/confirmations.js';
 import { deleteAccount, getAccountBalances, updateAccount } from '../../../src/controllers/account/account.js';
 import type { Deps, Scoped } from '../../../src/controllers/deps.js';
 import {
@@ -134,10 +136,12 @@ describe('two concurrent writers on one position (Feature Design 023 §7)', () =
     const next = bothReadBeforeEitherWrites();
     const [selling, deleting] = [next(), next()];
 
+    const removal = { id: bought.event.id };
+    const confirmation = await previewConfirmation((input) => deleteInvestmentEvent(scoped.deps, input), removal);
     const [sold, deleted] = await Promise.all([
       sell(selling.deps, trade('Race Del', '2026-09-02', 7)),
       scoped.runEffects(() =>
-        deleteInvestmentEvent(deleting.deps, { id: bought.event.id }).map(investmentAdapters.outcomeToDb),
+        deleteInvestmentEvent(deleting.deps, { ...removal, confirmation }).map(investmentAdapters.outcomeToDb),
       ),
     ]);
 
@@ -298,7 +302,10 @@ describe('a trade settling on another account guards that account too (Feature D
     await createAccount('acc-race-z', 'Race Z', 'investment', 0);
     const rival = staleReadOf('acc-race-gone', async () => {
       (
-        await scoped.runEffects(() => deleteAccount(scoped.deps, 'Race Gone').map(accountAdapters.outcomeToDb))
+        await confirmedDelete(
+          (input) => scoped.runEffects(() => deleteAccount(scoped.deps, input).map(accountAdapters.outcomeToDb)),
+          { name: 'Race Gone' },
+        )
       )._unsafeUnwrap();
     });
 
@@ -315,13 +322,13 @@ describe('a trade settling on another account guards that account too (Feature D
     (await buy(scoped.deps, trade('Race W', '2026-09-01', 1, 'Race Keep')))._unsafeUnwrap();
 
     const result = await scoped.runEffects(() =>
-      deleteAccount(scoped.deps, 'Race Keep').map(accountAdapters.outcomeToDb),
+      deleteAccount(scoped.deps, { name: 'Race Keep' }).map(accountAdapters.outcomeToDb),
     );
 
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'in_use' });
   });
 
-  it('a deletion that counted no references before a buy landed retries and is refused as in use', async () => {
+  it('a confirmed deletion that counted no references before a buy is refused: the account changed', async () => {
     await createAccount('acc-race-keep2', 'Race Keep2', 'checking', 100);
     await createAccount('acc-race-v', 'Race V', 'investment', 0);
     let reads = 0;
@@ -342,13 +349,18 @@ describe('a trade settling on another account guards that account too (Feature D
       },
     };
 
+    const confirmation = await previewConfirmation((input) => deleteAccount(scoped.deps, input), {
+      name: 'Race Keep2',
+    });
     const result = await scoped.runEffects(() =>
-      deleteAccount(deleting, 'Race Keep2').map(accountAdapters.outcomeToDb),
+      deleteAccount(deleting, { name: 'Race Keep2', confirmation }).map(accountAdapters.outcomeToDb),
     );
 
-    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'in_use' });
-    expect(reads).toBe(2);
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: ConfirmationErrorCode.enum.record_changed });
+    expect(reads).toBe(1);
     expect(await scoped.deps.accounts.findById('acc-race-keep2')).not.toBeNull();
+    const again = await deleteAccount(scoped.deps, { name: 'Race Keep2' });
+    expect(again._unsafeUnwrapErr()).toMatchObject({ code: 'in_use' });
   });
 
   it('deleting a trade settled on another account retries when that account is rewritten meanwhile', async () => {
@@ -363,9 +375,11 @@ describe('a trade settling on another account guards that account too (Feature D
       )._unsafeUnwrap();
     });
 
+    const removal = { id: bought.event.id };
+    const confirmation = await previewConfirmation((input) => deleteInvestmentEvent(scoped.deps, input), removal);
     (
       await scoped.runEffects(() =>
-        deleteInvestmentEvent(rival.deps, { id: bought.event.id }).map(investmentAdapters.outcomeToDb),
+        deleteInvestmentEvent(rival.deps, { ...removal, confirmation }).map(investmentAdapters.outcomeToDb),
       )
     )._unsafeUnwrap();
 

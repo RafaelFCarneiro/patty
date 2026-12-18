@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { callTool, callToolError, deleteTransactions, ensure, makeClient, searchTransactions } from './helpers.js';
+import {
+  callTool,
+  callToolError,
+  deleteTransactions,
+  ensure,
+  makeClient,
+  searchTransactions,
+  callDelete,
+} from './helpers.js';
 
 // Sub-categories have no delete tool — the ephemeral test DB is wiped per run.
 // We only need to clean up transactions to avoid cross-test interference.
@@ -569,13 +577,13 @@ describe('MCP integration > sub-categories', () => {
       expect(error.entity).toBe('sub_category');
       expect(error.references.transactions).toBeGreaterThanOrEqual(1);
 
-      await callTool(client, {
+      await callDelete(client, {
         name: 'delete_account_transaction',
-        args: { id: txResult.transaction.id, confirm: true },
+        args: { id: txResult.transaction.id },
       });
       createdTxIds.splice(createdTxIds.indexOf(txResult.transaction.id), 1);
 
-      const result = (await callTool(client, { name: 'delete_sub_category', args: { name: sub.name! } })) as {
+      const result = (await callDelete(client, { name: 'delete_sub_category', args: { name: sub.name! } })) as {
         deleted: boolean;
       };
       expect(result.deleted).toBe(true);

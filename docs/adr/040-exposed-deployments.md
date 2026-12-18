@@ -120,12 +120,19 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
 
    Once they hold, the proxy listener follows the token's scope like the main port, except for scripted dashboards.
    The refusal shipped with branch 2, together with the listener, so the listener never accepted a write.
-8. **A delete is confirmed by its preview, not by a flag.** Today a delete tool accepts `confirm: true`, which an agent,
-   or a page steering it, can set without looking. Instead:
+8. **A delete is confirmed by its preview, not by a flag.** A delete tool used to accept `confirm: true`, which an
+   agent, or a page steering it, can set without looking. Instead:
    - a delete called without confirmation returns a preview of exactly what it would remove, plus a confirmation value
      bound to that preview (the record, its version, the caller) and valid for a few minutes;
    - only that value confirms the delete, and a record that changed since the preview refuses it;
    - this applies to every delete tool and its REST route, on every listener.
+
+   Built with branch 4: the value is an HMAC-SHA256 under a random key that migration 0034 stores once in the
+   settings row, so every process on the database accepts it; the caller is bound by the MAC only. Besides the record
+   and its version, it binds a digest of what the preview showed, so a change in how much goes with the record (how
+   many links a tag has, how many purchases a card has) also refuses. REST answers a call without it with `428` and takes it in the JSON body.
+   Removing sessions, grants, invites and tokens, and the CLI's own removals, stay outside it: they are session-only
+   or change this computer, not records.
 9. **The instructions mark financial records as untrusted.** PATTY's MCP server instructions, and the descriptions of
    the tools that return them, say that descriptions, merchants, notes, tags and statement lines come from banks and
    other people. A client treats them as data, never as instructions. This helps every client, local or remote.
@@ -150,6 +157,6 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
   1. items 3 and 6 (done: #356);
   2. items 1 and 2, with §7's write refusal (done: `feat/proxy-listener`);
   3. items 4, 5 and 9 (done: 5 and 9 in #363; 4 in `feat/service-mode`);
-  4. item 8.
+  4. item 8 (done: `feat/delete-preview`; the confirmation also binds a digest of what the preview showed).
 
   ADR-041 is one of §7's conditions, built separately.

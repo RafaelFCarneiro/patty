@@ -3,7 +3,7 @@
 Contract for the MCP server at `POST /mcp` (streamable HTTP, stateless). All tools share these conventions:
 
 - **Natural inputs**: `account`, `card`, `category`, and `subCategory` take names (case/accent-insensitive, partial match allowed). Resolution failures return structured errors the agent can self-correct from.
-- **Errors**: `{ "error": { "code": "...", ... } }` with `isError: true`. Codes: `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `unknown_sub_category`, `ambiguous_sub_category`, `unknown_card`, `ambiguous_card`, `unknown_transaction`, `unknown_bill`, `unknown_dashboard`, `unknown_budget`, `duplicate_name`, `duplicate_budget`, `not_expense_category`, `in_use`, `category_kind_mismatch`, `validation`, `conflict` (a concurrent write raced this one out — retry). Ambiguous/unknown errors include `candidates` (names) to retry with. A `validation` error whose fix is another operation also carries `hint: "use <tool>"` (e.g. `use revert_bill_payment`) — the domain names the operation, this edge says which tool performs it; the REST API's same field names the route (`use POST /api/bills/revert`).
+- **Errors**: `{ "error": { "code": "...", ... } }` with `isError: true`. Codes: `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `unknown_sub_category`, `ambiguous_sub_category`, `unknown_card`, `ambiguous_card`, `unknown_transaction`, `unknown_bill`, `unknown_dashboard`, `unknown_budget`, `duplicate_name`, `duplicate_budget`, `not_expense_category`, `in_use`, `category_kind_mismatch`, `validation`, `conflict` (a concurrent write raced this one out — retry), and a delete's `confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`, `record_changed` ([deletes](#deletes-preview-then-confirm)). Ambiguous/unknown errors include `candidates` (names) to retry with. A `validation` error whose fix is another operation also carries `hint: "use <tool>"` (e.g. `use revert_bill_payment`) — the domain names the operation, this edge says which tool performs it; the REST API's same field names the route (`use POST /api/bills/revert`).
 - **Arguments are closed**: every tool's `inputSchema` is `additionalProperties: false`, and an argument the tool does not take is refused, not dropped: the call answers `isError: true` with `Input validation error: Invalid arguments for tool <name>: Unrecognized key: "<key>"`, so a misspelled filter never answers unfiltered and a misspelled field never writes a default. Only the top-level arguments are closed; a nested object (a statement's `items`) keeps its own schema's rule. REST bodies follow the same rule (`422`, `issues: ["Unrecognized key: \"<key>\""]`), and a body that repeats the key its path already names (`PATCH /api/accounts/:name` with `name`) is refused the same way. REST query strings are not closed: an unknown query parameter is still ignored. Prompt arguments are not closed either.
 - **Currency**: BRL, USD, MXN, COP, USDC or BTC; from the account/card when one is linked, else the `currency` field, else USD. Summaries group per currency, never converting.
 - **Dates**: `YYYY-MM-DD`.
@@ -41,6 +41,43 @@ Error codes added by token authentication (HTTP only, not tool results): `invali
 [proxy listener](auth.md#the-proxy-listener), which is read-only for now whatever the token's scope. The refusal
 is an HTTP `403` before the tool runs, never a tool result; read tools work there as usual. Inside a tool call a scope failure (defence in depth) comes back as a tool error
 `{ "error": { "code": "insufficient_scope", "scope": "patty:write" } }`.
+
+## Deletes: preview, then confirm
+
+Every tool that removes a record (`delete_account`, `delete_account_transaction`, `delete_card_transaction`,
+`delete_credit_card`, `delete_budget`, `delete_category`, `delete_sub_category`, `delete_tag`, `delete_dashboard`,
+`delete_investment_event`, and `revert_bill_payment` when it removes a payment) is confirmed by its own preview, never
+by a flag. Called without `confirmation` it deletes nothing and answers a normal result (not `isError`):
+
+```json
+{
+  "status": "needs_confirmation",
+  "deleted": false,
+  "dryRun": true,
+  "wouldDelete": { "tag": "travel", "transactions": 12 },
+  "confirmation": "eyJ0YXJnZXQiOiJ0YWci….Qm9kZ…",
+  "expiresAt": "2026-06-10T12:05:00.000Z",
+  "hint": "Nothing was deleted. Show what would be deleted to the person and ask them; only after their explicit yes, call again with the confirmation value before it expires. …"
+}
+```
+
+Show `wouldDelete` to the person and ask them; only after their explicit yes, call again with the same arguments plus `confirmation`. The value is bound to
+the operation, the record and its version, what `wouldDelete` showed, the caller (user and credential: token, grant or
+session) and its expiry, five minutes after the preview. Any process on the same database accepts it. A confirmed call
+answers the tool's usual result. A refused one deletes nothing and answers one error, each with
+`hint: "use <the same tool>"` to preview again (over REST the hint names the route, and none for the MCP-only
+`delete_budget`):
+
+| Code | When | HTTP |
+| --- | --- | --- |
+| `confirmation_invalid` | not a value PATTY issued, or issued to another caller | 422 |
+| `confirmation_expired` | past `expiresAt` | 422 |
+| `confirmation_other_record` | issued for another record or another delete | 422 |
+| `record_changed` | the record, or what goes with it, changed since the preview | 409 |
+
+`delete_tag`, `delete_dashboard`, `delete_budget` and `delete_investment_event` are idempotent: a record already gone answers `{ deleted: false }` with no preview. The other deletes (account, credit card, category, sub-category, transactions) answer their not-found error (REST 404) for a record that is gone, and `revert_bill_payment` answers a payment that is gone with the bill unchanged. The REST mirrors take `confirmation` in
+the JSON body (a `DELETE` with a body, `POST /api/bills/revert`'s body) and answer a call without it with
+`428 Precondition Required` and the same preview body, so a script that sends a plain `DELETE` fails loudly.
 
 ## Transaction write basics
 
@@ -106,11 +143,11 @@ Input: `card`, `month`, `year`, optional `amount` (positive; defaults to what re
 
 ## revert_bill_payment
 
-Input: `card`, `month`, `year`, optional `paymentId` (an id from the bill's `payments`). Undoes **one** payment: deletes its transfer and, when the bill was `paid`, flips it back to `closed`; a part-paid bill keeps its status and `remaining` grows by the payment. Without `paymentId` it undoes the bill's only payment; with several payments it refuses with `validation`, listing their ids, so name the payment. A `paymentId` that is not, or no longer, a payment of the bill (another bill's, or one already undone) is a no-op success, returned unchanged, so repeating an undo is safe. A bill with no payment is a no-op success, returned unchanged; a `paid` bill with no payment (the `pay_bill` non-positive-total branch) flips to `closed`, nothing to delete. The deleted transaction's idempotency key is freed, so repeating that payment afterward creates a fresh transfer. REST mirror: `POST /api/bills/revert`. Errors: `unknown_bill`, `unknown_card`, `validation`.
+Input: `card`, `month`, `year`, optional `paymentId` (an id from the bill's `payments`). Undoes **one** payment: deletes its transfer and, when the bill was `paid`, flips it back to `closed`; a part-paid bill keeps its status and `remaining` grows by the payment. Without `paymentId` it undoes the bill's only payment; with several payments it refuses with `validation`, listing their ids, so name the payment. A `paymentId` that is not, or no longer, a payment of the bill (another bill's, or one already undone) is a no-op success, returned unchanged, so repeating an undo is safe. A bill with no payment is a no-op success, returned unchanged; a `paid` bill with no payment (the `pay_bill` non-positive-total branch) flips to `closed` on the first call, with no preview since nothing is deleted, so the agent asks the person before that call (the dashboard asks in its own dialog); a call that carries a `confirmation` never takes that branch, so a confirmation for a payment since removed leaves a re-settled bill as it is. **Removing a payment is a [delete](#deletes-preview-then-confirm)**: without `confirmation` it answers the preview, `wouldDelete: { card, month, year, payment }` with the payment transaction, and changes nothing; the no-op cases need no confirmation, including a `paid` bill with no payment flipping back to `closed`, since nothing is removed. The deleted transaction's idempotency key is freed, so repeating that payment afterward creates a fresh transfer. REST mirror: `POST /api/bills/revert`. Errors: `unknown_bill`, `unknown_card`, `validation`.
 
 ## delete_credit_card
 
-Input: `card` (name), `confirm` (default false). Hard delete: removes the card, its internal credit account, all correlated transactions (purchases + bill payments), and all bills. Without `confirm: true`, returns a dry run: `{ deleted: false, dryRun: true, wouldDelete: { card, account, transactions, bills } }`. With `confirm: true`, deletes atomically. Errors: `unknown_card`.
+Input: `card` (name), `confirmation?`. Hard delete: removes the card, its internal credit account, all correlated transactions (purchases + bill payments), and all bills. Without `confirmation`, returns the [preview](#deletes-preview-then-confirm) with `wouldDelete: { card, account, transactions, bills }`; with its confirmation, deletes atomically. A purchase or bill added since the preview refuses with `record_changed`. Errors: `unknown_card`, the confirmation errors.
 
 ## create_recurring / list_recurring / apply_due_recurring
 
@@ -160,11 +197,11 @@ Errors: `unknown_transaction`, resolution errors, `category_kind_mismatch`, `val
 
 ### delete_card_transaction
 
-Two-step destructive action on a card-owned transaction. Without `confirm: true` it is a **dry run**: returns `{ deleted: false, dryRun: true, wouldDelete: {...} }` — show it to the user and ask before calling again with `confirm: true`. The transaction includes `typeLabel` and `statusLabel`.
+A [delete confirmed by its preview](#deletes-preview-then-confirm): without `confirmation` it answers the preview, `wouldDelete` being the transaction with `typeLabel` and `statusLabel`; with its confirmation, it deletes.
 
-Input: `id` (required), `confirm` (default false).
+Input: `id` (required), `confirmation?`.
 
-**Any transaction on a `paid` bill cannot be deleted this way**: the id is rejected with a `validation` error before the dry-run flow, pointing at `revert_bill_payment` — this covers ordinary purchases on a paid bill as well as the payment transfer itself (whose own bill is always the one it paid). Transactions on a non-paid bill delete normally, unless the removal would bring the bill's total below what is already paid (`validation`, pointing at `revert_bill_payment`). A bill-payment transfer of a bill that is not yet fully paid is protected the same way: only `revert_bill_payment` removes it.
+**Any transaction on a `paid` bill cannot be deleted this way**: the id is rejected with a `validation` error before the preview, pointing at `revert_bill_payment` — this covers ordinary purchases on a paid bill as well as the payment transfer itself (whose own bill is always the one it paid). Transactions on a non-paid bill delete normally, unless the removal would bring the bill's total below what is already paid (`validation`, pointing at `revert_bill_payment`). A bill-payment transfer of a bill that is not yet fully paid is protected the same way: only `revert_bill_payment` removes it.
 
 REST mirror: `DELETE /api/credit-cards/transactions/:id`.
 
@@ -187,9 +224,9 @@ Errors: `unknown_transaction`, resolution errors, `category_kind_mismatch`, `val
 
 ### delete_account_transaction
 
-Two-step destructive action on an account-owned transaction. Without `confirm: true` it is a **dry run**: returns `{ deleted: false, dryRun: true, wouldDelete: {...} }` — show it to the user and ask before calling again with `confirm: true`. The transaction includes `typeLabel` and `statusLabel`.
+A [delete confirmed by its preview](#deletes-preview-then-confirm): without `confirmation` it answers the preview, `wouldDelete` being the transaction with `typeLabel` and `statusLabel`; with its confirmation, it deletes.
 
-Input: `id` (required), `confirm` (default false).
+Input: `id` (required), `confirmation?`.
 
 REST mirror: `DELETE /api/accounts/transactions/:id`.
 
@@ -472,15 +509,15 @@ REST mirror: `PATCH /api/accounts/:name`.
 
 ## delete_account
 
-Delete a bank account by name. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted. No dry-run/confirm (non-destructive: only removes unreferenced accounts).
+Delete a bank account by name. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted, with or without a confirmation. An unreferenced account is a [delete confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { account, type, currency, initialBalance }`: the opening balance is the money that leaves balances and net worth with it.
 
-Input: `name` (required).
+Input: `name` (required), `confirmation?`.
 
 **Credit accounts are rejected** — use `delete_credit_card` instead.
 
 **`in_use` error shape**: `{ code: "in_use", entity: "account", name, references: { transactions, recurring, cards } }`. HTTP status: 409 Conflict.
 
-Errors: `unknown_account`, `ambiguous_account`, `validation` (credit account), `in_use`.
+Errors: `unknown_account`, `ambiguous_account`, `validation` (credit account), `in_use`, the confirmation errors.
 
 REST mirror: `DELETE /api/accounts/:name`.
 
@@ -524,11 +561,11 @@ TransactionView includes `subCategoryId` and `subCategoryName` when a sub-catego
 
 ## delete_category / delete_sub_category
 
-`delete_category`: `name` (required). Deletes a category by name. **Block-if-in-use**: if any transactions, recurring rules, or sub-categories reference it, returns `in_use` error with reference counts — nothing is deleted. On success, also removes the category's learned `merchant_category` rules (re-learnable; not a blocker). **The seeded (default) categories are shared by every user and read-only** — deleting one answers a `validation` error ("Default categories and dashboards are shared by every user and can't be changed or deleted…"), checked before the reference counts. A category you created is yours alone.
+`delete_category`: `name` (required), `confirmation?`. Deletes a category by name, [confirmed by its preview](#deletes-preview-then-confirm): `wouldDelete: { name, kind, merchantRules }`. **Block-if-in-use**: if any transactions, recurring rules, or sub-categories reference it, returns `in_use` error with reference counts — nothing is deleted. On success, also removes the category's learned `merchant_category` rules (re-learnable; not a blocker). **The seeded (default) categories are shared by every user and read-only** — deleting one answers a `validation` error ("Default categories and dashboards are shared by every user and can't be changed or deleted…"), checked before the reference counts. A category you created is yours alone.
 
-`delete_sub_category`: `name` (required). Same block-if-in-use semantics for sub-categories.
+`delete_sub_category`: `name` (required), `confirmation?`. Same block-if-in-use semantics and preview for sub-categories.
 
-**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories } }`. HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not.
+**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` on MCP when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
 
 ## create_tag / list_tags / delete_tag
 
@@ -536,7 +573,7 @@ Free-form labels attached to transactions (e.g. "work", "travel", "reembolsável
 
 - `create_tag`: `name` (required, unique). Error: `duplicate_name`.
 - `list_tags`: no input — returns all tags `{ id, name }`.
-- `delete_tag`: `id` (required). Removes the tag and all its transaction associations.
+- `delete_tag`: `id` (required), `confirmation?`. Removes the tag and all its transaction associations, [confirmed by its preview](#deletes-preview-then-confirm): `wouldDelete: { tag, transactions }` counts the transactions that lose it.
 
 Attach tags at write time via the `tags` array on `add_card_purchase` / `add_account_expense` / `add_account_income` (statement-import items omit `tags` — bulk import classifies automatically).
 
@@ -561,8 +598,9 @@ parent category name is still the raw, unlocalized one (tracked in #169).
 - `update_budget`: `id` (required, from `create_budget`/`list_budgets`), `limit`/`period` (optional — only
   provided fields change). The target and currency are fixed at creation and can't be changed. Error:
   `unknown_budget`.
-- `delete_budget`: `id` (required). **Idempotent** — an already-absent id is not an error, returns
-  `{ deleted: false }` (same shape as `delete_tag`).
+- `delete_budget`: `id` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm),
+  `wouldDelete` being the budget as `list_budgets` shows it. **Idempotent** — an already-absent id is not an error,
+  returns `{ deleted: false }` (same shape as `delete_tag`).
 - `list_budgets`: no input — returns all budgets (the limits themselves, no spend) as `{ id, category,
   subCategory?, currency, limit, period }`.
 - `get_budget_status`: `month` (1–12), `year` — spend-vs-limit for every budget in that month, on two measures
@@ -617,10 +655,10 @@ sections to real endpoints, and self-check against the hard rules before calling
 - `save_dashboard`: `name`, `html` (required — a content fragment, despite the field name). **Upsert** — saving to an existing name replaces it immediately, no rebuild/restart. **Always stores `source: 'inline'`** — saving under a bundled default's name never touches the default (it is shared and read-only): it creates **your own** inline dashboard of that name, which replaces the default for you alone; a custom dashboard can never become file-backed. **CRITICAL**: the fragment must never embed financial data, secrets, or tokens — render layout/styling only and `fetch()` data client-side from `/api` on load (read the `patty://openapi` resource for the contract), so the dashboard is always live and safe to share. Returns the stored `{ name, html, updatedAt, source }`.
   - **Rejected (`validation`, 422) if the content can't possibly render as a fragment**: empty content, a full `<!doctype>`/`<html>` document root still present (the shell owns it), an external `<script src>` reference (fragments carry zero external references — the shell already loads Chart.js once), or an inline `<script>` with a JS syntax error (checked by compiling it, never executing it). This is a cheap render-ability check, not sanitization or a full HTML validator — full sanitization is out of scope for this local single-user app. A rejected save leaves the previously stored dashboard untouched.
 - `list_dashboards`: no input — returns all dashboards as `{ name, updatedAt, source }` (HTML omitted).
-- `delete_dashboard`: `name` (required). **Idempotent** — an already-absent name is not an error, returns `{ deleted: false }` (same shape as `delete_tag`). Present → deletes it and returns `{ deleted: true }`; `GET /api/dashboards/:name` 404s afterward (`GET /ui/:name` itself still serves the shell either way — see below). Deleting a name that is a bundled (`file`) default and not your own copy answers the shared-default `validation` error instead; deleting your own copy of it brings the default back for you.
+- `delete_dashboard`: `name` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { dashboard }`. **Idempotent** — an already-absent name is not an error, returns `{ deleted: false }` (same shape as `delete_tag`). Present and confirmed → deletes it and returns `{ deleted: true }`; `GET /api/dashboards/:name` 404s afterward (`GET /ui/:name` itself still serves the shell either way — see below). Deleting a name that is a bundled (`file`) default and not your own copy answers the shared-default `validation` error instead; deleting your own copy of it brings the default back for you.
 - `rename_dashboard`: `name`, `newName` (both required). Preserves content, identity and `source` — only the name changes. A bundled default cannot be renamed (the shared-default `validation` error). Errors: `unknown_dashboard` if `name` doesn't exist, `duplicate_name` if `newName` is already taken (nothing is renamed either way). On success, `GET /api/dashboards/:newName` serves it immediately; `GET /api/dashboards/:name` (the old name) 404s.
 
-REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` (idempotent, always `200 { deleted }`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot; `save_dashboard` detaches it into a custom, inline dashboard.
+REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` ([preview, then confirm](#deletes-preview-then-confirm): without `confirmation` in the JSON body an existing custom dashboard answers `428` with the preview and nothing is deleted; with it, `200 { deleted: true }`, or a refused confirmation's `422`/`409`; an absent name answers `200 { deleted: false }`; a bundled default that is not your own copy answers the shared-default `422`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot; `save_dashboard` detaches it into a custom, inline dashboard.
 
 ## set_locale / get_preferences
 
@@ -668,7 +706,7 @@ A **position** (account × asset) is **derived** by a pure fold of its investmen
 - `record_dividend`: `cashAccount` (the account paid into; its currency equals the asset's), `asset`, `amount` (positive, full units), `date`, `description?` (default `Dividend EXCHANGE:SYMBOL`), `discriminator?`. Records an **income transaction** in category `Investments` linked to the asset (`assetId`), so balances and summaries count it like any income and dividends of two assets on one day never collapse into one. Same result and idempotency as `add_account_income`. Errors: `unknown_account`, `unknown_asset` / `ambiguous_asset`, `validation` (cash account of another currency or a credit account). Example: `record_dividend({ cashAccount: "Nu Holdings", asset: "NU", amount: 12.5, date: "2026-11-25" })` → the created income transaction with `assetId` set and description `Dividend NYSE:NU`. Edit or delete it with `update_account_transaction` / `delete_account_transaction` (the `assetId` survives an edit).
 - `list_investment_events`: optional `account`, `asset`. Returns the caller's events oldest first: `{ id, account, asset, type, date, quantity, avgCost, fees, cashAccount, ratioFrom, ratioTo, note }` — `avgCost` is the unit price of a buy or sell; `quantity` and `avgCost` are `null` on a split; the fields a type does not use are `null`.
 - `update_investment_event`: `id`, and any of `quantity`, `avgCost` (opening), `price`, `fees`, `cashAccount` (buy, sell), `ratioFrom`, `ratioTo` (split), `date`, `note` (`null` clears it); only provided fields change, on **every** event type. A field the event's type does not store is refused (`validation`), as is an edit that makes the position negative on any date. Errors: `unknown_investment_event`, `unknown_account` (cash account), `validation` (also when the edit would put a trade before the opening, or the opening after a trade). The cash account(s) involved are guarded like the investment account. An edit keeps the event's stored idempotency key, so a new write identical to its pre-edit identity is answered as that event (`created: false`); pass a `discriminator` to record it as a new trade.
-- `delete_investment_event`: `id`. Returns `{ deleted, restoredCash? }`; an id that is not the caller's, or is gone, deletes nothing (`{ deleted: false }`). **Any event can be deleted, in any order**, as long as the remaining events keep the position non-negative (otherwise `validation` with the date and shortfall); the call always writes the account (its version moves, so it conflicts and retries with a concurrent write on the same account), and deleting a trade drops its cash leg. Only when the deleted event, of any type, is the account's **last** investment event does the account get back the cash it held before its holdings — `initialBalance` becomes the remembered value and the memory is cleared, in the same write — and the response says so: `restoredCash: { account, initialBalance }`. Deleting an event while others remain restores nothing, and an account that remembered nothing restores nothing. The restore overwrites a later edit of `initialBalance`; adjust it afterwards with `update_account` if needed.
+- `delete_investment_event`: `id`, `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm): `wouldDelete: { event, restoredCash? }`, the event as `list_investment_events` shows it and the cash its account would get back (`{ account, initialBalance, replaces }`, `replaces` being the `initialBalance` it overwrites; omitted when nothing is restored), so an edit of `initialBalance` after the preview refuses the confirmation (`record_changed`). Confirmed, returns `{ deleted, restoredCash? }`; an id that is not the caller's, or is gone, deletes nothing (`{ deleted: false }`). **Any event can be deleted, in any order**, as long as the remaining events keep the position non-negative (otherwise `validation` with the date and shortfall); the call always writes the account (its version moves, so it conflicts and retries with a concurrent write on the same account), and deleting a trade drops its cash leg. Only when the deleted event, of any type, is the account's **last** investment event does the account get back the cash it held before its holdings — `initialBalance` becomes the remembered value and the memory is cleared, in the same write — and the response says so: `restoredCash: { account, initialBalance }`. Deleting an event while others remain restores nothing, and an account that remembered nothing restores nothing. The restore overwrites an edit of `initialBalance` made before the preview (the preview shows it as `replaces`; an edit after the preview refuses the confirmation as `record_changed`); adjust it afterwards with `update_account` if needed.
 - `get_portfolio`: optional `account`. Returns `{ baseCurrency, positions, totals, allocation }`. Each position carries `quantity`, `avgCost`, `costBasis`, `price`/`priceAsOf`, `marketValue`, `unrealized` (all in the asset currency), the same in the base currency under `base: { currency, rate, rateAsOf, costBasis, marketValue, unrealized }`, and `asOf` (the older of the price and the rate used), `stale`, `noPrice`, `noRate`. `stale` is `priceStale` or `rateStale`: the position also says which input is old — `priceStale` (the quote, with `priceAsOf`) or `rateStale` (the exchange rate to the base currency, with `rateAsOf`, `null` without a rate) — so a client names the input instead of comparing dates. Fiat rates and market prices age by weekday hours (holidays not covered); crypto rates and manual prices by elapsed hours. **A missing price or rate never becomes 0**: with no price `marketValue`/`unrealized` are `null`; with no exchange rate to the base `base` is `null` — and either way the position is left out of `totals` and named in `totals.excluded` (`{ account, asset, reason: no_price | no_rate }`). `totals` is `{ baseCurrency, marketValue, costBasis, unrealized, stale, priceStale, rateStale, asOf, excluded }` over the valued positions (`priceStale`/`rateStale` are true if any contributing price/rate is; `stale` is either). `allocation` is `{ byAssetClass, byCurrency }`, each `[{ key, value, pct }]` over the valued positions (pct in percent, two decimals). A quote dated (UTC) before a split of the asset is multiplied by `ratioFrom/ratioTo` for each such split that counts today (each split of the asset counted once across the user's accounts and as often as one account records it; a split is its date and gcd-reduced ratio, so 1:2 and 2:4 are one — the same split recorded on different dates in two accounts counts as two), so `price` and `marketValue` are in post-split units; `priceAsOf` stays the quote's own date, and `price` is the unrounded adjusted quote.
 
 REST mirrors (read scope): `GET /api/portfolio` (`account`), `GET /api/investment-events` (`account`, `asset`); same input, output and errors as `get_portfolio` and `list_investment_events`. Write mirrors (write scope): `POST /api/investment-events/buy`, `/sell`, `/split` and `POST /api/dividends` answer like `buy_asset`, `sell_asset`, `record_split` and `record_dividend` (201 created, 200 for an idempotent replay). `PATCH /api/investment-events/:id` and `DELETE /api/investment-events/:id` mirror `update_investment_event` and `delete_investment_event`. `open_position` stays MCP-only: it is the agent-driven way to enter existing holdings, with a conversion of the account's cash that a dashboard does not offer. A dividend is an account income: edit or delete it with `update_account_transaction` and `delete_account_transaction`, not the investment-event tools.
@@ -742,7 +780,7 @@ No input. Checks how this instance is reached from other devices. Returns
   | `proxy_writes` | always: whether writes through the proxy are refused, and which conditions are open | — |
 
 - `openWriteConditions` — what must hold before the proxy listener accepts writes: `dashboards_sandboxed`,
-  `deletes_bound_to_preview`, `records_marked_untrusted` (this one holds).
+  `deletes_bound_to_preview` and `records_marked_untrusted` (these two hold).
 
 Over stdio or the main port it checks the configuration only: `public_url` and `proxy_surface` warn with
 `check_through_remote`, since only a call through the remote connection proves the route and the open listener.
@@ -759,9 +797,9 @@ reach all of it. Example, through the proxy listener:
     { "item": "proxy_surface", "status": "ok", "message": "The proxy listener (port 51738) serves MCP, its discovery documents and the health probe only." },
     { "item": "version", "status": "ok", "message": "PATTY 1.2.3." },
     { "item": "service", "status": "ok", "message": "The background service is running PATTY 1.2.3." },
-    { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed, deletes_bound_to_preview." }
+    { "item": "proxy_writes", "status": "ok", "message": "Writes through the proxy listener are refused until these hold: dashboards_sandboxed." }
   ],
-  "openWriteConditions": ["dashboards_sandboxed", "deletes_bound_to_preview"]
+  "openWriteConditions": ["dashboards_sandboxed"]
 }
 ```
 

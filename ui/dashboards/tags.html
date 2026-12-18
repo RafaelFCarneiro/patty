@@ -370,18 +370,16 @@ window.tagsPage = {
             }
         }
 
-        // Handle Delete Tag
         async function handleDeleteTag(id, name) {
-            if (!confirm(text.fill('confirm_delete_tag', { name }))) {
-                return;
-            }
-
             const isActiveFragment = window.PATTY.current();
             listLoading.classList.add('active');
             try {
-                const res = await fetch(`/api/tags/${encodeURIComponent(id)}`, {
-                    method: 'DELETE'
-                });
+                const res = await window.PATTY.deleteAfterPreview(
+                    `/api/tags/${encodeURIComponent(id)}`,
+                    { method: 'DELETE' },
+                    (wouldDelete) => confirm(text.fill('confirm_delete_tag', { name: wouldDelete.tag, transactions: wouldDelete.transactions }))
+                );
+                if (res === null) return;
 
                 if (res.ok) {
                     window.PATTY.toast(text.fill('toast_success_tag_deleted', { name }));
@@ -431,7 +429,7 @@ const TRANSLATIONS = {
         toast_create_network_error: "Network error creating the tag.",
         toast_delete_error: "Error deleting the tag.",
         toast_delete_network_error: "Network error deleting the tag.",
-        confirm_delete_tag: 'Are you sure you want to delete tag "{name}"?\n(This action will remove the tag from all linked transactions)'
+        confirm_delete_tag: 'Delete the tag "{name}"?\n(It is removed from the {transactions} transaction(s) it is on.)'
     },
     pt: {
         tags_title: "Gerenciar Tags",
@@ -455,7 +453,7 @@ const TRANSLATIONS = {
         toast_create_network_error: "Erro de rede ao criar tag.",
         toast_delete_error: "Erro ao excluir tag.",
         toast_delete_network_error: "Erro de rede ao excluir tag.",
-        confirm_delete_tag: 'Deseja realmente excluir a tag "{name}"?\n(Esta ação removerá a tag de todas as transações vinculadas)'
+        confirm_delete_tag: 'Excluir a tag "{name}"?\n(Ela sai das {transactions} transação(ões) em que está.)'
     },
     es: {
         tags_title: "Administrar Etiquetas",
@@ -479,7 +477,7 @@ const TRANSLATIONS = {
         toast_create_network_error: "Error de red al crear la etiqueta.",
         toast_delete_error: "Error al eliminar la etiqueta.",
         toast_delete_network_error: "Error de red al eliminar la etiqueta.",
-        confirm_delete_tag: '¿Realmente desea eliminar la etiqueta "{name}"?\n(Esta acción eliminará la etiqueta de todas las transacciones vinculadas)'
+        confirm_delete_tag: '¿Eliminar la etiqueta "{name}"?\n(Se quita de las {transactions} transacción(es) en las que está.)'
     }
 };
 

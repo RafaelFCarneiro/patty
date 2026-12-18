@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, callToolError, deleteTransactions, makeClient } from './helpers.js';
+import { callTool, callToolError, deleteTransactions, makeClient, callDelete } from './helpers.js';
 
 type Account = { id: string; name: string; type: string; currency: string; initialBalance: number };
 type ErrorPayload<T = unknown> = { error: T };
@@ -37,11 +37,30 @@ describe('MCP integration > account update + delete', () => {
     const name = `del-acct-${stamp}`;
     await callTool(client, { name: 'create_account', args: { name, type: 'checking', currency: 'BRL' } });
 
-    const result = (await callTool(client, { name: 'delete_account', args: { name } })) as { deleted: boolean };
+    const result = (await callDelete(client, { name: 'delete_account', args: { name } })) as { deleted: boolean };
     expect(result.deleted).toBe(true);
 
     const all = (await callTool(client, { name: 'list_accounts' })) as Account[];
     expect(all.some((a) => a.name === name)).toBe(false);
+  });
+
+  it('delete_account previews the opening balance that goes with the account', async () => {
+    const name = `del-acct-balance-${stamp}`;
+    await callTool(client, {
+      name: 'create_account',
+      args: { name, type: 'checking', currency: 'BRL', initialBalance: 250 },
+    });
+
+    const preview = (await callTool(client, { name: 'delete_account', args: { name } })) as {
+      wouldDelete: unknown;
+      confirmation: string;
+    };
+    expect(preview.wouldDelete).toEqual({ account: name, type: 'checking', currency: 'BRL', initialBalance: 250 });
+    const result = (await callTool(client, {
+      name: 'delete_account',
+      args: { name, confirmation: preview.confirmation },
+    })) as { deleted: boolean };
+    expect(result.deleted).toBe(true);
   });
 
   it('delete_account blocked when a transaction references it', async () => {

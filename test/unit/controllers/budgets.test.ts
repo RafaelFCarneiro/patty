@@ -20,6 +20,7 @@ import { Locale } from '../../../src/models/locale.js';
 import { CurrencyCode, type Currency } from '../../../src/models/money.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import type { CategorySpend } from '../../../src/models/transaction.js';
+import { confirmedDelete, testConfirmations } from '../fixtures/confirmations.js';
 
 const foodCategory: Category = { id: 'cat-food', name: 'Food', kind: CategoryKind.enum.expense, names: null };
 const salaryCategory: Category = { id: 'cat-salary', name: 'Salary', kind: CategoryKind.enum.income, names: null };
@@ -32,6 +33,7 @@ const restaurantsSubCategory: SubCategory = {
 };
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {
@@ -298,11 +300,12 @@ describe('deleteBudget — functional core', () => {
       budgets: { findById: async () => budgetEntity() } as unknown as Deps['budgets'],
     });
 
-    const result = await deleteBudget(deps, 'budget-existing');
+    const result = await confirmedDelete((input) => deleteBudget(deps, input), { id: 'budget-existing' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: BUDGET_ENTITY_TAG, id: 'budget-existing', version: 2 },
       { op: PersistOp.enum.delete, entity: BUDGET_ENTITY_TAG, id: 'budget-existing', version: 2 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
@@ -310,7 +313,7 @@ describe('deleteBudget — functional core', () => {
 
   it('returns deleted:false with an empty batch when the id does not exist', async () => {
     const deps = makeDeps({ budgets: { findById: async () => null } as unknown as Deps['budgets'] });
-    const result = await deleteBudget(deps, 'nonexistent');
+    const result = await deleteBudget(deps, { id: 'nonexistent' });
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([]);

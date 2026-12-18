@@ -232,7 +232,7 @@ describe('check_hosting through the proxy listener', () => {
     });
     expect(report.via).toBe('proxy');
     expect(report.checks.map(({ status }) => status)).toEqual(report.checks.map(() => 'ok'));
-    expect(report.openWriteConditions).toEqual(['dashboards_sandboxed', 'deletes_bound_to_preview']);
+    expect(report.openWriteConditions).toEqual(['dashboards_sandboxed']);
   });
 
   it('warns when the proxy forwarded another host than PUBLIC_URL', async () => {

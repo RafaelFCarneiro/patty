@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { conflict, validation } from '../../../src/models/error.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
-import { contract, PATH, STATUS } from './api-contract.js';
+import { contract, PATH, STATUS, TEST_CONFIRMATION } from './api-contract.js';
 import {
   ACCOUNT,
   CARD_TRANSACTION,
@@ -72,16 +72,35 @@ describe('pending.html talks to the API in its real shapes', () => {
     expect(api.violations()).toEqual([]);
   });
 
-  it('deletes an account entry and a card entry each through its own route, confirmed', async () => {
+  it('deletes an account entry and a card entry through their own routes: previewed, then confirmed', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('DELETE', PATH.accountTx, { deleted: true, transaction: TRANSACTION });
-    api.serve('DELETE', PATH.cardTx, { deleted: true, transaction: TRANSACTION });
+    const asked: string[] = [];
+    api.previewFirst('DELETE', PATH.accountTx, TRANSACTION).serve('DELETE', PATH.accountTx, {
+      deleted: true,
+      transaction: TRANSACTION,
+    });
+    api.previewFirst('DELETE', PATH.cardTx, TRANSACTION).serve('DELETE', PATH.cardTx, {
+      deleted: true,
+      transaction: TRANSACTION,
+    });
+    fragment.sandbox.confirm = (question: string) => asked.push(question) > 0;
     await deleteRow(fragment);
     await deleteRow(fragment, PENDING_CARD_TRANSACTION as typeof PENDING_TRANSACTION);
-    expect(api.writes.map((request) => request.url)).toEqual([
-      `/api/accounts/transactions/${PENDING_TRANSACTION.id}?confirm=true`,
-      `/api/credit-cards/transactions/${PENDING_CARD_TRANSACTION.id}?confirm=true`,
+    const accountUrl = `/api/accounts/transactions/${PENDING_TRANSACTION.id}`;
+    expect(api.writes).toEqual([
+      { method: 'DELETE', url: accountUrl, body: {} },
+      { method: 'DELETE', url: accountUrl, body: { confirmation: TEST_CONFIRMATION } },
+      { method: 'DELETE', url: `/api/credit-cards/transactions/${PENDING_CARD_TRANSACTION.id}`, body: {} },
+      {
+        method: 'DELETE',
+        url: `/api/credit-cards/transactions/${PENDING_CARD_TRANSACTION.id}`,
+        body: { confirmation: TEST_CONFIRMATION },
+      },
     ]);
+    const question = fill(tableOf(fragment, 'en').confirm_delete_transaction as string, {
+      description: TRANSACTION.description,
+    });
+    expect(asked).toEqual([question, question]);
     expect(api.violations()).toEqual([]);
   });
 });

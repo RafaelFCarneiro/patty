@@ -6,6 +6,7 @@ import { type CurrencyRate, type StalenessThresholds } from '../currency-rate.js
 import { IsoDate } from '../date.js';
 import { UtcTimestamp } from '../timestamp.js';
 import type { NotFound, ValidationError } from '../error.js';
+import { ConfirmationValue, type Deletion } from '../deletion.js';
 import { Id } from '../id.js';
 import { CurrencyCode, Money, type DecimalsFor } from '../money.js';
 import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
@@ -170,6 +171,7 @@ export type DeleteInvestmentEventResult = z.infer<typeof DeleteInvestmentEventRe
 
 export const DeleteInvestmentEventSchema = z.object({
   id: Id.describe('Event id, from the investment event list'),
+  confirmation: ConfirmationValue.optional(),
 });
 export type DeleteInvestmentEventInput = z.infer<typeof DeleteInvestmentEventSchema>;
 
@@ -193,6 +195,20 @@ export const InvestmentEventViewSchema = z.object({
   note: z.string().nullable(),
 });
 export type InvestmentEventView = z.infer<typeof InvestmentEventViewSchema>;
+
+export const InvestmentEventDeletionPreviewSchema = z.object({
+  event: InvestmentEventViewSchema,
+  restoredCash: z
+    .object({
+      account: z.string().describe('Account name'),
+      initialBalance: z.number().describe('The initialBalance the account gets back'),
+      replaces: z.number().describe('The initialBalance it has now, which the restore overwrites'),
+    })
+    .optional()
+    .describe('Present when deleting the account’s last investment event gives back the cash it held before'),
+});
+export type InvestmentEventDeletionPreview = z.infer<typeof InvestmentEventDeletionPreviewSchema>;
+export type InvestmentEventDeletion = Deletion<InvestmentEventDeletionPreview, DeleteInvestmentEventResult>;
 
 export const PositionSummarySchema = z.object({
   account: z.string().describe('Account name'),

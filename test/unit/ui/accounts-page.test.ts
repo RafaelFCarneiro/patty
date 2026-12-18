@@ -1,7 +1,7 @@
 import { conflict, validation } from '../../../src/models/error.js';
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT, BALANCES, CATEGORY, TRANSACTION } from './api-examples.js';
-import { contract, PATH, requestIssues, STATUS, type Init, type Sent } from './api-contract.js';
+import { contract, PATH, requestIssues, STATUS, TEST_CONFIRMATION, type Init, type Sent } from './api-contract.js';
 import {
   LANGUAGES,
   loadFragment,
@@ -27,6 +27,12 @@ const offline = () => Promise.reject(new Error('offline'));
 const REFUSAL = 'Refused by the server';
 const TX_ID = 'tx-1';
 const RENT = 'Rent';
+
+/** The account-transaction delete in its two steps: a preview of an entry described so, then the deletion. */
+const previewingDelete = (description: string) =>
+  contract()
+    .previewFirst('DELETE', PATH.accountTx, { ...TRANSACTION, description })
+    .serve('DELETE', PATH.accountTx, { deleted: true, transaction: TRANSACTION });
 
 const MAIN = { name: 'Main', type: 'checking', typeLabel: 'Checking', currency: 'USD', initialBalance: 100 };
 const SAVINGS = { name: 'Reserve', type: 'savings', typeLabel: 'Savings', currency: 'USD', initialBalance: 50 };
@@ -206,7 +212,7 @@ describe('accounts.html answers every action in the page language', () => {
       write: 'deletes a transaction',
       run: remove,
       path: PATH.accountTx,
-      request: { method: 'DELETE', url: `${EDIT_URL}?confirm=true` },
+      request: { method: 'DELETE', url: EDIT_URL, body: {} },
       done: (t: Record<string, string>) => fill(t.toast_tx_deleted as string, { description: RENT }),
       failure: 'toast_delete_error',
       fallback: 'error_delete_fallback',
@@ -321,17 +327,32 @@ describe('accounts.html answers every action in the page language', () => {
       });
     });
 
-    it('asks for the delete confirmation in the page language, and sends nothing when it is declined', async () => {
+    it('asks to delete the previewed entry, and confirms nothing when it is declined', async () => {
       const fragment = pageWith(tag);
-      const { requested, fetch } = recording(() => ok({}));
+      const { requested, fetch } = recording(previewingDelete(`${RENT} $& <b>`).fetch);
       fragment.sandbox.fetch = fetch;
-      fragment.scope.transactions = [{ id: TX_ID, type: 'expense', description: `${RENT} $& <b>` }];
+      fragment.scope.transactions = [{ id: TX_ID, type: 'expense', description: RENT }];
       const asked: string[] = [];
       fragment.sandbox.confirm = (message: string) => (asked.push(message), false);
       await fragment.sandbox.accountsPage.deleteTx(TX_ID);
       expect(asked).toEqual([fill(tableOf(fragment, key).confirm_delete as string, { description: `${RENT} $& <b>` })]);
-      expect(requested).toEqual([]);
+      expect(requested).toEqual([EDIT_URL]);
       expect(fragment.toasts).toEqual([]);
+    });
+
+    it('deletes in two steps: the preview shown, then the confirmation it issued, then the toast', async () => {
+      const fragment = pageWith(tag);
+      const api = previewingDelete(RENT);
+      fragment.sandbox.fetch = answering(api.fetch);
+      await remove(fragment);
+      expect(api.writes).toEqual([
+        { method: 'DELETE', url: EDIT_URL, body: {} },
+        { method: 'DELETE', url: EDIT_URL, body: { confirmation: TEST_CONFIRMATION } },
+      ]);
+      expect(api.violations()).toEqual([]);
+      expect(messagesOf(fragment)).toEqual([
+        fill(tableOf(fragment, key).toast_tx_deleted as string, { description: RENT }),
+      ]);
     });
 
     it('asks for what a form is missing before sending anything', async () => {
@@ -396,6 +417,7 @@ describe('accounts.html answers every action in the page language', () => {
       return messagesOf(fragment).join();
     };
     const asked = async (fragment: Fragment) => {
+      fragment.sandbox.fetch = previewingDelete(RENT).fetch;
       fragment.scope.transactions = [{ id: TX_ID, type: 'expense', description: RENT }];
       let message = '';
       fragment.sandbox.confirm = (text: string) => ((message = text), false);

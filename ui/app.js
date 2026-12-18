@@ -338,7 +338,39 @@
     unknownDashboard: 'unknown_dashboard',
     unknownTransaction: 'unknown_transaction',
     unknownBill: 'unknown_bill',
+    confirmationInvalid: 'confirmation_invalid',
+    confirmationExpired: 'confirmation_expired',
+    confirmationOtherRecord: 'confirmation_other_record',
+    recordChanged: 'record_changed',
   });
+
+  // A refused delete confirmation, in the shell's words: the same for every page, so a page needs none of its own.
+  var CONFIRMATION_REFUSALS = {
+    en: {
+      confirmation_invalid: 'This confirmation is no longer valid. Nothing was deleted: try again.',
+      confirmation_expired: 'The confirmation expired. Nothing was deleted: try again.',
+      confirmation_other_record: 'This confirmation was for another record. Nothing was deleted: try again.',
+      record_changed: 'It changed since you were asked. Nothing was deleted: try again to see it as it is now.',
+    },
+    pt: {
+      confirmation_invalid: 'Esta confirmação não é mais válida. Nada foi excluído: tente de novo.',
+      confirmation_expired: 'A confirmação expirou. Nada foi excluído: tente de novo.',
+      confirmation_other_record: 'Esta confirmação era de outro registro. Nada foi excluído: tente de novo.',
+      record_changed: 'Isso mudou desde a pergunta. Nada foi excluído: tente de novo para ver como está agora.',
+    },
+    es: {
+      confirmation_invalid: 'Esta confirmación ya no es válida. No se eliminó nada: inténtalo de nuevo.',
+      confirmation_expired: 'La confirmación expiró. No se eliminó nada: inténtalo de nuevo.',
+      confirmation_other_record: 'Esta confirmación era de otro registro. No se eliminó nada: inténtalo de nuevo.',
+      record_changed:
+        'Esto cambió desde la pregunta. No se eliminó nada: inténtalo de nuevo para verlo como está ahora.',
+    },
+  };
+
+  function confirmationRefusal(code) {
+    var table = CONFIRMATION_REFUSALS[pageLanguage()];
+    return typeof code === 'string' && Object.hasOwn(table, code) ? table[code] : undefined;
+  }
 
   function isNonBlankText(part) {
     return typeof part === 'string' && part.trim() !== '';
@@ -361,11 +393,35 @@
         ) {
           return words[error.code](error);
         }
+        var shellWords = confirmationRefusal(error.code);
+        if (shellWords !== undefined) return shellWords;
         var issues = Object.hasOwn(error, 'issues') && Array.isArray(error.issues) ? error.issues : [];
         var hint = Object.hasOwn(error, 'hint') ? error.hint : undefined;
         var reasons = issues.concat([hint]).filter(isNonBlankText);
         return reasons.length > 0 ? reasons.join(' ') : options.fallback;
       });
+  }
+
+  var PRECONDITION_REQUIRED = 428;
+
+  var JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json' });
+
+  // A delete in its two steps: the request (`method`, JSON `body`) first answers a 428 with what would go and a
+  // confirmation, removing nothing; `approve(wouldDelete)` asks the person, and only on their yes is it sent again
+  // with the confirmation. Answers the reply that ended it, or null on a no.
+  function deleteAfterPreview(url, request, approve) {
+    function send(confirmation) {
+      var body = Object.assign({}, request.body, { confirmation: confirmation });
+      return fetch(url, { method: request.method, headers: JSON_HEADERS, body: JSON.stringify(body) });
+    }
+    return Promise.resolve(send(undefined)).then(function (res) {
+      if (res.status !== PRECONDITION_REQUIRED) return res;
+      return Promise.resolve(res.json()).then(function (preview) {
+        return Promise.resolve(approve(preview.wouldDelete)).then(function (approved) {
+          return approved === true ? send(preview.confirmation) : null;
+        });
+      });
+    });
   }
 
   // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
@@ -389,6 +445,7 @@
       i18n: createI18n,
       errorCode: ERROR_CODE,
       refusal: describeRefusal,
+      deleteAfterPreview: deleteAfterPreview,
       escapeHtml: escapeHtml,
       toast: showToast,
       get baseCurrency() {

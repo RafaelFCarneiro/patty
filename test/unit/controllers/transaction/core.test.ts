@@ -4,8 +4,10 @@ import type { Deps } from '../../../../src/controllers/deps.js';
 import { PersistOp, type FlowOutcome, type PersistOutcome } from '@rfc0/effect-runner';
 import { TransactionStatus, TransactionType, type RawTransactionView } from '../../../../src/models/transaction.js';
 import { Locale } from '../../../../src/models/locale.js';
+import { testConfirmations } from '../../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   assets: {} as Deps['assets'],

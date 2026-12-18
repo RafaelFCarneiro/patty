@@ -9,9 +9,13 @@ import {
   dashboardErrors,
   type Dashboard,
   type DashboardListItem,
+  type DashboardDeletion,
+  type DeleteDashboardInput,
 } from '../models/dashboard.js';
 import { sharedDefaultErrors } from '../models/tenancy.js';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
+import { DeleteTarget } from '../models/deletion.js';
+import { previewOrDelete } from './deletion.js';
 import type { Deps } from './deps.js';
 
 export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsync<FlowOutcome<Dashboard>, AppError> =>
@@ -45,16 +49,28 @@ export const saveDashboard = (deps: Deps, name: string, html: string): ResultAsy
     return ok({ persist, response: dashboard });
   });
 
-export const deleteDashboard = (deps: Deps, name: string): ResultAsync<FlowOutcome<{ deleted: boolean }>, AppError> =>
+export const deleteDashboard = (
+  deps: Deps,
+  input: DeleteDashboardInput,
+): ResultAsync<FlowOutcome<DashboardDeletion>, AppError> =>
   safeTry(async function* () {
-    const ref = await deps.dashboards.findRefByName(name);
+    const ref = await deps.dashboards.findRefByName(input.name);
     if (!ref) {
-      yield* guard(!(await deps.dashboards.isDefault(name)), sharedDefaultErrors.readOnly);
+      yield* guard(!(await deps.dashboards.isDefault(input.name)), sharedDefaultErrors.readOnly);
       return ok({ persist: [], response: { deleted: false } });
     }
 
-    const persist = [persistence.remove({ entity: DASHBOARD_ENTITY_TAG, id: ref.id, version: ref.version })];
-    return ok({ persist, response: { deleted: true } });
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: DeleteTarget.enum.dashboard, id: ref.id, version: ref.version },
+      entity: DASHBOARD_ENTITY_TAG,
+      confirmation: input.confirmation,
+      wouldDelete: { dashboard: input.name },
+      removal: {
+        persist: [persistence.remove({ entity: DASHBOARD_ENTITY_TAG, id: ref.id, version: ref.version })],
+        response: { deleted: true },
+      },
+    });
+    return ok(deletion);
   });
 
 export const renameDashboard = (

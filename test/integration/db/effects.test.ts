@@ -84,6 +84,7 @@ import { TRANSACTION_TAG_ENTITY_TAG } from '../../../src/models/transaction-tag.
 import type { TransactionRowEntity } from '../../../src/adapters/transactions.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+import { previewConfirmation, testConfirmations } from '../../unit/fixtures/confirmations.js';
 
 const TEST_KEY = 'e'.repeat(64);
 
@@ -1656,6 +1657,7 @@ describe('payBill — atomicity through the shell (ADR-021 phase 2c, supersedes 
     );
 
     const deps: Deps = {
+      confirmations: testConfirmations(),
       accounts: accountsR,
       bills: billsR,
       assets: {} as Deps['assets'],
@@ -1733,8 +1735,10 @@ describe('payBill — atomicity through the shell (ADR-021 phase 2c, supersedes 
     expect(await billRow()).toEqual({ status: BillStatus.enum.paid });
     expect(await countPaymentTransfers()).toBe(1);
 
+    const revert = { card: cardName, month: 6, year: 2026 };
+    const confirmation = await previewConfirmation((input) => revertBillPayment(deps, input), revert);
     const reverted = await runEffects(context, fullRegistry, () =>
-      revertBillPayment(deps, { card: cardName, month: 6, year: 2026 })
+      revertBillPayment(deps, { ...revert, confirmation })
         .map(billAdapters.outcomeToDb)
         .map(transactionAdapters.outcomeToDb),
     );
@@ -2532,6 +2536,7 @@ describe('deleteCreditCard — domain-decided cascade, applied atomically end to
     );
 
     const deps: Deps = {
+      confirmations: testConfirmations(),
       accounts: accountsR,
       bills: billsR,
       assets: {} as Deps['assets'],
@@ -2562,8 +2567,8 @@ describe('deleteCreditCard — domain-decided cascade, applied atomically end to
     return { deps, cardName, payerId };
   };
 
-  const deleteCreditCardFlow = (deps: Deps, cardName: string) => () =>
-    deleteCreditCard(deps, { card: cardName, confirm: true })
+  const deleteCreditCardFlow = (deps: Deps, cardName: string, confirmation: string) => () =>
+    deleteCreditCard(deps, { card: cardName, confirmation })
       .map(creditCardAdapters.outcomeToDb)
       .map(accountAdapters.outcomeToDb)
       .map(billAdapters.outcomeToDb)
@@ -2571,11 +2576,12 @@ describe('deleteCreditCard — domain-decided cascade, applied atomically end to
 
   it('removes every correlated bill/transaction, the payment transfers of a paid bill included', async () => {
     const { deps, cardName, payerId } = await seedCardWithBillsAndTransactions();
+    const confirmation = await previewConfirmation((input) => deleteCreditCard(deps, input), { card: cardName });
 
     const result = await runEffects(
       { runner, isTransientContention, conflictError },
       fullRegistry,
-      deleteCreditCardFlow(deps, cardName),
+      deleteCreditCardFlow(deps, cardName, confirmation),
     );
 
     expect(result.isOk()).toBe(true);

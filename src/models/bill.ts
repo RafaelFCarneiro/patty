@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue, type DeletePreview } from './deletion.js';
 import { IsoDate } from './date.js';
 import { Id } from './id.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
@@ -87,8 +88,19 @@ export const RevertBillPaymentSchema = BillQuerySchema.extend({
   paymentId: Id.optional().describe(
     'The payment to undo (see `payments` on the bill); required when the bill has several. One that is not, or no longer, a payment of the bill changes nothing',
   ),
+  confirmation: ConfirmationValue.optional(),
 });
 export type RevertBillPayment = z.infer<typeof RevertBillPaymentSchema>;
+
+/** What reverting a payment removes: the payment transfer, from the bill it paid. */
+export const BillPaymentRemovalPreviewSchema = z.object({
+  card: z.string(),
+  month: z.number().int(),
+  year: z.number().int(),
+  payment: BillPaymentSchema,
+});
+export type BillPaymentRemovalPreview = z.infer<typeof BillPaymentRemovalPreviewSchema>;
+export type RevertBillPaymentResult = SettledBill | DeletePreview<BillPaymentRemovalPreview>;
 
 export const PayBillSchema = BillQuerySchema.extend({
   amount: Money.optional().describe('Amount to pay now (defaults to what remains on the bill)'),

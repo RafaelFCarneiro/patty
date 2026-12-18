@@ -18,8 +18,10 @@ import { TRANSACTION_TAG_ENTITY_TAG } from '../../../../src/models/transaction-t
 import { Locale } from '../../../../src/models/locale.js';
 import { nuAsset } from '../../fixtures/investment.js';
 import { SEEDED_CURRENCIES } from '../../fixtures/currencies.js';
+import { confirmedDelete, testConfirmations } from '../../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { list: async () => [], findById: async () => null } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   assets: {} as Deps['assets'],
@@ -460,7 +462,7 @@ describe('updateAccountTransaction / deleteAccountTransaction — ownership by a
       accounts: creditAccountsById as unknown as Deps['accounts'],
     });
 
-    const result = await deleteAccountTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await deleteAccountTransaction(deps, { id: 'tx-1' });
 
     expect(result.isErr()).toBe(true);
     const error = result._unsafeUnwrapErr();
@@ -557,7 +559,7 @@ describe('updateAccountTransaction / deleteAccountTransaction — ownership by a
       transactions: { getById: async () => baseTx } as unknown as Deps['transactions'],
     });
 
-    const result = await deleteAccountTransaction(deps, { id: 'tx-1', confirm: false });
+    const result = await deleteAccountTransaction(deps, { id: 'tx-1' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
@@ -570,11 +572,12 @@ describe('updateAccountTransaction / deleteAccountTransaction — ownership by a
       transactions: { getById: async () => baseTx } as unknown as Deps['transactions'],
     });
 
-    const result = await deleteAccountTransaction(deps, { id: 'tx-1', confirm: true });
+    const result = await confirmedDelete((input) => deleteAccountTransaction(deps, input), { id: 'tx-1' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: 'transaction', id: 'tx-1', version: baseTx.version },
       { op: PersistOp.enum.delete, entity: 'transaction', id: 'tx-1', version: baseTx.version },
     ]);
     expect(outcome.response).toMatchObject({ deleted: true });

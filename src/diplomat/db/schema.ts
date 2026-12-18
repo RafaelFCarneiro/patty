@@ -298,6 +298,7 @@ export const settings = sqliteTable('settings', {
     .default(DEFAULT_INSTANCE_KIND),
   demoSeededAt: text('demo_seeded_at'),
   demoCountry: text('demo_country', { enum: columnValues(DemoCountry.options) }),
+  confirmationKey: text('confirmation_key'),
   version: integer('version').notNull().default(0),
 });
 

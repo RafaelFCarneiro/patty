@@ -22,6 +22,8 @@ The `.github/workflows/release.yml` workflow runs on every push to `main`. It:
    (OIDC: the job has `id-token: write`, and there is no npm token or secret anywhere). Provenance is automatic.
    A staged version is not installable and does not move `latest`.
 
+A breaking change's note, the text its squash commit carries, is kept in `docs/releases/` (one file per change).
+
 There is **no version field to edit** — `package.json` stays at `0.0.0-development`; the real version lives in git
 tags / the GitHub Release. semantic-release intentionally does **not** commit anything back to `main` (no
 `@semantic-release/git` plugin), so it never fights branch protection.

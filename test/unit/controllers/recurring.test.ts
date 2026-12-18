@@ -9,8 +9,10 @@ import { PersistOp, type FlowOutcome, type PersistOutcome } from '@rfc0/effect-r
 import { MERCHANT_ENTITY_TAG } from '../../../src/models/merchant.js';
 import { RECURRING_ENTITY_TAG, type RecurringRuleEntity } from '../../../src/models/recurring.js';
 import { TRANSACTION_ENTITY_TAG, type RawTransactionView } from '../../../src/models/transaction.js';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { list: async () => [] } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],

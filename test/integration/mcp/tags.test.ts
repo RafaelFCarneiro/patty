@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { callTool, ensure, makeClient } from './helpers.js';
+import { callTool, ensure, makeClient, callDelete } from './helpers.js';
 
 const createdTagIds: string[] = [];
 
@@ -10,7 +10,7 @@ afterEach(async () => {
     await client.connect(transport);
     for (const id of [...createdTagIds]) {
       try {
-        await callTool(client, { name: 'delete_tag', args: { id } });
+        await callDelete(client, { name: 'delete_tag', args: { id } });
       } catch {
         // best-effort
       }
@@ -112,7 +112,7 @@ describe('MCP integration > tags', () => {
       ensure(tag.id, 'Tag id missing');
       const tagId = tag.id;
 
-      const result = (await callTool(client, { name: 'delete_tag', args: { id: tagId } })) as { deleted?: boolean };
+      const result = (await callDelete(client, { name: 'delete_tag', args: { id: tagId } })) as { deleted?: boolean };
       expect(result.deleted).toBe(true);
 
       const tags = (await callTool(client, { name: 'list_tags', args: {} })) as Array<{ id?: string }>;
@@ -127,7 +127,7 @@ describe('MCP integration > tags', () => {
     const { client, transport } = makeClient();
     try {
       await client.connect(transport);
-      const result = (await callTool(client, { name: 'delete_tag', args: { id: 'tag-does-not-exist' } })) as {
+      const result = (await callDelete(client, { name: 'delete_tag', args: { id: 'tag-does-not-exist' } })) as {
         deleted?: boolean;
       };
       expect(result.deleted).toBe(false);

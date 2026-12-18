@@ -16,6 +16,7 @@ import { type CurrencyCode } from '../../../src/models/money.js';
 import { SEEDED_CURRENCIES } from './currencies.js';
 import { NOW } from './investment.js';
 import * as idempotency from '../../../src/logic/investment/idempotency.js';
+import { testConfirmations } from './confirmations.js';
 
 /** What the stubbed repos hold: the flows read it through `Deps` and decide, they never write it back. */
 export type InvestmentWorld = {
@@ -51,6 +52,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
   const events = world.events ?? [];
   const ids = [...(world.ids ?? [])];
   return {
+    confirmations: testConfirmations(),
     accounts: {
       list: async () => accounts,
       findById: async (id: string) => accounts.find((account) => account.id === id) ?? null,

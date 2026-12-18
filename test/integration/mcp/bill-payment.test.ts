@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { toIsoDate } from '../../../src/logic/period.js';
-import { callTool, callToolError, ensure, makeClient, searchTransactions } from './helpers.js';
+import { callTool, callToolError, ensure, makeClient, searchTransactions, callDelete } from './helpers.js';
 
 describe('MCP integration > bill payment (Design 003)', () => {
   const now = new Date();
@@ -298,16 +298,23 @@ describe('MCP integration > bill payment (Design 003)', () => {
       const dryRun = (await callTool(client, {
         name: 'delete_credit_card',
         args: { card: delCard },
-      })) as { deleted?: boolean; dryRun?: boolean; wouldDelete?: { transactions?: number; bills?: number } };
+      })) as {
+        deleted?: boolean;
+        dryRun?: boolean;
+        status?: string;
+        confirmation: string;
+        wouldDelete?: { transactions?: number; bills?: number };
+      };
+      expect(dryRun.status).toBe('needs_confirmation');
       expect(dryRun.deleted).toBe(false);
       expect(dryRun.dryRun).toBe(true);
       expect(dryRun.wouldDelete?.transactions).toBeGreaterThanOrEqual(2); // purchase + payment
       expect(dryRun.wouldDelete?.bills).toBeGreaterThanOrEqual(1);
 
       // Confirm delete
-      const deleted = (await callTool(client, {
+      const deleted = (await callDelete(client, {
         name: 'delete_credit_card',
-        args: { card: delCard, confirm: true },
+        args: { card: delCard, confirmation: dryRun.confirmation },
       })) as { deleted?: boolean; card?: string };
       expect(deleted.deleted).toBe(true);
       expect(deleted.card).toBe(delCard);
@@ -418,7 +425,7 @@ describe('MCP integration > bill payment (Design 003)', () => {
       expect(paid.status).toBe('paid');
       expect(paid.paymentTransactionId).toBeTruthy();
 
-      const reverted = (await callTool(client, {
+      const reverted = (await callDelete(client, {
         name: 'revert_bill_payment',
         args: { card: revertCardName, month, year },
       })) as { status?: string; paymentTransactionId?: string };
@@ -486,7 +493,7 @@ describe('MCP integration > bill payment (Design 003)', () => {
       expect(paid.status).toBe('paid');
       expect(paid.paymentTransactionId).toBeFalsy();
 
-      const reverted = (await callTool(client, {
+      const reverted = (await callDelete(client, {
         name: 'revert_bill_payment',
         args: { card: creditBillCardName, month, year },
       })) as { status?: string; paymentTransactionId?: string };
@@ -519,7 +526,7 @@ describe('MCP integration > bill payment (Design 003)', () => {
         },
       });
 
-      const reverted = (await callTool(client, {
+      const reverted = (await callDelete(client, {
         name: 'revert_bill_payment',
         args: { card: noopCardName, month, year },
       })) as { status?: string };
@@ -572,7 +579,7 @@ describe('MCP integration > bill payment (Design 003)', () => {
 
       const err = (await callToolError(client, {
         name: 'delete_card_transaction',
-        args: { id: paymentTransactionId, confirm: true },
+        args: { id: paymentTransactionId },
       })) as { error?: { code?: string; issues?: string[]; hint?: string } };
       expect(err.error?.code).toBe('validation');
       expect(err.error?.hint).toBe('use revert_bill_payment');
@@ -671,9 +678,9 @@ describe('MCP integration > bill payment (Design 003)', () => {
       })) as { transaction?: { id?: string } };
       ensure(transfer.transaction?.id, 'expected a created transfer');
 
-      const deleted = (await callTool(client, {
+      const deleted = (await callDelete(client, {
         name: 'delete_account_transaction',
-        args: { id: transfer.transaction.id, confirm: true },
+        args: { id: transfer.transaction.id },
       })) as { deleted?: boolean };
       expect(deleted.deleted).toBe(true);
     } finally {

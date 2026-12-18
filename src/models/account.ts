@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue } from './deletion.js';
 import { Id } from './id.js';
 import { ConvertedValueSchema } from './currency-rate.js';
 import { AccountHoldingsSchema, NetWorthHoldingsSchema, type PositionValuation } from './investment/core.js';
@@ -333,3 +334,18 @@ export type CashMovements = { movements: MovementParts; legsAhead: number };
 export type EffectiveBalance = { balance: number; legsAhead: number };
 
 export type BalanceParts = MovementParts & { initialBalance: number };
+
+/** What deleting an account removes: the account alone, since one that anything still uses is refused. */
+export const AccountDeletionPreviewSchema = z.object({
+  account: z.string(),
+  type: AccountType,
+  currency: CurrencyCode,
+  initialBalance: z.number().describe('The opening balance that leaves balances and net worth with the account'),
+});
+export type AccountDeletionPreview = z.infer<typeof AccountDeletionPreviewSchema>;
+
+export const DeleteAccountInputSchema = z.object({
+  name: z.string().min(1).describe('Account name'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteAccountInput = z.infer<typeof DeleteAccountInputSchema>;

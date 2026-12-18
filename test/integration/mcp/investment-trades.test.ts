@@ -8,7 +8,7 @@ import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
-import { callTool, callToolError, searchTransactions } from './helpers.js';
+import { callTool, callToolError, searchTransactions, callDelete } from './helpers.js';
 
 type Balance = {
   name: string;
@@ -94,6 +94,7 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
   });
 
   const tool = (name: string, args: Record<string, unknown> = {}) => callTool(client, { name, args });
+  const deleteEvent = (args: Record<string, unknown>) => callDelete(client, { name: 'delete_investment_event', args });
   const toolError = (name: string, args: Record<string, unknown> = {}) => callToolError(client, { name, args });
   const issues = (payload: unknown): string[] => (payload as { error: { issues: string[] } }).error.issues;
   const code = (payload: unknown): string => (payload as { error: { code: string } }).error.code;
@@ -421,10 +422,10 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
           : await tool(`${type}_asset`, { account: name, asset, quantity: 2, price: 6, date: D(2) });
       const event = (trade as Trade).event;
       // not the last: the opening remains
-      expect((await tool('delete_investment_event', { id: event.id })) as Deleted).toEqual({ deleted: true });
+      expect((await deleteEvent({ id: event.id })) as Deleted).toEqual({ deleted: true });
       expect(await balanceOf(name)).toMatchObject({ balance: 100 });
       // the opening was the last
-      expect((await tool('delete_investment_event', { id: opening.id })) as Deleted).toEqual({
+      expect((await deleteEvent({ id: opening.id })) as Deleted).toEqual({
         deleted: true,
         restoredCash: { account: name, initialBalance: 700 },
       });
@@ -435,7 +436,7 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       await broker('TB Only', 300);
       const bought = await buy({ account: 'TB Only', asset: 'TRDA', quantity: 1, price: 50, date: D(3) });
       expect(await balanceOf('TB Only')).toMatchObject({ balance: 250 });
-      const deleted = (await tool('delete_investment_event', { id: bought.event.id })) as Deleted;
+      const deleted = (await deleteEvent({ id: bought.event.id })) as Deleted;
       expect(deleted.deleted).toBe(true);
       expect(await balanceOf('TB Only')).toMatchObject({ balance: 300, buyLegs: 0 });
     });
@@ -583,8 +584,8 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
       });
       expect((await balanceOf('Trade Cash')).balance).toBe(cashBefore - 30);
 
-      expect(((await tool('delete_investment_event', { id: opened.id })) as Deleted).restoredCash).toBeUndefined();
-      const deleted = (await tool('delete_investment_event', { id: bought.event.id })) as Deleted;
+      expect(((await deleteEvent({ id: opened.id })) as Deleted).restoredCash).toBeUndefined();
+      const deleted = (await deleteEvent({ id: bought.event.id })) as Deleted;
 
       expect(deleted).toEqual({ deleted: true, restoredCash: { account: 'TB Remember', initialBalance: 700 } });
       expect((await balanceOf('Trade Cash')).balance).toBe(cashBefore);

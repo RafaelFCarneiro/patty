@@ -36,10 +36,10 @@ import {
 import { notFound } from '../../models/error.js';
 import type { FlowOutcome, Persistable, PersistOutcome } from '@rfc0/effect-runner';
 import {
-  DELETE_TRANSACTION_CONFIRM_HINT,
   TRANSACTION_ENTITY_TAG,
   transactionErrors,
   type ClassifiedUpsertResult,
+  type DeleteTransactionInput,
   type DeleteTransactionResult,
   type RawTransactionView,
   TransactionType,
@@ -48,6 +48,8 @@ import {
   type TransactionView,
 } from '../../models/transaction.js';
 import { Remedy } from '../../models/remedy.js';
+import { DeleteTarget } from '../../models/deletion.js';
+import { previewOrDelete } from '../deletion.js';
 import type { Deps } from '../deps.js';
 import { guardBillTotalEdit, guardTotalCoversPaid, touchBill } from './bill.js';
 import {
@@ -304,7 +306,7 @@ export const updateCardTransaction = (
 
 export const deleteCardTransaction = (
   deps: Deps,
-  input: { id: string; confirm: boolean },
+  input: DeleteTransactionInput,
 ): ResultAsync<FlowOutcome<DeleteTransactionResult>, AppError> =>
   safeTry(async function* () {
     const existing = yield* okOr(await deps.transactions.getById(input.id), transactionErrors.notFound(input.id));
@@ -316,24 +318,17 @@ export const deleteCardTransaction = (
     yield* guard(!bill || !isBillPaid(bill), cardErrors.paidBillImmutable);
     if (bill) yield* guardTotalCoversPaid(deps, bill, { removedId: existing.id });
 
-    const locale = await deps.locale();
-    const labeled = addLocalizedLabels(existing, locale);
-
-    if (!input.confirm) {
-      return ok({
-        persist: [],
-        response: {
-          deleted: false as const,
-          dryRun: true as const,
-          wouldDelete: labeled,
-          hint: DELETE_TRANSACTION_CONFIRM_HINT,
-        },
-      });
-    }
-
+    const labeled = addLocalizedLabels(existing, await deps.locale());
     const persist: Persistable[] = [
       ...(bill ? [touchBill(bill)] : []),
       persistence.remove({ entity: TRANSACTION_ENTITY_TAG, id: existing.id, version: existing.version }),
     ];
-    return ok({ persist, response: { deleted: true as const, transaction: labeled } });
+    const deletion = yield* previewOrDelete(deps, {
+      subject: { target: DeleteTarget.enum.card_transaction, id: existing.id, version: existing.version },
+      entity: TRANSACTION_ENTITY_TAG,
+      confirmation: input.confirmation,
+      wouldDelete: labeled,
+      removal: { persist, response: { deleted: true as const, transaction: labeled } },
+    });
+    return ok(deletion);
   });

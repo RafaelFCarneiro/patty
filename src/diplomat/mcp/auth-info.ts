@@ -12,7 +12,13 @@ export const authInfoOf = (principal: Principal): AuthInfo => ({
   token: principal.tokenId ?? principal.via,
   clientId: principal.tokenId === undefined ? principal.via : `${PAT_CLIENT_ID_PREFIX}${principal.tokenId}`,
   scopes: principal.scopes,
-  extra: { userId: principal.userId, role: principal.role, via: principal.via, tokenId: principal.tokenId },
+  extra: {
+    userId: principal.userId,
+    role: principal.role,
+    via: principal.via,
+    tokenId: principal.tokenId,
+    sessionId: principal.sessionId,
+  },
 });
 
 /** The inverse of `authInfoOf`, decoded at this boundary: `null` for anything that is not a whole principal, so a

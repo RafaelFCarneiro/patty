@@ -8,21 +8,29 @@ import {
   saveDashboard,
 } from '../../../controllers/dashboards.js';
 import {
+  DashboardDeletionPreviewSchema,
   DashboardListItemSchema,
   DashboardSchema,
   RenameDashboardSchema,
   SaveDashboardSchema,
 } from '../../../models/dashboard.js';
 import { DeletedOut } from '../../../wire/out/common.js';
+import { deletePreviewOut } from '../../../wire/out/deletion.js';
+import { REMEDY_ROUTE } from '../remedy.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
 import {
   CACHE_CONTROL_NO_CACHE,
+  confirmationBody,
   conflict409,
   nameParam,
   notFound404,
   parseBody,
+  parseConfirmation,
   pathParam,
+  previewResponse,
+  withPreviewSummary,
   send,
+  sendDeletion,
   validation422,
 } from '../respond.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
@@ -74,17 +82,24 @@ const saveDashboardRoute: RouteDefinition = {
 };
 
 const deleteDashboardRoute: RouteDefinition = {
-  method: 'delete',
+  ...REMEDY_ROUTE.delete_dashboard,
   scope: WRITE_SCOPE,
-  path: '/api/dashboards/:name',
   tags: [DASHBOARDS_TAG],
-  summary: 'Delete dashboard',
-  request: { params: nameParam },
-  responses: { 200: okResponse('Dashboard deleted', DeletedOut) },
+  summary: withPreviewSummary('Delete dashboard'),
+  request: { params: nameParam, body: jsonBody(confirmationBody) },
+  responses: {
+    200: okResponse('Dashboard deleted, or already gone', DeletedOut),
+    428: previewResponse(deletePreviewOut(DashboardDeletionPreviewSchema)),
+    409: conflict409,
+    422: validation422,
+  },
   handler: async (req, reply, scope) => {
     const { deps, runEffects } = scope();
-    const flow = () => deleteDashboard(deps, pathParam(req, 'name')).map(dashboardAdapters.outcomeToDb);
-    return send(reply, await runEffects(flow));
+    const body = parseConfirmation(req, reply);
+    if (!body) return reply;
+    const flow = () =>
+      deleteDashboard(deps, { name: pathParam(req, 'name'), ...body }).map(dashboardAdapters.outcomeToDb);
+    return sendDeletion(reply, await runEffects(flow));
   },
 };
 

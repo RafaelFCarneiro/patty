@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { conflict, validation } from '../../../src/models/error.js';
 import { tagErrors } from '../../../src/models/tag.js';
-import { contract, PATH, STATUS } from './api-contract.js';
-import { LANGUAGES, loadPage, submit, tableOf, messagesOf, type Fragment } from './fragment-sandbox.js';
+import { contract, PATH, STATUS, TEST_CONFIRMATION } from './api-contract.js';
+import { fill, LANGUAGES, loadPage, submit, tableOf, messagesOf, type Fragment } from './fragment-sandbox.js';
 
 // ui/dashboards/tags.html against the API: what it sends, what it reads, and how it words each refusal. `fetch` is
 // the contract's: every request is checked against its route's schemas, every field read against its response schema.
@@ -21,9 +21,13 @@ const createTag = (fragment: Fragment, name = ' work ') => {
   fragment.document.getElementById('tag-name').value = name;
   return fragment.sandbox.tagsPage.handleCreateTag(submit);
 };
-const deleteTag = (fragment: Fragment) => {
-  fragment.sandbox.confirm = () => true;
-  return fragment.sandbox.tagsPage.handleDeleteTag(WORK.id, WORK.name);
+const deleteTag = (fragment: Fragment, answer = true) => {
+  const asked: string[] = [];
+  fragment.sandbox.confirm = (question: string) => {
+    asked.push(question);
+    return answer;
+  };
+  return Promise.resolve(fragment.sandbox.tagsPage.handleDeleteTag(WORK.id, WORK.name)).then(() => asked);
 };
 
 describe('tags.html talks to the API in its real shapes', () => {
@@ -43,11 +47,28 @@ describe('tags.html talks to the API in its real shapes', () => {
     expect(api.violations()).toEqual([]);
   });
 
-  it('deletes a tag by its id, in the path', async () => {
+  it('deletes a tag by its id in two steps: the preview shown to the person, then its confirmation', async () => {
     const { fragment, api } = pageWith('en-US');
-    api.serve('DELETE', PATH.tagById, { deleted: true });
-    await deleteTag(fragment);
-    expect(api.writes).toEqual([{ method: 'DELETE', url: `/api/tags/${WORK.id}` }]);
+    api.previewFirst('DELETE', PATH.tagById, { tag: WORK.name, transactions: 3 }).serve('DELETE', PATH.tagById, {
+      deleted: true,
+    });
+    const asked = await deleteTag(fragment);
+    expect(asked).toEqual([
+      fill(tableOf(fragment, 'en').confirm_delete_tag as string, { name: 'work', transactions: '3' }),
+    ]);
+    expect(api.writes).toEqual([
+      { method: 'DELETE', url: `/api/tags/${WORK.id}`, body: {} },
+      { method: 'DELETE', url: `/api/tags/${WORK.id}`, body: { confirmation: TEST_CONFIRMATION } },
+    ]);
+    expect(api.violations()).toEqual([]);
+  });
+
+  it('a no to the preview sends nothing more and says nothing', async () => {
+    const { fragment, api } = pageWith('en-US');
+    api.previewFirst('DELETE', PATH.tagById, { tag: WORK.name, transactions: 0 });
+    await deleteTag(fragment, false);
+    expect(api.writes).toEqual([{ method: 'DELETE', url: `/api/tags/${WORK.id}`, body: {} }]);
+    expect(messagesOf(fragment)).toEqual([]);
     expect(api.violations()).toEqual([]);
   });
 });

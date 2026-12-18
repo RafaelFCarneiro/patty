@@ -1,9 +1,9 @@
 import { eq, sql } from 'drizzle-orm';
 import * as categoryAdapters from '../../../adapters/categories.js';
 import type { SubCategory } from '../../../models/category.js';
-import type { BlockingReferences } from './categories.js';
+import { countOf, type BlockingReferences } from './categories.js';
 import type { Db } from '../driver.js';
-import { categories, recurringRules, transactions } from '../schema.js';
+import { budgets, categories, recurringRules, transactions } from '../schema.js';
 import { ownedWhere, visibleTo, visibleWhere, type RepoScope } from '../queries/scope.js';
 
 export type SubCategoriesRepo = {
@@ -55,26 +55,31 @@ const countReferences = async (
   { db, userId }: RepoScope,
   subCategoryId: string,
 ): ReturnType<SubCategoriesRepo['countReferences']> => {
-  const [byCat] = await db
+  const byCat = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactions)
     .where(ownedWhere(transactions.userId, userId, eq(transactions.categoryId, subCategoryId)));
-  const [bySub] = await db
+  const bySub = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactions)
     .where(ownedWhere(transactions.userId, userId, eq(transactions.subcategoryId, subCategoryId)));
-  const [recRow] = await db
+  const recRow = await db
     .select({ count: sql<number>`count(*)` })
     .from(recurringRules)
     .where(ownedWhere(recurringRules.userId, userId, eq(recurringRules.categoryId, subCategoryId)));
-  const [subRow] = await db
+  const subRow = await db
     .select({ count: sql<number>`count(*)` })
     .from(categories)
     .where(visibleWhere(categories.userId, userId, eq(categories.parentId, subCategoryId)));
+  const budgetRow = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(budgets)
+    .where(ownedWhere(budgets.userId, userId, eq(budgets.categoryId, subCategoryId)));
   return {
-    transactions: (byCat?.count ?? 0) + (bySub?.count ?? 0),
-    recurring: recRow?.count ?? 0,
-    subCategories: subRow?.count ?? 0,
+    transactions: countOf(byCat) + countOf(bySub),
+    recurring: countOf(recRow),
+    subCategories: countOf(subRow),
+    budgets: countOf(budgetRow),
   };
 };
 

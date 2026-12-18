@@ -1,7 +1,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { toIsoDate } from '../../../src/logic/period.js';
-import { callTool, deleteTransactions, ensure, makeClient } from './helpers.js';
+import { callTool, deleteTransactions, ensure, makeClient, callDelete } from './helpers.js';
 
 type SpendingShift = {
   category?: string;
@@ -86,7 +86,7 @@ afterEach(async () => {
     await client.connect(transport);
     for (const id of [...createdBudgetIds]) {
       try {
-        await callTool(client, { name: 'delete_budget', args: { id } });
+        await callDelete(client, { name: 'delete_budget', args: { id } });
       } catch {
         // best-effort
       }

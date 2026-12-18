@@ -50,7 +50,7 @@ const keysetPredicate = (sort: TransactionSortField, dir: SortDirection, key: Cu
   return sql`(${column} ${cmp} ${key.value} OR (${column} = ${key.value} AND t.id ${cmp} ${key.id}))`;
 };
 
-export const correlatedToCard = (cardId: string, accountId: string, alias = ''): SQL => {
+const correlatedToCard = (cardId: string, accountId: string, alias = ''): SQL => {
   const col = (name: string) => sql.raw(alias ? `${alias}.${name}` : name);
   return sql`${col('credit_card_id')} = ${cardId} OR ${col('from_account_id')} = ${accountId} OR ${col('to_account_id')} = ${accountId}`;
 };

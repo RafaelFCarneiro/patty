@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue, type DeletePreview } from './deletion.js';
 import { LocalizedNamesSchema, type CategoryKind } from './category.js';
 import { IsoDate, PeriodSchema, RangeFrom, RangeTo } from './date.js';
 import { Id } from './id.js';
@@ -268,7 +269,7 @@ export type ConfirmTransaction = z.infer<typeof ConfirmTransactionSchema>;
  *  — delete carries zero aggregate-specific data, so unlike update it has no per-aggregate variant. */
 export const DeleteTransactionSchema = z.object({
   id: z.string().min(1).describe('Transaction id'),
-  confirm: z.boolean().default(false).describe('Must be true to actually delete'),
+  confirmation: ConfirmationValue.optional(),
 });
 export type DeleteTransactionInput = z.infer<typeof DeleteTransactionSchema>;
 
@@ -380,16 +381,7 @@ export type UpsertTransactionResult = {
  *  isn't repeated at every one of those call sites. */
 export type ClassifiedUpsertResult = UpsertTransactionResult & { classification: ClassifyOutcome };
 
-export type DeleteTransactionResult =
-  | { deleted: true; transaction: TransactionView }
-  | { deleted: false; dryRun: true; wouldDelete: TransactionView; hint: string };
-
-/** Shared by every aggregate's delete dry-run response (`controllers/transaction/core.ts`'s
- *  `deleteTransaction`, used by the credit-card aggregate; the account aggregate's own FC/IS
- *  `deleteAccountTransaction`, `controllers/account/transaction.ts`) — named once so the two never
- *  copy-paste the same literal (code-quality.md "constants over literals"). */
-export const DELETE_TRANSACTION_CONFIRM_HINT =
-  'Destructive action: show the transaction to the user and call again with confirm: true.';
+export type DeleteTransactionResult = { deleted: true; transaction: TransactionView } | DeletePreview<TransactionView>;
 
 export type TransactionError =
   | { code: 'unknown_transaction'; id: string }

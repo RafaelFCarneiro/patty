@@ -16,10 +16,12 @@ import {
 } from '../../../src/models/dashboard.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE } from '../../../src/models/tenancy.js';
 import { PersistOp } from '@rfc0/effect-runner';
+import { confirmedDelete, testConfirmations } from '../fixtures/confirmations.js';
 
 const FIXED_CLOCK = new Date('2026-07-02T12:00:00.000Z');
 
 const makeDeps = (overrides?: Partial<Deps['dashboards']>): Deps => ({
+  confirmations: testConfirmations(),
   dashboards: {
     findRefByName: vi.fn(async () => null),
     findByName: vi.fn(async () => null),
@@ -147,11 +149,12 @@ describe('deleteDashboard', () => {
   it('returns a version-guarded remove Persistable when the dashboard exists', async () => {
     const deps = makeDeps({ findRefByName: vi.fn(async () => ({ id: 'dash-existing', version: 4 })) });
 
-    const result = await deleteDashboard(deps, 'overview');
+    const result = await confirmedDelete((input) => deleteDashboard(deps, input), { name: 'overview' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: DASHBOARD_ENTITY_TAG, id: 'dash-existing', version: 4 },
       { op: PersistOp.enum.delete, entity: DASHBOARD_ENTITY_TAG, id: 'dash-existing', version: 4 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
@@ -160,7 +163,7 @@ describe('deleteDashboard', () => {
   it('refuses to delete a shared default, with the one read-only message', async () => {
     const deps = makeDeps({ findRefByName: vi.fn(async () => null), isDefault: vi.fn(async () => true) });
 
-    const result = await deleteDashboard(deps, 'overview');
+    const result = await deleteDashboard(deps, { name: 'overview' });
 
     expect(result._unsafeUnwrapErr()).toEqual({ code: 'validation', issues: [SHARED_DEFAULT_READ_ONLY_MESSAGE] });
   });
@@ -168,7 +171,7 @@ describe('deleteDashboard', () => {
   it('returns deleted:false with an empty batch when the name does not exist (idempotent)', async () => {
     const deps = makeDeps();
 
-    const result = await deleteDashboard(deps, 'missing');
+    const result = await deleteDashboard(deps, { name: 'missing' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();

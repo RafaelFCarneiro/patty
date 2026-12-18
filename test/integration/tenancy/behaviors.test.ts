@@ -370,11 +370,8 @@ describe('who hears about a change (the change bus and /ui/events)', () => {
 
 describe('a user is told "not found" about another user’s ids and names, never "forbidden"', () => {
   it('answers the same for an id that belongs to another user as for one that never existed', async () => {
-    const theirs = await callTool(ctx.app, b, 'delete_account_transaction', { id: WORLD_A.tx.expense, confirm: true });
-    const nobodys = await callTool(ctx.app, b, 'delete_account_transaction', {
-      id: 'tx-nobody-has-this',
-      confirm: true,
-    });
+    const theirs = await callTool(ctx.app, b, 'delete_account_transaction', { id: WORLD_A.tx.expense });
+    const nobodys = await callTool(ctx.app, b, 'delete_account_transaction', { id: 'tx-nobody-has-this' });
 
     expect(theirs.failed).toBe(true);
     expect(bodyOf(theirs).error.code).toBe('unknown_transaction');

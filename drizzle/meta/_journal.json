@@ -239,6 +239,13 @@
       "when": 1796516668260,
       "tag": "0033_investment_trades",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796603068260,
+      "tag": "0034_delete_confirmation_key",
+      "breakpoints": true
     }
   ]
 }

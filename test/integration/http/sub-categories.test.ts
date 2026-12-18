@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('GET /api/sub-categories', () => {
   it('lists sub-categories', async () => {
@@ -93,7 +93,7 @@ describe('DELETE /api/sub-categories/:name', () => {
       url: '/api/sub-categories',
       payload: { name: 'DelSub', parentId: catRes.json().id },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/sub-categories/DelSub' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/sub-categories/DelSub' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', true);
   });
@@ -119,13 +119,13 @@ describe('DELETE /api/sub-categories/:name', () => {
         subCategory: 'DelSubBlock',
       },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/sub-categories/DelSubBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/sub-categories/DelSubBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('in_use');
   });
 
   it('returns 404 for unknown sub-category', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/sub-categories/nonexistent-sub-xyz' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/sub-categories/nonexistent-sub-xyz' });
     expect(res.statusCode).toBe(404);
   });
 });

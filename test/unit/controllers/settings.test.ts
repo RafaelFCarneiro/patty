@@ -4,8 +4,10 @@ import { CurrencyCode } from '../../../src/models/money.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import { getPreferences, setBaseCurrency, setLocale } from '../../../src/controllers/settings.js';
 import type { Deps } from '../../../src/controllers/deps.js';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const makeDeps = (stored?: UserSettingsEntity, envLocale?: Locale): Deps => ({
+  confirmations: testConfirmations(),
   settings: {
     getLocale: async () => stored,
   },

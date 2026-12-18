@@ -45,7 +45,7 @@ export const assertSubCategoryNameAvailable = (siblings: readonly { name: string
 export const isSharedDefault = (row: { shared: boolean }): boolean => row.shared;
 
 export const isCategoryUnreferenced = (refs: CategoryReferences): boolean =>
-  refs.transactions === 0 && refs.recurring === 0 && refs.subCategories === 0;
+  refs.transactions === 0 && refs.recurring === 0 && refs.subCategories === 0 && refs.budgets === 0;
 
 export const resolveAndSort = (categories: readonly Category[], locale: string): Category[] => {
   const resolved = categories.map((c) => resolveDisplayName(c, locale));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject, setClock } = setupHttpTest();
+const { inject, injectDelete, setClock } = setupHttpTest();
 
 describe('GET /api/accounts', () => {
   it('lists seeded accounts', async () => {
@@ -242,7 +242,7 @@ describe('DELETE /api/accounts/:name', () => {
       url: '/api/accounts',
       payload: { name: 'Deletable', type: 'wallet', currency: 'USD', initialBalance: 0 },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/Deletable' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/Deletable' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', true);
   });
@@ -263,7 +263,7 @@ describe('DELETE /api/accounts/:name', () => {
         account: 'DelTxBlock',
       },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/DelTxBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/DelTxBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('in_use');
     expect(res.json().error.references.transactions).toBeGreaterThanOrEqual(1);
@@ -288,7 +288,7 @@ describe('DELETE /api/accounts/:name', () => {
         currency: 'USD',
       },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/DelRecBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/DelRecBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.references.recurring).toBeGreaterThanOrEqual(1);
   });
@@ -304,7 +304,7 @@ describe('DELETE /api/accounts/:name', () => {
       url: '/api/credit-cards',
       payload: { name: 'DelBlockCard', closingDay: 10, dueDay: 20, currency: 'USD', paymentAccount: 'DelCardBlock' },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/DelCardBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/DelCardBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.references.cards).toBeGreaterThanOrEqual(1);
   });
@@ -320,12 +320,12 @@ describe('DELETE /api/accounts/:name', () => {
       url: '/api/credit-cards',
       payload: { name: 'DelCreditCard', closingDay: 10, dueDay: 20, currency: 'BRL', paymentAccount: 'DelCreditPayer' },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/Card%3A%20DelCreditCard' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/Card%3A%20DelCreditCard' });
     expect(res.statusCode).toBe(422);
   });
 
   it('returns 404 for unknown account', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/accounts/nonexistent-xyz-999' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/accounts/nonexistent-xyz-999' });
     expect(res.statusCode).toBe(404);
   });
 });

@@ -212,6 +212,14 @@ dashboard data-less; the save endpoint won't catch a violation for you.
     { words: { [window.PATTY.errorCode.conflict]: () => text.t('conflict') }, fallback: text.t('save_failed') });`
     then `window.PATTY.toast(message, 'error')`. A code without an entry in `words` shows the server's reasons.
 
+    A delete takes two calls: the first answers `428` with `wouldDelete` and a `confirmation`, removing nothing, and
+    only a second call carrying that `confirmation` deletes. `window.PATTY.deleteAfterPreview(url, { method, body },
+    approve)` runs both: it sends the request with `body` as JSON (and the `Content-Type` header), then
+    `approve(wouldDelete)` shows the person what would go (`confirm(...)`) and answers their yes or no. It resolves to
+    the reply that ended it, or `null` on a no. Each route's `wouldDelete` has its own shape: read the route's `428`
+    response in `get_api_contract`. A refused confirmation (expired, or the record changed meanwhile) already reads in
+    the shell's words through `window.PATTY.refusal`.
+
     Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,
     `onchange`, …) on one object named for the page: `window.budgetPage = { toggleRow }`, called as

@@ -1,6 +1,5 @@
 import { withUntrustedRecords } from '../instructions.js';
 import { ToolName } from '../tool-name.js';
-import { z } from 'zod';
 import { getBill, payBill, revertBillPayment } from '../../../controllers/credit-card/bill.js';
 import {
   createCreditCard,
@@ -16,6 +15,7 @@ import {
 } from '../../../controllers/credit-card/transaction.js';
 import { BillQuerySchema, PayBillSchema, RevertBillPaymentSchema } from '../../../models/bill.js';
 import { DeleteTransactionSchema, TransactionSource } from '../../../models/transaction.js';
+import { DeleteCreditCardInputSchema } from '../../../models/credit-card.js';
 import {
   AddCardPurchaseSchema,
   CreateCreditCardSchema,
@@ -39,6 +39,7 @@ import {
 } from '../../../adapters/transactions.js';
 import { buildBulkResult } from '../../../controllers/transaction/bulk.js';
 import { defineTool } from '../definition.js';
+import { withPreviewSteps } from '../deletion.js';
 import { fromResult, json } from '../respond.js';
 import { STATEMENT_IMPORT_RESULT_DESCRIPTION } from '../shared.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
@@ -153,19 +154,15 @@ const updateCreditCardTool = defineTool({
 
 const deleteCreditCardDescription =
   'Hard delete a credit card and everything associated: internal credit account, all purchases, ' +
-  'bill payments, and bills. Without confirm:true it is a DRY RUN returning what would be deleted — ' +
-  'show it to the user and call again with confirm: true. Irreversible.';
+  'bill payments, and bills. Irreversible.';
 
 const deleteCreditCardTool = defineTool({
   name: ToolName.enum.delete_credit_card,
   config: {
     annotations: MUTATING,
     title: 'Delete credit card',
-    description: deleteCreditCardDescription,
-    inputSchema: {
-      card: z.string().min(1).describe('Card name'),
-      confirm: z.boolean().default(false).describe('Must be true to actually delete'),
-    },
+    description: withPreviewSteps(deleteCreditCardDescription),
+    inputSchema: DeleteCreditCardInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
     const flow = () =>
@@ -227,14 +224,16 @@ const revertBillPaymentDescription =
   "Undo one bill payment: deletes its transfer (`paymentId`, from the bill's `payments`; omit it only when the " +
   'bill has a single payment — with several it is refused, listing their ids) and, from paid, flips the bill ' +
   'back to closed. Safe to repeat: a bill with no payment, or a `paymentId` that is no longer a payment of the ' +
-  'bill, is a no-op that returns the bill unchanged.';
+  'bill, is a no-op that returns the bill unchanged. Exception: a paid bill with no payment (a non-positive ' +
+  'total) flips back to closed on the first call, with no preview, since nothing is deleted; ask the person ' +
+  'before that call. Removing a payment is a delete:';
 
 const revertBillPaymentTool = defineTool({
   name: ToolName.enum.revert_bill_payment,
   config: {
     annotations: MUTATING,
     title: 'Revert credit card bill payment',
-    description: revertBillPaymentDescription,
+    description: withPreviewSteps(revertBillPaymentDescription),
     inputSchema: RevertBillPaymentSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -279,17 +278,16 @@ const deleteCardTransactionDescription =
   "Delete a credit-card transaction by id — the credit-card aggregate's delete entry point " +
   '(ADR-017/ADR-020). Owns transactions that involve a credit account (card purchases and the ' +
   'bill-payment transfer); calling this on a transaction with no credit-account leg is rejected with ' +
-  `a validation error redirecting to ${ToolName.enum.delete_account_transaction}. Without confirm:true ` +
-  'it is a DRY RUN returning what would be deleted — show it to the user and call again with ' +
-  'confirm: true. Any transaction on a paid bill (including the bill-payment transfer itself) cannot ' +
-  'be deleted this way — rejected with a validation error pointing at revert_bill_payment.';
+  `a validation error redirecting to ${ToolName.enum.delete_account_transaction}. Any transaction on a paid ` +
+  'bill (including the bill-payment transfer itself) cannot be deleted this way — rejected with a validation ' +
+  `error pointing at ${ToolName.enum.revert_bill_payment}.`;
 
 const deleteCardTransactionTool = defineTool({
   name: ToolName.enum.delete_card_transaction,
   config: {
     annotations: MUTATING,
     title: 'Delete credit-card transaction',
-    description: withUntrustedRecords(deleteCardTransactionDescription),
+    description: withUntrustedRecords(withPreviewSteps(deleteCardTransactionDescription)),
     inputSchema: DeleteTransactionSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

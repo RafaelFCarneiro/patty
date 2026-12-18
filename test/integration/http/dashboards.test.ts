@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DASHBOARD_HTML_MAX_LENGTH } from '../../../src/models/dashboard.js';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('POST /api/dashboards', () => {
   it('upserts and returns the dashboard', async () => {
@@ -167,7 +167,7 @@ describe('DELETE /api/dashboards/:name', () => {
       url: '/api/dashboards',
       payload: { name: 'del-test', html: '<section></section>' },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/dashboards/del-test' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/dashboards/del-test' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', true);
 
@@ -176,7 +176,7 @@ describe('DELETE /api/dashboards/:name', () => {
   });
 
   it('returns deleted:false for an unknown name', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/dashboards/does-not-exist' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/dashboards/does-not-exist' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', false);
   });

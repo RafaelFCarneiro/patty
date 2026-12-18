@@ -7,8 +7,10 @@ import { PersistOp, type FlowOutcome, type PersistOutcome } from '@rfc0/effect-r
 import { TransactionSource, type RawTransactionView } from '../../../../src/models/transaction.js';
 import { Locale } from '../../../../src/models/locale.js';
 import { SEEDED_CURRENCIES } from '../../fixtures/currencies.js';
+import { testConfirmations } from '../../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { list: async () => [] } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   assets: {} as Deps['assets'],

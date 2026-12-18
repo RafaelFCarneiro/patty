@@ -80,7 +80,7 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     expected: notFound('unknown_transaction'),
   },
   delete_account_transaction: {
-    args: (a) => ({ id: a.tx.expense, confirm: true }),
+    args: (a) => ({ id: a.tx.expense }),
     expected: notFound('unknown_transaction'),
   },
   create_account: { args: (a) => ({ name: a.acc1.name, currency: 'USD' }), expected: { kind: 'ok', echoes: true } },
@@ -105,7 +105,7 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
   },
   list_credit_cards: { args: () => ({}), expected: scoped(['ZZ-B Visa']) },
   update_credit_card: { args: (a) => ({ name: a.card.name, closingDay: 5 }), expected: notFound('unknown_card') },
-  delete_credit_card: { args: (a) => ({ card: a.card.name, confirm: true }), expected: notFound('unknown_card') },
+  delete_credit_card: { args: (a) => ({ card: a.card.name }), expected: notFound('unknown_card') },
   get_bill: {
     args: (a) => ({ card: a.card.name, month: a.bill.month, year: a.bill.year }),
     expected: notFound('unknown_card'),
@@ -123,7 +123,7 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     expected: notFound('unknown_transaction'),
   },
   delete_card_transaction: {
-    args: (a) => ({ id: a.tx.cardPurchase, confirm: true }),
+    args: (a) => ({ id: a.tx.cardPurchase }),
     expected: notFound('unknown_transaction'),
   },
   // Exchange rates are shared market data: any signed-in user reads and refreshes them.
@@ -358,7 +358,7 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     expected: notFound('unknown_transaction'),
   },
   'DELETE /api/accounts/transactions/:id': {
-    call: (a) => ({ url: `/api/accounts/transactions/${a.tx.expense}?confirm=true` }),
+    call: (a) => ({ url: `/api/accounts/transactions/${a.tx.expense}` }),
     status: 404,
     expected: notFound('unknown_transaction'),
   },
@@ -423,7 +423,7 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     expected: notFound('unknown_card'),
   },
   'DELETE /api/credit-cards/:name': {
-    call: (a) => ({ url: `/api/credit-cards/${enc(a.card.name)}?confirm=true` }),
+    call: (a) => ({ url: `/api/credit-cards/${enc(a.card.name)}` }),
     status: 404,
     expected: notFound('unknown_card'),
   },
@@ -451,7 +451,7 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     expected: notFound('unknown_transaction'),
   },
   'DELETE /api/credit-cards/transactions/:id': {
-    call: (a) => ({ url: `/api/credit-cards/transactions/${a.tx.cardPurchase}?confirm=true` }),
+    call: (a) => ({ url: `/api/credit-cards/transactions/${a.tx.cardPurchase}` }),
     status: 404,
     expected: notFound('unknown_transaction'),
   },
@@ -879,7 +879,7 @@ describe.each(SETUPS)('%s', (_setup, seed) => {
         ['delete_account', { name: WORLD_B.acc1.name }],
         ['update_account', { name: WORLD_B.acc1.name, newName: 'stolen' }],
         ['get_bill', { card: WORLD_B.card.name, month: 9, year: 2026 }],
-        ['delete_card_transaction', { id: WORLD_B.tx.cardPurchase, confirm: true }],
+        ['delete_card_transaction', { id: WORLD_B.tx.cardPurchase }],
         ['update_budget', { id: WORLD_B.budget.id, limit: 1 }],
         ['rename_dashboard', { name: WORLD_B.dashboard.name, newName: 'stolen' }],
       ];

@@ -86,6 +86,7 @@ const DEFAULT_SETTINGS_ROW = {
   instance_kind: 'standard',
   demo_seeded_at: null,
   demo_country: null,
+  confirmation_key: expect.stringMatching(/^[0-9a-f]{64}$/),
   version: 0,
 };
 

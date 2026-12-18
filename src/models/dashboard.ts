@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue, type Deletion } from './deletion.js';
 import { Id } from './id.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import { validation, type DuplicateName, type NotFound, type ValidationError } from './error.js';
@@ -86,3 +87,14 @@ export type ScriptTag = { attributes: string; body: string };
 
 export const EXTERNAL_SCRIPT_ISSUE =
   'no external <script src> allowed in a fragment — the shell already loads Chart.js once; fetch data from /api instead';
+
+/** What deleting a dashboard removes: the saved dashboard, by name. */
+export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });
+export type DashboardDeletionPreview = z.infer<typeof DashboardDeletionPreviewSchema>;
+
+export const DeleteDashboardInputSchema = z.strictObject({
+  name: z.string().min(1).describe('Dashboard name'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteDashboardInput = z.infer<typeof DeleteDashboardInputSchema>;
+export type DashboardDeletion = Deletion<DashboardDeletionPreview, { deleted: boolean }>;

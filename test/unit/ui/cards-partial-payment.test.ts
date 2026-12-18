@@ -375,6 +375,10 @@ describe('cards.html unfinished payments', () => {
   });
 
   it('takes the revert confirmation and the pay error toast from the i18n table, by locale', async () => {
+    const revertPreview = {
+      wouldDelete: { card: card.name, month: 6, year: 2026, payment: { id: 'tx-1', date: '2026-06-20', amount: 40 } },
+      confirmation: 'test-confirmation',
+    };
     const texts: string[] = [];
     const toastsOf: string[] = [];
     const requested: string[] = [];
@@ -384,6 +388,7 @@ describe('cards.html unfinished payments', () => {
       scope.activeCard = card;
       scope.accounts = [];
       scope.currentBill = { bill: billA, cardName: card.name, transactions: [], total: 100 };
+      sandbox.fetch = async () => ({ ok: false, status: STATUS.preconditionRequired, json: async () => revertPreview });
       await scope.submitRevert('tx-1');
       sandbox.fetch = async (url: string) => {
         requested.push(url);
@@ -404,10 +409,9 @@ describe('cards.html unfinished payments', () => {
 
     expect(requested.filter((url) => url === '/api/bills/pay')).toHaveLength(2);
 
-    expect(texts).toEqual([
-      'Do you really want to revert the payment on the Nubank bill (6/2026)?',
-      'Deseja realmente reverter o pagamento da fatura de Nubank (6/2026)?',
-    ]);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toMatch(/^Undo the payment of .*40.* on .* on the Nubank bill \(6\/2026\)\?$/);
+    expect(texts[1]).toMatch(/^Desfazer o pagamento de .*40.* em .* da fatura de Nubank \(6\/2026\)\?$/);
     expect(toastsOf).toEqual(['Error paying the bill: boom', 'Erro ao pagar fatura: boom']);
   });
 

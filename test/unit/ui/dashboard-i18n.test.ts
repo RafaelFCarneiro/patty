@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { EMPTY_PAGE } from './transactions-fixtures.js';
 import { describe, expect, it } from 'vitest';
-import { parsedError, STATUS } from './api-contract.js';
+import { parsedError, previewingFetch, STATUS } from './api-contract.js';
 import {
   LANGUAGES,
   loadFragment,
@@ -237,6 +237,7 @@ describe('cards.html follows the PATTY language', () => {
     const { sandbox } = loadFragment('cards', { locale: tag });
     const asked: string[] = [];
     sandbox.confirm = (message: string) => (asked.push(message), false);
+    sandbox.fetch = previewingFetch({ description: 'Coffee' });
     await sandbox.cardsPage.deleteTx('tx-1', 'Coffee');
     return asked[0] as string;
   };
@@ -335,6 +336,7 @@ describe('cards.html follows the PATTY language', () => {
       const { sandbox } = loadFragment('cards', { locale: 'en-US' });
       const asked: string[] = [];
       sandbox.confirm = (message: string) => (asked.push(message), false);
+      sandbox.fetch = previewingFetch({ description: 'Coffee $& $$' });
       await sandbox.cardsPage.deleteTx('tx-1', 'Coffee $& $$');
       expect(asked[0]).toContain('"Coffee $& $$"');
     });
@@ -416,7 +418,7 @@ describe('cards.html follows the PATTY language', () => {
       await pending;
 
       expect(toasts.map((toast) => toast.message)).toEqual(['Transaction "Coffee" deleted successfully!']);
-      expect(requested).toEqual(['/api/credit-cards/transactions/tx-1?confirm=true']);
+      expect(requested).toEqual(['/api/credit-cards/transactions/tx-1']);
       expect(cleared).toEqual([]);
     });
 
@@ -613,6 +615,7 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
     const { sandbox } = loadFragment(name, { locale: tag });
     const asked: string[] = [];
     sandbox.confirm = (message: string) => (asked.push(message), false);
+    sandbox.fetch = previewingFetch(name === 'tags' ? { tag: 'work', transactions: 0 } : { dashboard: 'overview' });
     await (name === 'tags'
       ? sandbox.tagsPage.handleDeleteTag('tag-1', 'work')
       : sandbox.dashboardsPage.deleteDashboard('overview'));
@@ -659,7 +662,7 @@ describe.each(['tags', 'dashboards'])('%s.html follows the PATTY language', (nam
     const { scope } = loadFragment(name, { locale: tag });
     const table = scope.TRANSLATIONS[key];
     expect(await loadFailureIn(tag)).toContain(table[loadErrorKey]);
-    expect(await deleteConfirmationIn(tag)).toBe(table[confirmKey].replace('{name}', confirmName));
+    expect(await deleteConfirmationIn(tag)).toBe(fill(table[confirmKey], { name: confirmName, transactions: '0' }));
     expect(emptyStateIn(tag)).toContain(table[emptyKey]);
   });
 
@@ -1474,8 +1477,8 @@ describe('overview.html and pending.html answer every action in the page languag
     url: CONFIRM_URL,
     body: { date: MODAL_INPUTS.date, amount: Number(MODAL_INPUTS.amount) },
   };
-  const deleteRequest: Sent = { method: 'DELETE', url: `/api/accounts/transactions/${TX_ID}?confirm=true` };
-  const deleteCardRequest: Sent = { method: 'DELETE', url: `/api/credit-cards/transactions/${TX_ID}?confirm=true` };
+  const deleteRequest: Sent = { method: 'DELETE', url: `/api/accounts/transactions/${TX_ID}`, body: {} };
+  const deleteCardRequest: Sent = { method: 'DELETE', url: `/api/credit-cards/transactions/${TX_ID}`, body: {} };
   const overviewLoading = (fragment: Fragment) => fragment.document.getElementById('pending-widget-loading');
   const pendingLoading = (fragment: Fragment) => fragment.scope.tableLoading;
   const rent = { description: RENT };
@@ -1652,7 +1655,8 @@ describe('overview.html and pending.html answer every action in the page languag
     const fragment = loadFragment('pending', { locale: tag });
     const asked: string[] = [];
     fragment.sandbox.confirm = (message: string) => (asked.push(message), false);
-    await fragment.sandbox.pendingPage.deleteTx(TX_ID, `${RENT} $& <b>`);
+    fragment.sandbox.fetch = previewingFetch({ description: `${RENT} $& <b>` });
+    await fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
     expect(asked).toEqual([
       fill(fragment.scope.TRANSLATIONS[key].confirm_delete_transaction, { description: `${RENT} $& <b>` }),
     ]);
@@ -1664,6 +1668,7 @@ describe('overview.html and pending.html answer every action in the page languag
         const fragment = loadFragment('pending', { locale: tag });
         let message = '';
         fragment.sandbox.confirm = (text: string) => ((message = text), false);
+        fragment.sandbox.fetch = previewingFetch({ description: RENT });
         await fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
         return message;
       }),
@@ -1671,13 +1676,14 @@ describe('overview.html and pending.html answer every action in the page languag
     expect(new Set(asked).size).toBe(3);
   });
 
-  it('pending: sends no delete request when the confirmation is declined', async () => {
+  it('pending: sends only the preview when the confirmation is declined', async () => {
     const fragment = loadFragment('pending', { locale: 'en-US' });
     const requested: string[] = [];
+    const preview = previewingFetch({ description: RENT });
     fragment.sandbox.confirm = () => false;
-    fragment.sandbox.fetch = (url: string) => (requested.push(url), accepted());
+    fragment.sandbox.fetch = (url: string) => (requested.push(url), preview());
     await fragment.sandbox.pendingPage.deleteTx(TX_ID, RENT);
-    expect(requested).toEqual([]);
+    expect(requested).toEqual([`/api/accounts/transactions/${TX_ID}`]);
     expect(fragment.toasts).toEqual([]);
   });
 });

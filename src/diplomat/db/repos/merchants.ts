@@ -1,11 +1,11 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { type MerchantMatch, ClassificationMethod } from '../../../models/transaction.js';
 import type { Merchant, MerchantCategoryEdge } from '../../../models/merchant.js';
 import { MerchantTopDbRowSchema, type MerchantTopDbRow } from '../../../wire/db/merchants.js';
 import type { Db } from '../driver.js';
 import { merchantCategory, merchants } from '../schema.js';
-import { ownedBy, visibleTo, type RepoScope } from '../queries/scope.js';
+import { ownedBy, ownedWhere, visibleTo, type RepoScope } from '../queries/scope.js';
 import { txPredicates } from '../queries/tx-predicates.js';
 import type { EntityApplier } from '../effects.js';
 
@@ -69,6 +69,7 @@ export type MerchantsRepo = {
   /** The `limit` most-transacted merchants (effective, non-transfer), each with its dominant
    *  category — backs `patty://merchants/top`. */
   top: (limit: number) => Promise<MerchantTopDbRow[]>;
+  countRulesFor: (categoryId: string) => Promise<number>;
 };
 
 const matchCandidates = async (
@@ -99,11 +100,23 @@ const top = async ({ db, userId }: RepoScope, limit: number): ReturnType<Merchan
   return rows.map((r) => MerchantTopDbRowSchema.parse(r));
 };
 
+const countRulesFor = async (
+  { db, userId }: RepoScope,
+  categoryId: string,
+): ReturnType<MerchantsRepo['countRulesFor']> => {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(merchantCategory)
+    .where(ownedWhere(merchantCategory.userId, userId, eq(merchantCategory.categoryId, categoryId)));
+  return row?.count ?? 0;
+};
+
 export const merchantsRepo = (db: Db, userId: string): MerchantsRepo => {
   const scope: RepoScope = { db, userId };
   return {
     matchCandidates: (normalizedDescription) => matchCandidates(scope, normalizedDescription),
     top: (limit) => top(scope, limit),
+    countRulesFor: (categoryId) => countRulesFor(scope, categoryId),
   };
 };
 

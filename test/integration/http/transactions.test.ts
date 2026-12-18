@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { transactionErrors } from '../../../src/models/transaction.js';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('POST /api/accounts/expenses', () => {
   it('creates an expense (201)', async () => {
@@ -698,7 +698,7 @@ describe('PATCH /api/credit-cards/transactions/:id', () => {
 });
 
 describe('DELETE /api/credit-cards/transactions/:id', () => {
-  it('dry-run by default', async () => {
+  it('answers 428 with the preview, deleting nothing, without a confirmation', async () => {
     await inject({
       method: 'POST',
       url: '/api/credit-cards',
@@ -716,8 +716,8 @@ describe('DELETE /api/credit-cards/transactions/:id', () => {
     });
     const id = createRes.json().transaction.id;
     const res = await inject({ method: 'DELETE', url: `/api/credit-cards/transactions/${id}` });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toHaveProperty('dryRun', true);
+    expect(res.statusCode).toBe(428);
+    expect(res.json()).toMatchObject({ status: 'needs_confirmation', dryRun: true, deleted: false });
   });
 
   it('rejects an account-owned transaction, redirecting to the account route (422)', async () => {
@@ -727,15 +727,15 @@ describe('DELETE /api/credit-cards/transactions/:id', () => {
       payload: { description: 'REST wrong tool delete', amount: 5 },
     });
     const id = createRes.json().transaction.id;
-    const res = await inject({ method: 'DELETE', url: `/api/credit-cards/transactions/${id}?confirm=true` });
+    const res = await injectDelete({ method: 'DELETE', url: `/api/credit-cards/transactions/${id}` });
     expect(res.statusCode).toBe(422);
     expect(res.json().error.hint).toBe('use DELETE /api/accounts/transactions/:id');
   });
 
   it('returns 404 for unknown transaction', async () => {
-    const res = await inject({
+    const res = await injectDelete({
       method: 'DELETE',
-      url: '/api/credit-cards/transactions/00000000-0000-0000-0000-000000000000?confirm=true',
+      url: '/api/credit-cards/transactions/00000000-0000-0000-0000-000000000000',
     });
     expect(res.statusCode).toBe(404);
   });
@@ -849,7 +849,7 @@ describe('POST /api/transactions/:id/confirm', () => {
 });
 
 describe('DELETE /api/accounts/transactions/:id', () => {
-  it('dry-run by default', async () => {
+  it('answers 428 with the preview, deleting nothing, without a confirmation', async () => {
     const createRes = await inject({
       method: 'POST',
       url: '/api/accounts/expenses',
@@ -857,26 +857,26 @@ describe('DELETE /api/accounts/transactions/:id', () => {
     });
     const id = createRes.json().transaction.id;
     const res = await inject({ method: 'DELETE', url: `/api/accounts/transactions/${id}` });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toHaveProperty('dryRun', true);
+    expect(res.statusCode).toBe(428);
+    expect(res.json()).toMatchObject({ status: 'needs_confirmation', dryRun: true, deleted: false });
   });
 
-  it('deletes with confirm=true', async () => {
+  it('deletes with the confirmation its preview issued', async () => {
     const createRes = await inject({
       method: 'POST',
       url: '/api/accounts/expenses',
       payload: { description: 'Del Confirm', amount: 3, date: '2026-06-01' },
     });
     const id = createRes.json().transaction.id;
-    const res = await inject({ method: 'DELETE', url: `/api/accounts/transactions/${id}?confirm=true` });
+    const res = await injectDelete({ method: 'DELETE', url: `/api/accounts/transactions/${id}` });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', true);
   });
 
   it('returns 404 for unknown transaction', async () => {
-    const res = await inject({
+    const res = await injectDelete({
       method: 'DELETE',
-      url: '/api/accounts/transactions/00000000-0000-0000-0000-000000000000?confirm=true',
+      url: '/api/accounts/transactions/00000000-0000-0000-0000-000000000000',
     });
     expect(res.statusCode).toBe(404);
   });
@@ -898,7 +898,7 @@ describe('DELETE /api/accounts/transactions/:id', () => {
       },
     });
     const id = createRes.json().transaction.id;
-    const res = await inject({ method: 'DELETE', url: `/api/accounts/transactions/${id}?confirm=true` });
+    const res = await injectDelete({ method: 'DELETE', url: `/api/accounts/transactions/${id}` });
     expect(res.statusCode).toBe(422);
     expect(res.json().error.hint).toBe('use DELETE /api/credit-cards/transactions/:id');
   });

@@ -14,8 +14,10 @@ import { Remedy } from '../../../../src/models/remedy.js';
 import type { CurrencyRateEntity } from '../../../../src/models/currency-rate.js';
 import { CurrencyCode, type Currency } from '../../../../src/models/money.js';
 import { Locale } from '../../../../src/models/locale.js';
+import { confirmedDelete, testConfirmations } from '../../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: { findByName: async () => null } as unknown as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],
@@ -156,14 +158,28 @@ describe('deleteAccount — functional core (ADR-021 phase 3a)', () => {
   it('returns a version-guarded remove Persistable for an unreferenced account', async () => {
     const deps = makeDeps({ accounts: makeAccountsRepo() });
 
-    const result = await deleteAccount(deps, 'Nubank');
+    const result = await confirmedDelete((input) => deleteAccount(deps, input), { name: 'Nubank' });
 
     expect(result.isOk()).toBe(true);
     const outcome = result._unsafeUnwrap();
     expect(outcome.persist).toEqual([
+      { op: PersistOp.enum.check, entity: ACCOUNT_ENTITY_TAG, id: 'acc-existing', version: 2 },
       { op: PersistOp.enum.delete, entity: ACCOUNT_ENTITY_TAG, id: 'acc-existing', version: 2 },
     ]);
     expect(outcome.response).toEqual({ deleted: true });
+  });
+
+  it('previews the account as read with its version, not the earlier list', async () => {
+    const deps = makeDeps({
+      accounts: makeAccountsRepo({
+        list: async () => [account({ initialBalance: 100 })],
+        findRawById: async () => ({ ...accountEntity(), initialBalance: 250 }),
+      }),
+    });
+
+    const { response } = (await deleteAccount(deps, { name: 'Nubank' }))._unsafeUnwrap();
+
+    expect(response).toMatchObject({ wouldDelete: { initialBalance: 250 } });
   });
 
   it('rejects a credit account without reading a raw version', async () => {
@@ -175,7 +191,7 @@ describe('deleteAccount — functional core (ADR-021 phase 3a)', () => {
       }),
     });
 
-    const result = await deleteAccount(deps, 'Nubank');
+    const result = await deleteAccount(deps, { name: 'Nubank' });
 
     expect(result.isErr()).toBe(true);
     expect(result._unsafeUnwrapErr().code).toBe('validation');
@@ -189,7 +205,7 @@ describe('deleteAccount — functional core (ADR-021 phase 3a)', () => {
       }),
     });
 
-    const result = await deleteAccount(deps, 'Nubank');
+    const result = await deleteAccount(deps, { name: 'Nubank' });
 
     expect(result.isErr()).toBe(true);
     expect(result._unsafeUnwrapErr()).toEqual({

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ConfirmationErrorCode, confirmationError, DeleteTarget } from '../../../src/models/deletion.js';
 import { formatAppError, httpStatus, type AppError } from '../../../src/common/errors.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../../src/wire/out/errors.js';
 
@@ -104,7 +105,7 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
       code: 'in_use',
       entity: 'category',
       name: 'Food',
-      references: { transactions: 3, recurring: 1, subCategories: 2 },
+      references: { transactions: 3, recurring: 1, subCategories: 2, budgets: 0 },
     },
     expectedStatus: 409,
     expectedSubstring: 'in_use',
@@ -114,7 +115,7 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
       code: 'in_use',
       entity: 'sub_category',
       name: 'Fast Food',
-      references: { transactions: 1, recurring: 0, subCategories: 0 },
+      references: { transactions: 1, recurring: 0, subCategories: 0, budgets: 0 },
     },
     expectedStatus: 409,
     expectedSubstring: 'in_use',
@@ -145,6 +146,11 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
     expectedSubstring: 'event-1',
   },
   { error: { code: 'validation', issues: ['bad input'] }, expectedStatus: 422, expectedSubstring: 'validation' },
+  ...ConfirmationErrorCode.options.map((code) => ({
+    error: confirmationError(code, DeleteTarget.enum.tag),
+    expectedStatus: code === ConfirmationErrorCode.enum.record_changed ? 409 : 422,
+    expectedSubstring: confirmationError(code, DeleteTarget.enum.tag).message,
+  })),
 ];
 
 describe('formatAppError / httpStatus exhaustiveness', () => {
@@ -173,7 +179,7 @@ describe('formatAppError / httpStatus exhaustiveness', () => {
       code: 'in_use',
       entity: 'category',
       name: 'Y',
-      references: { transactions: 4, recurring: 0, subCategories: 1 },
+      references: { transactions: 4, recurring: 0, subCategories: 1, budgets: 0 },
     };
     expect(formatAppError(err)).toBe('in_use: category "Y" (transactions: 4, recurring: 0, subCategories: 1)');
   });

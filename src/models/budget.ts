@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConfirmationValue, type Deletion } from './deletion.js';
 import type { CategoryKind } from './category.js';
 import { Id } from './id.js';
 import { CurrencyCode } from './money.js';
@@ -163,3 +164,10 @@ export const budgetErrors = {
 export type BudgetTargetFields = { category?: string; subCategory?: string };
 
 export type SpendCategoryKey = { categoryId: string; subCategoryId: string | null };
+
+export const DeleteBudgetInputSchema = z.strictObject({
+  id: z.string().min(1).describe('Budget id'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteBudgetInput = z.infer<typeof DeleteBudgetInputSchema>;
+export type BudgetDeletion = Deletion<BudgetView, { deleted: boolean }>;

@@ -4,8 +4,10 @@ import type { Deps } from '../../../src/controllers/deps.js';
 import { DEFAULT_TOP_MERCHANTS_LIMIT } from '../../../src/models/merchant.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { MerchantTopDbRow } from '../../../src/wire/db/merchants.js';
+import { testConfirmations } from '../fixtures/confirmations.js';
 
 const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
+  confirmations: testConfirmations(),
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {} as Deps['budgets'],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
-const { inject } = setupHttpTest();
+const { inject, injectDelete } = setupHttpTest();
 
 describe('GET /api/categories', () => {
   it('lists categories (excludes sub-categories)', async () => {
@@ -47,7 +47,7 @@ describe('POST /api/categories', () => {
 describe('DELETE /api/categories/:name', () => {
   it('deletes an unreferenced category', async () => {
     await inject({ method: 'POST', url: '/api/categories', payload: { name: 'DeletableCat', kind: 'expense' } });
-    const res = await inject({ method: 'DELETE', url: '/api/categories/DeletableCat' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/categories/DeletableCat' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty('deleted', true);
   });
@@ -64,7 +64,7 @@ describe('DELETE /api/categories/:name', () => {
         category: 'InUseCat',
       },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/categories/InUseCat' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/categories/InUseCat' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('in_use');
     expect(res.json().error.references.transactions).toBeGreaterThanOrEqual(1);
@@ -81,7 +81,7 @@ describe('DELETE /api/categories/:name', () => {
       url: '/api/sub-categories',
       payload: { name: 'ChildBlock', parentId: catRes.json().id },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/categories/ParentBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/categories/ParentBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.references.subCategories).toBeGreaterThanOrEqual(1);
   });
@@ -101,13 +101,13 @@ describe('DELETE /api/categories/:name', () => {
         currency: 'USD',
       },
     });
-    const res = await inject({ method: 'DELETE', url: '/api/categories/RecCatBlock' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/categories/RecCatBlock' });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.references.recurring).toBeGreaterThanOrEqual(1);
   });
 
   it('returns 404 for unknown category', async () => {
-    const res = await inject({ method: 'DELETE', url: '/api/categories/nonexistent-cat-xyz' });
+    const res = await injectDelete({ method: 'DELETE', url: '/api/categories/nonexistent-cat-xyz' });
     expect(res.statusCode).toBe(404);
   });
 });

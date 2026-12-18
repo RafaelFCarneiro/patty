@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, callToolError, deleteTransactions, makeClient } from './helpers.js';
+import { callTool, callToolError, deleteTransactions, makeClient, callDelete } from './helpers.js';
 
 type Category = { id: string; name: string; kind: string; names: Record<string, string> | null };
 type ErrorPayload<T = unknown> = { error: T };
@@ -9,7 +9,8 @@ type InUseError = {
   code: string;
   entity: string;
   name: string;
-  references: { transactions: number; recurring: number; subCategories: number };
+  references: { transactions: number; recurring: number; subCategories: number; budgets: number };
+  hint?: string;
 };
 
 describe('MCP integration > categories', () => {
@@ -50,7 +51,7 @@ describe('MCP integration > categories', () => {
       args: { name: `del-cat-${stamp}`, kind: 'expense' },
     })) as Category;
 
-    const result = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
+    const result = (await callDelete(client, { name: 'delete_category', args: { name: cat.name } })) as {
       deleted: boolean;
     };
     expect(result.deleted).toBe(true);
@@ -133,21 +134,56 @@ describe('MCP integration > categories', () => {
     });
 
     // Delete the transaction so only the learned merchant rule remains
-    await callTool(client, {
+    await callDelete(client, {
       name: 'delete_account_transaction',
-      args: { id: txResult.transaction.id, confirm: true },
+      args: { id: txResult.transaction.id },
     });
     createdTxIds.splice(createdTxIds.indexOf(txResult.transaction.id), 1);
 
-    // Category should still delete — merchant rules are not a blocker
-    const result = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
-      deleted: boolean;
+    // Category should still delete — merchant rules are not a blocker, and its preview counts the learned one
+    const preview = (await callTool(client, { name: 'delete_category', args: { name: cat.name } })) as {
+      wouldDelete: unknown;
+      confirmation: string;
     };
+    expect(preview.wouldDelete).toEqual({ name: cat.name, kind: 'expense', merchantRules: 1 });
+    const result = (await callTool(client, {
+      name: 'delete_category',
+      args: { name: cat.name, confirmation: preview.confirmation },
+    })) as { deleted: boolean };
     expect(result.deleted).toBe(true);
 
     const allAfter = (await callTool(client, { name: 'list_categories' })) as Category[];
     expect(allAfter.some((c) => c.id === cat.id)).toBe(false);
   });
+
+  it.each([
+    ['delete_category', 'category'],
+    ['delete_sub_category', 'subCategory'],
+  ] as const)(
+    '%s refuses a budgeted node on the preview call, then deletes once the budget is gone',
+    async (tool, target) => {
+      const name = `budgeted-${target}-${stamp}`;
+      const parent = (await callTool(client, {
+        name: 'create_category',
+        args: { name: `budgeted-parent-${target}-${stamp}`, kind: 'expense' },
+      })) as Category;
+      if (target === 'subCategory') {
+        await callTool(client, { name: 'create_sub_category', args: { name, parentId: parent.id } });
+      }
+      const node = target === 'category' ? parent.name : name;
+      const budget = (await callTool(client, {
+        name: 'create_budget',
+        args: { [target]: node, currency: 'USD', limit: 100 },
+      })) as { id: string };
+
+      const { error } = (await callToolError(client, { name: tool, args: { name: node } })) as ErrorPayload<InUseError>;
+      expect(error).toMatchObject({ code: 'in_use', references: { budgets: 1 }, hint: 'use delete_budget' });
+
+      await callDelete(client, { name: 'delete_budget', args: { id: budget.id } });
+      const result = (await callDelete(client, { name: tool, args: { name: node } })) as { deleted: boolean };
+      expect(result.deleted).toBe(true);
+    },
+  );
 
   it('delete_category blocked when a recurring rule references it', async () => {
     const cat = (await callTool(client, {

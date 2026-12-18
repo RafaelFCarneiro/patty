@@ -5,8 +5,7 @@ import type { CreditCardRow } from '../../../wire/db/credit-cards.js';
 import type { Db } from '../driver.js';
 import { creditCards } from '../schema.js';
 import { ownedTableApplier, type EntityApplier } from '../effects.js';
-import { ownedBy, ownedWhere, type RepoScope } from '../queries/scope.js';
-import { correlatedToCard } from './transactions.js';
+import { ownedWhere, type RepoScope } from '../queries/scope.js';
 
 const toCard = (row: CreditCardRow): CreditCard =>
   CreditCardSchema.parse({
@@ -20,14 +19,11 @@ const toCard = (row: CreditCardRow): CreditCard =>
     paymentAccountId: row.paymentAccountId ?? undefined,
   });
 
-export type DeleteCardCounts = { transactions: number; bills: number };
-
 export type CreditCardsRepo = {
   list: () => Promise<CreditCard[]>;
   findByName: (name: string) => Promise<CreditCard | null>;
   findById: (id: string) => Promise<CreditCard | null>;
   findRawById: (id: string) => Promise<CreditCardEntity | null>;
-  countCorrelated: (cardId: string, accountId: string) => Promise<DeleteCardCounts>;
 };
 
 const list = async ({ db, userId }: RepoScope): ReturnType<CreditCardsRepo['list']> => {
@@ -66,20 +62,6 @@ const findRawById = async ({ db, userId }: RepoScope, id: string): ReturnType<Cr
   return rows[0] ? creditCardAdapters.dbToEntity(rows[0]) : null;
 };
 
-const countCorrelated = async (
-  { db, userId }: RepoScope,
-  cardId: string,
-  accountId: string,
-): ReturnType<CreditCardsRepo['countCorrelated']> => {
-  const [txRow] = await db.all<{ count: number }>(
-    sql`SELECT COUNT(*) as count FROM transactions WHERE ${ownedBy(userId)} AND (${correlatedToCard(cardId, accountId)})`,
-  );
-  const [billRow] = await db.all<{ count: number }>(sql`
-      SELECT COUNT(*) as count FROM bills WHERE ${ownedBy(userId)} AND credit_card_id = ${cardId}
-    `);
-  return { transactions: txRow?.count ?? 0, bills: billRow?.count ?? 0 };
-};
-
 export const creditCardsRepo = (db: Db, userId: string): CreditCardsRepo => {
   const scope: RepoScope = { db, userId };
   return {
@@ -87,7 +69,6 @@ export const creditCardsRepo = (db: Db, userId: string): CreditCardsRepo => {
     findByName: (name) => findByName(scope, name),
     findById: (id) => findById(scope, id),
     findRawById: (id) => findRawById(scope, id),
-    countCorrelated: (cardId, accountId) => countCorrelated(scope, cardId, accountId),
   };
 };
 
