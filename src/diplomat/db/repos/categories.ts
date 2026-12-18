@@ -2,7 +2,7 @@ import { eq, isNull, sql } from 'drizzle-orm';
 import * as categoryAdapters from '../../../adapters/categories.js';
 import type { Category, CategoryVersion } from '../../../models/category.js';
 import type { Db } from '../driver.js';
-import { categories, recurringRules, transactions } from '../schema.js';
+import { budgets, categories, recurringRules, transactions } from '../schema.js';
 import { ownedTableApplier, type EntityApplier } from '../effects.js';
 import { ownedWhere, visibleWhere, type RepoScope } from '../queries/scope.js';
 
@@ -10,7 +10,7 @@ export type ListCategoriesOptions = {
   orderBy?: 'name';
 };
 
-export type BlockingReferences = { transactions: number; recurring: number; subCategories: number };
+export type BlockingReferences = { transactions: number; recurring: number; subCategories: number; budgets: number };
 
 export type CategoriesRepo = {
   list: (options?: ListCategoriesOptions) => Promise<Category[]>;
@@ -28,30 +28,38 @@ const list = async ({ db, userId }: RepoScope, options?: ListCategoriesOptions):
   return rows.map(categoryAdapters.dbToModel);
 };
 
+/** The `count(*)` a single-row count query answers. */
+export const countOf = (rows: { count: number }[]): number => rows[0]?.count ?? 0;
+
 const countReferences = async (
   { db, userId }: RepoScope,
   categoryId: string,
 ): ReturnType<CategoriesRepo['countReferences']> => {
-  const [byCat] = await db
+  const byCat = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactions)
     .where(ownedWhere(transactions.userId, userId, eq(transactions.categoryId, categoryId)));
-  const [bySub] = await db
+  const bySub = await db
     .select({ count: sql<number>`count(*)` })
     .from(transactions)
     .where(ownedWhere(transactions.userId, userId, eq(transactions.subcategoryId, categoryId)));
-  const [recRow] = await db
+  const recRow = await db
     .select({ count: sql<number>`count(*)` })
     .from(recurringRules)
     .where(ownedWhere(recurringRules.userId, userId, eq(recurringRules.categoryId, categoryId)));
-  const [subRow] = await db
+  const subRow = await db
     .select({ count: sql<number>`count(*)` })
     .from(categories)
     .where(visibleWhere(categories.userId, userId, eq(categories.parentId, categoryId)));
+  const budgetRow = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(budgets)
+    .where(ownedWhere(budgets.userId, userId, eq(budgets.categoryId, categoryId)));
   return {
-    transactions: (byCat?.count ?? 0) + (bySub?.count ?? 0),
-    recurring: recRow?.count ?? 0,
-    subCategories: subRow?.count ?? 0,
+    transactions: countOf(byCat) + countOf(bySub),
+    recurring: countOf(recRow),
+    subCategories: countOf(subRow),
+    budgets: countOf(budgetRow),
   };
 };
 

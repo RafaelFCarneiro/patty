@@ -105,7 +105,7 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
       code: 'in_use',
       entity: 'category',
       name: 'Food',
-      references: { transactions: 3, recurring: 1, subCategories: 2 },
+      references: { transactions: 3, recurring: 1, subCategories: 2, budgets: 0 },
     },
     expectedStatus: 409,
     expectedSubstring: 'in_use',
@@ -115,7 +115,7 @@ const REPRESENTATIVE_ERRORS: Array<{ error: AppError; expectedStatus: number; ex
       code: 'in_use',
       entity: 'sub_category',
       name: 'Fast Food',
-      references: { transactions: 1, recurring: 0, subCategories: 0 },
+      references: { transactions: 1, recurring: 0, subCategories: 0, budgets: 0 },
     },
     expectedStatus: 409,
     expectedSubstring: 'in_use',
@@ -179,7 +179,7 @@ describe('formatAppError / httpStatus exhaustiveness', () => {
       code: 'in_use',
       entity: 'category',
       name: 'Y',
-      references: { transactions: 4, recurring: 0, subCategories: 1 },
+      references: { transactions: 4, recurring: 0, subCategories: 1, budgets: 0 },
     };
     expect(formatAppError(err)).toBe('in_use: category "Y" (transactions: 4, recurring: 0, subCategories: 1)');
   });

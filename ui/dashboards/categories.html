@@ -610,8 +610,8 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'Sub-category "{name}" no longer exists.',
         error_duplicate_category: 'A category named "{name}" already exists.',
         error_duplicate_subcategory: 'A sub-category named "{name}" already exists in this category.',
-        error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}).',
-        error_subcategory_in_use: 'Sub-category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}).',
+        error_category_in_use: 'Category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, sub-categories: {subCategories}, budgets: {budgets}).',
+        error_subcategory_in_use: 'Sub-category "{name}" is in use and cannot be deleted (transactions: {transactions}, recurring: {recurring}, budgets: {budgets}).',
         confirm_delete_category: 'Delete the category "{name}"?\n(This cannot be undone, and no transaction or sub-category may use it. Its {merchantRules} merchant rule(s) go with it.)',
         confirm_delete_subcategory: 'Delete the sub-category "{name}"?\n(This cannot be undone, and no transaction may use it. Its {merchantRules} merchant rule(s) go with it.)'
     },
@@ -654,8 +654,8 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'A subcategoria "{name}" não existe mais.',
         error_duplicate_category: 'Já existe uma categoria chamada "{name}".',
         error_duplicate_subcategory: 'Já existe uma subcategoria chamada "{name}" nesta categoria.',
-        error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}).',
-        error_subcategory_in_use: 'A subcategoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}).',
+        error_category_in_use: 'A categoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, subcategorias: {subCategories}, orçamentos: {budgets}).',
+        error_subcategory_in_use: 'A subcategoria "{name}" está em uso e não pode ser excluída (lançamentos: {transactions}, recorrências: {recurring}, orçamentos: {budgets}).',
         confirm_delete_category: 'Deseja realmente excluir a categoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento ou subcategoria esteja vinculado a ela. Suas {merchantRules} regra(s) de estabelecimento vão junto.)',
         confirm_delete_subcategory: 'Deseja realmente excluir a subcategoria "{name}"?\n(Esta operação é irreversível e requer que nenhum lançamento esteja vinculado a ela. Suas {merchantRules} regra(s) de estabelecimento vão junto.)'
     },
@@ -698,8 +698,8 @@ const TRANSLATIONS = {
         error_unknown_subcategory: 'La subcategoría "{name}" ya no existe.',
         error_duplicate_category: 'Ya existe una categoría llamada "{name}".',
         error_duplicate_subcategory: 'Ya existe una subcategoría llamada "{name}" en esta categoría.',
-        error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}).',
-        error_subcategory_in_use: 'La subcategoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}).',
+        error_category_in_use: 'La categoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, subcategorías: {subCategories}, presupuestos: {budgets}).',
+        error_subcategory_in_use: 'La subcategoría "{name}" está en uso y no se puede eliminar (movimientos: {transactions}, recurrencias: {recurring}, presupuestos: {budgets}).',
         confirm_delete_category: '¿Realmente deseas eliminar la categoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento ni subcategoría esté vinculado a ella. Sus {merchantRules} regla(s) de comercio se eliminan con ella.)',
         confirm_delete_subcategory: '¿Realmente deseas eliminar la subcategoría "{name}"?\n(Esta operación es irreversible y requiere que ningún movimiento esté vinculado a ella. Sus {merchantRules} regla(s) de comercio se eliminan con ella.)'
     }
@@ -758,6 +758,7 @@ function inUseValues(error) {
         transactions: window.PATTY.formatNumber(references.transactions),
         recurring: window.PATTY.formatNumber(references.recurring),
         subCategories: window.PATTY.formatNumber(references.subCategories),
+        budgets: window.PATTY.formatNumber(references.budgets),
     };
 }
 

@@ -10,7 +10,7 @@ export type Ambiguous<E extends string> = E extends E
   : never;
 export type DuplicateName<E extends string> = E extends E ? { code: 'duplicate_name'; entity: E; name: string } : never;
 export type InUse<E extends string, R> = E extends E
-  ? { code: 'in_use'; entity: E; name: string; references: R }
+  ? { code: 'in_use'; entity: E; name: string; references: R; remedy?: Remedy }
   : never;
 /** `remedy` (optional) names the domain operation to use instead; each edge turns it into a `hint` in its own words. */
 export type ValidationError = { code: 'validation'; issues: string[]; remedy?: Remedy };

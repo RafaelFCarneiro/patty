@@ -9,7 +9,8 @@ type InUseError = {
   code: string;
   entity: string;
   name: string;
-  references: { transactions: number; recurring: number; subCategories: number };
+  references: { transactions: number; recurring: number; subCategories: number; budgets: number };
+  hint?: string;
 };
 
 describe('MCP integration > categories', () => {
@@ -154,6 +155,35 @@ describe('MCP integration > categories', () => {
     const allAfter = (await callTool(client, { name: 'list_categories' })) as Category[];
     expect(allAfter.some((c) => c.id === cat.id)).toBe(false);
   });
+
+  it.each([
+    ['delete_category', 'category'],
+    ['delete_sub_category', 'subCategory'],
+  ] as const)(
+    '%s refuses a budgeted node on the preview call, then deletes once the budget is gone',
+    async (tool, target) => {
+      const name = `budgeted-${target}-${stamp}`;
+      const parent = (await callTool(client, {
+        name: 'create_category',
+        args: { name: `budgeted-parent-${target}-${stamp}`, kind: 'expense' },
+      })) as Category;
+      if (target === 'subCategory') {
+        await callTool(client, { name: 'create_sub_category', args: { name, parentId: parent.id } });
+      }
+      const node = target === 'category' ? parent.name : name;
+      const budget = (await callTool(client, {
+        name: 'create_budget',
+        args: { [target]: node, currency: 'USD', limit: 100 },
+      })) as { id: string };
+
+      const { error } = (await callToolError(client, { name: tool, args: { name: node } })) as ErrorPayload<InUseError>;
+      expect(error).toMatchObject({ code: 'in_use', references: { budgets: 1 }, hint: 'use delete_budget' });
+
+      await callDelete(client, { name: 'delete_budget', args: { id: budget.id } });
+      const result = (await callDelete(client, { name: tool, args: { name: node } })) as { deleted: boolean };
+      expect(result.deleted).toBe(true);
+    },
+  );
 
   it('delete_category blocked when a recurring rule references it', async () => {
     const cat = (await callTool(client, {

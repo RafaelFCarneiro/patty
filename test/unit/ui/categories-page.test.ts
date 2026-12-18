@@ -415,7 +415,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     const fragment = pageWith(tag);
     const message = await refusal(
       () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
-      categoryErrors.inUse('category', 'Food', { transactions: 1234, recurring: 2, subCategories: 3 }),
+      categoryErrors.inUse('category', 'Food', { transactions: 1234, recurring: 2, subCategories: 3, budgets: 1 }),
     )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_category_in_use ?? '', {
@@ -423,6 +423,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
         transactions: fragment.sandbox.PATTY.formatNumber(1234),
         recurring: '2',
         subCategories: '3',
+        budgets: '1',
       }),
     );
   });
@@ -431,13 +432,19 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
     const fragment = pageWith(tag);
     const message = await refusal(
       () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
-      categoryErrors.inUse('sub_category', 'Groceries', { transactions: 4, recurring: 0, subCategories: 0 }),
+      categoryErrors.inUse('sub_category', 'Groceries', {
+        transactions: 4,
+        recurring: 0,
+        subCategories: 0,
+        budgets: 2,
+      }),
     )(fragment);
     expect(message).toBe(
       fill(tableOf(fragment, key).error_subcategory_in_use ?? '', {
         name: 'Groceries',
         transactions: '4',
         recurring: '0',
+        budgets: '2',
       }),
     );
   });

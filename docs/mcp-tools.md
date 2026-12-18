@@ -565,7 +565,7 @@ TransactionView includes `subCategoryId` and `subCategoryName` when a sub-catego
 
 `delete_sub_category`: `name` (required), `confirmation?`. Same block-if-in-use semantics and preview for sub-categories.
 
-**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories } }`. HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not.
+**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` on MCP when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
 
 ## create_tag / list_tags / delete_tag
 

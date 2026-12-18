@@ -77,7 +77,7 @@ const listSubCategoriesTool = defineTool({
 });
 
 const deleteCategoryDescription =
-  'Delete a category by name. Blocked if any transactions, recurring rules, or sub-categories reference it — ' +
+  'Delete a category by name. Blocked if any transactions, recurring rules, sub-categories or budgets reference it — ' +
   'returns an in_use error with reference counts so you can guide the user to clear them first. ' +
   "On success, also removes the category's learned merchant classification rules (re-learnable).";
 
@@ -97,7 +97,7 @@ const deleteCategoryTool = defineTool({
 
 const deleteSubCategoryDescription =
   'Delete a sub-category by name. Blocked if any transactions, recurring rules, ' +
-  'or child sub-categories reference it — ' +
+  'child sub-categories or budgets reference it — ' +
   'returns an in_use error with reference counts. ' +
   'On success, also removes learned merchant classification rules for this sub-category.';
 

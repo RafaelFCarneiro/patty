@@ -182,7 +182,9 @@ What goes with the record (a tag's links, a card's bills and transactions, a cat
 the confirm call itself and bound through the digest as the preview shows it (counts, for those three), so a change
 in how much goes with it before that read refuses, while a same-count swap does not; between that read and
 the commit only the record's own row is in the conflict set (its check, and the version-guarded remove of the
-same row). The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
+same row). A preview reads its parts one after another, so under concurrent writes its counts can briefly disagree
+with each other; the confirm call reads them again and refuses on any difference, so it never removes more than the
+person saw. The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never verifies.
 The edges render the preview as a normal MCP result and as REST `428 Precondition Required`.
 
 ### Scoped appliers (ADR-033 §5)

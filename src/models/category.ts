@@ -3,6 +3,7 @@ import { ConfirmationValue, type Deletion } from './deletion.js';
 import { Id } from './id.js';
 import type { Ambiguous, DuplicateName, InUse, NotFound, ValidationError } from './error.js';
 import type { LabelMap } from './locale.js';
+import { Remedy } from './remedy.js';
 
 export const CategoryKind = z.enum(['expense', 'income', 'both']);
 export type CategoryKind = z.infer<typeof CategoryKind>;
@@ -68,7 +69,7 @@ export const CreateSubCategorySchema = z.object({
   parentId: Id.describe('ID of the parent category'),
 });
 
-export type CategoryReferences = { transactions: number; recurring: number; subCategories: number };
+export type CategoryReferences = { transactions: number; recurring: number; subCategories: number; budgets: number };
 
 export type CategoryError =
   | NotFound<'category'>
@@ -92,6 +93,7 @@ export const categoryErrors = {
     entity,
     name,
     references,
+    ...(references.budgets > 0 && { remedy: Remedy.enum.delete_budget }),
   }),
 };
 

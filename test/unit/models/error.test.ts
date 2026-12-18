@@ -46,7 +46,7 @@ describe('per-model error builders', () => {
   });
 
   it('categoryErrors.inUse carries entity, name, and references', () => {
-    const refs = { transactions: 5, recurring: 1, subCategories: 2 };
+    const refs = { transactions: 5, recurring: 1, subCategories: 2, budgets: 0 };
     expect(categoryErrors.inUse('category', 'Food', refs)).toEqual({
       code: 'in_use',
       entity: 'category',

@@ -36,13 +36,13 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   budgets: {} as Deps['budgets'],
   categories: {
     list: async () => [category()],
-    countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0 }),
+    countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0, budgets: 0 }),
     findRawById: async () => ({ id: 'cat-food', version: 5, shared: false }),
   } as unknown as Deps['categories'],
   subCategories: {
     list: async () => [subCategory()],
     listByParent: async () => [subCategory()],
-    countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0 }),
+    countReferences: async () => ({ transactions: 0, recurring: 0, subCategories: 0, budgets: 0 }),
   } as unknown as Deps['subCategories'],
   correlations: {} as Deps['correlations'],
   creditCards: {} as Deps['creditCards'],
@@ -123,7 +123,7 @@ describe('deleteCategory — functional core (ADR-021 phase 3a)', () => {
     const deps = makeDeps({
       categories: {
         list: async () => [category()],
-        countReferences: async () => ({ transactions: 3, recurring: 0, subCategories: 0 }),
+        countReferences: async () => ({ transactions: 3, recurring: 0, subCategories: 0, budgets: 0 }),
         findRawById: async () => ({ id: 'cat-food', version: 5, shared: false }),
       } as unknown as Deps['categories'],
     });
@@ -135,7 +135,7 @@ describe('deleteCategory — functional core (ADR-021 phase 3a)', () => {
       code: 'in_use',
       entity: 'category',
       name: 'Food',
-      references: { transactions: 3, recurring: 0, subCategories: 0 },
+      references: { transactions: 3, recurring: 0, subCategories: 0, budgets: 0 },
     });
   });
 });
@@ -244,7 +244,7 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
     const deps = makeDeps({
       subCategories: {
         list: async () => [subCategory()],
-        countReferences: async () => ({ transactions: 1, recurring: 0, subCategories: 0 }),
+        countReferences: async () => ({ transactions: 1, recurring: 0, subCategories: 0, budgets: 0 }),
       } as unknown as Deps['subCategories'],
     });
 
@@ -255,7 +255,7 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
       code: 'in_use',
       entity: 'sub_category',
       name: 'Bus',
-      references: { transactions: 1, recurring: 0, subCategories: 0 },
+      references: { transactions: 1, recurring: 0, subCategories: 0, budgets: 0 },
     });
   });
 });

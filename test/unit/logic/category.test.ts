@@ -169,12 +169,12 @@ describe('hasSubCategoryNameCollision', () => {
 
 describe('isCategoryUnreferenced', () => {
   it('returns true when all counts are zero', () => {
-    expect(isCategoryUnreferenced({ transactions: 0, recurring: 0, subCategories: 0 })).toBe(true);
+    expect(isCategoryUnreferenced({ transactions: 0, recurring: 0, subCategories: 0, budgets: 0 })).toBe(true);
   });
 
   it('returns false when any count is non-zero', () => {
-    expect(isCategoryUnreferenced({ transactions: 1, recurring: 0, subCategories: 0 })).toBe(false);
-    expect(isCategoryUnreferenced({ transactions: 0, recurring: 1, subCategories: 0 })).toBe(false);
-    expect(isCategoryUnreferenced({ transactions: 0, recurring: 0, subCategories: 1 })).toBe(false);
+    expect(isCategoryUnreferenced({ transactions: 1, recurring: 0, subCategories: 0, budgets: 0 })).toBe(false);
+    expect(isCategoryUnreferenced({ transactions: 0, recurring: 1, subCategories: 0, budgets: 0 })).toBe(false);
+    expect(isCategoryUnreferenced({ transactions: 0, recurring: 0, subCategories: 1, budgets: 0 })).toBe(false);
   });
 });

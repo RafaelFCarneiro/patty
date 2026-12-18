@@ -578,6 +578,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -1264,6 +1267,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -1695,6 +1701,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -2058,6 +2067,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -2982,6 +2994,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -3816,6 +3831,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -5251,6 +5269,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -5781,6 +5802,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -6365,6 +6389,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -6926,6 +6953,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -7291,6 +7321,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -7732,6 +7765,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -8664,6 +8700,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -10073,6 +10112,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -10523,6 +10565,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -10893,6 +10938,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -11642,6 +11690,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -12129,6 +12180,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -12606,6 +12660,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -13282,6 +13339,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -13812,6 +13872,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -15634,6 +15697,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -16234,6 +16300,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -16684,6 +16753,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -17206,6 +17278,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -17912,6 +17987,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -18227,6 +18305,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -18507,6 +18588,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -19216,6 +19300,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -19667,6 +19754,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -20331,6 +20421,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -21810,6 +21903,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -22479,6 +22575,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -23126,6 +23225,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -23783,6 +23885,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -24416,6 +24521,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -25209,6 +25317,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -25684,6 +25795,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -25980,6 +26094,9 @@
                               "additionalProperties": {
                                 "nullable": true
                               }
+                            },
+                            "hint": {
+                              "type": "string"
                             }
                           },
                           "required": [

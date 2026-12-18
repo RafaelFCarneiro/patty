@@ -33,6 +33,7 @@ const InUseErrorOut = z.object({
   entity: z.string(),
   name: z.string(),
   references: z.record(z.string(), z.unknown()),
+  hint: z.string().optional(),
 });
 
 // The generic validation shape (models/error.ts's ValidationError) — used by every domain's
