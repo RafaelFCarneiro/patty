@@ -28,8 +28,8 @@ Check:
    must write the aggregate under the version read before dependent reads; two `check`s cannot serialize them.
    Use `check` for unchanged dependencies. Idempotency keys are domain-derived (`logic/idempotency.ts` `keyOf`).
 6. **Module naming.** A domain module whose functions share only their callers (whatever its name), and a controller
-   function that is not part of a flow, belong in the layer of what they are (pure → `logic/`, gather →
-   `controllers/resolve.ts`). Blocking: a branch that adds a function to `controllers/resolve.ts` (open issue #345:
+   function that is not part of a flow, belong in the layer of what they are (pure → `logic/`, a read → the gather
+   step of each flow). Blocking: a branch that adds a function to `controllers/resolve.ts` (open issue #345:
    it already mixes reference resolution with unrelated gather steps), or a controller helper that mixes a read with
    a rule outside a flow. The rule goes to `logic/`; the read stays in each flow.
 7. **Tenancy.** Every owned-table query and write is scoped to the caller; a new owned table has `user_id`, a scoped
