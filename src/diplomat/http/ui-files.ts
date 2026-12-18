@@ -24,3 +24,14 @@ export const readCached = async (path: string): Promise<string> => {
   fileContentCache.set(path, content);
   return content;
 };
+
+const fileBytesCache = new Map<string, Buffer>();
+
+/** The same fixed-package-file cache for files that are not text (the vendor fonts). */
+export const readCachedBytes = async (path: string): Promise<Buffer> => {
+  const cached = fileBytesCache.get(path);
+  if (cached !== undefined) return cached;
+  const content = await readFile(path);
+  fileBytesCache.set(path, content);
+  return content;
+};

@@ -14,15 +14,19 @@ import { MUTATING, READ_ONLY } from '../annotations.js';
 
 const saveDashboardDescription =
   `Call ${ToolName.enum.get_dashboard_guide} and ${ToolName.enum.get_api_contract} first: the guide holds the rules, ` +
-  'the contract the routes to fetch from. ' +
+  'the contract the routes to read from. ' +
   `Create or override a named dashboard as ${FRAGMENT_SHAPE}. It renders at GET /ui/:name. ` +
   'Upsert semantics — saving to an existing name replaces it immediately, no rebuild or restart ' +
   'needed. CRITICAL: the fragment must NEVER embed financial data, secrets, or tokens inline — ' +
-  'render layout/styling only and fetch data client-side from the documented /api endpoints on load, ' +
-  'so the dashboard is always live and safe to share. Rejected (validation error) if the content is empty, still carries a full ' +
-  '<!doctype>/<html> document root, an external <script src> reference (the shell already loads ' +
-  'Chart.js once — a fragment carries zero external references of its own), or an inline <script> ' +
-  'has a syntax error — fix the reported issue and save again.';
+  'render layout/styling only and read data client-side with PATTY.get(path, query) from the documented /api ' +
+  'endpoints on load, so the dashboard is always live and safe to share. A saved dashboard runs in a sandboxed ' +
+  'frame with no network, cookie or storage of its own: fetch, XMLHttpRequest, EventSource, WebSocket, ' +
+  'sessionStorage, localStorage, document.cookie, parent and top do not work there; PATTY.get, PATTY.onChange, ' +
+  'PATTY.storage and PATTY.navigate do the same jobs. Rejected (validation error) if the content is empty, still ' +
+  'carries a full <!doctype>/<html> document root, an external <script src> reference (the shell already loads ' +
+  'Chart.js once — a fragment carries zero external references of its own), an inline <script> has a syntax ' +
+  'error, or a script visibly uses one of the names above (the error names the call that replaces it) — fix the ' +
+  'reported issue and save again.';
 
 const saveDashboardTool = defineTool({
   name: ToolName.enum.save_dashboard,

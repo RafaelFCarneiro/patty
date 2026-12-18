@@ -110,6 +110,25 @@ describe('MCP integration > dashboards', () => {
     }
   });
 
+  it('save_dashboard rejects a script using a name the frame blocks, naming the replacement', async () => {
+    const name = `mcp-dash-blocked-api-${Date.now()}`;
+    const { client, transport } = makeClient();
+    try {
+      await client.connect(transport);
+      const html = '<section><script>fetch("/api/summary").then(render)</script></section>';
+      const { error } = (await callToolError(client, {
+        name: 'save_dashboard',
+        args: { name, html },
+      })) as ValidationErrorPayload;
+      expect(error.code).toBe('validation');
+      expect(error.issues.some((issue) => issue.includes('fetch is blocked') && issue.includes('PATTY.get'))).toBe(
+        true,
+      );
+    } finally {
+      await transport.close();
+    }
+  });
+
   it('save_dashboard rejects html with a broken inline <script>', async () => {
     const stamp = Date.now();
     const name = `mcp-dash-broken-script-${stamp}`;

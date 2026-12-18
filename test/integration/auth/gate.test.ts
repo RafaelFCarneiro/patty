@@ -92,9 +92,37 @@ describe('auth hook — required mode', () => {
     expect(health.json()).toMatchObject({ status: 'ok', db: 'ok' });
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/assets/app.css' })).statusCode).toBe(200);
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/setup' })).statusCode).toBe(200);
-    for (const protectedPath of ['/ui/assets/app.js', '/ui/assets/money.js', '/api/openapi.json', '/api/preferences']) {
+    for (const protectedPath of [
+      '/ui/assets/app.js',
+      '/ui/assets/bridge.js',
+      '/ui/assets/bridge-allowlist.json',
+      '/api/openapi.json',
+      '/api/preferences',
+    ]) {
       expect((await ctx.app.inject({ method: 'GET', url: protectedPath })).statusCode, protectedPath).not.toBe(200);
     }
+  });
+
+  it('serves a dashboard frame its files without a session, which it has no cookie to send (ADR-041)', async () => {
+    const ctx = await createApp();
+    for (const [url, type] of [
+      ['/ui/assets/money.js', 'javascript'],
+      ['/ui/assets/patty-core.js', 'javascript'],
+      ['/ui/assets/patty.js', 'javascript'],
+      ['/ui/assets/vendor/chart.js/chart.umd.min.js', 'javascript'],
+      ['/ui/assets/vendor/fontawesome/webfonts/fa-solid-900.woff2', 'font/woff2'],
+    ] as const) {
+      const res = await ctx.app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(200);
+      expect(res.headers['content-type'], url).toContain(type);
+    }
+  });
+
+  it('answers a frame page without a session with a plain 401, never the sign-in page (ADR-041 §2)', async () => {
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui/frame/anything' });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers.location).toBeUndefined();
   });
 
   it('resolves the owner as the principal for an authenticated request', async () => {

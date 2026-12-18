@@ -1006,3 +1006,47 @@ body[data-instance-kind='demo'] .sidebar {
   white-space: nowrap;
   width: 1px;
 }
+
+/* An agent-saved dashboard (ADR-041): the shell hands #content to its sandboxed frame, which scrolls itself. */
+main#content.hosts-frame {
+  padding: 0;
+  gap: 0;
+  height: 100vh;
+  min-height: 0;
+}
+
+.dashboard-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  display: block;
+}
+
+.frame-banner {
+  padding: 0.75rem 1.25rem;
+  background: rgba(245, 158, 11, 0.12);
+  border-bottom: 1px solid var(--warning-color);
+  color: var(--text-main);
+  font-size: 0.9rem;
+}
+
+.frame-banner[hidden] {
+  display: none;
+}
+
+.frame-banner ul {
+  margin: 0.35rem 0 0.35rem 1.2rem;
+  padding: 0;
+}
+
+.frame-banner p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* The page inside that frame has no sidebar to make room for. */
+body.in-frame main#content {
+  margin-left: 0;
+  width: 100%;
+}

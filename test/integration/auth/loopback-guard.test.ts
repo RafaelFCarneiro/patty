@@ -139,6 +139,19 @@ describe('auth disabled — a non-loopback Host is refused on every route', () =
     expect(res.body).not.toContain('evil.example');
   });
 
+  it('lets a dashboard frame fetch its public font with `Origin: null`, and nothing else', async () => {
+    const font = '/ui/assets/vendor/fontawesome/webfonts/fa-solid-900.woff2';
+    const framed = { host: LOOPBACK_HOSTS[0] as string, origin: 'null' };
+    expect((await ctx.app.inject({ method: 'GET', url: font, headers: framed })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/status', headers: framed })).statusCode).toBe(403);
+    const rebound = await ctx.app.inject({
+      method: 'GET',
+      url: font,
+      headers: { ...framed, host: 'attacker.example' },
+    });
+    expect(rebound.statusCode).toBe(403);
+  });
+
   it('refuses over a real connection as well (a rebound page speaks real HTTP)', async () => {
     const res = await wire({ method: 'POST', path: '/mcp', headers: { host: 'attacker.example' }, body: INITIALIZE });
     expect(res.status).toBe(403);

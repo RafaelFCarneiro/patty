@@ -29,7 +29,7 @@ export const DashboardSchema = z.object({
   html: z
     .string()
     .max(DASHBOARD_HTML_MAX_LENGTH)
-    .describe(`${FRAGMENT_SHAPE}. Must fetch data from /api on load — never embeds financial data`),
+    .describe(`${FRAGMENT_SHAPE}. Must read data with PATTY.get on load — never embeds financial data`),
   updatedAt: z.string().describe('ISO 8601 timestamp of the last save'),
   source: DashboardSource.describe(
     'inline: DB-stored, editable via save_dashboard. file: a bundled default read from ui/dashboards/, ' +

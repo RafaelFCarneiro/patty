@@ -7,7 +7,18 @@ import {
   ATTRIBUTE_PATTERN,
   type ScriptTag,
   EXTERNAL_SCRIPT_ISSUE,
+  DashboardSource,
+  type Dashboard,
 } from '../models/dashboard.js';
+import {
+  BRIDGE_PROTOCOL_VERSION,
+  FRAME_API_RULES,
+  FRAME_THEME,
+  frameApiIssue,
+  type FrameApiRule,
+  type FrameInit,
+} from '../models/dashboard-bridge.js';
+import type { Currency } from '../models/money.js';
 
 export const findHtmlValidationIssues = (html: string): string[] => [
   ...(isNonEmptyContent(html) ? [] : ['content must not be empty']),
@@ -18,6 +29,7 @@ export const findHtmlValidationIssues = (html: string): string[] => [
     : []),
   ...findExternalScriptIssues(html),
   ...findScriptSyntaxIssues(html),
+  ...findFrameApiIssues(html),
 ];
 
 const isNonEmptyContent = (html: string): boolean => html.trim().length > 0;
@@ -77,3 +89,34 @@ const findScriptSyntaxIssues = (html: string): string[] =>
     R.map(findScriptSyntaxError),
     R.filter(R.isNonNull),
   );
+
+const scriptBodiesOf = (html: string): string[] =>
+  R.pipe([...html.matchAll(SCRIPT_TAG_PATTERN)], R.map(parseScriptTag), R.map(R.prop('body')));
+
+const usesFrameApi =
+  (bodies: readonly string[]) =>
+  (rule: FrameApiRule): boolean =>
+    bodies.some((body) => rule.pattern.test(body));
+
+/** A hint, not the guard: the frame's sandbox and CSP stop these calls whatever the code hides them behind. */
+export const findFrameApiIssues = (html: string): string[] =>
+  R.pipe(FRAME_API_RULES, R.filter(usesFrameApi(scriptBodiesOf(html))), R.map(frameApiIssue));
+
+/** Only an agent-saved dashboard is framed; a bundled one is PATTY's own code and runs in the shell. */
+export const isFramed = (dashboard: Dashboard): boolean => dashboard.source === DashboardSource.enum.inline;
+
+const toFrameCurrency = ({ code, symbol, decimals }: Currency) => ({ code, symbol, decimals });
+
+export const buildFrameInit = (facts: {
+  dashboard: string;
+  locale: FrameInit['locale'];
+  baseCurrency: FrameInit['baseCurrency'];
+  currencies: readonly Currency[];
+}): FrameInit => ({
+  protocol: BRIDGE_PROTOCOL_VERSION,
+  dashboard: facts.dashboard,
+  locale: facts.locale,
+  baseCurrency: facts.baseCurrency,
+  currencies: facts.currencies.map(toFrameCurrency),
+  theme: FRAME_THEME,
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DashboardSource, type DashboardListItem } from '../../../src/models/dashboard.js';
+import { VENDOR_HEAD } from '../../../src/models/vendor-assets.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
@@ -27,18 +28,8 @@ const DEFAULT_DASHBOARD_NAMES = [
 const INLINE_DATA_BLOB_PATTERN =
   /(?:const|let|var)\s+\w*(spending|transactions|balances|accounts|recurring)\w*\s*=\s*(?:\[(?!\s*\]|\s*\.\.\.)|\{(?!\s*\}))/i;
 
-// Pinned CDN prefixes that the app shell (ui/shell.html) and every fragment are allowed to reference
-// externally — anything else means a new, unreviewed third-party host slipped in. Chart.js,
-// Flatpickr, and Font Awesome each pin an exact version (#165) — the prefix here includes the
-// version, so bumping or unpinning one without updating this list fails the test. Google Fonts'
-// CSS2 API has no comparable fixed, versionable URL (its response varies by requesting
-// User-Agent — see ui/shell.html's comment on that include) and stays unpinned by design.
-const ALLOWED_EXTERNAL_HOST_PREFIXES = [
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/',
-  'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/',
-  'https://fonts.googleapis.com/',
-];
+// The shell and every fragment load nothing from another host: the libraries are PATTY's own dependencies, served from
+// /ui/assets/vendor (models/vendor-assets.ts), so no external URL is allowed anywhere.
 
 // The SVG namespace URI is an XML namespace declaration (xmlns="..."), never fetched over the network
 // — excluded so a fragment's inline <svg> markup doesn't false-positive as an external reference.
@@ -85,12 +76,7 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
       expect(html).toContain('fetch(');
       expect(html).not.toMatch(INLINE_DATA_BLOB_PATTERN);
 
-      for (const url of externalUrlsIn(html)) {
-        expect(
-          ALLOWED_EXTERNAL_HOST_PREFIXES.some((prefix) => url.startsWith(prefix)),
-          `unexpected external host: ${url}`,
-        ).toBe(true);
-      }
+      expect(externalUrlsIn(html)).toEqual([]);
 
       // It's also not a full page — the shell (ui/shell.html) owns the document root now.
       expect(html).not.toMatch(/<!doctype html|<html[\s>]/i);
@@ -158,19 +144,21 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
   });
 });
 
-describe('app shell references only pinned CDN hosts (ADR-027)', () => {
-  it('GET /ui references only pinned external hosts', async () => {
+describe('app shell loads only files PATTY serves (ADR-027, Feature Design 029 §1)', () => {
+  it('GET /ui references no external host', async () => {
     const res = await inject({ method: 'GET', url: '/ui' });
     expect(res.statusCode).toBe(200);
-    const html = res.body;
+    expect(externalUrlsIn(res.body)).toEqual([]);
+  });
 
-    const externalUrls = externalUrlsIn(html);
-    expect(externalUrls.length).toBeGreaterThan(0);
-    for (const url of externalUrls) {
-      expect(
-        ALLOWED_EXTERNAL_HOST_PREFIXES.some((prefix) => url.startsWith(prefix)),
-        `unexpected external host: ${url}`,
-      ).toBe(true);
+  it('GET /ui loads every vendor file, and each is served with its own content type', async () => {
+    const html = (await inject({ method: 'GET', url: '/ui' })).body;
+    const loaded = [...html.matchAll(/(?:href|src)="(\/ui\/assets\/vendor\/[^"]+)"/g)].map(([, path]) => path ?? '');
+    expect(loaded).toEqual(VENDOR_HEAD.map(({ path }) => path));
+    for (const path of loaded) {
+      const res = await inject({ method: 'GET', url: path });
+      expect(res.statusCode, path).toBe(200);
+      expect(res.headers['content-type'], path).toContain(path.endsWith('.css') ? 'text/css' : 'text/javascript');
     }
   });
 });
