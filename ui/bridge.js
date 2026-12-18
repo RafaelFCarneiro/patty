@@ -6,18 +6,15 @@
 
   var Core = window.PattyCore;
   var OPAQUE_ORIGIN = 'null';
-  // A document with an opaque origin can only be addressed as '*'. The port it is given is what carries the data.
-  var ANY_TARGET_ORIGIN = '*';
+  var MESSAGE_TYPE = Core.MESSAGE_TYPE;
   var READ_METHOD = 'GET';
   var CANONICAL_BASE = 'http://patty.invalid';
   var SCRIPT_PATTERN = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
   var PATH_DELIMITERS = /[?#\\]/;
   var PATH_PARAMETER = /^\{\w+\}$/;
-  var FRAME_PATH_PREFIX = '/ui/frame/';
   var FRAME_HOST_CLASS = 'hosts-frame';
   var FRAME_CLASS = 'dashboard-frame';
   var FRAME_BANNER_CLASS = 'frame-banner';
-  var CSP_ERROR_KIND = 'csp';
   var REPLY_ERROR = Object.freeze({
     notAllowed: 'not_allowed',
     quotaExceeded: 'quota_exceeded',
@@ -177,10 +174,14 @@
     function reply(id, answer) {
       Promise.resolve(answer).then(
         function (result) {
-          post({ type: 'reply', id: id, result: result });
+          post({ type: MESSAGE_TYPE.reply, id: id, result: result });
         },
         function (error) {
-          post({ type: 'reply', id: id, error: error && error.message ? error.message : REPLY_ERROR.unavailable });
+          post({
+            type: MESSAGE_TYPE.reply,
+            id: id,
+            error: error && error.message ? error.message : REPLY_ERROR.unavailable,
+          });
         },
       );
     }
@@ -191,64 +192,66 @@
     }
 
     // Each frame message to what the shell does with it; the answer of a request is replied by its id.
-    var HANDLERS = {
-      get: function (message) {
-        reply(message.id, read(message));
-      },
-      'storage.get': function (message) {
-        reply(
-          message.id,
-          Promise.resolve().then(() => options.storage.get(message.key)),
-        );
-      },
-      'storage.set': function (message) {
-        reply(
-          message.id,
-          Promise.resolve().then(() => options.storage.set(message.key, message.value)),
-        );
-      },
-      'storage.remove': function (message) {
-        reply(
-          message.id,
-          Promise.resolve().then(() => options.storage.remove(message.key)),
-        );
-      },
-      confirm: function (message) {
-        reply(
-          message.id,
-          Promise.resolve(options.confirm(message.text)).then((answer) => answer === true),
-        );
-      },
-      toast: function (message) {
-        options.toast(message.message, message.kind);
-      },
-      navigate: function (message) {
-        options.navigate(message.dashboard, message.query || {});
-      },
-      setQuery: function (message) {
-        options.setQuery(message.query);
-      },
-      error: function (message) {
-        options.onError(message.kind, message.message);
-      },
+    var HANDLERS = {};
+    HANDLERS[MESSAGE_TYPE.get] = function (message) {
+      reply(message.id, read(message));
+    };
+    HANDLERS[MESSAGE_TYPE.storageGet] = function (message) {
+      reply(
+        message.id,
+        Promise.resolve().then(() => options.storage.get(message.key)),
+      );
+    };
+    HANDLERS[MESSAGE_TYPE.storageSet] = function (message) {
+      reply(
+        message.id,
+        Promise.resolve().then(() => options.storage.set(message.key, message.value)),
+      );
+    };
+    HANDLERS[MESSAGE_TYPE.storageRemove] = function (message) {
+      reply(
+        message.id,
+        Promise.resolve().then(() => options.storage.remove(message.key)),
+      );
+    };
+    HANDLERS[MESSAGE_TYPE.confirm] = function (message) {
+      reply(
+        message.id,
+        Promise.resolve(options.confirm(message.text)).then((answer) => answer === true),
+      );
+    };
+    HANDLERS[MESSAGE_TYPE.toast] = function (message) {
+      options.toast(message.message, message.kind);
+    };
+    HANDLERS[MESSAGE_TYPE.navigate] = function (message) {
+      options.navigate(message.dashboard, message.query || {});
+    };
+    HANDLERS[MESSAGE_TYPE.setQuery] = function (message) {
+      options.setQuery(message.query);
+    };
+    HANDLERS[MESSAGE_TYPE.error] = function (message) {
+      options.onError(message.kind, message.message);
     };
 
     function onPortMessage(event) {
       var type = Core.typeOfMessage(Core.FRAME_TO_SHELL, event.data);
-      if (type !== null && Object.prototype.hasOwnProperty.call(HANDLERS, type)) HANDLERS[type](event.data);
+      if (type !== null && Core.hasOwn(HANDLERS, type)) HANDLERS[type](event.data);
     }
 
     // The frame's first message. It counts only from the window this shell created, in the opaque origin its sandbox
-    // gives it, before the frame has loaded, and only once: a page the frame navigated itself to is sandboxed
-    // too, so it has the same origin, but it is never handed the port.
+    // gives it, up to and including the frame's first load (`ready` is posted from the head, so it may land on either
+    // side of that load), and only once: a page the frame navigated itself to is sandboxed too, so it has the same
+    // origin, but it is never handed the port.
     function onWindowMessage(event) {
-      if (isClosed || port !== null || loads > 0) return;
+      if (isClosed || port !== null) return;
       if (event.source !== options.frame.contentWindow || event.origin !== OPAQUE_ORIGIN) return;
-      if (Core.typeOfMessage(Core.FRAME_TO_SHELL, event.data) !== 'ready') return;
+      if (Core.typeOfMessage(Core.FRAME_TO_SHELL, event.data) !== MESSAGE_TYPE.ready) return;
       var channel = new MessageChannel();
       port = channel.port1;
       port.onmessage = onPortMessage;
-      event.source.postMessage({ patty: Core.PROTOCOL_VERSION, type: 'port' }, ANY_TARGET_ORIGIN, [channel.port2]);
+      event.source.postMessage({ patty: Core.PROTOCOL_VERSION, type: MESSAGE_TYPE.port }, Core.ANY_TARGET_ORIGIN, [
+        channel.port2,
+      ]);
     }
 
     // A second load means the frame navigated away from the page the shell asked for.
@@ -264,10 +267,10 @@
     return {
       close: close,
       changed: function (entities) {
-        post({ type: 'changed', entities: entities });
+        post({ type: MESSAGE_TYPE.changed, entities: entities });
       },
       settings: function (baseCurrency) {
-        post({ type: 'settings', baseCurrency: baseCurrency });
+        post({ type: MESSAGE_TYPE.settings, baseCurrency: baseCurrency });
       },
     };
   }
@@ -335,7 +338,8 @@
         encoder: options.encoder,
       }),
       onError: function (kind, message) {
-        if (kind === CSP_ERROR_KIND) note('csp', options.text.fill('frame_blocked', { message: message }));
+        if (kind === Core.ERROR_KIND.csp)
+          note(Core.ERROR_KIND.csp, options.text.fill('frame_blocked', { message: message }));
       },
       onLeft: function () {
         frame.remove();
@@ -347,8 +351,8 @@
     });
     options.container.classList.add(FRAME_HOST_CLASS);
     options.container.appendChild(banner);
+    frame.setAttribute('src', options.config.framePathPrefix + encodeURIComponent(name) + (options.search || ''));
     options.container.appendChild(frame);
-    frame.setAttribute('src', FRAME_PATH_PREFIX + encodeURIComponent(name) + (options.search || ''));
     return host;
   }
 

@@ -13,6 +13,7 @@ import {
 import {
   BRIDGE_PROTOCOL_VERSION,
   FRAME_API_RULES,
+  FRAME_CURRENCY_FIELDS,
   FRAME_THEME,
   frameApiIssue,
   type FrameApiRule,
@@ -96,7 +97,7 @@ export const findFrameApiIssues = (html: string): string[] =>
 /** A bundled dashboard is PATTY's own code; only an agent-saved one is framed. */
 export const isFramed = (dashboard: Dashboard): boolean => dashboard.source === DashboardSource.enum.inline;
 
-const toFrameCurrency = ({ code, symbol, decimals }: Currency) => ({ code, symbol, decimals });
+const toFrameCurrency = (currency: Currency) => R.pick(currency, FRAME_CURRENCY_FIELDS);
 
 export const buildFrameInit = (facts: FrameInitFacts): FrameInit => ({
   protocol: BRIDGE_PROTOCOL_VERSION,

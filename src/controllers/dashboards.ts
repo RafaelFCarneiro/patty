@@ -119,10 +119,14 @@ export const getFrame = (deps: Deps, name: string): ResultAsync<DashboardFrame, 
   safeTry(async function* () {
     const dashboard = yield* okOr(await deps.dashboards.get(name), dashboardErrors.notFound(name));
     yield* guard(isFramed(dashboard), dashboardErrors.notFound(name));
-    const [preferences, currencies] = await Promise.all([readPreferences(deps), deps.currencies.list()]);
+    const [locale, preferences, currencies] = await Promise.all([
+      deps.locale(),
+      readPreferences(deps),
+      deps.currencies.list(),
+    ]);
     const init = buildFrameInit({
       dashboard: name,
-      locale: preferences.locale,
+      locale,
       baseCurrency: preferences.baseCurrency,
       currencies,
     });

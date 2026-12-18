@@ -10,7 +10,7 @@ import { getAccountBalances } from '../../../src/controllers/account/account.js'
 import { getBudgetStatus } from '../../../src/controllers/budgets.js';
 import { listCreditCards } from '../../../src/controllers/credit-card/credit-card.js';
 import { scopedFor } from '../../../src/controllers/deps.js';
-import { getPreferences } from '../../../src/controllers/settings.js';
+import { readPreferences } from '../../../src/controllers/resolve.js';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { closeDatabase, openDatabase, type Db } from '../../../src/diplomat/db/driver.js';
 import { DEMO_PACKS } from '../../../src/diplomat/db/seed/demo/index.js';
@@ -80,7 +80,7 @@ describe('seedDemo — marking and idempotency', () => {
     const { deps } = owner();
     expect(await deps.instance.kind()).toBe(InstanceKind.enum.demo);
     expect(await deps.instance.locale()).toBe('es');
-    expect(await getPreferences(deps)).toMatchObject({ locale: 'es', baseCurrency: CurrencyCode.enum.MXN });
+    expect(await readPreferences(deps)).toMatchObject({ locale: 'es', baseCurrency: CurrencyCode.enum.MXN });
   });
 
   it('does not duplicate anything when run again on a seeded demo', async () => {

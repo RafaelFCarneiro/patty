@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EXCLUDED_READS, READ_ALLOWLIST, READ_ROUTE_METHOD } from '../../../src/models/dashboard-bridge.js';
+import {
+  EXCLUDED_READS,
+  FRAME_API_RULES,
+  FRAME_SANDBOX_TOKENS,
+  FRAME_STORAGE_CAP_BYTES,
+  READ_ALLOWLIST,
+  READ_ROUTE_METHOD,
+} from '../../../src/models/dashboard-bridge.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
@@ -17,6 +24,15 @@ const documentedGetRoutes = async (): Promise<string[]> => {
 };
 
 describe('the read allowlist of a dashboard in a frame', () => {
+  it('ships the prefix of the frame route, which the route serves', async () => {
+    const config = (await inject({ method: 'GET', url: '/ui/assets/bridge-allowlist.json' })).json() as {
+      framePathPrefix: string;
+    };
+    const res = await inject({ method: 'GET', url: `${config.framePathPrefix}no-such-dashboard` });
+    expect(res.statusCode).toBe(404);
+    expect(res.headers['content-type']).toContain('application/json');
+  });
+
   it('classifies every GET route of the OpenAPI document as allowed or excluded, by name, and none twice', async () => {
     const classified = [...READ_ALLOWLIST.map(({ path }) => path), ...Object.keys(EXCLUDED_READS)];
     expect(new Set(classified).size).toBe(classified.length);
@@ -38,8 +54,16 @@ describe('the read allowlist of a dashboard in a frame', () => {
     const res = await inject({ method: 'GET', url: '/ui/assets/bridge-allowlist.json' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('application/json');
-    const config = res.json() as { reads: unknown; unsupportedApis: Array<{ api: string }> };
-    expect(config.reads).toEqual(READ_ALLOWLIST);
+    const config = res.json() as Record<string, unknown> & { unsupportedApis: Array<{ api: string }> };
+    expect(Object.keys(config).sort()).toEqual(
+      ['framePathPrefix', 'reads', 'sandbox', 'storageCapBytes', 'unsupportedApis'].sort(),
+    );
+    expect(config['reads']).toEqual(READ_ALLOWLIST);
+    expect(config['sandbox']).toBe(FRAME_SANDBOX_TOKENS);
+    expect(config['storageCapBytes']).toBe(FRAME_STORAGE_CAP_BYTES);
+    expect(config.unsupportedApis).toEqual(
+      FRAME_API_RULES.map(({ api, pattern, replacement }) => ({ api, pattern: pattern.source, replacement })),
+    );
     expect(config.unsupportedApis.map(({ api }) => api)).toEqual(
       expect.arrayContaining([
         'fetch',

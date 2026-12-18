@@ -9,7 +9,7 @@ import {
 } from './auth-paths.js';
 import { renderVendorHead } from './vendor-head.js';
 
-export const FRAME_INIT_ELEMENT_ID = 'patty-init';
+const FRAME_INIT_ELEMENT_ID = 'patty-init';
 
 const ASSETS_PATH = `${UI_ROOT_PATH}/assets/`;
 

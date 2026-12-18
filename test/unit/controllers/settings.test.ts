@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Locale, LocaleSource, USER_SETTINGS_ENTITY_TAG, type UserSettingsEntity } from '../../../src/models/locale.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { PersistOp } from '@rfc0/effect-runner';
-import { getPreferences, setBaseCurrency, setLocale } from '../../../src/controllers/settings.js';
+import { readPreferences } from '../../../src/controllers/resolve.js';
+import { setBaseCurrency, setLocale } from '../../../src/controllers/settings.js';
 import type { Deps } from '../../../src/controllers/deps.js';
 import { testConfirmations } from '../fixtures/confirmations.js';
 
@@ -49,10 +50,10 @@ const storedRow = (
   version,
 });
 
-describe('getPreferences', () => {
+describe('readPreferences', () => {
   it('returns stored locale and source from DB', async () => {
     const deps = makeDeps(storedRow(Locale.enum.pt, LocaleSource.enum.explicit), Locale.enum.en);
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs).toEqual({
       locale: Locale.enum.pt,
       localeSource: LocaleSource.enum.explicit,
@@ -62,13 +63,13 @@ describe('getPreferences', () => {
 
   it('returns DB values even when env locale differs', async () => {
     const deps = makeDeps(storedRow(Locale.enum.pt, LocaleSource.enum.inferred), Locale.enum.en);
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs.locale).toBe(Locale.enum.pt);
   });
 
   it('defaults to en/default when no settings row exists', async () => {
     const deps = makeDeps(undefined);
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs).toEqual({
       locale: Locale.enum.en,
       localeSource: LocaleSource.enum.default,
@@ -78,19 +79,19 @@ describe('getPreferences', () => {
 
   it('derives base currency from locale when no explicit override is stored (pt -> BRL)', async () => {
     const deps = makeDeps(storedRow(Locale.enum.pt, LocaleSource.enum.explicit, 0, null));
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs.baseCurrency).toBe(CurrencyCode.enum.BRL);
   });
 
   it('derives base currency from locale when no explicit override is stored (en -> USD)', async () => {
     const deps = makeDeps(storedRow(Locale.enum.en, LocaleSource.enum.explicit, 0, null));
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs.baseCurrency).toBe(CurrencyCode.enum.USD);
   });
 
   it('prefers the stored explicit base currency over the locale-derived default', async () => {
     const deps = makeDeps(storedRow(Locale.enum.pt, LocaleSource.enum.explicit, 0, CurrencyCode.enum.USDC));
-    const prefs = await getPreferences(deps);
+    const prefs = await readPreferences(deps);
     expect(prefs.baseCurrency).toBe(CurrencyCode.enum.USDC);
   });
 });

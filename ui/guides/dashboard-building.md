@@ -1,7 +1,8 @@
 # Building a PATTY dashboard
 
-PATTY dashboards are data-less content **fragments** stored server-side and rendered live at `GET /ui/:name`. A fragment is `<section>`s + one inline `<script>` — no `<!doctype>`, `<html>`,
-`<head>` root (a short `<style>` block for layout specific to the dashboard is allowed, rule 10).
+PATTY dashboards are data-less content **fragments** stored server-side and rendered live at `GET /ui/:name`. A fragment
+is `<section>`s + one inline `<script>` — no `<!doctype>`, `<html>`, `<head>` root (a short `<style>` block for layout
+specific to the dashboard is allowed, rule 10).
 
 A dashboard you save runs in a **sandboxed frame**. PATTY builds the page around your fragment: the
 document, `ui/app.css`, Chart.js, Flatpickr, Font Awesome, Plus Jakarta Sans and `window.PATTY`. But the frame has
@@ -40,7 +41,8 @@ const rows = res.body.items;
 - `PATTY.storage.get(key)`, `.set(key, value)`, `.remove(key)` keep strings for this dashboard in the session
   (64 KB in all, gone when the person signs out); each returns a promise. `localStorage`, `sessionStorage` and cookies
   do not exist in the frame.
-- `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and `prompt` are blocked in the frame).
+- `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and
+  `prompt` are blocked in the frame).
 - `PATTY.navigate(dashboard, query)` opens another dashboard; `PATTY.setQuery(query)` updates the address of this one.
   `location.search` still reads the query the page was opened with.
 - `PATTY.toast`, `PATTY.current`, `PATTY.escapeHtml`, `PATTY.formatMoney`, `PATTY.formatNumber`, `PATTY.formatDate`,
@@ -122,11 +124,11 @@ const rows = res.body.items;
 
    **Optional: live update.** Call `PATTY.onChange(entities => …)` once, as the very last line of the script (after the
    initial `loadAll()`/equivalent): it runs on every change the person or their assistant makes, and `entities` is an
-   array of changed entity tags (e.g. `"transaction"`, `"account"`, `"category"`, `"recurring"`, `"tag"`,
-   `"budget"`). Map each section to the loader it already has and the entity tags that feed it, and refetch only the
-   affected ones. This is optional — a dashboard that never registers simply has no live update — but skipping it
-   means the user has to manually reload to see a change reflected. (`window.onAppDataChanged = fn`, which dashboards
-   saved before frames set, still works.)
+   array of changed entity tags (e.g. `"transaction"`, `"account"`, `"category"`, `"recurring"`, `"tag"`, `"budget"`).
+   Map each section to the loader it already has and the entity tags that feed it, and refetch only the affected ones.
+   This is optional — a dashboard that never registers simply has no live update — but skipping it means the user has to
+   manually reload to see a change reflected. (`window.onAppDataChanged = fn`, which dashboards saved before frames set,
+   still works.)
 5. **Record the user's preferences in the dashboard itself** so the next change doesn't re-interrogate them:
    put a design-manifest comment at the top of the HTML. The manifest is **closed-shape only — no freeform
    text fields**, so it structurally cannot carry financial data:
