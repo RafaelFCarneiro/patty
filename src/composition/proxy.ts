@@ -1,3 +1,4 @@
+import { STATUS } from '../common/errors.js';
 import { openWriteConditions } from '../logic/hosting.js';
 import type { AddressInfo } from 'node:net';
 import { err, ok, type Result } from 'neverthrow';
@@ -26,8 +27,6 @@ import { httpLoggerOptions, type HttpSurface } from './http-surface.js';
 type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
 export type ProxyListenerConfig = NonNullable<Config['PROXY_LISTENER']>;
 
-const NOT_FOUND = 404;
-
 /**
  * The proxy listener's app: MCP and its discovery documents, read-only, and the public health probe, with the
  * listener's own `PUBLIC_URL` and `TRUST_PROXY`. Login, setup, invite, `/ui` and the rest of `/api` stay on the main
@@ -49,7 +48,7 @@ export const buildProxyApp = (
   // Registered ahead of the auth hook: a path this listener does not serve is a plain 404, never a login redirect
   // or a challenge that would hint at the rest of the surface.
   app.addHook('onRequest', async (req, reply) =>
-    req.routeOptions.url === undefined ? reply.code(NOT_FOUND).send() : undefined,
+    req.routeOptions.url === undefined ? reply.code(STATUS.notFound).send() : undefined,
   );
   const proxyAuth: RequiredAuth = {
     ...auth,

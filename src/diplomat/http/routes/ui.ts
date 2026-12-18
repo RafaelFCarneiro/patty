@@ -18,7 +18,14 @@ import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
-import { HTML_CONTENT_TYPE, readCached, UI_ROOT } from '../ui-files.js';
+import {
+  CSS_CONTENT_TYPE,
+  HTML_CONTENT_TYPE,
+  JS_CONTENT_TYPE,
+  JSON_CONTENT_TYPE,
+  readCached,
+  UI_ROOT,
+} from '../ui-files.js';
 
 const SHELL_PATH = `${UI_ROOT}/shell.html`;
 const APP_CSS_PATH = `${UI_ROOT}/app.css`;
@@ -29,9 +36,6 @@ const FRAME_JS_PATH = `${UI_ROOT}/patty.js`;
 const BRIDGE_JS_PATH = `${UI_ROOT}/bridge.js`;
 const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
 
-const CSS_CONTENT_TYPE = 'text/css; charset=utf-8';
-const JS_CONTENT_TYPE = 'text/javascript; charset=utf-8';
-const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
 const SSE_SESSION_RECHECK_MS = 30_000;
 

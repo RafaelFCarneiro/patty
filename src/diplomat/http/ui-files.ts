@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 // diplomat/db/bootstrap.ts's DEFAULT_MIGRATIONS_FOLDER. src/diplomat/http/ui-files.ts and its
 // compiled dist/diplomat/http/ui-files.js are both 3 levels below the package root.
 export const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
+export const CSS_CONTENT_TYPE = 'text/css; charset=utf-8';
+export const JS_CONTENT_TYPE = 'text/javascript; charset=utf-8';
+export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 
 export const UI_ROOT = fileURLToPath(new URL('../../../ui', import.meta.url));
 
@@ -27,7 +30,6 @@ export const readCached = async (path: string): Promise<string> => {
 
 const fileBytesCache = new Map<string, Buffer>();
 
-/** The same fixed-package-file cache for files that are not text (the vendor fonts). */
 export const readCachedBytes = async (path: string): Promise<Buffer> => {
   const cached = fileBytesCache.get(path);
   if (cached !== undefined) return cached;

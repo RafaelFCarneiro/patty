@@ -20,6 +20,7 @@ const bootShell = async (
   const windowHandlers: Record<string, () => void> = {};
   const activeLinks: string[] = [];
   const titles: string[] = [];
+  const created: { tag: string; attributes: Record<string, string> }[] = [];
   const stream: { onmessage?: (event: { data: string }) => void } = {};
   const respond = (url: string) => {
     const path = url.split('?')[0] ?? '';
@@ -40,11 +41,14 @@ const bootShell = async (
     getElementById: () => makeStubElement(),
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
-    createElement: () => {
+    createElement: (tag: string) => {
       let href = '';
       const el = makeStubElement();
+      const attributes: Record<string, string> = {};
+      created.push({ tag, attributes });
       return Object.assign(el, {
         setAttribute(key: string, value: string) {
+          attributes[key] = value;
           if (key === 'href') href = value;
           if (key === 'title') titles.push(value);
         },
@@ -84,6 +88,8 @@ const bootShell = async (
     addEventListener: (type: string, handler: () => void) => {
       windowHandlers[type] = handler;
     },
+    removeEventListener() {},
+    TextEncoder,
     Chart: chart,
     getComputedStyle: () => ({ getPropertyValue: (name: string) => theme[name] ?? '' }),
   };
@@ -95,7 +101,7 @@ const bootShell = async (
   vm.runInContext(read('app.js'), sandbox);
   onReady?.();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  return { sandbox, loaded, stream, document, windowHandlers, activeLinks, titles };
+  return { sandbox, loaded, stream, document, windowHandlers, activeLinks, titles, created };
 };
 
 const currencies = Object.values(currencyMetadata);
@@ -159,6 +165,44 @@ describe('shell boot (ui/app.js)', () => {
 
       expect(before()).toBe(false);
       expect(after()).toBe(true);
+    });
+  });
+
+  describe('a dashboard in a sandboxed frame', () => {
+    const bridgeConfig = {
+      version: 1,
+      sandbox: 'allow-scripts',
+      storageCapBytes: 1024,
+      reads: [],
+      unsupportedApis: [],
+    };
+    const framed = (name: string) => ({ name, html: '<p>ok</p>', source: 'inline' });
+
+    it('mounts only the frame of the load still on screen when an earlier load is answered late', async () => {
+      let answerConfig: (config: unknown) => void = () => {};
+      const pendingConfig = new Promise((resolve) => (answerConfig = resolve));
+      const { sandbox, windowHandlers, created } = await bootShell({
+        '/api/dashboards/a': () => framed('a'),
+        '/api/dashboards/b': () => framed('b'),
+        '/ui/assets/bridge-allowlist.json': () => pendingConfig,
+      });
+      const location = sandbox.location as { pathname: string };
+
+      location.pathname = '/ui/a';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      location.pathname = '/ui/b';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(created.filter(({ tag }) => tag === 'iframe')).toEqual([]);
+
+      answerConfig(bridgeConfig);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      const frames = created.filter(({ tag }) => tag === 'iframe');
+      expect(frames).toHaveLength(1);
+      expect(frames[0]?.attributes['title']).toBe('b');
+      expect(frames[0]?.attributes['src']).toBe('/ui/frame/b');
     });
   });
 

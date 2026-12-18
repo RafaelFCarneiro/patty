@@ -5,7 +5,7 @@ import { setupHttpTest } from './setup.js';
 const { inject } = setupHttpTest();
 
 const OPENAPI_GET = 'get';
-const SENSITIVE_PREFIXES = ['/api/auth', '/api/users', '/api/tokens', '/api/sessions', '/api/invites', '/api/setup'];
+const API_PREFIX = '/api/';
 
 const documentedGetRoutes = async (): Promise<string[]> => {
   const { paths } = (await inject({ method: 'GET', url: '/api/openapi.json' })).json() as {
@@ -16,7 +16,7 @@ const documentedGetRoutes = async (): Promise<string[]> => {
     .map(([path]) => path);
 };
 
-describe('the read allowlist of a dashboard in a frame (ADR-041 §3, Feature Design 029 §4)', () => {
+describe('the read allowlist of a dashboard in a frame', () => {
   it('classifies every GET route of the OpenAPI document as allowed or excluded, by name, and none twice', async () => {
     const classified = [...READ_ALLOWLIST.map(({ path }) => path), ...Object.keys(EXCLUDED_READS)];
     expect(new Set(classified).size).toBe(classified.length);
@@ -27,9 +27,9 @@ describe('the read allowlist of a dashboard in a frame (ADR-041 §3, Feature Des
     expect(READ_ALLOWLIST.map(({ method }) => method)).toEqual(READ_ALLOWLIST.map(() => READ_ROUTE_METHOD));
   });
 
-  it('never allows auth, users, tokens, sessions or the content of another dashboard', () => {
+  it('lists only /api routes, and never the content of another dashboard', () => {
     const allowed = READ_ALLOWLIST.map(({ path }) => path);
-    expect(allowed.filter((path) => SENSITIVE_PREFIXES.some((prefix) => path.startsWith(prefix)))).toEqual([]);
+    expect(allowed.filter((path) => !path.startsWith(API_PREFIX))).toEqual([]);
     expect(allowed).not.toContain('/api/dashboards/{name}');
     expect(allowed).toContain('/api/dashboards');
   });

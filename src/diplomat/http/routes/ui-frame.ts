@@ -8,7 +8,7 @@ import { HTML_CONTENT_TYPE } from '../ui-files.js';
 import { pathParam, replyError } from '../respond.js';
 
 /**
- * An agent-saved dashboard as a full page for its sandboxed frame (ADR-041 §1, Feature Design 029 §2). Not a
+ * An agent-saved dashboard as a full page for its sandboxed frame Not a
  * `RouteDefinition`: a browser-facing page like the rest of `/ui`, so it is not part of the `/api` document. The
  * proxy listener mounts no `/ui`, so this page is on the main port only; a bundled dashboard is unknown here.
  */

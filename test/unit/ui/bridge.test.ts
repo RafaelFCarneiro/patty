@@ -2,13 +2,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
-import { FRAME_STORAGE_CAP_BYTES, READ_ALLOWLIST, FRAME_API_RULES } from '../../../src/models/dashboard-bridge.js';
+import { bridgeConfig } from '../../../src/diplomat/http/bridge-config.js';
+import {
+  FRAME_API_RULES,
+  FRAME_SANDBOX_TOKENS,
+  FRAME_STORAGE_CAP_BYTES,
+  READ_ALLOWLIST,
+} from '../../../src/models/dashboard-bridge.js';
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../ui/${name}`, import.meta.url)), 'utf8');
 
 type Listener = (event: unknown) => void;
 type Window = {
-  PattyBridge: Record<string, (...args: never[]) => unknown> & { FRAME_SANDBOX: string };
+  PattyBridge: Record<string, (...args: never[]) => unknown>;
   PattyCore: { PROTOCOL_VERSION: number };
 };
 
@@ -23,7 +29,8 @@ const load = (): Window => {
 const bridge = load();
 const core = bridge.PattyCore;
 const B = bridge.PattyBridge as unknown as {
-  FRAME_SANDBOX: string;
+  FRAME_TEXT: Record<string, Record<string, string>>;
+  mountFrame: (o: Record<string, unknown>) => { close: () => void };
   isCanonicalPath: (p: unknown) => boolean;
   createReadMatcher: (reads: unknown) => (p: string) => boolean;
   queryString: (q: unknown) => string;
@@ -33,7 +40,11 @@ const B = bridge.PattyBridge as unknown as {
     set: (k: string, v: string) => null;
     remove: (k: string) => null;
   };
-  createFrameHost: (o: Record<string, unknown>) => { close: () => void };
+  createFrameHost: (o: Record<string, unknown>) => {
+    close: () => void;
+    changed: (entities: string[]) => void;
+    settings: (baseCurrency: string) => void;
+  };
 };
 
 const target = () => {
@@ -89,7 +100,10 @@ describe('the read matcher', () => {
       '/api/ accounts',
       'api/accounts',
       '\\api',
-    ].forEach((path) => expect(B.isCanonicalPath(path) && matches(path)).toBe(false));
+      '//api/accounts',
+      '/api/accounts/',
+      '/API/accounts',
+    ].forEach((path) => expect(matches(path), path).toBe(false));
     expect(B.isCanonicalPath(42)).toBe(false);
   });
 
@@ -276,6 +290,82 @@ describe('createFrameHost', () => {
     expect(reply).toMatchObject({ id: 2, error: 'quota_exceeded' });
   });
 
+  it('answers storage.get with the stored value, and storage.remove with null after removing the key', async () => {
+    const storage = { get: vi.fn(() => 'kept'), set: vi.fn(), remove: vi.fn(() => null) };
+    const got = await converse({ type: 'storage.get', id: 3, key: 'k' }, { storage });
+    expect(storage.get).toHaveBeenCalledWith('k');
+    expect(got.reply).toMatchObject({ type: 'reply', id: 3, result: 'kept' });
+    const removed = await converse({ type: 'storage.remove', id: 4, key: 'k' }, { storage });
+    expect(storage.remove).toHaveBeenCalledWith('k');
+    expect(removed.reply).toMatchObject({ type: 'reply', id: 4, result: null });
+  });
+
+  it('replies to confirm with whether the shell dialog was accepted, and only for a true answer', async () => {
+    const accepted = await converse({ type: 'confirm', id: 5, text: 'Delete?' });
+    expect(accepted.options.confirm).toHaveBeenCalledWith('Delete?');
+    expect(accepted.reply).toMatchObject({ id: 5, result: true });
+    const loose = await converse({ type: 'confirm', id: 6, text: 'Delete?' }, { confirm: vi.fn(async () => 'yes') });
+    expect(loose.reply).toMatchObject({ id: 6, result: false });
+  });
+
+  it('hands a toast, a navigation and a query change to the shell', async () => {
+    const toast = await converse({ type: 'toast', message: 'Saved', kind: 'success' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(toast.options.toast).toHaveBeenCalledWith('Saved', 'success');
+    const navigate = await converse({ type: 'navigate', dashboard: 'budget', query: { month: '3' } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(navigate.options.navigate).toHaveBeenCalledWith('budget', { month: '3' });
+    const bare = await converse({ type: 'navigate', dashboard: 'budget' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(bare.options.navigate).toHaveBeenCalledWith('budget', {});
+    const query = await converse({ type: 'setQuery', query: { month: '4' } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(query.options.setQuery).toHaveBeenCalledWith({ month: '4' });
+  });
+
+  const listenAfterReady = () => {
+    const ctx = setup();
+    ctx.ready();
+    const port = portOf(ctx.frame)[0] as MessagePort;
+    const received: Record<string, unknown>[] = [];
+    port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
+    return { ...ctx, port, received };
+  };
+
+  it('pushes changed entities and a base currency change down to the frame', async () => {
+    const { host, port, received } = listenAfterReady();
+    host.changed(['account', 'bill']);
+    host.settings('EUR');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    port.close();
+    expect(received).toEqual([
+      { patty: core.PROTOCOL_VERSION, type: 'changed', entities: ['account', 'bill'] },
+      { patty: core.PROTOCOL_VERSION, type: 'settings', baseCurrency: 'EUR' },
+    ]);
+  });
+
+  it('posts nothing for a read that is answered after the host was closed', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const read = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { host, port, received } = (() => {
+      const ctx = setup({ read });
+      ctx.ready();
+      const frameSide = portOf(ctx.frame)[0] as MessagePort;
+      const seen: Record<string, unknown>[] = [];
+      frameSide.onmessage = (event) => seen.push(event.data as Record<string, unknown>);
+      return { ...ctx, port: frameSide, received: seen };
+    })();
+    port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'get', id: 1, path: '/api/accounts' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(read).toHaveBeenCalledTimes(1);
+
+    host.close();
+    answer({ ok: true, status: 200, body: [] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    port.close();
+    expect(received).toEqual([]);
+  });
+
   it('forwards an error report to the shell', async () => {
     const { options } = await converse({ type: 'error', kind: 'csp', message: 'blocked' });
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -283,12 +373,177 @@ describe('createFrameHost', () => {
   });
 });
 
-describe('the sandbox of a frame', () => {
-  it('grants allow-scripts and nothing else, never allow-same-origin', () => {
-    expect(B.FRAME_SANDBOX).toBe('allow-scripts');
-    expect(B.FRAME_SANDBOX).not.toContain('same-origin');
+describe('mountFrame', () => {
+  type Element = {
+    tag: string;
+    attributes: Record<string, string>;
+    children: Element[];
+    classes: string[];
+    hidden: boolean;
+    textContent: string;
+    className: string;
+    removed: boolean;
+    contentWindow?: { postMessage: ReturnType<typeof vi.fn> };
+    listeners: Record<string, Listener[]>;
+    fire: (type: string) => void;
+    [key: string]: unknown;
+  };
+  const makeElement = (tag: string): Element => {
+    const events = target();
+    const element: Element = {
+      tag,
+      attributes: {},
+      children: [],
+      classes: [],
+      hidden: false,
+      textContent: '',
+      className: '',
+      removed: false,
+      listeners: events.listeners,
+      fire: events.fire,
+      addEventListener: events.addEventListener,
+      removeEventListener: events.removeEventListener,
+      setAttribute: (key: string, value: string) => void (element.attributes[key] = value),
+      appendChild: (child: Element) => void element.children.push(child),
+      remove: () => void (element.removed = true),
+      classList: { add: (name: string) => void element.classes.push(name) },
+    };
+    if (tag === 'iframe') element.contentWindow = { postMessage: vi.fn() };
+    return element;
+  };
+
+  const english = B.FRAME_TEXT['en'] as Record<string, string>;
+  const text = {
+    t: (key: string) => english[key] as string,
+    fill: (key: string, values: Record<string, string>) =>
+      Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, value), english[key] as string),
+  };
+
+  const mount = (dashboard: { name: string; html: string }, search = '') => {
+    const listen = target();
+    const container = makeElement('div');
+    const services = { read: vi.fn(), confirm: vi.fn(), toast: vi.fn(), navigate: vi.fn(), setQuery: vi.fn() };
+    const host = B.mountFrame({
+      document: { createElement: makeElement },
+      listen,
+      container,
+      dashboard,
+      search,
+      config: bridgeConfig(),
+      text,
+      sessionStorage: memoryStorage(),
+      storagePrefix: 'patty.',
+      encoder: new TextEncoder(),
+      services,
+    });
+    const [banner, frame] = container.children as [Element, Element];
+    // The stub does not clear a node's children when its text is set, so the banner's last list is the drawn one.
+    const notes = () =>
+      ([...banner.children].reverse().find((child) => child.tag === 'ul')?.children ?? []).map(
+        (item) => item.textContent,
+      );
+    return { listen, container, host, banner, frame, notes };
+  };
+
+  const reportFromFrame = async (ctx: ReturnType<typeof mount>, message: Record<string, unknown>) => {
+    ctx.listen.fire('message', {
+      source: ctx.frame.contentWindow,
+      origin: 'null',
+      data: { patty: core.PROTOCOL_VERSION, type: 'ready' },
+    });
+    const calls = (ctx.frame.contentWindow?.postMessage as { mock: { calls: unknown[][] } }).mock.calls;
+    const port = (calls[0]?.[2] as MessagePort[])[0] as MessagePort;
+    port.postMessage({ patty: core.PROTOCOL_VERSION, ...message });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    port.close();
+  };
+
+  it('creates the iframe with exactly the sandbox the model names and no more', () => {
+    const { frame } = mount({ name: 'budget', html: '<p>x</p>' });
+    expect(frame.tag).toBe('iframe');
+    expect(frame.attributes['sandbox']).toBe('allow-scripts');
+    expect(frame.attributes['sandbox']).toBe(FRAME_SANDBOX_TOKENS);
+    expect(frame.attributes['referrerpolicy']).toBe('no-referrer');
   });
 
+  it('points the frame at its page by encoded name and passes the shell query on', () => {
+    expect(mount({ name: 'my dash/é', html: '' }, '?month=3&tag=a').frame.attributes['src']).toBe(
+      '/ui/frame/my%20dash%2F%C3%A9?month=3&tag=a',
+    );
+    expect(mount({ name: 'budget', html: '' }).frame.attributes['src']).toBe('/ui/frame/budget');
+  });
+
+  it('puts the hidden banner before the frame in a container marked as hosting one', () => {
+    const { container, banner, frame } = mount({ name: 'budget', html: '<script>PATTY.get("/api/accounts")</script>' });
+    expect(container.children).toEqual([banner, frame]);
+    expect(container.classes).toContain('hosts-frame');
+    expect(banner.hidden).toBe(true);
+    expect(banner.attributes['role']).toBe('alert');
+  });
+
+  it('shows one note per unsupported api, however often and wherever a script uses it', () => {
+    const html =
+      '<script>fetch("/api/a"); fetch("/api/b")</script><script>fetch("/api/c"); new XMLHttpRequest()</script>';
+    const { banner, notes } = mount({ name: 'old', html });
+    expect(banner.hidden).toBe(false);
+    expect(notes()).toHaveLength(2);
+    expect(notes()[0]).toContain('fetch');
+    expect(notes()[0]).toContain('PATTY.get(path, query)');
+    expect(notes()[1]).toContain('XMLHttpRequest');
+  });
+
+  it('adds the CSP note once, however many times the frame reports a block', async () => {
+    const ctx = mount({ name: 'budget', html: '' });
+    await reportFromFrame(ctx, { type: 'error', kind: 'csp', message: 'blocked connect-src' });
+    expect(ctx.banner.hidden).toBe(false);
+    expect(ctx.notes()).toEqual([text.fill('frame_blocked', { message: 'blocked connect-src' })]);
+  });
+
+  it('removes the frame and says so when it leaves its page', () => {
+    const { frame, banner, notes } = mount({ name: 'budget', html: '' });
+    frame.fire('load');
+    expect(frame.removed).toBe(false);
+    frame.fire('load');
+    expect(frame.removed).toBe(true);
+    expect(banner.hidden).toBe(false);
+    expect(notes()).toEqual([english['frame_left']]);
+  });
+});
+
+describe('the banner words (FRAME_TEXT)', () => {
+  const placeholdersOf = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+  const en = B.FRAME_TEXT['en'] as Record<string, string>;
+  const others = ['pt', 'es'] as const;
+
+  it('has the same keys in en, pt and es', () => {
+    others.forEach((language) =>
+      expect(Object.keys(B.FRAME_TEXT[language] as object).sort()).toEqual(Object.keys(en).sort()),
+    );
+  });
+
+  it('keeps the placeholders of every message in every language', () => {
+    expect(placeholdersOf(en['frame_uses_api'] as string)).toEqual(['api', 'replacement']);
+    expect(placeholdersOf(en['frame_blocked'] as string)).toEqual(['message']);
+    Object.keys(en).forEach((key) =>
+      others.forEach((language) =>
+        expect(
+          placeholdersOf((B.FRAME_TEXT[language] as Record<string, string>)[key] as string),
+          `${language}.${key}`,
+        ).toEqual(placeholdersOf(en[key] as string)),
+      ),
+    );
+  });
+
+  it('translates every message: pt and es differ from en', () => {
+    Object.keys(en).forEach((key) =>
+      others.forEach((language) =>
+        expect((B.FRAME_TEXT[language] as Record<string, string>)[key], `${language}.${key}`).not.toBe(en[key]),
+      ),
+    );
+  });
+});
+
+describe('the protocol of a frame', () => {
   it('speaks the protocol version the model names', async () => {
     const { BRIDGE_PROTOCOL_VERSION } = await import('../../../src/models/dashboard-bridge.js');
     expect(core.PROTOCOL_VERSION).toBe(BRIDGE_PROTOCOL_VERSION);

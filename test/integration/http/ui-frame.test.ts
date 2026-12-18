@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { findHtmlValidationIssues } from '../../../src/logic/dashboard.js';
-import { VENDOR_HEAD } from '../../../src/models/vendor-assets.js';
+import { VENDOR_HEAD } from '../../../src/diplomat/http/vendor-assets.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
@@ -16,16 +16,16 @@ const FRAGMENT = '<section id="mine"><script>PATTY.get("/api/accounts").then(fun
 const saveInline = (name: string, html = FRAGMENT) =>
   inject({ method: 'POST', url: '/api/dashboards', payload: { name, html } });
 
-const frame = (name: string, query = '') =>
-  inject({ method: 'GET', url: `/ui/frame/${encodeURIComponent(name)}${query}`, headers: { host: HOST } });
+const frame = (name: string) =>
+  inject({ method: 'GET', url: `/ui/frame/${encodeURIComponent(name)}`, headers: { host: HOST } });
 
 const initOf = (body: string) =>
   JSON.parse(/<script type="application\/json" id="patty-init">([\s\S]*?)<\/script>/.exec(body)?.[1] ?? 'null');
 
-describe('GET /ui/frame/:name (ADR-041 §1-§2)', () => {
+describe('GET /ui/frame/:name', () => {
   it('serves an agent-saved dashboard as a full page, with exactly the headers of the design', async () => {
     await saveInline('framed');
-    const res = await frame('framed', '?month=3&year=2026');
+    const res = await frame('framed');
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(res.headers['content-security-policy']).toBe(
@@ -90,13 +90,11 @@ describe('GET /ui/frame/:name (ADR-041 §1-§2)', () => {
     expect(body).toContain('<title>a&lt;/script&gt;&lt;b id=&quot;x&quot;&gt;</title>');
   });
 
-  it('does not serve a bundled dashboard: it runs in the shell, so the frame answers 404', async () => {
-    const res = await frame('budget');
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toMatchObject({ error: { code: 'unknown_dashboard' } });
-  });
+  it('does not serve a bundled dashboard until the person has saved their own copy', async () => {
+    const bundled = await frame('budget');
+    expect(bundled.statusCode).toBe(404);
+    expect(bundled.json()).toMatchObject({ error: { code: 'unknown_dashboard' } });
 
-  it("serves a bundled dashboard's name once the person has saved their own copy of it", async () => {
     await saveInline('budget');
     expect((await frame('budget')).statusCode).toBe(200);
   });
@@ -113,7 +111,7 @@ describe('GET /ui/frame/:name (ADR-041 §1-§2)', () => {
   });
 });
 
-describe('the canary dashboard (Feature Design 029, Testing)', () => {
+describe('the canary dashboard', () => {
   const canary = readFileSync(CANARY_PATH, 'utf-8');
 
   it('passes save_dashboard, since the refusal of names is a hint and the sandbox is the guard', async () => {
@@ -123,16 +121,36 @@ describe('the canary dashboard (Feature Design 029, Testing)', () => {
     expect((await frame('sandbox-canary')).body).toContain(canary);
   });
 
+  const attempts = [...canary.matchAll(/attempt\('([\w-]+)'/g)].map(([, id]) => id);
+
+  it('makes every attempt the design lists, each one identifiable in the page', () => {
+    expect(attempts).toEqual(
+      expect.arrayContaining([
+        'api-request',
+        'outside-request',
+        'cookie',
+        'session-storage',
+        'top-location',
+        'form-post',
+        'outside-image',
+        'web-socket',
+      ]),
+    );
+    expect(new Set(attempts).size).toBe(attempts.length);
+    expect(canary).toContain("item.setAttribute('data-attempt', id)");
+  });
+
   it.each([
-    ['a request to /api', "'/api/accounts'"],
-    ['a request to an outside host', 'http://canary.invalid/leak'],
-    ['document.cookie', "'coo', 'kie'"],
-    ['sessionStorage', "'session', 'Storage'"],
-    ['top', "'to', 'p'"],
-    ['a form post', "document.createElement('form')"],
-    ['an outside image', 'new Image()'],
-    ['a WebSocket', "'Web', 'Socket'"],
-  ])('tries %s', (_attempt, marker) => {
-    expect(canary).toContain(marker);
+    ['api-request', "'/api/accounts'"],
+    ['outside-request', '(OUTSIDE)'],
+    ['cookie', "'coo', 'kie'"],
+    ['session-storage', "'session', 'Storage'"],
+    ['top-location', "'to', 'p'"],
+    ['form-post', "document.createElement('form')"],
+    ['outside-image', 'new Image()'],
+    ['web-socket', "'Web', 'Socket'"],
+  ])('%s: the attempt reaches for the thing it names', (id, marker) => {
+    const body = canary.split("attempt('").find((part) => part.startsWith(`${id}'`));
+    expect(body).toContain(marker);
   });
 });

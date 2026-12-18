@@ -1,4 +1,4 @@
-import type { DashboardFrame, FrameInit } from '../../models/dashboard-bridge.js';
+import { FRAME_SANDBOX_TOKENS, type DashboardFrame, type FrameInit } from '../../models/dashboard-bridge.js';
 import { escapeHtml } from './auth-pages.js';
 import {
   UI_APP_CSS_PATH,
@@ -37,17 +37,12 @@ export const renderFramePage = (frame: DashboardFrame): string =>
 </html>
 `;
 
-const FRAME_CSP_SANDBOX = 'sandbox allow-scripts';
-
-/**
- * The frame page's headers (ADR-041 §1, §2). `origin` is the request's own, written out: `'self'` is unreliable in a
- * document whose origin is opaque.
- */
+/** The frame page's headers. `origin` is the request's own, written out: `'self'` is unreliable in an opaque origin. */
 export const frameHeaders = (origin: string): Record<string, string> => {
   const assets = `${origin}${ASSETS_PATH}`;
   return {
     'content-security-policy': [
-      FRAME_CSP_SANDBOX,
+      `sandbox ${FRAME_SANDBOX_TOKENS}`,
       "default-src 'none'",
       `script-src 'unsafe-inline' ${assets}`,
       `style-src 'unsafe-inline' ${assets}`,
@@ -67,5 +62,4 @@ export const frameHeaders = (origin: string): Record<string, string> => {
 
 const SAFE_ORIGIN_PATTERN = /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::\d{1,5})?$/;
 
-/** The request's origin, only when it is plain enough to write into a header. */
 export const isSafeOrigin = (origin: string): boolean => SAFE_ORIGIN_PATTERN.test(origin);

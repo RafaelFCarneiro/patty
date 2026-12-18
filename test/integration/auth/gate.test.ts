@@ -103,7 +103,7 @@ describe('auth hook — required mode', () => {
     }
   });
 
-  it('serves a dashboard frame its files without a session, which it has no cookie to send (ADR-041)', async () => {
+  it('serves a dashboard frame its files without a session, which it has no cookie to send', async () => {
     const ctx = await createApp();
     for (const [url, type] of [
       ['/ui/assets/money.js', 'javascript'],
@@ -118,7 +118,7 @@ describe('auth hook — required mode', () => {
     }
   });
 
-  it('answers a frame page without a session with a plain 401, never the sign-in page (ADR-041 §2)', async () => {
+  it('answers a frame page without a session with a plain 401, never the sign-in page', async () => {
     const ctx = await createApp();
     const res = await ctx.app.inject({ method: 'GET', url: '/ui/frame/anything' });
     expect(res.statusCode).toBe(401);

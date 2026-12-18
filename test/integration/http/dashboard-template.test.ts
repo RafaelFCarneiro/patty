@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DashboardSource, type DashboardListItem } from '../../../src/models/dashboard.js';
-import { VENDOR_HEAD } from '../../../src/models/vendor-assets.js';
+import { VENDOR_HEAD } from '../../../src/diplomat/http/vendor-assets.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
@@ -29,7 +29,7 @@ const INLINE_DATA_BLOB_PATTERN =
   /(?:const|let|var)\s+\w*(spending|transactions|balances|accounts|recurring)\w*\s*=\s*(?:\[(?!\s*\]|\s*\.\.\.)|\{(?!\s*\}))/i;
 
 // The shell and every fragment load nothing from another host: the libraries are PATTY's own dependencies, served from
-// /ui/assets/vendor (models/vendor-assets.ts), so no external URL is allowed anywhere.
+// /ui/assets/vendor (diplomat/http/vendor-assets.ts), so no external URL is allowed anywhere.
 
 // The SVG namespace URI is an XML namespace declaration (xmlns="..."), never fetched over the network
 // — excluded so a fragment's inline <svg> markup doesn't false-positive as an external reference.
@@ -144,7 +144,7 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
   });
 });
 
-describe('app shell loads only files PATTY serves (ADR-027, Feature Design 029 §1)', () => {
+describe('app shell loads only files PATTY serves', () => {
   it('GET /ui references no external host', async () => {
     const res = await inject({ method: 'GET', url: '/ui' });
     expect(res.statusCode).toBe(200);
