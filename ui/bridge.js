@@ -192,45 +192,41 @@
     }
 
     // Each frame message to what the shell does with it; the answer of a request is replied by its id.
-    var HANDLERS = {};
-    HANDLERS[MESSAGE_TYPE.get] = function (message) {
-      reply(message.id, read(message));
-    };
-    HANDLERS[MESSAGE_TYPE.storageGet] = function (message) {
-      reply(
-        message.id,
-        Promise.resolve().then(() => options.storage.get(message.key)),
-      );
-    };
-    HANDLERS[MESSAGE_TYPE.storageSet] = function (message) {
-      reply(
-        message.id,
-        Promise.resolve().then(() => options.storage.set(message.key, message.value)),
-      );
-    };
-    HANDLERS[MESSAGE_TYPE.storageRemove] = function (message) {
-      reply(
-        message.id,
-        Promise.resolve().then(() => options.storage.remove(message.key)),
-      );
-    };
-    HANDLERS[MESSAGE_TYPE.confirm] = function (message) {
-      reply(
-        message.id,
-        Promise.resolve(options.confirm(message.text)).then((answer) => answer === true),
-      );
-    };
-    HANDLERS[MESSAGE_TYPE.toast] = function (message) {
-      options.toast(message.message, message.kind);
-    };
-    HANDLERS[MESSAGE_TYPE.navigate] = function (message) {
-      options.navigate(message.dashboard, message.query || {});
-    };
-    HANDLERS[MESSAGE_TYPE.setQuery] = function (message) {
-      options.setQuery(message.query);
-    };
-    HANDLERS[MESSAGE_TYPE.error] = function (message) {
-      options.onError(message.kind, message.message);
+    function replyWith(message, run) {
+      reply(message.id, Promise.resolve().then(run));
+    }
+
+    var HANDLERS = {
+      [MESSAGE_TYPE.get]: function (message) {
+        reply(message.id, read(message));
+      },
+      [MESSAGE_TYPE.storageGet]: function (message) {
+        replyWith(message, () => options.storage.get(message.key));
+      },
+      [MESSAGE_TYPE.storageSet]: function (message) {
+        replyWith(message, () => options.storage.set(message.key, message.value));
+      },
+      [MESSAGE_TYPE.storageRemove]: function (message) {
+        replyWith(message, () => options.storage.remove(message.key));
+      },
+      [MESSAGE_TYPE.confirm]: function (message) {
+        reply(
+          message.id,
+          Promise.resolve(options.confirm(message.text)).then((answer) => answer === true),
+        );
+      },
+      [MESSAGE_TYPE.toast]: function (message) {
+        options.toast(message.message, message.kind);
+      },
+      [MESSAGE_TYPE.navigate]: function (message) {
+        options.navigate(message.dashboard, message.query || {});
+      },
+      [MESSAGE_TYPE.setQuery]: function (message) {
+        options.setQuery(message.query);
+      },
+      [MESSAGE_TYPE.error]: function (message) {
+        options.onError(message.kind, message.message);
+      },
     };
 
     function onPortMessage(event) {

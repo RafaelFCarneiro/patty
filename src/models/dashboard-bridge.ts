@@ -61,9 +61,13 @@ const FRAME_NAVIGATION_CALL = 'PATTY.navigate(dashboard, query) / PATTY.setQuery
 // `top` and `parent` are also ordinary names in a dashboard (`const top = rows.slice(0, 5)`): only a global reference
 // (`window.top`) or a bare one used for what only a window has (`top.location`) names the frame's parent window.
 const WINDOW_MEMBERS = 'location|document|postMessage|frames|window|opener';
+const QUOTED = (alternatives: string): string => `\\[\\s*['"\`](?:${alternatives})['"\`]\\s*\\]`;
 const frameEscape = (name: string): RegExp =>
   new RegExp(
-    `\\b(?:window|self|globalThis)\\s*\\.\\s*${name}\\b|(?<![\\w$.-])${name}\\s*\\.\\s*(?:${WINDOW_MEMBERS})\\b`,
+    [
+      `\\b(?:window|self|globalThis)\\s*(?:\\.\\s*${name}\\b|${QUOTED(name)})`,
+      `(?<![\\w$.-])${name}\\s*(?:\\.\\s*(?:${WINDOW_MEMBERS})\\b|${QUOTED(WINDOW_MEMBERS)})`,
+    ].join('|'),
   );
 
 export const FRAME_API_RULES: readonly FrameApiRule[] = [
@@ -85,7 +89,6 @@ export const FRAME_THEME = 'dark';
 
 export const FRAME_SANDBOX_TOKENS = 'allow-scripts';
 
-/** The fields of a currency a dashboard's code is told; one list for the schema and the projection. */
 export const FRAME_CURRENCY_FIELDS = ['code', 'symbol', 'decimals'] as const;
 
 /** What the frame page tells a dashboard's code before its first line runs: settings only, never a record. */
@@ -94,9 +97,7 @@ export const FrameInitSchema = z.strictObject({
   dashboard: z.string(),
   locale: Locale,
   baseCurrency: CurrencyCode,
-  currencies: z.array(
-    z.strictObject(CurrencySchema.pick(R.fromKeys(FRAME_CURRENCY_FIELDS, R.constant(true as const))).shape),
-  ),
+  currencies: z.array(z.strictObject(R.pick(CurrencySchema.shape, FRAME_CURRENCY_FIELDS))),
   theme: z.literal(FRAME_THEME),
 });
 export type FrameInit = z.infer<typeof FrameInitSchema>;

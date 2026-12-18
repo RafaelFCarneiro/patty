@@ -55,13 +55,14 @@
     if (typeof window.onAppDataChanged === 'function') window.onAppDataChanged(entities);
   }
 
-  var FROM_SHELL = {};
-  FROM_SHELL[MESSAGE_TYPE.reply] = settle;
-  FROM_SHELL[MESSAGE_TYPE.changed] = function (message) {
-    announceChange(message.entities);
-  };
-  FROM_SHELL[MESSAGE_TYPE.settings] = function (message) {
-    window.setBaseCurrency(message.baseCurrency);
+  var FROM_SHELL = {
+    [MESSAGE_TYPE.reply]: settle,
+    [MESSAGE_TYPE.changed]: function (message) {
+      announceChange(message.entities);
+    },
+    [MESSAGE_TYPE.settings]: function (message) {
+      window.setBaseCurrency(message.baseCurrency);
+    },
   };
 
   function onPortMessage(event) {

@@ -28,9 +28,15 @@ describe('the read allowlist of a dashboard in a frame', () => {
     const config = (await inject({ method: 'GET', url: '/ui/assets/bridge-allowlist.json' })).json() as {
       framePathPrefix: string;
     };
-    const res = await inject({ method: 'GET', url: `${config.framePathPrefix}no-such-dashboard` });
-    expect(res.statusCode).toBe(404);
-    expect(res.headers['content-type']).toContain('application/json');
+    const name = 'prefix-check';
+    await inject({ method: 'POST', url: '/api/dashboards', payload: { name, html: '<section>x</section>' } });
+    const res = await inject({
+      method: 'GET',
+      url: `${config.framePathPrefix}${name}`,
+      headers: { host: '127.0.0.1:3001' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
   });
 
   it('classifies every GET route of the OpenAPI document as allowed or excluded, by name, and none twice', async () => {
