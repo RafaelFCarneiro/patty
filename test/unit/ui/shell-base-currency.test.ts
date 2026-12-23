@@ -36,6 +36,7 @@ const bootShell = async (
   };
   const markedDemo = (name: string) => (demo && name === 'data-instance-kind' ? 'demo' : null);
   const body = { ...makeStubElement(), getAttribute: markedDemo };
+  const documentHandlers: Record<string, (event: unknown) => void> = {};
   const document = {
     title: '',
     getElementById: () => makeStubElement(),
@@ -57,6 +58,7 @@ const bootShell = async (
     },
     addEventListener: (type: string, handler: () => void) => {
       if (type === 'DOMContentLoaded') onReady = handler;
+      documentHandlers[type] = handler as (event: unknown) => void;
     },
     body,
     documentElement: { lang: 'en' },
@@ -101,7 +103,7 @@ const bootShell = async (
   vm.runInContext(read('app.js'), sandbox);
   onReady?.();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  return { sandbox, loaded, stream, document, windowHandlers, activeLinks, titles, created };
+  return { sandbox, loaded, stream, document, documentHandlers, windowHandlers, activeLinks, titles, created };
 };
 
 const currencies = Object.values(currencyMetadata);
@@ -328,6 +330,32 @@ describe('shell boot (ui/app.js)', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
 
       expect(told).toEqual(['settings MXN', 'changed']);
+    });
+
+    it('closes the frame bridge when the person signs out', async () => {
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const close = vi.fn();
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = () => ({
+        close,
+        changed: () => {},
+        settings: () => {},
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+
+      expect(close).toHaveBeenCalledTimes(1);
     });
 
     it('still mounts a frame where reading sessionStorage throws', async () => {

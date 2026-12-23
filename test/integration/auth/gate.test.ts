@@ -125,6 +125,25 @@ describe('auth hook — required mode', () => {
     expect(res.headers.location).toBeUndefined();
   });
 
+  it('refuses to write a malformed Host into the frame policy, even for a signed-in reader', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/ui/frame/anything',
+      headers: { cookie, host: 'evil.example;x' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.headers['content-security-policy']).toBeUndefined();
+  });
+
+  it('lets no other site embed the shell', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui', headers: { cookie, host: LOOPBACK_HOST } });
+    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'");
+  });
+
   it('lets a frame behind a proxy that rewrites Host load its files from the configured public origin', async () => {
     const publicUrl = 'https://patty.example.com';
     const ctx = await createApp({ auth: { PUBLIC_URL: publicUrl } });

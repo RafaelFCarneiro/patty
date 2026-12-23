@@ -32,8 +32,11 @@
   document.addEventListener(
     'submit',
     function (event) {
-      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS))
+      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
+        // The frame goes first, or it could save a value again while the sign-out is on its way.
+        closeFrame();
         clearSessionState();
+      }
     },
     true,
   );

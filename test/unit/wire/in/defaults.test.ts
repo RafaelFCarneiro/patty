@@ -4,6 +4,7 @@ import { DEFAULT_AUTH_MODE } from '../../../../src/models/auth/mode.js';
 import { DEFAULT_PROFILE } from '../../../../src/models/auth/sign-in.js';
 import { AggregateGroupBy, AggregateMetric, AggregateSort } from '../../../../src/models/aggregate.js';
 import { UpdateAccountSchema } from '../../../../src/models/account.js';
+import { SearchTransactionsInputSchema } from '../../../../src/wire/in/transactions.js';
 import { AggregateSpendingInputSchema } from '../../../../src/wire/in/aggregate.js';
 import { ClaimOptionsSchema } from '../../../../src/wire/in/cli.js';
 
@@ -74,5 +75,16 @@ describe('an update never defaults (models/account)', () => {
       name: 'Nubank',
       initialBalance: 0,
     });
+  });
+});
+
+describe('a tags filter given once in a query string', () => {
+  it.each([
+    ['a search', (tags: unknown) => SearchTransactionsInputSchema.parse({ tags }).tags],
+    ['an aggregate', (tags: unknown) => AggregateSpendingInputSchema.parse({ groupBy: 'category', tags }).tags],
+  ])('reads as a list of one in %s', (_name, tagsOf) => {
+    expect(tagsOf('travel')).toEqual(['travel']);
+    expect(tagsOf(['travel', 'work'])).toEqual(['travel', 'work']);
+    expect(tagsOf(undefined)).toBeUndefined();
   });
 });

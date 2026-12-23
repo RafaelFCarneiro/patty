@@ -38,6 +38,8 @@ const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
 
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
 const SSE_SESSION_RECHECK_MS = 30_000;
+// Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port.
+const SHELL_CSP = "frame-ancestors 'self'";
 
 // Where ui/shell.html reserves room for controls that only exist when sessions do (ADR-033).
 const AUTH_CONTROLS_MARKER = '<!--patty:auth-controls-->';
@@ -151,7 +153,11 @@ export const registerUiRoutes = (
     const html = shell
       .replace(AUTH_CONTROLS_MARKER, options.authControls ? `${TOKENS_CONTROL}${LOGOUT_CONTROL}` : '')
       .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }));
-    return reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(HTML_CONTENT_TYPE).send(html);
+    return reply
+      .header('cache-control', CACHE_CONTROL_NO_CACHE)
+      .header('content-security-policy', SHELL_CSP)
+      .type(HTML_CONTENT_TYPE)
+      .send(html);
   };
   app.get(UI_ROOT_PATH, serveShell);
   app.get(`${UI_ROOT_PATH}/:name`, serveShell);

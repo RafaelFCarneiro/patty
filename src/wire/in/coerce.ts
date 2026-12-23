@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+// A list given once in a query string arrives as a plain string.
+export const coerceToArray = (v: unknown) => (typeof v === 'string' ? [v] : v);
 export const coerceToNumber = (v: unknown) => (typeof v === 'string' ? Number(v) : v);
 
 // Bare regex (no custom message) — matches the inline checks previously duplicated across

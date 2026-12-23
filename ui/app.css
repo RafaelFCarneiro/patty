@@ -905,6 +905,9 @@ body[data-instance-kind='demo'] {
 body[data-instance-kind='demo'] .sidebar {
   top: 2.25rem;
 }
+body[data-instance-kind='demo'] main#content.hosts-frame {
+  height: calc(100vh - 2.25rem);
+}
 
 /* Fragment component layer: the classes ui/guides/dashboard-building.md names (a test pins the list). */
 .cards-grid {
