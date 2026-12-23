@@ -442,7 +442,7 @@
         search: window.location.search,
         config: config,
         text: window.PATTY.i18n(PattyBridge.FRAME_TEXT),
-        sessionStorage: window.sessionStorage,
+        sessionStorage: PattyBridge.sessionStorageOf(window),
         storagePrefix: SESSION_KEY_PREFIX,
         encoder: new TextEncoder(),
         services: {
@@ -618,10 +618,10 @@
   }
 
   function forwardToFrame(entities) {
-    activeFrameHost.changed(entities);
     if (entities.indexOf('userSettings') !== -1) {
       activeFrameHost.settings(window.BASE_CURRENCY || window.DEFAULT_CURRENCY);
     }
+    activeFrameHost.changed(entities);
   }
 
   function forwardEntities(entities) {

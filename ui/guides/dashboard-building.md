@@ -44,6 +44,15 @@ const rows = res.body.items;
 - `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and
   `prompt` are blocked in the frame). The dialog first says, in the person's language, "A dashboard asks:", shows at most 300 characters of your
   text, and answers `false` at once if another confirm is still open.
+- A `get`, `storage` or `confirm` call the shell cannot read (a path or storage key over 200 characters, more than 50
+  query keys, a query that is not a plain object of text, finite numbers, booleans or arrays of them) rejects with
+  `invalid_request`; an unset query value is left out. `navigate`, `setQuery` and `toast` calls it cannot read are
+  dropped, and a `toast` is cut to 1000 characters.
+- Other rejections: `not_allowed` (a path off the read list), `quota_exceeded` (over 64 KB of storage) and
+  `unavailable` (the browser blocks session storage). A `get` answered by something that is not JSON has `body: null`.
+- The frame cannot submit forms (use `<button type="button" onclick>`, and `onkeydown` for Enter), open windows,
+  download files or run `eval`. Never navigate it (no link to another page, no assigning or reloading `location`): use
+  `PATTY.navigate` or `PATTY.setQuery`.
 - `PATTY.navigate(dashboard, query)` opens another dashboard; `PATTY.setQuery(query)` updates the address of this one.
   `location.search` still reads the query the page was opened with.
 - `PATTY.toast`, `PATTY.current`, `PATTY.escapeHtml`, `PATTY.formatMoney`, `PATTY.formatNumber`, `PATTY.formatDate`,

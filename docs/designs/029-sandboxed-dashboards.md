@@ -64,17 +64,18 @@ query>">`, filling `#content`. The frame scrolls itself. `file` dashboards are n
   ```
 
   `<origin>` is the request's own origin, written out, because `'self'` is unreliable in a document with an opaque
-  origin. No `'unsafe-eval'`.
+  origin; `PUBLIC_URL`'s origin is listed beside it when auth is required and it is set (a proxy may rewrite `Host`). No `'unsafe-eval'`.
 
 ### 3. The bridge: one `MessageChannel` per frame load
 
-1. The frame's `patty.js` posts `{ patty: 1, type: 'ready' }` to `parent`.
+1. The frame's `patty.js` makes a `MessageChannel` and posts `{ patty: 1, type: 'ready' }` to `parent`, transferring
+   one end of it.
 2. The shell accepts it only when `event.source` is the `contentWindow` of the frame it created for the current
-   load and `event.origin` is `'null'`. It answers with a fresh `MessageChannel`'s port, transferred.
+   load, `event.origin` is `'null'` and it carries exactly one port. It posts nothing to the frame's window.
 3. Everything else goes over that port, with request ids. The shell answers `get` and `storage.*` only after the
-   frame's first `load`: an earlier request waits, and a second `load` drops it. If the frame navigates away, the new document doesn't
-   hold the port, so nothing the shell sends reaches an outside page. A second `load` event on the iframe means the
-   frame left its URL: the shell removes it, closes the port and shows "needs updating".
+   frame's first `load`: an earlier request waits. The channel belongs to the document that made it, so a page the
+   frame navigates to never holds it. A second `load` event on the iframe means the frame left its URL: the shell
+   removes it, closes the port and shows "needs updating".
 4. The shell validates every message with a zod-shaped schema; anything unknown or malformed is dropped.
 
 | Frame → shell | Payload | Answer |
@@ -104,8 +105,8 @@ unclassified.
 
 `window.PATTY` keeps the members dashboards use today (`toast`, `current`, `escapeHtml`, `formatNumber`,
 `formatMoney`, `formatDate`, `formatDateTime`, `baseCurrency`, `i18n`, `locale`, `refusal`, `errorCode`), formatting
-from the init block. New: `PATTY.get(path, query)` → `Promise<{ ok, status, body }>` (queued until the port arrives;
-the shell answers it only after the frame's first load), `PATTY.storage.get/set/remove`, `PATTY.confirm(text)`
+from the init block. New: `PATTY.get(path, query)` → `Promise<{ ok, status, body }>` (sent at once on the frame's own
+channel; the shell answers it only after the frame's first load), `PATTY.storage.get/set/remove`, `PATTY.confirm(text)`
 (native `confirm` is blocked in the sandbox on purpose; the shell's dialog opens with a fixed line, caps the text at
 300 characters and allows one at a time),
 `PATTY.onChange(fn)`, `PATTY.navigate(dashboard, query)`, `PATTY.setQuery(query)`. `location.search` keeps working.
@@ -170,8 +171,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 
 ## Testing
 
-- Unit: the bridge's sender check (wrong `source`, wrong origin, stale load), schema rejection, the read allowlist,
-  storage namespacing, cap and wipe, `patty.js` queueing and its compatibility members.
+- Unit: the bridge's sender check (wrong `source`, wrong origin, a `ready` without exactly one port), schema rejection, the read allowlist,
+  storage namespacing, cap and wipe, `patty.js` refusing a request the shell could not read and its compatibility members.
 - Exhaustive: GET routes classified; no inline script or handler left in the bundled dashboards (step 2).
 - Integration: `/ui/frame/:name` needs a session, refuses `file` dashboards, serves the init block without records
   and exactly the headers above; the shell sends its CSP (step 3); vendor files are served with the right types.
@@ -183,9 +184,11 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 
 ## Known limits
 
-ADR-041's two: self-navigation (detected on the second `load`; one that starts before the first `load` carries no
-data, since `get` and `storage.*` wait for it) and WebRTC (not blockable by CSP today). Inline
-styles stay allowed in both the frame and the shell; under these CSPs they can't load anything from outside.
+ADR-041's two: WebRTC, not blockable by CSP today, and self-navigation: after the first `load` a dashboard can read
+through the bridge and then navigate to an outside address with the data in the URL; one request leaves before the
+second `load` closes the frame. A navigation before the first `load` is not detected (no banner), but the outside page
+holds no channel. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't load anything
+from outside.
 
 ## Implementation prompt
 

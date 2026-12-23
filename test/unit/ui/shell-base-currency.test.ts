@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { currencyMetadata, makeStubElement } from './fragment-sandbox.js';
 
 // ui/app.js is a browser-global IIFE; its boot sequence is run in node:vm with a stubbed fetch to
@@ -295,6 +295,65 @@ describe('shell boot (ui/app.js)', () => {
 
       expect(loaded.length).toBe(loadsBefore);
       expect(forwarded).toEqual([['userSettings']]);
+    });
+
+    it('hands a frame the new base currency before telling it what changed', async () => {
+      const state = { locale: 'en', base: 'USD' };
+      const { sandbox, stream, windowHandlers } = await bootShell({
+        '/api/dashboards': () => [{ name: 'mine', source: 'inline' }],
+        '/api/currencies': () => currencies,
+        '/api/status': () => ({ locale: state.locale }),
+        '/api/preferences': () => ({ baseCurrency: state.base }),
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const told: string[] = [];
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = () => ({
+        close: () => {},
+        changed: () => told.push('changed'),
+        settings: (currency: string) => told.push(`settings ${currency}`),
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      state.base = 'MXN';
+      stream.onmessage?.(settingsEvent);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(told).toEqual(['settings MXN', 'changed']);
+    });
+
+    it('still mounts a frame where reading sessionStorage throws', async () => {
+      const { sandbox, windowHandlers } = await bootShell({
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const mounted = vi.fn(() => ({ close: () => {}, changed: () => {}, settings: () => {} }));
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = mounted;
+      Object.defineProperty(sandbox.window as object, 'sessionStorage', {
+        configurable: true,
+        get: () => {
+          throw new Error('SecurityError');
+        },
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(mounted).toHaveBeenCalledTimes(1);
     });
   });
 

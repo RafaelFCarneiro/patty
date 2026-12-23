@@ -36,6 +36,7 @@ const B = bridge.PattyBridge as unknown as {
   createReadMatcher: (reads: unknown) => (p: string) => boolean;
   queryString: (q: unknown) => string;
   findUnsupportedApis: (html: string, rules: unknown) => { api: string; replacement: string }[];
+  sessionStorageOf: (source: object) => unknown;
   createFrameStorage: (o: unknown) => {
     get: (k: string) => string | null;
     set: (k: string, v: string) => null;
@@ -135,6 +136,31 @@ describe('findUnsupportedApis', () => {
   });
 });
 
+describe('sessionStorageOf', () => {
+  it('answers the storage of the window that has one', () => {
+    const sessionStorage = memoryStorage();
+    expect(B.sessionStorageOf({ sessionStorage })).toBe(sessionStorage);
+  });
+
+  it('fails each storage call, and nothing else, where reading the storage throws', () => {
+    const blocked = B.sessionStorageOf({
+      get sessionStorage(): never {
+        throw new Error('SecurityError');
+      },
+    });
+    const storage = B.createFrameStorage({
+      storage: blocked,
+      prefix: 'patty.',
+      dashboard: 'budget',
+      capBytes: 64,
+      encoder: new TextEncoder(),
+    });
+    expect(() => storage.get('k')).toThrow('unavailable');
+    expect(() => storage.set('k', 'v')).toThrow('unavailable');
+    expect(() => storage.remove('k')).toThrow('unavailable');
+  });
+});
+
 describe('createFrameStorage', () => {
   const make = (storage = memoryStorage(), dashboard = 'overview', capBytes = FRAME_STORAGE_CAP_BYTES) =>
     B.createFrameStorage({ storage, prefix: 'patty.', dashboard, capBytes, encoder: new TextEncoder() });
@@ -186,29 +212,29 @@ describe('createFrameHost', () => {
       ...overrides,
     };
     const host = B.createFrameHost(options);
-    const ready = (event: Record<string, unknown> = {}) =>
+    const channels: MessageChannel[] = [];
+    const ready = (event: Record<string, unknown> = {}) => {
+      const channel = new MessageChannel();
+      channels.push(channel);
       listen.fire('message', {
         source: frame.contentWindow,
         origin,
         data: { patty: core.PROTOCOL_VERSION, type: 'ready' },
+        ports: [channel.port2],
         ...event,
       });
-    return { listen, frame, options, host, ready };
-  };
-  const portOf = (frame: { contentWindow: { postMessage: unknown } }) => {
-    const calls = (frame.contentWindow.postMessage as { mock: { calls: unknown[][] } }).mock.calls;
-    return calls.map((call) => (call[2] as MessagePort[] | undefined)?.[0]).filter(Boolean) as MessagePort[];
+    };
+    const takenFramePorts = () => channels.filter((channel) => channel.port2.onmessage).map((channel) => channel.port1);
+    return { listen, frame, options, host, ready, takenFramePorts };
   };
 
-  it('hands the port to the frame it created, once, naming the protocol', () => {
-    const { frame, ready } = setup();
+  it('takes the port the frame it created sends, once, and posts nothing to its window', () => {
+    const { frame, ready, takenFramePorts } = setup();
     ready();
-    expect(frame.contentWindow.postMessage).toHaveBeenCalledWith({ patty: core.PROTOCOL_VERSION, type: 'port' }, '*', [
-      expect.anything(),
-    ]);
     ready();
-    expect(portOf(frame)).toHaveLength(1);
-    portOf(frame)[0]?.close();
+    expect(takenFramePorts()).toHaveLength(1);
+    expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
+    takenFramePorts()[0]?.close();
   });
 
   it.each([
@@ -219,28 +245,32 @@ describe('createFrameHost', () => {
       { data: { patty: core.PROTOCOL_VERSION, type: 'get', id: 1, path: '/api/accounts' } },
     ],
     ['a wrong protocol version', { data: { patty: 99, type: 'ready' } }],
-  ])('gives no port to %s', (_name, event) => {
-    const { frame, ready } = setup();
+    ['a ready without a port', { ports: [] }],
+    ['a ready with two ports', { ports: [new MessageChannel().port1, new MessageChannel().port1] }],
+  ])('takes no port from %s', (_name, event) => {
+    const { ready, takenFramePorts } = setup();
     ready(event);
-    expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
+    expect(takenFramePorts()).toEqual([]);
+    const sent = 'ports' in event ? (event.ports as MessagePort[]) : [];
+    expect(sent.filter((port) => port.onmessage)).toEqual([]);
   });
 
-  it('gives the port when ready lands after the first load, once', () => {
-    const { frame, ready } = setup();
+  it('takes the port when ready lands after the first load, once', () => {
+    const { frame, ready, takenFramePorts } = setup();
     frame.fire('load');
     ready();
-    expect(portOf(frame)).toHaveLength(1);
+    expect(takenFramePorts()).toHaveLength(1);
     ready();
-    expect(portOf(frame)).toHaveLength(1);
-    portOf(frame)[0]?.close();
+    expect(takenFramePorts()).toHaveLength(1);
+    takenFramePorts()[0]?.close();
   });
 
   it('gives no port when ready lands after a second load', () => {
-    const { frame, ready } = setup();
+    const { frame, ready, takenFramePorts } = setup();
     frame.fire('load');
     frame.fire('load');
     ready();
-    expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
+    expect(takenFramePorts()).toEqual([]);
   });
 
   it('closes and reports when the frame loads a second time', () => {
@@ -254,17 +284,17 @@ describe('createFrameHost', () => {
   });
 
   it('stops listening once closed', () => {
-    const { frame, host, ready } = setup();
+    const { host, ready, takenFramePorts } = setup();
     host.close();
     ready();
-    expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
+    expect(takenFramePorts()).toEqual([]);
   });
 
   const converse = async (message: Record<string, unknown>, overrides: Record<string, unknown> = {}) => {
     const ctx = setup(overrides);
     ctx.ready();
     ctx.frame.fire('load');
-    const port = portOf(ctx.frame)[0] as MessagePort;
+    const port = ctx.takenFramePorts()[0] as MessagePort;
     const incoming = new Promise<{ data: Record<string, unknown> }>((resolve) => {
       port.onmessage = resolve as never;
     });
@@ -346,7 +376,7 @@ describe('createFrameHost', () => {
     const ctx = setup({ confirm });
     ctx.ready();
     ctx.frame.fire('load');
-    const port = portOf(ctx.frame)[0] as MessagePort;
+    const port = ctx.takenFramePorts()[0] as MessagePort;
     const received: Record<string, unknown>[] = [];
     port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
     const ask = (id: number) => port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'confirm', id, text: 'Sure?' });
@@ -382,7 +412,7 @@ describe('createFrameHost', () => {
     const early = () => {
       const ctx = setup();
       ctx.ready();
-      const port = portOf(ctx.frame)[0] as MessagePort;
+      const port = ctx.takenFramePorts()[0] as MessagePort;
       const received: Record<string, unknown>[] = [];
       port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
       return { ...ctx, port, received };
@@ -433,7 +463,7 @@ describe('createFrameHost', () => {
       const ctx = setup({ read });
       ctx.ready();
       ctx.frame.fire('load');
-      const port = portOf(ctx.frame)[0] as MessagePort;
+      const port = ctx.takenFramePorts()[0] as MessagePort;
       const received: Record<string, unknown>[] = [];
       port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'get', id: 1, path: '/api/accounts' });
@@ -464,7 +494,7 @@ describe('createFrameHost', () => {
   const listenAfterReady = () => {
     const ctx = setup();
     ctx.ready();
-    const port = portOf(ctx.frame)[0] as MessagePort;
+    const port = ctx.takenFramePorts()[0] as MessagePort;
     const received: Record<string, unknown>[] = [];
     port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
     return { ...ctx, port, received };
@@ -489,7 +519,7 @@ describe('createFrameHost', () => {
       const ctx = setup({ read });
       ctx.ready();
       ctx.frame.fire('load');
-      const frameSide = portOf(ctx.frame)[0] as MessagePort;
+      const frameSide = ctx.takenFramePorts()[0] as MessagePort;
       const seen: Record<string, unknown>[] = [];
       frameSide.onmessage = (event) => seen.push(event.data as Record<string, unknown>);
       return { ...ctx, port: frameSide, received: seen };
@@ -588,13 +618,14 @@ describe('mountFrame', () => {
   };
 
   const reportFromFrame = async (ctx: ReturnType<typeof mount>, message: Record<string, unknown>) => {
+    const channel = new MessageChannel();
     ctx.listen.fire('message', {
       source: ctx.frame.contentWindow,
       origin: 'null',
       data: { patty: core.PROTOCOL_VERSION, type: 'ready' },
+      ports: [channel.port2],
     });
-    const calls = (ctx.frame.contentWindow?.postMessage as { mock: { calls: unknown[][] } }).mock.calls;
-    const port = (calls[0]?.[2] as MessagePort[])[0] as MessagePort;
+    const port = channel.port1;
     port.postMessage({ patty: core.PROTOCOL_VERSION, ...message });
     await new Promise((resolve) => setTimeout(resolve, 20));
     port.close();

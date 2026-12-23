@@ -298,24 +298,27 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   tags, `app.css`, `money.js`, `patty-core.js`, a `patty-init` JSON block of settings only — locale, base currency,
   currency codes, symbols and decimals, never a record — then `patty.js`) plus the fragment as saved. Its CSP is
   `sandbox allow-scripts` with `connect-src 'none'`, `form-action 'none'`, scripts, styles and fonts from
-  `/ui/assets/` only, images `data:`/`blob:`, and `frame-ancestors 'self'`; `no-store`, `nosniff` and
+  `/ui/assets/` only (under the request's own origin, and `PUBLIC_URL` when it is set), images `data:`/`blob:`, and `frame-ancestors 'self'`; `no-store`, `nosniff` and
   `no-referrer` too. The shell's query string is passed through to the frame URL.
-- **The handshake.** The frame posts `ready` to its parent; the shell accepts it only from the iframe it created
-  (`event.source`), with origin `'null'`, up to and including the iframe's first `load` event (`ready` is posted from
-  the head, so it may land on either side of it), and once, then answers with a transferred `MessageChannel` port.
-  Everything else goes over that port, with request ids, and each message is checked against a table in
-  `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts` pins the protocol version). A second
-  `load` means the frame navigated away: the shell closes the host, removes the frame and the banner says so. The
-  bridge answers `get` and `storage.*` only after the first `load`: a request that lands earlier waits and is
-  answered after it, so data flows only to the page the shell asked for, and a navigation that starts before that
-  load carries none. A second load drops what still waits and the reply of what is in flight. `confirm`, `toast`,
-  `navigate` and `setQuery` move no data and are not held.
+- **The handshake.** The frame's `patty.js` makes a `MessageChannel` and posts `ready` to its parent with one end of
+  it; the shell accepts it only from the iframe it created (`event.source`), with origin `'null'`, carrying exactly one
+  port, and once. It posts nothing to the iframe's window, so the channel dies with the document that made it, and a
+  page the frame navigated to never holds it. Everything goes over that port, with request ids, and each message is
+  checked against a table in `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts` pins the
+  protocol version). The bridge answers `get` and `storage.*` only after the iframe's first `load`: a request that
+  lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the frame and
+  the banner says so. A navigation that happens before the first `load` is not detected (the outside page stays in the
+  frame with no banner), but it has no channel. After the first `load`, a dashboard can read and then navigate with the
+  data in the URL: that one request leaves before the frame is closed. `confirm`, `toast`, `navigate` and `setQuery`
+  move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while
   one is open answers `false`; the browser's `confirm()` is blocked in the sandbox),
   `onChange`, `navigate`, `setQuery`, `toast`, plus the formatters, `i18n`, `refusal` and `escapeHtml` that fragments
-  already use. A dashboard reads only: there is no send.
+  already use. A dashboard reads only: there is no send. A `get`, `storage` or `confirm` request the shell could not read (a key
+  over 200 characters, say) is rejected in the frame with `invalid_request`, and a `navigate`, `setQuery` or `toast`
+  one is dropped; unset query values are left out, and `confirm` and `toast` text is cut to 1000 characters.
 - **The read allowlist** is `READ_ALLOWLIST` in `models/dashboard-bridge.ts` (GET routes in OpenAPI `{param}` form),
   rendered as `bridge-allowlist.json`, which also carries the sandbox tokens (`FRAME_SANDBOX_TOKENS`) the shell sets on
   the iframe. `test/integration/http/bridge-allowlist.test.ts` classifies every GET route of

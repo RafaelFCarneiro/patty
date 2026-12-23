@@ -29,7 +29,7 @@ describe('renderFramePage', () => {
 });
 
 describe('frameHeaders', () => {
-  const headers = frameHeaders('http://127.0.0.1:3000');
+  const headers = frameHeaders(['http://127.0.0.1:3000']);
   const csp = headers['content-security-policy']!;
 
   it('sandboxes the page itself and allows no network', () => {
@@ -43,6 +43,13 @@ describe('frameHeaders', () => {
   it('names PATTY’s asset folder, written out, for scripts, styles and fonts', () => {
     expect(csp).toContain("script-src 'unsafe-inline' http://127.0.0.1:3000/ui/assets/");
     expect(csp).toContain('font-src http://127.0.0.1:3000/ui/assets/');
+  });
+
+  it('lists a second origin once, and the same one only once', () => {
+    const twice = frameHeaders(['http://127.0.0.1:3000', 'https://patty.example.com', 'http://127.0.0.1:3000']);
+    expect(twice['content-security-policy']).toContain(
+      'font-src http://127.0.0.1:3000/ui/assets/ https://patty.example.com/ui/assets/;',
+    );
   });
 
   it('is never cached and sends no referrer', () => {

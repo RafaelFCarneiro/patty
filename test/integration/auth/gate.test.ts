@@ -125,6 +125,25 @@ describe('auth hook — required mode', () => {
     expect(res.headers.location).toBeUndefined();
   });
 
+  it('lets a frame behind a proxy that rewrites Host load its files from the configured public origin', async () => {
+    const publicUrl = 'https://patty.example.com';
+    const ctx = await createApp({ auth: { PUBLIC_URL: publicUrl } });
+    const cookie = await claimOwner(ctx);
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/api/dashboards',
+      headers: { cookie, origin: publicUrl, host: LOOPBACK_HOST },
+      payload: { name: 'framed', html: '<p>ok</p>' },
+    });
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/ui/frame/framed',
+      headers: { cookie, host: LOOPBACK_HOST },
+    });
+    expect(res.headers['content-security-policy']).toContain(`${publicUrl}/ui/assets/`);
+    expect(res.headers['content-security-policy']).toContain(`http://${LOOPBACK_HOST}/ui/assets/`);
+  });
+
   it('resolves the owner as the principal for an authenticated request', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);

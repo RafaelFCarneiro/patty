@@ -149,6 +149,18 @@
     };
   }
 
+  function throwUnavailable() {
+    throw new Error(REPLY_ERROR.unavailable);
+  }
+
+  function sessionStorageOf(source) {
+    try {
+      return source.sessionStorage;
+    } catch {
+      return { getItem: throwUnavailable, setItem: throwUnavailable, removeItem: throwUnavailable };
+    }
+  }
+
   function createFrameHost(options) {
     var port = null;
     var loads = 0;
@@ -166,7 +178,7 @@
     }
 
     function post(message) {
-      if (port) port.postMessage(Object.assign({ patty: Core.PROTOCOL_VERSION }, message));
+      if (port) port.postMessage(Core.toEnvelope(message));
     }
 
     function reply(id, answer) {
@@ -249,20 +261,14 @@
       if (type !== null && Core.hasOwn(HANDLERS, type)) HANDLERS[type](event.data);
     }
 
-    // The frame's first message. It counts only from the window this shell created, in the opaque origin its sandbox
-    // gives it, up to and including the frame's first load (`ready` is posted from the head, so it may land on either
-    // side of that load), and only once: a page the frame navigated itself to is sandboxed too, so it has the same
-    // origin, but it is never handed the port.
+    // Nothing is posted back to the frame's window: by now it may hold a page the frame navigated to.
     function onWindowMessage(event) {
       if (isClosed || port !== null) return;
       if (event.source !== options.frame.contentWindow || event.origin !== OPAQUE_ORIGIN) return;
       if (Core.typeOfMessage(Core.FRAME_TO_SHELL, event.data) !== MESSAGE_TYPE.ready) return;
-      var channel = new MessageChannel();
-      port = channel.port1;
+      if (event.ports.length !== 1) return;
+      port = event.ports[0];
       port.onmessage = onPortMessage;
-      event.source.postMessage({ patty: Core.PROTOCOL_VERSION, type: MESSAGE_TYPE.port }, Core.ANY_TARGET_ORIGIN, [
-        channel.port2,
-      ]);
     }
 
     function onLoad() {
@@ -384,5 +390,6 @@
     findUnsupportedApis: findUnsupportedApis,
     createFrameStorage: createFrameStorage,
     createFrameHost: createFrameHost,
+    sessionStorageOf: sessionStorageOf,
   };
 })();

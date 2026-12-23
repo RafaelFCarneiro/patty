@@ -13,6 +13,7 @@ type Api = {
   confirm: (text: string) => Promise<boolean>;
   onChange: (handler: (entities: string[]) => void) => () => void;
   navigate: (name: string, query: unknown) => void;
+  setQuery: (query: unknown) => void;
   toast: (message: string, kind?: string) => void;
   current: () => () => boolean;
   refusal: (result: unknown, options: unknown) => Promise<unknown>;
@@ -42,7 +43,14 @@ const boot = () => {
     getElementById: () => ({ textContent: JSON.stringify(INIT) }),
     addEventListener: (type: string, fn: Listener) => (documentListeners[type] ??= []).push(fn),
   };
+  const port: Port = { postMessage: vi.fn(), onmessage: null };
+  const otherEnd = {};
+  class FakeChannel {
+    port1 = port;
+    port2 = otherEnd;
+  }
   const context = vm.createContext({
+    MessageChannel: FakeChannel,
     window,
     document,
     URLSearchParams,
@@ -58,15 +66,12 @@ const boot = () => {
   });
   ['money.js', 'patty-core.js', 'patty.js'].forEach((file) => vm.runInContext(read(file), context));
   const fire = (type: string, event: unknown) => (listeners[type] ?? []).forEach((l) => l(event));
-  const port: Port = { postMessage: vi.fn(), onmessage: null };
-  const givePort = (extra: Record<string, unknown> = {}) =>
-    fire('message', { source: parent, ports: [port], data: { patty: 1, type: 'port' }, ...extra });
   return {
     window,
     document,
     parent,
     port,
-    givePort,
+    otherEnd,
     fire,
     api: window['PATTY'] as Api,
     fireDocument: (type: string, event: unknown) => (documentListeners[type] ?? []).forEach((l) => l(event)),
@@ -74,9 +79,9 @@ const boot = () => {
 };
 
 describe('PATTY in the frame', () => {
-  it('announces itself to its parent with nothing but the protocol and its name', () => {
-    const { parent } = boot();
-    expect(parent.postMessage).toHaveBeenCalledWith({ patty: 1, type: 'ready' }, '*');
+  it('announces itself to its parent with the other end of the channel it made', () => {
+    const { parent, otherEnd } = boot();
+    expect(parent.postMessage).toHaveBeenCalledWith({ patty: 1, type: 'ready' }, '*', [otherEnd]);
   });
 
   it('formats from the init block without a request', () => {
@@ -86,21 +91,49 @@ describe('PATTY in the frame', () => {
     expect(parent.postMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('queues requests until the port arrives, then sends them in order with ids', () => {
-    const { api, port, givePort } = boot();
+  it('sends requests on its channel, in order with ids', () => {
+    const { api, port } = boot();
     void api.get('/api/accounts', { a: 1 });
     void api.storage.set('k', 5);
-    expect(port.postMessage).not.toHaveBeenCalled();
-    givePort();
     expect(port.postMessage.mock.calls.map((call) => call[0])).toEqual([
       { patty: 1, type: 'get', id: 0, path: '/api/accounts', query: { a: 1 } },
       { patty: 1, type: 'storage.set', id: 1, key: 'k', value: '5' },
     ]);
   });
 
+  it('leaves unset query values out, in a read and in a navigation', () => {
+    const { api, port } = boot();
+    void api.get('/api/accounts', { a: undefined, b: null, c: [1, undefined], d: 0 });
+    void api.get('/api/accounts', null);
+    api.navigate('other', { month: undefined });
+    api.setQuery({ month: undefined, year: 2026 });
+    const queries = port.postMessage.mock.calls.map((call) => call[0].query);
+    expect(queries).toEqual([{ c: [1], d: 0 }, undefined, {}, { year: 2026 }]);
+  });
+
+  it.each([
+    ['a storage key over 200 characters', (api: Api) => api.storage.set('k'.repeat(201), 'v')],
+    ['a query value that is not a scalar', (api: Api) => api.get('/api/accounts', { a: {} })],
+    ['a query given as a string', (api: Api) => api.get('/api/accounts', 'month=3')],
+    ['a query given as URLSearchParams', (api: Api) => api.get('/api/accounts', new URLSearchParams('month=3'))],
+    ['a query given as an array', (api: Api) => api.get('/api/accounts', ['month'])],
+  ])('refuses %s instead of leaving its promise pending', async (_name, ask) => {
+    const { api, port } = boot();
+    await expect(ask(api)).rejects.toThrow('invalid_request');
+    expect(port.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('cuts a confirm and a toast to the longest text the shell reads', () => {
+    const { api, port } = boot();
+    void api.confirm('c'.repeat(1001));
+    api.toast('t'.repeat(1001));
+    const sent = port.postMessage.mock.calls.map((call) => call[0]);
+    expect(sent[0].text).toBe('c'.repeat(1000));
+    expect(sent[1].message).toBe('t'.repeat(1000));
+  });
+
   it('settles a request by the id of its reply, with the result or the error', async () => {
-    const { api, port, givePort } = boot();
-    givePort();
+    const { api, port } = boot();
     const ok = api.get('/api/accounts');
     const refused = api.get('/api/hosting');
     port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: { ok: true, status: 200, body: [1] } } });
@@ -110,8 +143,7 @@ describe('PATTY in the frame', () => {
   });
 
   it('ignores a reply with an id it never sent and a second reply to a request already settled', async () => {
-    const { api, port, givePort } = boot();
-    givePort();
+    const { api, port } = boot();
     const read = api.get('/api/accounts');
     port.onmessage?.({ data: { patty: 1, type: 'reply', id: 99, result: { ok: true, status: 200, body: 'stray' } } });
     port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: { ok: true, status: 200, body: 'first' } } });
@@ -120,38 +152,15 @@ describe('PATTY in the frame', () => {
   });
 
   it('drops a message of another protocol version', () => {
-    const { api, port, givePort } = boot();
-    givePort();
+    const { api, port } = boot();
     const handler = vi.fn();
     api.onChange(handler);
     port.onmessage?.({ data: { patty: 2, type: 'changed', entities: ['account'] } });
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('does not take a port that comes with another protocol version', () => {
-    const { api, port, givePort } = boot();
-    givePort({ data: { patty: 2, type: 'port' } });
-    void api.get('/api/accounts');
-    expect(port.postMessage).not.toHaveBeenCalled();
-  });
-
-  it('takes the port only from its parent, once, as the one port of a port message', () => {
-    const { api, port, givePort } = boot();
-    givePort({ source: {} });
-    givePort({ ports: [] });
-    givePort({ data: { patty: 1, type: 'reply', id: 0 } });
-    void api.get('/api/accounts');
-    expect(port.postMessage).not.toHaveBeenCalled();
-    givePort();
-    const second = { postMessage: vi.fn(), onmessage: null };
-    givePort({ ports: [second] });
-    expect(port.postMessage).toHaveBeenCalledTimes(1);
-    expect(second.postMessage).not.toHaveBeenCalled();
-  });
-
   it('calls onChange handlers and the legacy slot, and stops after the unsubscribe', () => {
-    const { api, port, givePort, window } = boot();
-    givePort();
+    const { api, port, window } = boot();
     const handler = vi.fn();
     const legacy = vi.fn();
     window['onAppDataChanged'] = legacy;
@@ -165,8 +174,7 @@ describe('PATTY in the frame', () => {
   });
 
   it('ignores a malformed message from the shell', () => {
-    const { api, port, givePort } = boot();
-    givePort();
+    const { api, port } = boot();
     const handler = vi.fn();
     api.onChange(handler);
     port.onmessage?.({ data: { patty: 1, type: 'changed', entities: 'x' } });
@@ -175,8 +183,7 @@ describe('PATTY in the frame', () => {
   });
 
   it('sends toast, navigate and confirm as messages, and stays current', () => {
-    const { api, port, givePort } = boot();
-    givePort();
+    const { api, port } = boot();
     api.toast('hi');
     api.navigate('other', { month: 3 });
     void api.confirm('sure?');
@@ -189,8 +196,7 @@ describe('PATTY in the frame', () => {
   });
 
   it('reports a script error and a blocked request to the shell', () => {
-    const { port, givePort, fire, fireDocument } = boot();
-    givePort();
+    const { port, fire, fireDocument } = boot();
     fire('error', { message: 'boom' });
     fireDocument('securitypolicyviolation', { violatedDirective: 'connect-src', blockedURI: 'https://x.invalid' });
     expect(port.postMessage.mock.calls.map((call) => call[0])).toEqual([

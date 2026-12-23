@@ -245,15 +245,15 @@
   }
 
   var PROTOCOL_VERSION = 1;
+  var INVALID_REQUEST = 'invalid_request';
   var MAX_TEXT_LENGTH = 1000;
   var MAX_KEY_LENGTH = 200;
   var MAX_QUERY_ENTRIES = 50;
-  // A document with an opaque origin can only be addressed as '*'; the port it is given is what carries the data.
+  // A document with an opaque origin can only address its parent as '*'; the port is what carries the data.
   var ANY_TARGET_ORIGIN = '*';
   var TOAST_KINDS = ['success', 'error', 'info'];
   var MESSAGE_TYPE = Object.freeze({
     ready: 'ready',
-    port: 'port',
     get: 'get',
     reply: 'reply',
     changed: 'changed',
@@ -289,8 +289,11 @@
       typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
     );
   };
+  var isPlainObject = function (value) {
+    return Object.prototype.toString.call(value) === '[object Object]';
+  };
   var isQuery = function (value) {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+    if (!isPlainObject(value)) return false;
     var keys = Object.keys(value);
     return (
       keys.length <= MAX_QUERY_ENTRIES &&
@@ -322,7 +325,6 @@
     [MESSAGE_TYPE.error]: { message: isLongText, kind: isOneOf(ERROR_KINDS) },
   };
   var SHELL_TO_FRAME = {
-    [MESSAGE_TYPE.port]: {},
     [MESSAGE_TYPE.reply]: { id: isRequestId },
     [MESSAGE_TYPE.changed]: {
       entities: function (value) {
@@ -331,6 +333,10 @@
     },
     [MESSAGE_TYPE.settings]: { baseCurrency: isShortText },
   };
+
+  function toEnvelope(message) {
+    return Object.assign({ patty: PROTOCOL_VERSION }, message);
+  }
 
   function typeOfMessage(table, data) {
     if (data === null || typeof data !== 'object' || data.patty !== PROTOCOL_VERSION) return null;
@@ -344,6 +350,9 @@
 
   window.PattyCore = {
     PROTOCOL_VERSION: PROTOCOL_VERSION,
+    INVALID_REQUEST: INVALID_REQUEST,
+    toEnvelope: toEnvelope,
+    isPlainObject: isPlainObject,
     MESSAGE_TYPE: MESSAGE_TYPE,
     ERROR_KIND: ERROR_KIND,
     ANY_TARGET_ORIGIN: ANY_TARGET_ORIGIN,

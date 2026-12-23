@@ -40,8 +40,8 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
 2. **The frame's CSP blocks network access:** `connect-src 'none'`, no scripts, styles, images, fonts or frames
    from anywhere but PATTY's own assets, `form-action 'none'`. Inline code is allowed, since a dashboard is one
    fragment.
-3. **One versioned message contract between shell and frame,** over a channel the shell hands to the frame it
-   created. The shell identifies the frame by `event.source`, never by a field in the message.
+3. **One versioned message contract between shell and frame,** over a channel the frame's own document makes
+   and hands to the shell that created the frame. The shell identifies the frame by `event.source`, never by a field in the message.
    - **Reads only:** a named allowlist of GET routes (never auth, users, tokens, sessions or another dashboard's
      content). An `inline` dashboard writes nothing.
    - **Change events:** the shell forwards ADR-027's live-update events to the frame, with the same fields. This is
@@ -78,6 +78,7 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
   itself to an outside address with data in the URL. CSP no longer has a directive that blocks this. The shell
   notices when the frame leaves its own URL, removes the frame and marks the dashboard, but only after that request
   has gone out.
+  A navigation before the first `load` is not detected; that page holds no channel, so no read reaches it.
 - **WebRTC:** CSP's `connect-src` doesn't cover it, and no browser directive blocks it reliably today. A sandboxed
   frame could still try to send data through a WebRTC connection. Revisit when browsers support a `webrtc 'block'`
   directive.

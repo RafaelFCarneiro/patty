@@ -1,3 +1,4 @@
+import * as R from 'remeda';
 import { FRAME_SANDBOX_TOKENS, type DashboardFrame, type FrameInit } from '../../models/dashboard-bridge.js';
 import { escapeHtml } from './auth-pages.js';
 import {
@@ -36,9 +37,11 @@ export const renderFramePage = (frame: DashboardFrame): string =>
 </html>
 `;
 
-/** The frame page's headers. `origin` is the request's own, written out: `'self'` is unreliable in an opaque origin. */
-export const frameHeaders = (origin: string): Record<string, string> => {
-  const assets = `${origin}${ASSETS_PATH}`;
+// Origins are written out: `'self'` is unreliable in a document with an opaque origin.
+export const frameHeaders = (origins: readonly string[]): Record<string, string> => {
+  const assets = R.unique(origins)
+    .map((origin) => `${origin}${ASSETS_PATH}`)
+    .join(' ');
   return {
     'content-security-policy': [
       `sandbox ${FRAME_SANDBOX_TOKENS}`,

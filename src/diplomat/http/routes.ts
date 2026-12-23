@@ -87,7 +87,7 @@ export const registerRoutes = (
     authControls: authRequired,
     session: authRequired ? sessionRecheck(auth) : undefined,
   });
-  registerFrameRoute(app, ctx);
+  registerFrameRoute(app, ctx, authRequired ? auth.publicUrl : undefined);
   if (authRequired) {
     registerAuthRoutes(app, auth);
     registerSetupRoutes(app, auth);

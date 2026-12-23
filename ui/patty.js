@@ -9,9 +9,10 @@
 
   var init = JSON.parse(document.getElementById(INIT_ELEMENT_ID).textContent);
   var currentLocale = init.locale;
-  var port = null;
+  // This document makes the channel, so the channel dies with it: a page the frame navigates to never holds it.
+  var channel = new MessageChannel();
+  var port = channel.port1;
   var nextRequestId = 0;
-  var waitingForPort = [];
   var pendingReplies = {};
   var changeHandlers = [];
 
@@ -23,17 +24,43 @@
   window.setBaseCurrency(init.baseCurrency);
 
   function send(message) {
-    var full = Object.assign({ patty: Core.PROTOCOL_VERSION }, message);
-    if (port) port.postMessage(full);
-    else waitingForPort.push(full);
+    port.postMessage(Core.toEnvelope(message));
   }
 
   function request(type, fields) {
     return new Promise(function (resolve, reject) {
       var id = nextRequestId++;
+      var message = Core.toEnvelope(Object.assign({ type: type, id: id }, fields));
+      if (Core.typeOfMessage(Core.FRAME_TO_SHELL, message) === null) {
+        reject(new Error(Core.INVALID_REQUEST));
+        return;
+      }
       pendingReplies[id] = { resolve: resolve, reject: reject };
-      send(Object.assign({ type: type, id: id }, fields));
+      port.postMessage(message);
     });
+  }
+
+  function isSet(value) {
+    return value !== undefined && value !== null;
+  }
+
+  // Anything else passes through untouched, so that it is refused instead of read without its filters.
+  function withoutUnset(query) {
+    if (!isSet(query)) return undefined;
+    if (!Core.isPlainObject(query)) return query;
+    return Object.fromEntries(
+      Object.entries(query)
+        .filter(function (entry) {
+          return isSet(entry[1]);
+        })
+        .map(function (entry) {
+          return [entry[0], Array.isArray(entry[1]) ? entry[1].filter(isSet) : entry[1]];
+        }),
+    );
+  }
+
+  function clip(text) {
+    return String(text).slice(0, Core.MAX_TEXT_LENGTH);
   }
 
   function settle(message) {
@@ -66,16 +93,7 @@
     if (type !== null && Core.hasOwn(FROM_SHELL, type)) FROM_SHELL[type](event.data);
   }
 
-  // The port comes from the page that embeds this one and only once; anything else that posts here is ignored.
-  window.addEventListener('message', function (event) {
-    if (port !== null || event.source !== window.parent || event.ports.length !== 1) return;
-    if (Core.typeOfMessage(Core.SHELL_TO_FRAME, event.data) !== MESSAGE_TYPE.port) return;
-    port = event.ports[0];
-    port.onmessage = onPortMessage;
-    waitingForPort.splice(0).forEach(function (message) {
-      port.postMessage(message);
-    });
-  });
+  port.onmessage = onPortMessage;
 
   var api = Core.createApi({
     locale: function () {
@@ -103,10 +121,10 @@
     };
   };
   api.toast = function (message, kind) {
-    send({ type: MESSAGE_TYPE.toast, message: String(message), kind: kind || DEFAULT_TOAST_KIND });
+    send({ type: MESSAGE_TYPE.toast, message: clip(message), kind: kind || DEFAULT_TOAST_KIND });
   };
   api.get = function (path, query) {
-    return request(MESSAGE_TYPE.get, { path: path, query: query });
+    return request(MESSAGE_TYPE.get, { path: path, query: withoutUnset(query) });
   };
   api.storage = {
     get: function (key) {
@@ -120,7 +138,7 @@
     },
   };
   api.confirm = function (text) {
-    return request(MESSAGE_TYPE.confirm, { text: String(text) });
+    return request(MESSAGE_TYPE.confirm, { text: clip(text) });
   };
   api.onChange = function (handler) {
     changeHandlers.push(handler);
@@ -131,15 +149,15 @@
     };
   };
   api.navigate = function (dashboard, query) {
-    send({ type: MESSAGE_TYPE.navigate, dashboard: dashboard, query: query });
+    send({ type: MESSAGE_TYPE.navigate, dashboard: dashboard, query: withoutUnset(query) });
   };
   api.setQuery = function (query) {
-    send({ type: MESSAGE_TYPE.setQuery, query: query });
+    send({ type: MESSAGE_TYPE.setQuery, query: withoutUnset(query) });
   };
   window.PATTY = api;
 
   function reportError(kind, message) {
-    send({ type: MESSAGE_TYPE.error, kind: kind, message: String(message).slice(0, Core.MAX_TEXT_LENGTH) });
+    send({ type: MESSAGE_TYPE.error, kind: kind, message: clip(message) });
   }
 
   window.addEventListener('error', function (event) {
@@ -154,5 +172,5 @@
 
   Core.syncLanguage(Core.htmlLangOf(currentLocale));
   Core.applyChartDefaults();
-  window.parent.postMessage({ patty: Core.PROTOCOL_VERSION, type: MESSAGE_TYPE.ready }, Core.ANY_TARGET_ORIGIN);
+  window.parent.postMessage(Core.toEnvelope({ type: MESSAGE_TYPE.ready }), Core.ANY_TARGET_ORIGIN, [channel.port2]);
 })();
