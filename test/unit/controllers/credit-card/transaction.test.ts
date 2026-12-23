@@ -120,6 +120,7 @@ describe('addCardPurchase — the write is returned as data, not performed (ADR-
     const billModel = (persist[0] as { model: { id: string; creditCardId: string; status: string } }).model;
     expect(billModel.creditCardId).toBe('card-1');
     expect(billModel.status).toBe(BillStatus.enum.open);
+    expect(persist[1]).toMatchObject({ op: PersistOp.enum.insert, entity: 'merchant' });
 
     expect(persist[2]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
     const txModel = (persist[2] as { model: { refs: { billId?: string } } }).model;
@@ -177,6 +178,7 @@ describe('addCardPurchase — the write is returned as data, not performed (ADR-
       entity: 'bill',
       model: { id: existingBill.id, version: existingBill.version },
     });
+    expect(persist[1]).toMatchObject({ op: PersistOp.enum.insert, entity: 'merchant' });
     const txModel = (persist[2] as { model: { refs: { billId?: string } } }).model;
     expect(txModel.refs.billId).toBe(existingBill.id);
   });
@@ -449,10 +451,10 @@ describe('importCardStatement — pure per-line plan for the shell', () => {
 
     expect(result.isOk()).toBe(true);
     const { persist } = result._unsafeUnwrap();
-    // Same two-entry batch addCardPurchase itself emits on a fresh cycle (bill insert, then
-    // transaction insert) — the plan reuses that flow, unmodified.
+    // The batch addCardPurchase itself emits on a fresh cycle: the plan reuses that flow, unmodified.
     expect(persist).toHaveLength(3);
     expect(persist[0]).toMatchObject({ op: PersistOp.enum.insert, entity: 'bill' });
+    expect(persist[1]).toMatchObject({ op: PersistOp.enum.insert, entity: 'merchant' });
     expect(persist[2]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
   });
 

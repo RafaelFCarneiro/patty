@@ -44,9 +44,8 @@ import * as R from 'remeda';
 import { localizeCategoryName } from './category.js';
 import { pickClassification, userClassification } from './classify.js';
 import { localizeTransactionStatus, localizeTransactionType } from './localize.js';
-import { keyOf } from './idempotency.js';
+import * as idempotency from './idempotency.js';
 import * as merchant from './merchant.js';
-import { normalizeMerchant } from './merchant.js';
 
 export const defaultStatusFor = (date: IsoDate, today: IsoDate): TransactionStatus =>
   date > today ? TransactionStatus.enum.pending : TransactionStatus.enum.effective;
@@ -230,14 +229,14 @@ export const deriveIdempotencyKey = (
   decimals: number,
   discriminator?: string,
 ): string => {
-  return keyOf([
+  return idempotency.keyOf([
     identity.fundingSourceId ?? null,
     identity.counterpartyId ?? null,
     identity.billPeriodKey ?? null,
     identity.type,
     identity.currency,
     identity.date,
-    normalizeMerchant(identity.description),
+    merchant.normalizeMerchant(identity.description),
     // Rounded first: toFixed alone truncates at a float boundary such as 1.005.
     roundToDecimals(identity.amount, decimals).toFixed(decimals),
     discriminator ?? null,

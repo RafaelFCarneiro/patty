@@ -10,6 +10,9 @@ import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { toIsoDate } from '../../../src/logic/period.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../src/models/auth/principal.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
+import { updateCardTransaction } from '../../../src/controllers/credit-card/transaction.js';
+import type { Deps } from '../../../src/controllers/deps.js';
+import { ClassificationMethod, MovementType, TransactionType } from '../../../src/models/transaction.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 
@@ -17,7 +20,13 @@ const SECOND_USER_ID = 'second-user';
 const CARD = 'Merchant Card';
 const TODAY = toIsoDate(new Date());
 
-type Row = { id: string; merchant_key: string | null; version: number; category_id: string | null };
+type Row = {
+  id: string;
+  merchant_key: string | null;
+  version: number;
+  category_id: string | null;
+  idempotency_key: string;
+};
 
 let tmpDir: string;
 let app: AppContext;
@@ -43,10 +52,19 @@ const createCard = (client: Client) =>
   call(client, 'create_credit_card', { name: CARD, closingDay: 28, dueDay: 5, currency: 'BRL' });
 
 const purchase = (client: Client, description: string, extra: Record<string, unknown> = {}) =>
-  call(client, 'add_card_purchase', { description, amount: 10, type: 'expense', card: CARD, date: TODAY, ...extra });
+  call(client, 'add_card_purchase', {
+    description,
+    amount: 10,
+    type: MovementType.enum.expense,
+    card: CARD,
+    date: TODAY,
+    ...extra,
+  });
 
 const rowOf = async (id: string): Promise<Row> =>
-  (await app.db.get<Row>(sql`SELECT id, merchant_key, version, category_id FROM transactions WHERE id = ${id}`))!;
+  (await app.db.get<Row>(
+    sql`SELECT id, merchant_key, version, category_id, idempotency_key FROM transactions WHERE id = ${id}`,
+  ))!;
 
 const forgetMerchant = (id: string) => app.db.run(sql`UPDATE transactions SET merchant_key = NULL WHERE id = ${id}`);
 
@@ -88,7 +106,7 @@ describe('card purchases keep their merchant', () => {
     const next = await purchase(owner, 'Vantor Garage', { amount: 25 });
 
     expect((await rowOf(next.transaction.id)).category_id).toBe((await rowOf(first.transaction.id)).category_id);
-    expect(next.classification.method).toBe('history');
+    expect(next.classification.method).toBe(ClassificationMethod.enum.history);
   });
 
   it('gives two installments one merchant', async () => {
@@ -124,7 +142,9 @@ describe('startup repair of card purchases without a merchant', () => {
     const empty = (await purchase(owner, '*** 123')).transaction.id;
     const kept = (await purchase(owner, 'Harbor Cafe')).transaction.id;
     const transfer = (await purchase(owner, 'Ledger Move')).transaction.id;
-    await app.db.run(sql`UPDATE transactions SET merchant_key = NULL, type = 'transfer' WHERE id = ${transfer}`);
+    await app.db.run(
+      sql`UPDATE transactions SET merchant_key = NULL, type = ${TransactionType.enum.transfer} WHERE id = ${transfer}`,
+    );
     const before = await Promise.all([empty, kept, transfer].map(rowOf));
 
     await restart();
@@ -133,10 +153,52 @@ describe('startup repair of card purchases without a merchant', () => {
     expect(before.map((row) => row.merchant_key)).toEqual([null, 'harbor cafe', null]);
   });
 
+  it('leaves an account movement without a merchant as it is', async () => {
+    await call(owner, 'create_account', { name: 'Merchant Wallet', type: 'wallet', currency: 'BRL' });
+    const movement = await call(owner, 'add_account_expense', {
+      account: 'Merchant Wallet',
+      description: 'Corner Stall',
+      amount: 5,
+      date: TODAY,
+    });
+    await forgetMerchant(movement.transaction.id);
+    const before = await rowOf(movement.transaction.id);
+
+    await restart();
+
+    expect(await rowOf(movement.transaction.id)).toEqual(before);
+  });
+
+  it('makes an edit in flight conflict and retry, keeping both the edit and the repaired merchant', async () => {
+    const id = (await purchase(owner, 'Juniper Florist')).transaction.id;
+    await forgetMerchant(id);
+    const scoped = app.scopedAs(OWNER_PRINCIPAL);
+    let reads = 0;
+    const racing: Deps = {
+      ...scoped.deps,
+      transactions: {
+        ...scoped.deps.transactions,
+        getById: async (wanted) => {
+          const found = await scoped.deps.transactions.getById(wanted);
+          reads += 1;
+          if (reads === 1) await restart();
+          return found;
+        },
+      },
+    };
+
+    (await scoped.runEffects(() => updateCardTransaction(racing, { id, note: 'flowers' })))._unsafeUnwrap();
+
+    const stored = await app.db.get<{ note: string }>(sql`SELECT note FROM transactions WHERE id = ${id}`);
+    expect(reads).toBe(2);
+    expect(stored?.note).toBe('flowers');
+    expect((await rowOf(id)).merchant_key).toBe('juniper florist');
+  });
+
   it('creates no duplicate when the same statement is imported after the repair', async () => {
     const statement = {
       card: CARD,
-      items: [{ description: 'Pinewood Market', amount: 42, type: 'expense', date: TODAY }],
+      items: [{ description: 'Pinewood Market', amount: 42, type: MovementType.enum.expense, date: TODAY }],
     };
     const imported = await call(owner, 'import_card_statement', statement);
     const id = imported.items[0].transaction.id;
