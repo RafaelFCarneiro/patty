@@ -328,7 +328,8 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   the OpenAPI document as allowed or excluded by name, so a new read route fails until someone decides. The shell
   checks a path is canonical, then matches it; anything else is answered `not_allowed`.
 - **Storage** lives in the shell's `sessionStorage` under `patty.<encoded name>:<key>`, at most 64 KB per dashboard
-  (`quota_exceeded` beyond it), and the sign-out wipe of every `patty.` key clears it.
+  (`quota_exceeded` beyond it), and the sign-out wipe of every `patty.` key clears it
+  (the shell closes the frame first, so it cannot save again while the sign-out is on its way).
 - **The banner.** Above the frame, a "needs updating" banner (shell i18n, en/pt/es) lists a blocked API a script seems
   to use (`FRAME_API_RULES`, the same rules `save_dashboard` refuses; a hint, the sandbox is the guard), a CSP violation
   the frame reports, or that the frame left its page.

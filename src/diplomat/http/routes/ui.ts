@@ -15,6 +15,7 @@ import {
 } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
+import { CSP_HEADER, SAME_ORIGIN_ANCESTORS } from '../frame-page.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
@@ -38,8 +39,6 @@ const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
 
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
 const SSE_SESSION_RECHECK_MS = 30_000;
-// Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port.
-const SHELL_CSP = "frame-ancestors 'self'";
 
 // Where ui/shell.html reserves room for controls that only exist when sessions do (ADR-033).
 const AUTH_CONTROLS_MARKER = '<!--patty:auth-controls-->';
@@ -148,6 +147,7 @@ export const registerUiRoutes = (
   subscribeToChanges: ChangeBus<ChangeEvent>['subscribe'],
   options: { authControls: boolean; session?: SessionRecheck } = { authControls: false },
 ): void => {
+  // Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port.
   const serveShell = async (_req: unknown, reply: FastifyReply) => {
     const shell = await readCached(SHELL_PATH);
     const html = shell
@@ -155,7 +155,7 @@ export const registerUiRoutes = (
       .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }));
     return reply
       .header('cache-control', CACHE_CONTROL_NO_CACHE)
-      .header('content-security-policy', SHELL_CSP)
+      .header(CSP_HEADER, SAME_ORIGIN_ANCESTORS)
       .type(HTML_CONTENT_TYPE)
       .send(html);
   };

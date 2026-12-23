@@ -37,13 +37,16 @@ export const renderFramePage = (frame: DashboardFrame): string =>
 </html>
 `;
 
+export const CSP_HEADER = 'content-security-policy';
+export const SAME_ORIGIN_ANCESTORS = "frame-ancestors 'self'";
+
 // Origins are written out: `'self'` is unreliable in a document with an opaque origin.
 export const frameHeaders = (origins: readonly string[]): Record<string, string> => {
   const assets = R.unique(origins)
     .map((origin) => `${origin}${ASSETS_PATH}`)
     .join(' ');
   return {
-    'content-security-policy': [
+    [CSP_HEADER]: [
       `sandbox ${FRAME_SANDBOX_TOKENS}`,
       "default-src 'none'",
       `script-src 'unsafe-inline' ${assets}`,
@@ -54,7 +57,7 @@ export const frameHeaders = (origins: readonly string[]): Record<string, string>
       "frame-src 'none'",
       "form-action 'none'",
       "base-uri 'none'",
-      "frame-ancestors 'self'",
+      SAME_ORIGIN_ANCESTORS,
     ].join('; '),
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',

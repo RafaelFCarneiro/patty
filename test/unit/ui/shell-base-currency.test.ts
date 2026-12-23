@@ -358,6 +358,31 @@ describe('shell boot (ui/app.js)', () => {
       expect(close).toHaveBeenCalledTimes(1);
     });
 
+    it('mounts no frame for a dashboard still loading when the person signs out', async () => {
+      let release = (_dashboard: unknown): void => {};
+      const pending = new Promise((resolve) => (release = resolve));
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({
+        '/api/dashboards/mine': () => pending,
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const mountFrame = vi.fn();
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = mountFrame;
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      release({ name: 'mine', html: '<p>ok</p>', source: 'inline' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(mountFrame).not.toHaveBeenCalled();
+    });
+
     it('still mounts a frame where reading sessionStorage throws', async () => {
       const { sandbox, windowHandlers } = await bootShell({
         '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),

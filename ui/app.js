@@ -33,7 +33,8 @@
     'submit',
     function (event) {
       if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
-        // The frame goes first, or it could save a value again while the sign-out is on its way.
+        // A frame left open, or one still loading, could save a value again while the sign-out is on its way.
+        loadTicket += 1;
         closeFrame();
         clearSessionState();
       }

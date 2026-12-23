@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { authErrors } from '../../models/auth/errors.js';
+import { CSP_HEADER } from './frame-page.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
 
 /** Server-rendered, form-posting pages (the sign-in pages and the token pages): one set of headers and one
@@ -16,7 +17,6 @@ const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 // These pages are tiny, self-contained and framed by nobody: lock everything down (no scripts, no
 // third-party loads, no embedding) and never let a proxy or the back button keep a copy.
 const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
-const CSP_HEADER = 'content-security-policy';
 
 const PAGE_HEADERS = {
   'cache-control': 'no-store',
