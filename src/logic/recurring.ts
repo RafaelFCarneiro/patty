@@ -1,7 +1,7 @@
 import { purry } from 'remeda';
 import { pickClassification } from './classify.js';
 import { localizeRecurringPeriod } from './localize.js';
-import { normalizeMerchant } from './merchant.js';
+import * as merchant from './merchant.js';
 import { resolveCurrency } from './money.js';
 import type { Locale } from '../models/locale.js';
 import type { MerchantMatch } from '../models/transaction.js';
@@ -63,8 +63,8 @@ export const ruleMerchantKey = (
   input: Pick<CreateRecurring, 'description' | 'merchant'>,
   candidates: readonly MerchantMatch[],
 ): string | undefined => {
-  if (input.merchant) return normalizeMerchant(input.merchant) || undefined;
-  return pickClassification(candidates).merchantKey ?? (normalizeMerchant(input.description) || undefined);
+  if (input.merchant) return merchant.keyOf(input.merchant);
+  return pickClassification(candidates).merchantKey ?? merchant.keyOf(input.description);
 };
 
 export const newRule = (facts: RuleFacts): RecurringRule => ({

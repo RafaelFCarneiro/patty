@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  keyOf,
   normalizeMerchant,
   resolveMerchantCorrection,
   withMerchant,
@@ -12,6 +13,17 @@ import {
 } from '../../../src/models/merchant.js';
 import { PersistOp, type Persistable } from '@rfc0/effect-runner';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
+
+describe('keyOf', () => {
+  it('is the normalized text, so installments share one merchant', () => {
+    expect(keyOf('STORE 01/06')).toBe('store');
+    expect(keyOf('STORE 02/06')).toBe('store');
+  });
+
+  it('is absent when nothing is left to name', () => {
+    expect(keyOf('*** 123')).toBeUndefined();
+  });
+});
 
 describe('normalizeMerchant', () => {
   it('strips bank-statement noise', () => {

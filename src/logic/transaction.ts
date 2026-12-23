@@ -45,6 +45,7 @@ import { localizeCategoryName } from './category.js';
 import { pickClassification, userClassification } from './classify.js';
 import { localizeTransactionStatus, localizeTransactionType } from './localize.js';
 import { keyOf } from './idempotency.js';
+import * as merchant from './merchant.js';
 import { normalizeMerchant } from './merchant.js';
 
 export const defaultStatusFor = (date: IsoDate, today: IsoDate): TransactionStatus =>
@@ -184,9 +185,6 @@ const classifyNew = (selection: CategorySelection | null, candidates: readonly M
     ? userClassification({ id: selection.categoryId, name: selection.categoryName })
     : pickClassification(candidates);
 
-const merchantKeyFor = (classification: ClassifyOutcome, description: string, keepsUnmatched: boolean) =>
-  classification.merchantKey ?? (keepsUnmatched ? normalizeMerchant(description) || undefined : undefined);
-
 export const planNewTransaction = (facts: NewTransactionFacts): NewTransactionPlan => {
   const { input, type, currency, funding } = facts;
   const date = input.date ?? facts.today;
@@ -207,7 +205,7 @@ export const planNewTransaction = (facts: NewTransactionFacts): NewTransactionPl
       ...funding.refs,
       categoryId: classification.categoryId,
       subCategoryId: facts.categorySelection?.subCategoryId,
-      merchantKey: merchantKeyFor(classification, input.description, facts.keepsUnmatchedMerchant),
+      merchantKey: classification.merchantKey ?? merchant.keyOf(input.description),
     },
   };
   const idempotencyKey = deriveIdempotencyKey(

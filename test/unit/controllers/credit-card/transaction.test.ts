@@ -115,14 +115,14 @@ describe('addCardPurchase — the write is returned as data, not performed (ADR-
 
     expect(result.isOk()).toBe(true);
     const { persist } = result._unsafeUnwrap();
-    expect(persist).toHaveLength(2);
+    expect(persist).toHaveLength(3);
     expect(persist[0]).toMatchObject({ op: PersistOp.enum.insert, entity: 'bill' });
     const billModel = (persist[0] as { model: { id: string; creditCardId: string; status: string } }).model;
     expect(billModel.creditCardId).toBe('card-1');
     expect(billModel.status).toBe(BillStatus.enum.open);
 
-    expect(persist[1]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
-    const txModel = (persist[1] as { model: { refs: { billId?: string } } }).model;
+    expect(persist[2]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
+    const txModel = (persist[2] as { model: { refs: { billId?: string } } }).model;
     expect(txModel.refs.billId).toBe(billModel.id);
   });
 
@@ -171,13 +171,13 @@ describe('addCardPurchase — the write is returned as data, not performed (ADR-
 
     expect(result.isOk()).toBe(true);
     const { persist } = result._unsafeUnwrap();
-    expect(persist).toHaveLength(2);
+    expect(persist).toHaveLength(3);
     expect(persist[0]).toMatchObject({
       op: PersistOp.enum.update,
       entity: 'bill',
       model: { id: existingBill.id, version: existingBill.version },
     });
-    const txModel = (persist[1] as { model: { refs: { billId?: string } } }).model;
+    const txModel = (persist[2] as { model: { refs: { billId?: string } } }).model;
     expect(txModel.refs.billId).toBe(existingBill.id);
   });
 
@@ -451,9 +451,9 @@ describe('importCardStatement — pure per-line plan for the shell', () => {
     const { persist } = result._unsafeUnwrap();
     // Same two-entry batch addCardPurchase itself emits on a fresh cycle (bill insert, then
     // transaction insert) — the plan reuses that flow, unmodified.
-    expect(persist).toHaveLength(2);
+    expect(persist).toHaveLength(3);
     expect(persist[0]).toMatchObject({ op: PersistOp.enum.insert, entity: 'bill' });
-    expect(persist[1]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
+    expect(persist[2]).toMatchObject({ op: PersistOp.enum.insert, entity: 'transaction' });
   });
 
   it("resolves the card's currency decimals for the idempotency key, keeping BTC lines distinct", async () => {

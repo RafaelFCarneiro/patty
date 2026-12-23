@@ -151,7 +151,6 @@ const planCardPurchase = (
       },
       categorySelection,
       candidates: await matchCandidatesFor(deps, input.description, categorySelection),
-      keepsUnmatchedMerchant: false,
     });
 
     yield* guardRefundCoversPaid(deps, existingBill, input.type, { amount: input.amount, key: plan.idempotencyKey });

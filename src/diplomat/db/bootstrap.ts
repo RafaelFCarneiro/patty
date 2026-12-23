@@ -8,6 +8,7 @@ import { DashboardSource } from '../../models/dashboard.js';
 import { ClassificationMethod } from '../../models/transaction.js';
 import { normalizeMerchant } from '../../logic/merchant.js';
 import { BUSY_TIMEOUT_MS, closeDatabase, openSibling, type Db } from './driver.js';
+import { repairCardMerchants } from './merchant-repair.js';
 import { HTML_FILE_EXTENSION, listDefaultDashboardFiles } from './repos/dashboards.js';
 import { categories, currencies, dashboards, merchantCategory, merchants } from './schema.js';
 import { migrateWithSafetyCopy } from './safety-copy.js';
@@ -105,10 +106,10 @@ const seedMerchantRules = async (db: Db): Promise<void> => {
 // ---------------------------------------------------------------------------
 
 /** Idempotent: refuses a database a newer build has migrated, then applies pending migrations (after a safety copy,
- *  if one rewrites existing data) and upserts seed data. Safe on every boot. The guard comes first — before the
- *  copy, the migrations and the seeding — so an older build writes nothing to a database it does not understand.
- *  The migrations and the seed run on one connection that waits for the lock (`BUSY_TIMEOUT_MS`): at startup nothing
- *  else is served, so waiting for another process's write beats failing the start. */
+ *  if one rewrites existing data), upserts seed data and repairs card rows without a merchant. Safe on every boot.
+ *  The guard comes first — before the copy, the migrations and the seeding — so an older build writes nothing to a
+ *  database it does not understand. All of it runs on one connection that waits for the lock (`BUSY_TIMEOUT_MS`): at
+ *  startup nothing else is served, so waiting for another process's write beats failing the start. */
 export const bootstrap = (db: Db, migrationsFolder = DEFAULT_MIGRATIONS_FOLDER): ResultAsync<void, DatabaseAhead> =>
   ResultAsync.fromSafePromise(openSibling(db, BUSY_TIMEOUT_MS)).andThen((startup) =>
     closeAfter(startup, bootstrapOn(db, startup, migrationsFolder)),
@@ -140,7 +141,8 @@ const bootstrapOn = (db: Db, startup: Db, migrationsFolder: string): ResultAsync
     // A newer build may have migrated between the first check and now (both starting at once): look again right before
     // the first seed write, so an older build never seeds into a schema it does not know.
     .andThen(() => checkDatabaseNotAhead(db, migrationsFolder))
-    .andThen(() => ResultAsync.fromSafePromise(seed(startup)));
+    .andThen(() => ResultAsync.fromSafePromise(seed(startup)))
+    .andThen(() => ResultAsync.fromSafePromise(repairCardMerchants(startup)));
 
 const seed = async (db: Db): Promise<void> => {
   await seedCurrencies(db);
