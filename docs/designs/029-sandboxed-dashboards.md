@@ -191,7 +191,8 @@ ADR-041's two: WebRTC, not blockable by CSP today, and self-navigation: after th
 through the bridge and then navigate to an outside address with the data in the URL; one request leaves before the
 second `load` closes the frame. A navigation before the first `load` is not detected (no banner), but the outside page
 holds no channel. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't load anything
-from outside.
+from outside. Browsers honour `Cross-Origin-Opener-Policy` only on https or a loopback address: over plain http on
+another host name, a page that opened the shell keeps its handle and can be sent what a dashboard reads.
 
 ## Implementation prompt
 

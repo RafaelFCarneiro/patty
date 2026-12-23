@@ -42,8 +42,8 @@ const rows = res.body.items;
   (64 KB in all, gone when the person signs out); each returns a promise. `localStorage`, `sessionStorage` and cookies
   do not exist in the frame.
 - `PATTY.confirm(text)` → `Promise<boolean>`, from the shell's confirm dialog (the browser's; `confirm`, `alert` and
-  `prompt` are blocked in the frame). The dialog first says, in the person's language, "A dashboard asks:", shows at most 300 characters of your
-  text. A second `confirm` answers `false` while one is open, so wait for the answer before you ask again.
+  `prompt` are blocked in the frame). The dialog first says, in the person's language, "A dashboard asks:", and
+  shows at most 300 characters of your text. A second `confirm` answers `false` while one is open, so wait for the answer before you ask again.
 - A `get`, `storage` or `confirm` call the shell cannot read (a path or storage key over 200 characters, more than 50
   query keys, a query that is not a plain object of text, finite numbers, booleans or arrays of them) rejects with
   `invalid_request`; an unset query value is left out. `navigate`, `setQuery` and `toast` calls it cannot read are

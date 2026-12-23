@@ -602,6 +602,11 @@
     return loadDashboard(name);
   }
 
+  // A shell restored by Back after sign-out would load nothing again.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && isSigningOut) location.reload();
+  });
+
   window.addEventListener('popstate', function () {
     if (shellIsReady) navigate(currentDashboardName(), false);
   });

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { authErrors } from '../../models/auth/errors.js';
-import { CSP_HEADER, NO_SNIFF, SEVERED_OPENER } from './security-headers.js';
+import { CSP_HEADER, NO_SNIFF, NO_STORE, REFERRER_POLICY_HEADER, SEVERED_OPENER } from './security-headers.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
 
 /** Server-rendered, form-posting pages (the sign-in pages and the token pages): one set of headers and one
@@ -19,14 +19,14 @@ const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 const PAGE_HEADERS = {
-  'cache-control': 'no-store',
+  ...NO_STORE,
   [CSP_HEADER]: PAGE_CSP,
   'x-frame-options': 'DENY',
   // A dashboard script runs in this same origin; without this it could `window.open` one of these pages, keep the
   // handle, and read the form or the one-time token. Same-origin COOP puts the page in its own browsing context group.
   ...SEVERED_OPENER,
   ...NO_SNIFF,
-  'referrer-policy': 'same-origin',
+  [REFERRER_POLICY_HEADER]: 'same-origin',
 } as const;
 
 /**
@@ -34,7 +34,7 @@ const PAGE_HEADERS = {
  * the origin and never the path or query. Deliberately not `no-referrer` — with that policy a browser sends
  * `Origin: null` on the page's own form POST, which the CSRF origin check (rightly) cannot accept.
  */
-export const SECRET_URL_HEADERS = { 'referrer-policy': 'strict-origin' } as const;
+export const SECRET_URL_HEADERS = { [REFERRER_POLICY_HEADER]: 'strict-origin' } as const;
 
 /** The setup page runs one script of this origin (it reads the fragment); nothing else changes. */
 export const SCRIPTED_PAGE_HEADERS = { [CSP_HEADER]: `${PAGE_CSP}; script-src 'self'` } as const;

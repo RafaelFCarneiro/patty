@@ -383,6 +383,19 @@ describe('shell boot (ui/app.js)', () => {
       expect(mountFrame).not.toHaveBeenCalled();
     });
 
+    it('reloads a signed-out shell that the browser restores', async () => {
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({});
+      const reload = vi.fn();
+      (sandbox.location as { reload?: () => void }).reload = reload;
+      const restore = () => (windowHandlers.pageshow as (event: unknown) => void)({ persisted: true });
+
+      restore();
+      expect(reload).not.toHaveBeenCalled();
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      restore();
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
     it('starts no new dashboard load once the person signs out', async () => {
       const load = vi.fn(() => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }));
       const { sandbox, windowHandlers, documentHandlers } = await bootShell({ '/api/dashboards/mine': load });

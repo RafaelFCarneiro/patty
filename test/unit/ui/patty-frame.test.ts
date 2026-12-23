@@ -139,8 +139,12 @@ describe('PATTY in the frame', () => {
     expect(port.postMessage).toHaveBeenCalledTimes(1);
     port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: true } });
     await expect(first).resolves.toBe(true);
-    void api.confirm('three?');
+    const third = api.confirm('three?');
     expect(port.postMessage).toHaveBeenCalledTimes(2);
+    port.onmessage?.({ data: { patty: 1, type: 'reply', id: 1, error: 'unavailable' } });
+    await expect(third).rejects.toThrow('unavailable');
+    void api.confirm('four?');
+    expect(port.postMessage).toHaveBeenCalledTimes(3);
   });
 
   it('settles a request by the id of its reply, with the result or the error', async () => {
