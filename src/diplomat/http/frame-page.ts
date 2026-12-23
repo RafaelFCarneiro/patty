@@ -8,6 +8,7 @@ import {
   UI_MONEY_SCRIPT_PATH,
   UI_ROOT_PATH,
 } from './auth-paths.js';
+import { CSP_HEADER, NO_SNIFF, SAME_ORIGIN_ANCESTORS } from './security-headers.js';
 import { renderVendorHead } from './vendor-head.js';
 
 const FRAME_INIT_ELEMENT_ID = 'patty-init';
@@ -37,10 +38,6 @@ export const renderFramePage = (frame: DashboardFrame): string =>
 </html>
 `;
 
-export const CSP_HEADER = 'content-security-policy';
-export const SEVERED_OPENER = { 'cross-origin-opener-policy': 'same-origin' } as const;
-export const SAME_ORIGIN_ANCESTORS = "frame-ancestors 'self'";
-
 // Origins are written out: `'self'` is unreliable in a document with an opaque origin.
 export const frameHeaders = (origins: readonly string[]): Record<string, string> => {
   const assets = R.unique(origins)
@@ -61,7 +58,7 @@ export const frameHeaders = (origins: readonly string[]): Record<string, string>
       SAME_ORIGIN_ANCESTORS,
     ].join('; '),
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
+    ...NO_SNIFF,
     'referrer-policy': 'no-referrer',
   };
 };

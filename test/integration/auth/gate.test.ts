@@ -137,10 +137,10 @@ describe('auth hook — required mode', () => {
     expect(res.headers['content-security-policy']).toBeUndefined();
   });
 
-  it('lets no other site embed the shell or keep a handle on it', async () => {
+  it.each(['/ui', '/ui/overview'])('lets no other site embed %s or keep a handle on it', async (url) => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);
-    const res = await ctx.app.inject({ method: 'GET', url: '/ui', headers: { cookie, host: LOOPBACK_HOST } });
+    const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
     expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'");
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
   });

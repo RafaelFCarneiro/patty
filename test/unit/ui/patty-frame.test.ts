@@ -132,6 +132,17 @@ describe('PATTY in the frame', () => {
     expect(sent[1].message).toBe('t'.repeat(1000));
   });
 
+  it('answers false to a second confirm while one is open, and asks again once it is answered', async () => {
+    const { api, port } = boot();
+    const first = api.confirm('one?');
+    await expect(api.confirm('two?')).resolves.toBe(false);
+    expect(port.postMessage).toHaveBeenCalledTimes(1);
+    port.onmessage?.({ data: { patty: 1, type: 'reply', id: 0, result: true } });
+    await expect(first).resolves.toBe(true);
+    void api.confirm('three?');
+    expect(port.postMessage).toHaveBeenCalledTimes(2);
+  });
+
   it('settles a request by the id of its reply, with the result or the error', async () => {
     const { api, port } = boot();
     const ok = api.get('/api/accounts');

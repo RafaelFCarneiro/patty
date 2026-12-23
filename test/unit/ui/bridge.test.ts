@@ -463,6 +463,7 @@ describe('createFrameHost', () => {
       options.navigate.mockImplementation(() => host.close());
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'navigate', dashboard: 'overview' });
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'storage.set', id: 1, key: 'k', value: 'v' });
+      port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'navigate', dashboard: 'accounts' });
       await settle();
       expect(options.navigate).toHaveBeenCalledTimes(1);
       expect(options.storage.set).not.toHaveBeenCalled();

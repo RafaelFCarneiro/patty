@@ -294,7 +294,8 @@ An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mou
 and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 
 - **The shell** sends `Cross-Origin-Opener-Policy: same-origin`, so a page that opened it keeps no handle a dashboard
-  could post what it reads to, and `frame-ancestors 'self'`: another site that embeds it could navigate the frame inside it before
+  could post what it reads to (browsers honour it only on https or localhost, so over plain http on another host name
+  the handle stays), and `frame-ancestors 'self'`: another site that embeds it could navigate the frame inside it before
   PATTY's script runs and offer its own port.
 - **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
   the login redirect), main port only, inline dashboards only (a `file` one is 404). It is PATTY's fixed head (vendor
@@ -317,7 +318,7 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while
-  one is open answers `false` (one already queued behind a blocking dialog opens after it); the browser's `confirm()`
+  one is open answers `false`, which `patty.js` enforces because the dialog blocks the shell; the browser's `confirm()`
   is blocked in the sandbox),
   `onChange`, `navigate`, `setQuery`, `toast`, plus the formatters, `i18n`, `refusal` and `escapeHtml` that fragments
   already use. A dashboard reads only: there is no send. A `get`, `storage` or `confirm` request the shell could not read (a key

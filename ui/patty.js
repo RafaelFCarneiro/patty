@@ -15,6 +15,7 @@
   var nextRequestId = 0;
   var pendingReplies = {};
   var changeHandlers = [];
+  var isConfirmPending = false;
 
   window.__appCurrencies = Object.fromEntries(
     init.currencies.map(function (currency) {
@@ -138,7 +139,12 @@
     },
   };
   api.confirm = function (text) {
-    return request(MESSAGE_TYPE.confirm, { text: clip(text) });
+    // The dialog blocks the shell, which would read a second question only after the first had closed.
+    if (isConfirmPending) return Promise.resolve(false);
+    isConfirmPending = true;
+    return request(MESSAGE_TYPE.confirm, { text: clip(text) }).finally(function () {
+      isConfirmPending = false;
+    });
   };
   api.onChange = function (handler) {
     changeHandlers.push(handler);

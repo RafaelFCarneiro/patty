@@ -15,7 +15,7 @@ import {
 } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
-import { CSP_HEADER, SAME_ORIGIN_ANCESTORS, SEVERED_OPENER } from '../frame-page.js';
+import { CSP_HEADER, SAME_ORIGIN_ANCESTORS, SEVERED_OPENER } from '../security-headers.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';

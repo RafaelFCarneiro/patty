@@ -11,7 +11,7 @@
   'use strict';
 
   // Everything a dashboard keeps in sessionStorage lives under this prefix. Signing out wipes it, so the next person
-  // on the tab inherits no attempt, description or amount (the sign-in pages do the same on load).
+  // on the tab inherits no attempt, description or amount.
   var SESSION_KEY_PREFIX = 'patty.';
   var LOGOUT_FORM_CLASS = 'sidebar-logout';
 
