@@ -15,7 +15,7 @@ import {
 } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
-import { CSP_HEADER, SAME_ORIGIN_ANCESTORS } from '../frame-page.js';
+import { CSP_HEADER, SAME_ORIGIN_ANCESTORS, SEVERED_OPENER } from '../frame-page.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
@@ -147,7 +147,8 @@ export const registerUiRoutes = (
   subscribeToChanges: ChangeBus<ChangeEvent>['subscribe'],
   options: { authControls: boolean; session?: SessionRecheck } = { authControls: false },
 ): void => {
-  // Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port.
+  // Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port, and
+  // one that opened it could be sent what a dashboard reads.
   const serveShell = async (_req: unknown, reply: FastifyReply) => {
     const shell = await readCached(SHELL_PATH);
     const html = shell
@@ -156,6 +157,7 @@ export const registerUiRoutes = (
     return reply
       .header('cache-control', CACHE_CONTROL_NO_CACHE)
       .header(CSP_HEADER, SAME_ORIGIN_ANCESTORS)
+      .headers(SEVERED_OPENER)
       .type(HTML_CONTENT_TYPE)
       .send(html);
   };

@@ -137,11 +137,12 @@ describe('auth hook — required mode', () => {
     expect(res.headers['content-security-policy']).toBeUndefined();
   });
 
-  it('lets no other site embed the shell', async () => {
+  it('lets no other site embed the shell or keep a handle on it', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);
     const res = await ctx.app.inject({ method: 'GET', url: '/ui', headers: { cookie, host: LOOPBACK_HOST } });
     expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'");
+    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
   });
 
   it('lets a frame behind a proxy that rewrites Host load its files from the configured public origin', async () => {

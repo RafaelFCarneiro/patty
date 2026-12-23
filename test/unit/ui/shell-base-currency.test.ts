@@ -383,6 +383,18 @@ describe('shell boot (ui/app.js)', () => {
       expect(mountFrame).not.toHaveBeenCalled();
     });
 
+    it('starts no new dashboard load once the person signs out', async () => {
+      const load = vi.fn(() => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }));
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({ '/api/dashboards/mine': load });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(load).not.toHaveBeenCalled();
+    });
+
     it('still mounts a frame where reading sessionStorage throws', async () => {
       const { sandbox, windowHandlers } = await bootShell({
         '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),

@@ -457,6 +457,17 @@ describe('createFrameHost', () => {
       expect(options.read).not.toHaveBeenCalled();
     });
 
+    it('ignores a message already queued behind the one that closed the host', async () => {
+      const { port, frame, host, options } = early();
+      frame.fire('load');
+      options.navigate.mockImplementation(() => host.close());
+      port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'navigate', dashboard: 'overview' });
+      port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'storage.set', id: 1, key: 'k', value: 'v' });
+      await settle();
+      expect(options.navigate).toHaveBeenCalledTimes(1);
+      expect(options.storage.set).not.toHaveBeenCalled();
+    });
+
     it('drops the reply of a read still in flight when the frame loads a second time', async () => {
       let answer: (value: unknown) => void = () => {};
       const read = vi.fn(() => new Promise((resolve) => (answer = resolve)));

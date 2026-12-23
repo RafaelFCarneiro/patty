@@ -38,6 +38,7 @@ export const renderFramePage = (frame: DashboardFrame): string =>
 `;
 
 export const CSP_HEADER = 'content-security-policy';
+export const SEVERED_OPENER = { 'cross-origin-opener-policy': 'same-origin' } as const;
 export const SAME_ORIGIN_ANCESTORS = "frame-ancestors 'self'";
 
 // Origins are written out: `'self'` is unreliable in a document with an opaque origin.

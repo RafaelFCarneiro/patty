@@ -135,7 +135,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 - Inline handlers (in markup and in HTML strings the code builds) become `addEventListener` calls or one delegated
   listener per container with `data-action` attributes.
 - Step 1 already sends `frame-ancestors 'self'` on the shell, so another site cannot embed it and navigate the
-  dashboard frame before the handshake.
+  dashboard frame before the handshake, and `Cross-Origin-Opener-Policy: same-origin`, so a page that opened the
+  shell cannot be sent what a dashboard reads.
 - Then the shell's CSP:
 
   ```

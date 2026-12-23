@@ -293,7 +293,8 @@ An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mou
 (`ui/bridge.js`) in `<iframe sandbox="allow-scripts">`, without `allow-same-origin`, so the frame has an opaque origin
 and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 
-- **The shell** sends `frame-ancestors 'self'`: another site that embeds it could navigate the frame inside it before
+- **The shell** sends `Cross-Origin-Opener-Policy: same-origin`, so a page that opened it keeps no handle a dashboard
+  could post what it reads to, and `frame-ancestors 'self'`: another site that embeds it could navigate the frame inside it before
   PATTY's script runs and offer its own port.
 - **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
   the login redirect), main port only, inline dashboards only (a `file` one is 404). It is PATTY's fixed head (vendor

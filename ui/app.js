@@ -34,6 +34,7 @@
     function (event) {
       if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
         // A frame left open, or one still loading, could save a value again while the sign-out is on its way.
+        isSigningOut = true;
         loadTicket += 1;
         closeFrame();
         clearSessionState();
@@ -177,6 +178,7 @@
   var settingsRefresh = Promise.resolve();
   var shellIsReady = false;
   var loadTicket = 0;
+  var isSigningOut = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
   var activeFrameHost = null;
@@ -468,6 +470,7 @@
   }
 
   function loadDashboard(name) {
+    if (isSigningOut) return Promise.resolve();
     var container = document.getElementById('content');
     window.onAppDataChanged = null;
     closeFrame();

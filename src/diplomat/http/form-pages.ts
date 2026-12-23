@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { authErrors } from '../../models/auth/errors.js';
-import { CSP_HEADER } from './frame-page.js';
+import { CSP_HEADER, SEVERED_OPENER } from './frame-page.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
 
 /** Server-rendered, form-posting pages (the sign-in pages and the token pages): one set of headers and one
@@ -24,7 +24,7 @@ const PAGE_HEADERS = {
   'x-frame-options': 'DENY',
   // A dashboard script runs in this same origin; without this it could `window.open` one of these pages, keep the
   // handle, and read the form or the one-time token. Same-origin COOP puts the page in its own browsing context group.
-  'cross-origin-opener-policy': 'same-origin',
+  ...SEVERED_OPENER,
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
 } as const;

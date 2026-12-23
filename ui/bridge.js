@@ -257,6 +257,8 @@
     };
 
     function onPortMessage(event) {
+      // close() does not cancel what was already queued for delivery.
+      if (isClosed) return;
       var type = Core.typeOfMessage(Core.FRAME_TO_SHELL, event.data);
       if (type !== null && Core.hasOwn(HANDLERS, type)) HANDLERS[type](event.data);
     }
