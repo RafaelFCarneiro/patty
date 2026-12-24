@@ -1,6 +1,6 @@
 ---
 name: patty-review
-description: Runs PATTY's full review of the current branch — architecture, quality, tests, product surface and docs verifier agents in parallel — and merges their findings into one review and one unified fix prompt. Use before pushing a feature-sized change and before merging any PR.
+description: Runs PATTY's full review of the current branch — architecture, quality, tests, product surface and docs verifier agents, plus the runtime one for UI, HTTP and authentication changes, in parallel — and merges their findings into one review and one unified fix prompt. Use before pushing a feature-sized change and before merging any PR.
 ---
 
 # PATTY review
@@ -24,8 +24,9 @@ Dispatch these agents (`.claude/agents/`), each on `git diff origin/main...HEAD`
 - `patty-test-reviewer`
 - `patty-surface-reviewer`
 - `patty-docs-reviewer`
+- `patty-runtime-reviewer`, when the diff touches `ui/`, `src/diplomat/http/` or authentication
 
-Run all five. A docs-only diff (every changed file is Markdown, none under `skills/` or `ui/`, which ship in the
+Run the first five always. A docs-only diff (every changed file is Markdown, none under `skills/` or `ui/`, which ship in the
 package) may run only the docs and quality reviewers; the hand-back then names the skipped verifiers as a deviation.
 
 If the PR has review comments, also dispatch `patty-review-triage`.

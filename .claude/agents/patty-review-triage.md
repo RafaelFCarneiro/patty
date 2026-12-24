@@ -13,7 +13,8 @@ For each comment:
 
 1. **Reproduce it in the code.** Quote the lines; say whether the described sequence can happen, step by step.
 2. **Classify.**
-   - **Valid** — correctness, data or contract issue: describe the fix and the test that would fail on the old code.
+   - **Valid** — correctness, data or contract issue: list every other path to the same result, so that one fix closes
+     them all; describe the fix and the test that would fail on the old code.
    - **Already covered** — name the rule, guard or test that handles it (`path:line`).
    - **Bounded / out of scope** — the remaining risk is limited by a server rule (say which) or needs a new concept the
      design does not include; the right answer is a reply, not more code.

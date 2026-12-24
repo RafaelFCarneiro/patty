@@ -42,7 +42,7 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 6. **Tests ship in the same change**: every behavior change (`logic/`, `controllers/`, `adapters/`, repos, MCP tools) adds or updates tests for success and expected failure. The PR lists each behavior change → its test.
 7. **Docs in the same change**: the docs named in the map below; a change to `CLAUDE.md`'s rules or Definition of Done is mirrored into this file.
 
-**Independent verification (feature-sized changes).** After a green gate, run `/patty-review` (the verifier agents in `.claude/agents/`: architecture, quality, tests, product surface, docs) and fix what it finds before pushing. Feature-sized means any of: an MCP tool added or changed; a schema or migration touched; an ADR or design doc added or revised; a diff across layers or about five or more files. Single-file fixes need only the inline pass. Before handing back, list the deviations from the prompt or design and the known limits left open.
+**Independent verification (feature-sized changes).** After a green gate, run `/patty-review` (the verifier agents in `.claude/agents/`: architecture, quality, tests, product surface, docs; runtime when the diff touches `ui/`, `src/diplomat/http/` or authentication) and fix what it finds before pushing. Feature-sized means any of: an MCP tool added or changed; a schema or migration touched; an ADR or design doc added or revised; a diff across layers or about five or more files. Single-file fixes need only the inline pass. Before handing back, list the deviations from the prompt or design and the known limits left open.
 
 ## Rules
 
