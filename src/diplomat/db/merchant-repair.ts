@@ -14,13 +14,16 @@ type Repair = { id: string; userId: string; merchantKey: string };
 const KEYS_PER_INSERT = 500;
 
 export const SKIPPED_MESSAGE = `${LOG_PREFIX} could not repair card merchants, trying again at the next start:`;
-const UNKNOWN_REASON = 'no reason reported';
+const UNKNOWN_FAILURE = 'unknown failure';
 
-/** Only the database's reason: the error itself quotes the query and its parameters, which carry merchant names. */
-const reasonOf = (error: unknown): string =>
-  error instanceof Error && error.cause instanceof Error ? error.cause.message : UNKNOWN_REASON;
+/** Only the database's reason: the error itself quotes the query and its parameters, which carry merchant names.
+ *  Without one, the error's kind, which quotes neither. */
+const databaseReasonOf = (error: unknown): string => {
+  if (!(error instanceof Error)) return UNKNOWN_FAILURE;
+  return error.cause instanceof Error ? error.cause.message : error.name;
+};
 
-export const logSkipped = (error: unknown): void => console.warn(`${SKIPPED_MESSAGE} ${reasonOf(error)}`);
+export const logSkipped = (error: unknown): void => console.warn(`${SKIPPED_MESSAGE} ${databaseReasonOf(error)}`);
 
 const findRepairs = async (tx: Tx): Promise<Repair[]> => {
   const rows = await tx

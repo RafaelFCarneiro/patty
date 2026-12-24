@@ -26,6 +26,7 @@ import { connectInProcess } from '../mcp-in-process.js';
 const SECOND_USER_ID = 'second-user';
 const CARD = 'Merchant Card';
 const TODAY = toIsoDate(new Date());
+const REFUSAL = 'refused by the test';
 
 type Row = {
   id: string;
@@ -213,7 +214,7 @@ describe('startup repair of card purchases without a merchant', () => {
     const events = await lastEvent();
     await app.db.run(
       sql.raw(`CREATE TRIGGER refuse_repair BEFORE UPDATE ON transactions WHEN old.id = '${theirs}'
-        BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`),
+        BEGIN SELECT RAISE(ABORT, '${REFUSAL}'); END`),
     );
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -223,7 +224,7 @@ describe('startup repair of card purchases without a merchant', () => {
       expect(await Promise.all([mine, theirs].map(rowOf))).toEqual(before);
       expect(await lastEvent()).toEqual(events);
       const logged = warn.mock.calls.flat().filter((line) => String(line).startsWith(SKIPPED_MESSAGE));
-      expect(logged).toEqual([expect.stringContaining('refused by the test')]);
+      expect(logged).toEqual([expect.stringContaining(REFUSAL)]);
       expect(String(warn.mock.calls.flat())).not.toMatch(/vellum|kestrel/i);
     } finally {
       warn.mockRestore();

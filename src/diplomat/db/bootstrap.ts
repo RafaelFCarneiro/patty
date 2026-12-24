@@ -144,7 +144,6 @@ const bootstrapOn = (db: Db, startup: Db, migrationsFolder: string): ResultAsync
     .andThen(() => ResultAsync.fromSafePromise(seed(startup)))
     .andThen(() => repairOrSkip(startup));
 
-// A failed repair changes nothing and is retried at the next start, so it never stops this one.
 const repairOrSkip = (db: Db): ResultAsync<void, never> =>
   ResultAsync.fromPromise(merchantRepair.repairCardMerchants(db), merchantRepair.logSkipped).orElse(() =>
     okAsync(undefined),
