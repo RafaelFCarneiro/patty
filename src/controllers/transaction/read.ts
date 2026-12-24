@@ -2,7 +2,7 @@ import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
 import { guard } from '../../common/result.js';
-import { isMonthYearPaired, assertExclusivePeriodOrRange, periodBounds } from '../../logic/period.js';
+import { assertExclusivePeriodOrRange, isMonthYearPaired, periodBounds } from '../../logic/period.js';
 import { addLocalizedLabels, nextCursorAfter, resolveCursorKey } from '../../logic/transaction.js';
 import { periodErrors } from '../../models/date.js';
 import type { Page } from '../../models/page.js';

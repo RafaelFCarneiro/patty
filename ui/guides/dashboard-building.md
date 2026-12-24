@@ -82,7 +82,8 @@ const rows = res.body.items;
      arrays — the envelope is specifically the signal that a collection can page.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
      and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (`/api/transactions`
-     rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive** (`date >= from AND date < to`), so a hand-built `to` set to the
+     rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive**
+     (`date >= from AND date < to`), so a hand-built `to` set to the
      month's last day silently drops every transaction dated on it. If you genuinely need an arbitrary range, `to` is the day *after* the last day
      you want included (a month is `[YYYY-MM-01, first-of-next-month)`, December → next year's `-01-01`).
 2. **Discover the user's perspective — ask in personal-finance terms, not layout terms.** Different users
