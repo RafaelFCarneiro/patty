@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { dashboardSource } from './dashboard-sources.js';
 import { loadFragment } from './fragment-sandbox.js';
 
 // A migrated dashboard keeps its script private: every inline handler (markup, template strings, setAttribute and
@@ -27,9 +26,6 @@ const HANDLER_SOURCES = [
   /\.on\w+\s*=\s*"([^"]*)"/g,
 ];
 
-const sourceOf = (name: string) =>
-  readFileSync(fileURLToPath(new URL(`../../../ui/dashboards/${name}.html`, import.meta.url)), 'utf-8');
-
 const withoutComments = (source: string) => source.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
 const handlersIn = (source: string) =>
@@ -55,7 +51,7 @@ describe('the contract checker', () => {
 describe.each(PAGES)('%s.html inline handlers', (name) => {
   it('call only members of its page object, or the browser built-ins', () => {
     const page = (loadFragment(name).sandbox[`${name}Page`] ?? {}) as Record<string, unknown>;
-    const handlers = handlersIn(sourceOf(name));
+    const handlers = handlersIn(dashboardSource(name));
     const offending = handlers.flatMap(calledPaths).filter((path) => {
       const [root = '', member] = path.split('.');
       if (BUILT_IN_ROOTS.has(root)) return false;

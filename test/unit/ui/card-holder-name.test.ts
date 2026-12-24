@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { dashboardSource } from './dashboard-sources.js';
 import { loadFragment } from './fragment-sandbox.js';
 
 const rootPath = (relative: string) => fileURLToPath(new URL(`../../../${relative}`, import.meta.url));
@@ -22,7 +23,7 @@ describe('no personal name ships in the product', () => {
 });
 
 describe('cards.html mock-ups show the card own name', () => {
-  const source = readFileSync(rootPath('ui/dashboards/cards.html'), 'utf-8');
+  const source = dashboardSource('cards');
   const holderTemplates = [...source.matchAll(HOLDER_NAME_ELEMENT)].map((match) => match[1]);
 
   it('reads the holder line of all three mock-ups from the card, upper-cased', () => {

@@ -125,6 +125,19 @@ describe('auth hook — required mode', () => {
     expect(res.headers.location).toBeUndefined();
   });
 
+  it('serves a dashboard page script to a signed-in reader only, with a plain 401 otherwise', async () => {
+    const ctx = await createApp();
+    const url = '/ui/assets/dashboards/tags.js';
+    const anonymous = await ctx.app.inject({ method: 'GET', url });
+    expect(anonymous.statusCode).toBe(401);
+    expect(anonymous.headers.location).toBeUndefined();
+
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('javascript');
+  });
+
   it('refuses to write a malformed Host into the frame policy, even for a signed-in reader', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);

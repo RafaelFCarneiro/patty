@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AppError } from '../../../src/common/errors.js';
+import { DASHBOARDS, dashboardSource } from './dashboard-sources.js';
 import { bootShellHelpers, makeStubElement, type StubElement } from './fragment-sandbox.js';
 
 // The helpers ui/app.js hands every dashboard through window.PATTY: i18n(table), escapeHtml and toast, run from the
@@ -264,8 +265,6 @@ const APP_ERROR_CODES = {
   record_changed: true,
 } satisfies Record<AppError['code'], true>;
 
-const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
-
 describe('PATTY.errorCode', () => {
   it('names only codes the API sends', async () => {
     const { errorCode } = await bootShellHelpers('en');
@@ -274,8 +273,7 @@ describe('PATTY.errorCode', () => {
 
   it('is the only place a dashboard spells a code: no page writes one as a string', async () => {
     const quoted = new RegExp(`['"\`](${Object.keys(APP_ERROR_CODES).join('|')})['"\`]`);
-    const pages = readdirSync(DASHBOARDS_DIR).filter((file) => file.endsWith('.html'));
-    const spelled = pages.filter((file) => quoted.test(readFileSync(`${DASHBOARDS_DIR}${file}`, 'utf-8')));
+    const spelled = DASHBOARDS.filter((name) => quoted.test(dashboardSource(name)));
     expect(spelled).toEqual([]);
   });
 });

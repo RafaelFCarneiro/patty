@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { CURRENCIES } from '../../../src/diplomat/db/seed/currencies.js';
+import { markupOf, markupPathOf, scriptFileOf, scriptPathOf } from './dashboard-sources.js';
 
-// Loads a real dashboard fragment's <script> next to the real ui/money.js in a node:vm sandbox with
+// Loads a real dashboard fragment's script next to the real ui/money.js in a node:vm sandbox with
 // a permissive DOM stub (every element answers every lookup), the way the other test/unit/ui suites
 // do — the fragment is a browser-global script with no module system, so this is the only way to
 // run the deployed code instead of a re-implementation.
@@ -11,7 +12,6 @@ const MONEY_JS_PATH = fileURLToPath(new URL('../../../ui/money.js', import.meta.
 const CORE_JS_PATH = fileURLToPath(new URL('../../../ui/patty-core.js', import.meta.url));
 const BRIDGE_JS_PATH = fileURLToPath(new URL('../../../ui/bridge.js', import.meta.url));
 const APP_JS_PATH = fileURLToPath(new URL('../../../ui/app.js', import.meta.url));
-const dashboardPath = (name: string) => fileURLToPath(new URL(`../../../ui/dashboards/${name}.html`, import.meta.url));
 
 type Listener = (event: { target: StubElement }) => void;
 
@@ -255,6 +255,7 @@ export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => 
 const SCOPE_ACCESSOR = '__pageScope';
 const SCOPE_VALUE = '__pageScopeValue';
 const IIFE_OPENING = '(function () {';
+const definitionOpening = (page: string) => `window.PATTY.definePage('${page}', function () {`;
 
 export type FragmentSandbox = {
   // The window the fragment runs in: what the shell provides, and what the page exposes on its own object.
@@ -295,7 +296,7 @@ export const loadFragment = (
     markup,
   }: { baseCurrency?: string; sessionStorage?: SessionStorageStub; locale?: string; markup?: boolean } = {},
 ): FragmentSandbox => {
-  const markupNodes = markup ? markupNodesOf(readFileSync(dashboardPath(name), 'utf-8')) : [];
+  const markupNodes = markup ? markupNodesOf(markupOf(name)) : [];
   const document = makeStubDocument(markupNodes);
   const charts: FragmentSandbox['charts'] = [];
   const destroyed = new Set<FragmentSandbox['charts'][number]>();
@@ -388,24 +389,31 @@ export const loadFragment = (
       const ticket = loadTicket;
       return () => ticket === loadTicket;
     },
+    // Starts the page at once, as the shell does when its script has arrived for the load on screen.
+    definePage: (_name: string, start: () => void) => start(),
   };
 
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox, { filename: MONEY_JS_PATH });
   if (baseCurrency) (sandbox.setBaseCurrency as (code: string) => void)(baseCurrency);
 
-  // A page keeps its tables, state and functions inside an IIFE; the test reaches them through a direct eval planted
-  // at the end of that scope, so the shipped markup stays as it is and a test can still read or set a page's state.
+  // A page keeps its tables, state and functions inside one function; the test reaches them through a direct eval
+  // planted at the end of that scope, so the shipped files stay as they are and a test can still read or set state.
   const scopeOf = (page: string) => {
-    const script = readFileSync(dashboardPath(page), 'utf-8').match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
-    const close = script.lastIndexOf('})();');
-    const wrapped = script.trimStart().startsWith(IIFE_OPENING) && close !== -1;
-    if (!wrapped) throw new Error(`${page}.html does not wrap its script in ${IIFE_OPENING} ... })();`);
+    const file = scriptFileOf(page);
+    const script = file ?? markupOf(page).match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+    const [opening, closing] = file === null ? [IIFE_OPENING, '})();'] : [definitionOpening(page), '});'];
+    const close = script.lastIndexOf(closing);
+    const body = script.replace(/^\/\* global [^\n]*\*\/\n/, '').trimStart();
+    if (!body.startsWith(opening) || close === -1) {
+      throw new Error(`${page} does not wrap its script in ${opening} ... ${closing}`);
+    }
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };
+  const filenameOf = (page: string) => (scriptFileOf(page) === null ? markupPathOf(page) : scriptPathOf(page));
   let evaluate: (source: string) => unknown = () => undefined;
   const run = (page: string) => {
-    vm.runInContext(scopeOf(page), sandbox, { filename: dashboardPath(page) });
+    vm.runInContext(scopeOf(page), sandbox, { filename: filenameOf(page) });
     evaluate = sandbox[SCOPE_ACCESSOR] as typeof evaluate;
   };
   const scope = new Proxy({} as Record<string, any>, {

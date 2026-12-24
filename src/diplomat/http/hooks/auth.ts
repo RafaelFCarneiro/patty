@@ -8,7 +8,15 @@ import { AuthMode } from '../../../models/auth/mode.js';
 import { type CsrfRequest, isUiPath } from '../../../models/auth/origin.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../models/auth/principal.js';
 import { safeNextPath } from '../../../wire/in/auth.js';
-import { isFrameFontRoute, isPublicRoute, LOGIN_PATH, SEE_OTHER, SETUP_PATH, UI_FRAME_PATH } from '../auth-paths.js';
+import {
+  isFrameFontRoute,
+  isPublicRoute,
+  LOGIN_PATH,
+  SEE_OTHER,
+  SETUP_PATH,
+  UI_DASHBOARD_SCRIPT_PATH,
+  UI_FRAME_PATH,
+} from '../auth-paths.js';
 import type { HttpAuth } from '../context.js';
 import { rejectWithChallenge } from '../bearer.js';
 import { replyError as reject } from '../respond.js';
@@ -25,8 +33,9 @@ import { resolveBearerPrincipal, resolvePrincipal, type Resolution } from '../se
  *     `Bearer ptk_…` and valid, and the cookie is then ignored — a bad bearer never falls back to a session, and a
  *     bearer request carries no ambient credential, so it skips the CSRF check. Otherwise (no header, or a `/ui`
  *     path, where a bearer is never accepted) the session cookie's user. No credential → 401 + a Bearer challenge
- *     (anything not under `/ui`, and a dashboard's frame page) or a redirect to setup/login (`/ui`). The principal's
- *     scopes are then checked against the matched route's declared scope. Only `PUBLIC_ROUTES` skip all of this.
+ *     (anything not under `/ui`, a dashboard's frame page and page script) or a redirect to setup/login (`/ui`). The
+ *     principal's scopes are then checked against the matched route's declared scope. Only `PUBLIC_ROUTES` skip all
+ *     of this.
  * stdio never reaches this hook: it is trusted and acts as the owner too (`OWNER_PRINCIPAL`).
  */
 
@@ -64,9 +73,11 @@ const admitOwnerOnLoopback = async (req: FastifyRequest, reply: FastifyReply) =>
   return undefined;
 };
 
+// Loaded by a page, not opened by a person: a redirect to sign-in would hand it the sign-in page as its content.
+const PLAIN_401_UI_ROUTES: readonly string[] = [UI_FRAME_PATH, UI_DASHBOARD_SCRIPT_PATH];
+
 const rejectUnauthenticated = async (auth: RequiredAuth, req: FastifyRequest, reply: FastifyReply) => {
-  // A page redirected to sign-in would draw the sign-in page inside the frame; the frame's answer is a plain 401.
-  const isBrowserPage = isUiPath(pathOf(req.url)) && req.routeOptions.url !== UI_FRAME_PATH;
+  const isBrowserPage = isUiPath(pathOf(req.url)) && !PLAIN_401_UI_ROUTES.includes(req.routeOptions.url ?? '');
   if (!isBrowserPage) return rejectWithChallenge(req, reply, auth.publicUrl, authErrors.unauthenticated);
   const target = (await startsAtSetup(auth.deps)) ? SETUP_PATH : loginRedirectTarget(req);
   return reply.redirect(target, SEE_OTHER);

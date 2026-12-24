@@ -86,6 +86,10 @@
   var DEFAULT_DASHBOARD_NAME = 'overview';
   var BRIDGE_CONFIG_PATH = '/ui/assets/bridge-allowlist.json';
   var FRAMED_SOURCE = 'inline';
+  var BUNDLED_SOURCE = 'file';
+  var PAGE_SCRIPT_PATH = '/ui/assets/dashboards/';
+  var PAGE_SCRIPT_ERROR = 'the page script did not load';
+  var HAS_SCRIPT = /<script[\s>]/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
@@ -186,6 +190,9 @@
   var menuDashboards = null;
   var activeFrameHost = null;
   var bridgeConfigRequest = null;
+  // What each bundled page's script registered, and the one request for it.
+  var pageStarts = {};
+  var pageScripts = {};
 
   function htmlLang() {
     return PattyCore.htmlLangOf(currentLocale);
@@ -273,6 +280,9 @@
       return function () {
         return ticket === loadTicket;
       };
+    };
+    api.definePage = function (name, start) {
+      pageStarts[name] = start;
     };
     api.deleteAfterPreview = deleteAfterPreview;
     api.toast = showToast;
@@ -398,6 +408,42 @@
     executeScripts(container);
   }
 
+  // A script file arrives after the person may have moved on, so it only registers its page (PATTY.definePage) and the
+  // shell starts it while it is on screen. A script that registers nothing (a sign-in page, a syntax error) failed.
+  function loadPageScript(name) {
+    if (!pageScripts[name]) {
+      pageScripts[name] = new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        function fail() {
+          delete pageScripts[name];
+          script.remove();
+          reject(new Error(PAGE_SCRIPT_ERROR));
+        }
+        script.onload = function () {
+          if (pageStarts[name]) resolve(pageStarts[name]);
+          else fail();
+        };
+        script.onerror = fail;
+        script.src = PAGE_SCRIPT_PATH + encodeURIComponent(name) + '.js';
+        document.head.appendChild(script);
+      });
+    }
+    return pageScripts[name];
+  }
+
+  function renderPage(container, dashboard, ticket) {
+    return loadPageScript(dashboard.name).then(function (start) {
+      if (ticket !== loadTicket) return;
+      renderFragment(container, dashboard.html);
+      // Reported as an inline script's own error would be: the page stays as it is.
+      try {
+        start();
+      } catch (err) {
+        showDiagnosticError(err.message + '\n' + err.stack);
+      }
+    });
+  }
+
   function loadBridgeConfig() {
     if (!bridgeConfigRequest) {
       bridgeConfigRequest = fetchJson(BRIDGE_CONFIG_PATH).catch(function (err) {
@@ -485,6 +531,9 @@
         if (ticket !== loadTicket) return;
         document.title = demoTitlePrefix() + 'PATTY — ' + dashboard.name;
         if (dashboard.source === FRAMED_SOURCE) return renderFrame(container, dashboard, ticket);
+        if (dashboard.source === BUNDLED_SOURCE && !HAS_SCRIPT.test(dashboard.html)) {
+          return renderPage(container, dashboard, ticket);
+        }
         renderFragment(container, dashboard.html);
       })
       .catch(function (err) {

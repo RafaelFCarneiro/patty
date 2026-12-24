@@ -66,12 +66,21 @@ const fetchTargetsIn = (html: string): string[] =>
 // names one-for-one.
 const staticPrefix = (path: string): string => path.split(/\$\{|\{/)[0] ?? '';
 
+// The whole page: the fragment the API serves and, when it holds no script of its own, the script file the shell loads.
+const pageSource = async (name: string): Promise<string> => {
+  const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
+  expect(res.statusCode).toBe(200);
+  const { html } = res.json() as { html: string };
+  if (html.includes('<script')) return html;
+  const script = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
+  expect(script.statusCode, `${name}.js`).toBe(200);
+  return `${html}<script>\n${script.body}</script>`;
+};
+
 describe('default dashboard fragments are data-less (ADR-013 Phase B, converted to fragments by ADR-027)', () => {
   describe.each(DEFAULT_DASHBOARD_NAMES)('%s', (name) => {
     it('is a fragment that fetches its data from same-origin /api, embedding none of it', async () => {
-      const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
-      expect(res.statusCode).toBe(200);
-      const { html } = res.json() as { html: string };
+      const html = await pageSource(name);
 
       expect(html).toContain('fetch(');
       expect(html).not.toMatch(INLINE_DATA_BLOB_PATTERN);
@@ -83,8 +92,7 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
     });
 
     it('fetches only same-origin /api/* paths — no /mcp, no other origin', async () => {
-      const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
-      const { html } = res.json() as { html: string };
+      const html = await pageSource(name);
 
       for (const target of fetchTargetsIn(html)) {
         expect(target.startsWith('/api/'), `fetch target "${target}" is not a same-origin /api/* path`).toBe(true);
@@ -92,8 +100,7 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
     });
 
     it('registers the live-update hook (ADR-027 Phase 3)', async () => {
-      const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
-      const { html } = res.json() as { html: string };
+      const html = await pageSource(name);
       expect(html).toContain('window.onAppDataChanged');
     });
 
@@ -103,11 +110,10 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
     // not a real path called with the wrong one. Narrower than the single-dashboard version this
     // replaced, which checked GET specifically; traded off for coverage across all nine fragments.
     it('only fetches /api paths that exist in the live OpenAPI contract', async () => {
-      const [dashboardRes, openApiRes] = await Promise.all([
-        inject({ method: 'GET', url: `/api/dashboards/${name}` }),
+      const [html, openApiRes] = await Promise.all([
+        pageSource(name),
         inject({ method: 'GET', url: '/api/openapi.json' }),
       ]);
-      const { html } = dashboardRes.json() as { html: string };
       const documentedPrefixes = Object.keys(openApiRes.json().paths).map(staticPrefix);
 
       for (const path of apiPathsFetchedIn(html)) {
