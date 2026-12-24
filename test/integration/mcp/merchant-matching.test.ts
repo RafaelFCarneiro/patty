@@ -373,6 +373,28 @@ describe('startup repair of merchant names', () => {
     }
   });
 
+  it('keeps a name corrected between the look and the write', async () => {
+    const bought = (await purchase(owner, 'Padaria Probe')).transaction.id;
+    await restart();
+    await rememberMerchant('padaria');
+    await rememberMerchant('corrected by hand');
+    await rename('transactions', bought, 'padaria');
+    const open = app.db.transaction.bind(app.db);
+    const spy = vi.spyOn(app.db, 'transaction').mockImplementationOnce(async (run, config) => {
+      await rename('transactions', bought, 'corrected by hand');
+      return open(run, config);
+    });
+
+    try {
+      await repairMerchants(app.db);
+
+      expect(spy).toHaveBeenCalledOnce();
+      expect((await storedIn('transactions', bought)).merchant_key).toBe('corrected by hand');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('changes nothing when a rule cannot be written, and logs no merchant', async () => {
     const bought = (await purchase(owner, 'Padaria Vellum')).transaction.id;
     const rule = await recurring(owner, 'Padaria Kestrel');
