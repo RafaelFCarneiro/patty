@@ -612,7 +612,7 @@ sets `req.principal` (`models/auth/principal.ts`'s `Principal` = `{ userId, role
   applies to them, and the frame's scripts and stylesheets, fetched without CORS, send no `Origin`). The `Authorization`
   header is ignored. No auth, token or metadata routes are registered;
 - auth `required`, on `/api` and `/mcp` (`logic/auth/bearer.ts`'s `acceptsBearer`), **an `Authorization` header is authoritative** (`credentialOf`): it must be `Bearer ptk_…`, and `controllers/auth/access-tokens.ts`'s `authenticateToken(sha256(token))` must find an unrevoked, unexpired token whose owner can log in — principal with the *token's* scopes, `via: token`. Anything else (another scheme, an unknown/revoked/expired token) is `401 invalid_token`, and **the cookie is never consulted** — a bad bearer does not fall back to a session. A bearer-authenticated request skips the CSRF check (no ambient credential);
-- auth `required`, otherwise (no header, or any `/ui` path, where a bearer is never accepted) → `controllers/auth/session.ts`'s `authenticate(tokenHash)` on the `patty_session` cookie (every scope, `via: session`). No credential → `401` JSON `{ error: { code: 'unauthenticated' } }` **with a Bearer challenge** for `/api`, `/mcp` and anything outside `/ui`, or a `303` to `/ui/setup` (owner unclaimed) / `/ui/login?next=…` for `/ui`.
+- auth `required`, otherwise (no header, or any `/ui` path, where a bearer is never accepted) → `controllers/auth/session.ts`'s `authenticate(tokenHash)` on the `patty_session` cookie (every scope, `via: session`). No credential → `401` JSON `{ error: { code: 'unauthenticated' } }` **with a Bearer challenge** for `/api`, `/mcp` and anything outside `/ui`, or a `303` to `/ui/setup` (owner unclaimed) / `/ui/login?next=…` for `/ui`, except a dashboard's frame page and page script (`/ui/assets/dashboards/:file`), which answer the plain `401`.
 
 After authentication the hook checks **scope** against the matched route: `req.routeOptions.config.scope` (declared by `RouteDefinition.scope`, put into the Fastify route config by `mountRoutes`), falling back to `logic/auth/scope.ts`'s `defaultScopeForMethod` (GET/HEAD → read, else write) for a route that declares none, so an undeclared non-GET route fails closed (every shipped route declares its scope, pinned by a unit test). A short principal gets `403 insufficient_scope`. Whether a request may carry a bearer is decided from the route the router matched (`req.routeOptions.url`; the router decodes `/%61pi/…`), falling back to the raw path only for a request no route matched.
 
@@ -954,7 +954,7 @@ shared reply and request helpers — `send`, `sendUpsert` (201 created / 200 rep
 `invalidQueryResponse`, `unprocessable` (the one 422 shape), `pathParam`, `isConfirmed` — and the OpenAPI shorthands
 (`validation422`, `notFound404`, `conflict409`, `nameParam`, `idParam`, `confirmQuery`, `CACHE_CONTROL_NO_CACHE`); no
 handler writes a `reply.status(4xx).send({ error })` literal. `context.ts` defines `HttpContext`, built once in
-`routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, `bridge-allowlist.json` and the
+`routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, the bundled pages' `dashboards/<name>.js`, `bridge-allowlist.json` and the
 vendored `vendor/` packages) and `GET /ui/frame/:name` (`routes/ui-frame.ts`, an inline dashboard's sandboxed page) —
 browser-facing HTML/asset routes, not `RouteDefinition`s (no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
 `registerRoutes` alongside `mountRoutes` (ADR-027 Phase 1; see § Dashboards / `/ui` surface), its live-update stream split
@@ -1019,7 +1019,7 @@ The MCP surface also includes `server.registerPrompt` templates (`monthly_review
 ## Dashboards / `/ui` surface (ADR-013, ADR-027)
 
 The browser dashboard surface — the app shell, dashboard **content fragments**, the `source: inline|file`
-discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`; customs are DB-
+discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`, a page's script beside its markup in `<name>.js` or, for the four not moved yet, inline; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
 fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table
