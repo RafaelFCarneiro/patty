@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { sql } from 'drizzle-orm';
 import * as R from 'remeda';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
+import { SKIPPED_MESSAGE } from '../../../src/diplomat/db/merchant-repair.js';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { toIsoDate } from '../../../src/logic/period.js';
@@ -200,6 +201,38 @@ describe('startup repair of card purchases without a merchant', () => {
     );
     expect(left?.n).toBe(0);
     await app.db.run(sql`DELETE FROM transactions WHERE id LIKE 'bulk-%'`);
+  });
+
+  it('starts when the repair fails, changes nothing, logs no merchant, and repairs at the next start', async () => {
+    const mine = (await purchase(owner, 'Vellum Stationers')).transaction.id;
+    const theirs = (await purchase(second, 'Kestrel Outfitters')).transaction.id;
+    await forgetMerchant(mine);
+    await forgetMerchant(theirs);
+    const before = await Promise.all([mine, theirs].map(rowOf));
+    const lastEvent = () => app.db.get<{ id: number }>(sql`SELECT MAX(id) AS id FROM change_events`);
+    const events = await lastEvent();
+    await app.db.run(
+      sql.raw(`CREATE TRIGGER refuse_repair BEFORE UPDATE ON transactions WHEN old.id = '${theirs}'
+        BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      await restart();
+
+      expect(await Promise.all([mine, theirs].map(rowOf))).toEqual(before);
+      expect(await lastEvent()).toEqual(events);
+      const logged = warn.mock.calls.flat().filter((line) => String(line).startsWith(SKIPPED_MESSAGE));
+      expect(logged).toEqual([expect.stringContaining('refused by the test')]);
+      expect(String(warn.mock.calls.flat())).not.toMatch(/vellum|kestrel/i);
+    } finally {
+      warn.mockRestore();
+      await app.db.run(sql`DROP TRIGGER refuse_repair`);
+    }
+    await restart();
+
+    expect((await rowOf(mine)).merchant_key).toBe('vellum stationers');
+    expect((await rowOf(theirs)).merchant_key).toBe('kestrel outfitters');
   });
 
   it('leaves transfers, empty keys and rows with a merchant as they are', async () => {

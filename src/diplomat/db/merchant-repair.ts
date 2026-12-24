@@ -2,6 +2,7 @@ import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as R from 'remeda';
 import * as merchant from '../../logic/merchant.js';
+import { LOG_PREFIX } from '../../models/package.js';
 import { TRANSACTION_ENTITY_TAG, TransactionType } from '../../models/transaction.js';
 import * as changeEventLog from './change-events.js';
 import type { Db, Tx } from './driver.js';
@@ -11,6 +12,15 @@ type Repair = { id: string; userId: string; merchantKey: string };
 
 /** SQLite caps the variables one statement binds. */
 const KEYS_PER_INSERT = 500;
+
+export const SKIPPED_MESSAGE = `${LOG_PREFIX} could not repair card merchants, trying again at the next start:`;
+const UNKNOWN_REASON = 'no reason reported';
+
+/** Only the database's reason: the error itself quotes the query and its parameters, which carry merchant names. */
+const reasonOf = (error: unknown): string =>
+  error instanceof Error && error.cause instanceof Error ? error.cause.message : UNKNOWN_REASON;
+
+export const logSkipped = (error: unknown): void => console.warn(`${SKIPPED_MESSAGE} ${reasonOf(error)}`);
 
 const findRepairs = async (tx: Tx): Promise<Repair[]> => {
   const rows = await tx

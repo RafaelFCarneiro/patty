@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/libsql/migrator';
-import { ResultAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { DatabaseAhead } from '../../models/database.js';
 import { DashboardSource } from '../../models/dashboard.js';
 import { ClassificationMethod } from '../../models/transaction.js';
 import { normalizeMerchant } from '../../logic/merchant.js';
 import { BUSY_TIMEOUT_MS, closeDatabase, openSibling, type Db } from './driver.js';
-import { repairCardMerchants } from './merchant-repair.js';
+import * as merchantRepair from './merchant-repair.js';
 import { HTML_FILE_EXTENSION, listDefaultDashboardFiles } from './repos/dashboards.js';
 import { categories, currencies, dashboards, merchantCategory, merchants } from './schema.js';
 import { migrateWithSafetyCopy } from './safety-copy.js';
@@ -142,7 +142,13 @@ const bootstrapOn = (db: Db, startup: Db, migrationsFolder: string): ResultAsync
     // the first seed write, so an older build never seeds into a schema it does not know.
     .andThen(() => checkDatabaseNotAhead(db, migrationsFolder))
     .andThen(() => ResultAsync.fromSafePromise(seed(startup)))
-    .andThen(() => ResultAsync.fromSafePromise(repairCardMerchants(startup)));
+    .andThen(() => repairOrSkip(startup));
+
+// A failed repair changes nothing and is retried at the next start, so it never stops this one.
+const repairOrSkip = (db: Db): ResultAsync<void, never> =>
+  ResultAsync.fromPromise(merchantRepair.repairCardMerchants(db), merchantRepair.logSkipped).orElse(() =>
+    okAsync(undefined),
+  );
 
 const seed = async (db: Db): Promise<void> => {
   await seedCurrencies(db);
