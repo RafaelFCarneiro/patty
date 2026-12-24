@@ -6,7 +6,8 @@ name: Release
 # semantic-release derives the version from Conventional Commits and cuts the tag + GitHub Release; docs/chore/etc.
 # merges produce no release. The version is then STAGED on npm (not live until the owner approves it on npmjs.com),
 # the image is pushed under its version tags only, and ':latest' moves in a job behind the 'release' environment's
-# approval. Gated behind typecheck + tests.
+# approval. Gated behind lint, typecheck,
+# tests and build. A last job then tells the Linear issues which version included them.
 on:
   push:
     branches: [main]
@@ -207,9 +208,10 @@ jobs:
       - name: Check the version is live on npm
         env:
           VERSION: ${{ needs.release.outputs.version }}
+          SPEC: '@rfc0/patty@${{ needs.release.outputs.version }}'
         run: |
-          if [ "$(npm view "@rfc0/patty@$VERSION" version)" != "$VERSION" ]; then
-            echo "::error::@rfc0/patty@$VERSION is not on npm. Approve the version on npm, then re-run only this job."
+          if [ "$(npm view "$SPEC" version)" != "$VERSION" ]; then
+            echo "::error::$SPEC is not on npm. Approve the version on npm, then re-run only this job."
             exit 1
           fi
 

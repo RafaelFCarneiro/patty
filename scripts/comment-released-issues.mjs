@@ -1,17 +1,10 @@
 #!/usr/bin/env node
-/**
- * Comments "Released in <version>" on each Linear issue that a released PR body names on a "Fixes" or "Part of" line.
- *
- *   node scripts/comment-released-issues.mjs <version> [--dry-run]
- *
- * LINEAR_API_KEY is required unless --dry-run. GITHUB_TOKEN is used to read the PR bodies when set.
- * Node built-ins only: the release job runs it without installing dependencies.
- */
+// Node built-ins and import-free modules only: the release job runs this without installing dependencies.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { PACKAGE_NAME, REPOSITORY_URL } from '../src/models/package.ts';
 
-const REPOSITORY = 'RafaelFCarneiro/patty';
-const PACKAGE_NAME = '@rfc0/patty';
+const REPOSITORY_SLUG = new URL(REPOSITORY_URL).pathname.slice(1);
 const TAG_PREFIX = 'patty-v';
 const DRY_RUN_FLAG = '--dry-run';
 const LINEAR_URL = 'https://api.linear.app/graphql';
@@ -31,7 +24,7 @@ export const findIssueIds = (bodies) => {
   return [...new Set(lines.flatMap((line) => line.match(ISSUE_ID) ?? []))];
 };
 
-/** A digest of issue and version, laid out as a UUID v4 (the only id format Linear accepts). */
+// Linear accepts only a UUID v4 as a comment id.
 export const buildCommentId = (issue, version) => {
   const hex = createHash('sha256').update(`${issue}@${version}`).digest('hex');
   const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
@@ -46,10 +39,10 @@ export const buildCommentId = (issue, version) => {
 
 const buildCommentBody = (version) =>
   `Released in ${version}\n\n` +
-  `[GitHub release](https://github.com/${REPOSITORY}/releases/tag/${TAG_PREFIX}${version}) · ` +
+  `[GitHub release](${REPOSITORY_URL}/releases/tag/${TAG_PREFIX}${version}) · ` +
   `[npm](https://www.npmjs.com/package/${PACKAGE_NAME}/v/${version})`;
 
-const listPullNumbers = (git, version) => {
+const readReleaseRange = (git, version) => {
   const tag = `${TAG_PREFIX}${version}`;
   const previousTag = git(['describe', '--tags', '--abbrev=0', `--match=${TAG_PREFIX}*`, `${tag}^`]);
   const titles = git(['log', '--format=%s', `${previousTag}..${tag}`]).split('\n');
@@ -58,12 +51,20 @@ const listPullNumbers = (git, version) => {
 
 const readPullBody = async (number, { env, fetch }) => {
   const authorization = env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {};
-  const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/pulls/${number}`, {
+  const response = await fetch(`https://api.github.com/repos/${REPOSITORY_SLUG}/pulls/${number}`, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'patty-release-comment', ...authorization },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Reading PR #${number} failed: HTTP ${response.status}`);
   return (await response.json()).body ?? '';
+};
+
+const isPosted = (response, payload) =>
+  response.ok && !payload?.errors && payload?.data?.commentCreate?.success === true;
+
+const describeFailure = (response, payload) => {
+  const messages = payload?.errors?.map((error) => error.message).join('; ');
+  return `HTTP ${response.status}: ${messages || 'commentCreate did not succeed'}`;
 };
 
 const sendComment = async ({ issue, version, key, fetch }) => {
@@ -80,13 +81,10 @@ const sendComment = async ({ issue, version, key, fetch }) => {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const payload = await response.json().catch(() => null);
-  if (response.ok && !payload?.errors && payload?.data?.commentCreate?.success === true) return;
-  const messages = payload?.errors?.map((error) => error.message).join('; ') || 'commentCreate did not succeed';
-  throw new Error(`HTTP ${response.status}: ${messages}`);
+  if (!isPosted(response, payload)) throw new Error(describeFailure(response, payload));
 };
 
-/** Resolves to whether the comment was posted; the key never reaches the log. */
-const postComment = async (target, { log, logError }) => {
+const tryPostComment = async (target, { log, logError }) => {
   try {
     await sendComment(target);
     log(`Commented on ${target.issue}`);
@@ -97,34 +95,42 @@ const postComment = async (target, { log, logError }) => {
   }
 };
 
-const describeDryRun = (issues, version) =>
-  issues.map(
-    (issue) => `Would comment on ${issue} (id ${buildCommentId(issue, version)}):\n${buildCommentBody(version)}`,
-  );
+const describeDryRun = (issue, version) =>
+  `Would comment on ${issue} (id ${buildCommentId(issue, version)}):\n${buildCommentBody(version)}`;
 
-export const commentReleasedIssues = async ({ args, env, fetch, git, log, logError }) => {
+const parseArguments = (args, env) => {
   const isDryRun = args.includes(DRY_RUN_FLAG);
   const [version, ...extra] = args.filter((arg) => arg !== DRY_RUN_FLAG);
   const key = env.LINEAR_API_KEY?.trim();
-  const problem =
-    (!VERSION_FORMAT.test(version ?? '') || extra.length > 0 ? USAGE : null) ??
-    (!isDryRun && !key ? MISSING_KEY : null);
+  if (!VERSION_FORMAT.test(version ?? '') || extra.length > 0) return { problem: USAGE };
+  if (!isDryRun && !key) return { problem: MISSING_KEY };
+  return { version, isDryRun, key };
+};
+
+const formatList = (items) => items.join(', ') || 'none';
+
+const findReleasedIssues = async (version, { env, fetch, git, log }) => {
+  const { range, numbers } = readReleaseRange(git, version);
+  const issues = findIssueIds(await Promise.all(numbers.map((number) => readPullBody(number, { env, fetch }))));
+  log(`Range: ${range}`);
+  log(`Pull requests: ${formatList(numbers.map((number) => `#${number}`))}`);
+  log(`Issues: ${formatList(issues)}`);
+  return issues;
+};
+
+export const commentReleasedIssues = async ({ args, env, fetch, git, log, logError }) => {
+  const { problem, version, isDryRun, key } = parseArguments(args, env);
   if (problem) {
     logError(problem);
     return 1;
   }
-  const { range, numbers } = listPullNumbers(git, version);
-  const bodies = await Promise.all(numbers.map((number) => readPullBody(number, { env, fetch })));
-  const issues = findIssueIds(bodies);
-  log(`Range: ${range}`);
-  log(`Pull requests: ${numbers.map((number) => `#${number}`).join(', ') || 'none'}`);
-  log(`Issues: ${issues.join(', ') || 'none'}`);
+  const issues = await findReleasedIssues(version, { env, fetch, git, log });
   if (isDryRun) {
-    describeDryRun(issues, version).forEach((line) => log(line));
+    issues.forEach((issue) => log(describeDryRun(issue, version)));
     return 0;
   }
   const posted = await Promise.all(
-    issues.map((issue) => postComment({ issue, version, key, fetch }, { log, logError })),
+    issues.map((issue) => tryPostComment({ issue, version, key, fetch }, { log, logError })),
   );
   return posted.every(Boolean) ? 0 : 1;
 };

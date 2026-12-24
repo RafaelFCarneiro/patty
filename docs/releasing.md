@@ -57,20 +57,21 @@ Secrets and variables → Actions → Variables. To turn them back on, set it to
 
 ## Telling Linear which version included an issue
 
-The last job, `linear-comment`, runs after `promote-latest`, so after both approvals. It first checks that the version is
-on npm, then runs `scripts/comment-released-issues.mjs <version>`: it takes the PRs between the previous `patty-v*` tag
-and this one (the `(#n)` that ends each squash title), reads the `Fixes PATTY-n` and `Part of PATTY-n` lines of their
-bodies, and posts one comment on each issue, "Released in <version>" with links to the GitHub release and the npm
-version. It changes nothing else in Linear.
+The last job, `linear-comment`, runs after `promote-latest`. It first checks that the version is on npm (approve npm
+first, as above), then runs `scripts/comment-released-issues.mjs <version>`: it takes the PRs between the previous
+`patty-v*` tag and this one (the `(#n)` that ends each squash title), reads the `Fixes PATTY-n` and `Part of PATTY-n`
+lines of their bodies, and posts one comment on each issue, "Released in <version>" with links to the GitHub release and
+the npm version. It changes nothing else in Linear.
 
-**Secret:** `LINEAR_API_KEY` (Settings → Secrets and variables → Actions → Secrets), a Linear personal API key that may
-create comments. Without it the job fails.
+**Secret:** `LINEAR_API_KEY` (Settings → Secrets and variables → Actions → Secrets), a Linear personal API key
+that may create comments. Without it the job fails.
 
-**When it fails**, the release itself is unaffected. Fix the cause (an unapproved npm version, the secret, or what the
-log says Linear refused), then re-run **only the failed job** (*Re-run failed jobs*). A full re-run finds the tag already
-there, counts no release and skips this job. Each comment has a fixed id derived from issue and version, meant to stop a
-re-run posting it twice; what Linear answers to a repeated id is not documented, so the re-run may report as failed
-issues that already have their comment.
+**When it fails**, the release itself is unaffected. Fix the cause (an unapproved npm version, the secret, or what
+the log says Linear refused), then re-run **only the failed job** (*Re-run failed jobs*). A full re-run finds the tag
+already there, counts no release and skips this job. The job runs the script as tagged, so a fix to the script applies
+from the next release. Each comment has a fixed id derived from issue and version, meant to stop a re-run posting it
+twice. What Linear answers to a repeated id is not documented, so a re-run may report the already commented issues as
+failed.
 
 To see what a release would post, without posting: `GITHUB_TOKEN=… node scripts/comment-released-issues.mjs <version>
 --dry-run` (the token is optional while the repository is public).
