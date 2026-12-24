@@ -459,6 +459,9 @@ occurrence's category (a merchant's category is stable in practice).
 Sorted by `occurrences` descending, then merchant name. Pass `merchant`/`typicalAmount`/`currency`/`category`/
 `suggestedNextDue` straight through as `create_recurring`'s `merchant`/`amount`/`currency`/`category`/`startDate`.
 
+A candidate can be a card charge or an installment series. A recurring rule charges no card, so a card charge turned
+into a rule is counted again when the statement is imported: check with the person before creating one.
+
 No REST mirror yet (MCP-only).
 
 ### displayCurrency (opt-in)

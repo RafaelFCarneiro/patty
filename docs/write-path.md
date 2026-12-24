@@ -427,7 +427,8 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   `logic/merchant.ts`'s `keyOf(description)` (the normalized description, absent when nothing is left), so a
   later category correction (`resolveMerchantCorrection`) has a merchant to attach to. It plays no part in the
   idempotency key. Card rows stored without one are repaired at startup (`diplomat/db/merchant-repair.ts`), outside
-  the effect runner: it bumps `version`, so an edit in flight conflicts and retries, and it teaches nothing.
+  the effect runner: it bumps `version`, so an edit in flight conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same
+  transaction.
 - **Plan functions — the decide step** (function-shape series). The flows that build a transaction share their
   decision in `logic/`, so a controller only gathers and persists: `logic/transaction.ts`'s `planNewTransaction`
   (`addAccountExpense`/`addAccountIncome` via `planAccountMovement`, `addCardPurchase` via `planCardPurchase`: status

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { sql } from 'drizzle-orm';
+import * as R from 'remeda';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
@@ -12,7 +13,12 @@ import { OWNER_PRINCIPAL, type Principal } from '../../../src/models/auth/princi
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { updateCardTransaction } from '../../../src/controllers/credit-card/transaction.js';
 import type { Deps } from '../../../src/controllers/deps.js';
-import { ClassificationMethod, MovementType, TransactionType } from '../../../src/models/transaction.js';
+import {
+  ClassificationMethod,
+  MovementType,
+  TRANSACTION_ENTITY_TAG,
+  TransactionType,
+} from '../../../src/models/transaction.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 
@@ -136,6 +142,53 @@ describe('startup repair of card purchases without a merchant', () => {
 
     await restart();
     expect(await rowOf(mine)).toEqual(repaired);
+  });
+
+  it('tells a running server which users changed, and nothing when there is nothing to repair', async () => {
+    const id = (await purchase(owner, 'Cobalt Optics')).transaction.id;
+    await forgetMerchant(id);
+    const lastId = async () =>
+      (await app.db.get<{ id: number }>(sql`SELECT MAX(id) AS id FROM change_events`))?.id ?? 0;
+    const announced = (after: number) =>
+      app.db.all(sql`SELECT user_id, entities FROM change_events WHERE id > ${after}`);
+    const before = await lastId();
+
+    await restart();
+
+    expect(await announced(before)).toEqual([
+      { user_id: OWNER_PRINCIPAL.userId, entities: JSON.stringify([TRANSACTION_ENTITY_TAG]) },
+    ]);
+    const settled = await lastId();
+    await restart();
+    expect(await announced(settled)).toEqual([]);
+  });
+
+  it('repairs more distinct merchants than one statement can bind', async () => {
+    const one = (await purchase(owner, 'Seed Row')).transaction.id;
+    const distinct = 33_000;
+    const letters = (n: number) => [...n.toString(26)].map((c) => String.fromCharCode(97 + parseInt(c, 26))).join('');
+    await app.db.run(sql`
+      WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${distinct - 1})
+      INSERT INTO transactions (id, description, amount, type, status, date, currency, source, idempotency_key,
+        classification_method, confidence, credit_card_id, user_id)
+      SELECT 'bulk-' || i, 'bulk', amount, type, status, date, currency, source, 'bulk-' || i,
+        classification_method, confidence, credit_card_id, user_id
+      FROM n, transactions WHERE transactions.id = ${one}`);
+    const named = Array.from({ length: distinct }, (_, i) => sql`(${`bulk-${i}`}, ${`bulk ${letters(i)}`})`);
+    await app.db.run(sql`CREATE TEMP TABLE names (id TEXT PRIMARY KEY, description TEXT)`);
+    for (const chunk of R.chunk(named, 1000))
+      await app.db.run(sql`INSERT INTO names VALUES ${sql.join(chunk, sql`, `)}`);
+    await app.db.run(
+      sql`UPDATE transactions SET description = names.description FROM names WHERE transactions.id = names.id`,
+    );
+
+    await restart();
+
+    const left = await app.db.get<{ n: number }>(
+      sql`SELECT COUNT(*) AS n FROM transactions WHERE id LIKE 'bulk-%' AND merchant_key IS NULL`,
+    );
+    expect(left?.n).toBe(0);
+    await app.db.run(sql`DELETE FROM transactions WHERE id LIKE 'bulk-%'`);
   });
 
   it('leaves transfers, empty keys and rows with a merchant as they are', async () => {

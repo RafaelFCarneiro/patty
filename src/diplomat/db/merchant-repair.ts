@@ -1,15 +1,20 @@
 import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import * as R from 'remeda';
 import * as merchant from '../../logic/merchant.js';
-import { TransactionType } from '../../models/transaction.js';
+import { TRANSACTION_ENTITY_TAG, TransactionType } from '../../models/transaction.js';
+import * as changeEventLog from './change-events.js';
 import type { Db, Tx } from './driver.js';
 import { merchants, transactions } from './schema.js';
 
-type Repair = { id: string; merchantKey: string };
+type Repair = { id: string; userId: string; merchantKey: string };
+
+/** SQLite caps the variables one statement binds. */
+const KEYS_PER_INSERT = 500;
 
 const findRepairs = async (tx: Tx): Promise<Repair[]> => {
   const rows = await tx
-    .select({ id: transactions.id, description: transactions.description })
+    .select({ id: transactions.id, userId: transactions.userId, description: transactions.description })
     .from(transactions)
     .where(
       and(
@@ -18,18 +23,20 @@ const findRepairs = async (tx: Tx): Promise<Repair[]> => {
         isNull(transactions.merchantKey),
       ),
     );
-  return rows.flatMap(({ id, description }) => {
+  return rows.flatMap(({ id, userId, description }) => {
     const merchantKey = merchant.keyOf(description);
-    return merchantKey ? [{ id, merchantKey }] : [];
+    return merchantKey ? [{ id, userId, merchantKey }] : [];
   });
 };
 
 const applyRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void> => {
   const keys = R.unique(repairs.map(({ merchantKey }) => merchantKey));
-  await tx
-    .insert(merchants)
-    .values(keys.map((key) => ({ key })))
-    .onConflictDoNothing();
+  for (const chunk of R.chunk(keys, KEYS_PER_INSERT)) {
+    await tx
+      .insert(merchants)
+      .values(chunk.map((key) => ({ key })))
+      .onConflictDoNothing();
+  }
   for (const { id, merchantKey } of repairs) {
     await tx
       .update(transactions)
@@ -38,9 +45,21 @@ const applyRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void> =
   }
 };
 
+/** A server already running on this database relays these, so its open dashboards refresh. */
+const announceRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void> => {
+  const origin = randomUUID();
+  const createdAt = new Date().toISOString();
+  for (const userId of R.unique(repairs.map((repair) => repair.userId))) {
+    const event = { userId, entities: [TRANSACTION_ENTITY_TAG] };
+    await changeEventLog.insertRow(tx, { event, origin, createdAt });
+  }
+};
+
 /** Card purchases stored without a merchant, every user's. SQL cannot reproduce the normalization, so no migration. */
 export const repairCardMerchants = (db: Db): Promise<void> =>
   db.transaction(async (tx) => {
     const repairs = await findRepairs(tx);
-    if (repairs.length > 0) await applyRepairs(tx, repairs);
+    if (repairs.length === 0) return;
+    await applyRepairs(tx, repairs);
+    await announceRepairs(tx, repairs);
   });
