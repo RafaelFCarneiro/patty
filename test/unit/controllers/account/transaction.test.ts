@@ -188,7 +188,14 @@ describe('addAccountExpense — the write is returned as data, not performed (AD
     const deps = makeDeps({
       merchants: {
         matchCandidates: async () => [
-          { merchantKey: 'uber', categoryId: 'cat-transport', categoryName: 'Transport', weight: 3, origin: 'rule' },
+          {
+            merchantKey: 'uber',
+            categoryId: 'cat-transport',
+            categoryName: 'Transport',
+            weight: 3,
+            origin: 'rule',
+            isBrand: true,
+          },
         ],
       } as unknown as Deps['merchants'],
     });
@@ -206,7 +213,14 @@ describe('addAccountExpense — the write is returned as data, not performed (AD
     const deps = makeDeps({
       merchants: {
         matchCandidates: async () => [
-          { merchantKey: 'uber', categoryId: 'cat-transport', categoryName: 'Transport', weight: 3, origin: 'rule' },
+          {
+            merchantKey: 'uber',
+            categoryId: 'cat-transport',
+            categoryName: 'Transport',
+            weight: 3,
+            origin: 'rule',
+            isBrand: true,
+          },
         ],
       } as unknown as Deps['merchants'],
     });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  containsWords,
+  isAutoNamed,
   keyOf,
+  nameOf,
   normalizeMerchant,
   resolveMerchantCorrection,
   withMerchant,
@@ -13,6 +16,51 @@ import {
 } from '../../../src/models/merchant.js';
 import { PersistOp, type Persistable } from '@rfc0/effect-runner';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
+
+describe('nameOf', () => {
+  const brand = (merchantKey: string) => ({ merchantKey, isBrand: true });
+  const generic = { merchantKey: 'padaria', isBrand: false };
+
+  it('is the longest matching brand', () => {
+    expect(nameOf('Uber Eats 12', [brand('uber'), brand('uber eats')])).toBe('uber eats');
+  });
+
+  it('breaks a tie between brands of one length the same way in any order', () => {
+    expect([nameOf('x', [brand('uber'), brand('didi')]), nameOf('x', [brand('didi'), brand('uber')])]).toEqual([
+      'didi',
+      'didi',
+    ]);
+  });
+
+  it('is the description own words when only generic words match', () => {
+    expect(nameOf('Padaria Sol 3', [generic])).toBe('padaria sol');
+  });
+
+  it('is absent when nothing is left to name', () => {
+    expect(nameOf('123', [])).toBeUndefined();
+  });
+});
+
+describe('containsWords', () => {
+  it('matches whole words only', () => {
+    expect(containsWords('cursor ai', 'curso')).toBe(false);
+    expect(containsWords('uber eats br', 'uber eats')).toBe(true);
+  });
+});
+
+describe('isAutoNamed', () => {
+  const builtIn = new Set(['cine', 'uber']);
+
+  it('holds for the description itself and for a built-in key found anywhere in it', () => {
+    expect(isAutoNamed('padaria sol', 'Padaria Sol 3', builtIn)).toBe(true);
+    expect(isAutoNamed('cine', 'MEDICINE SHOP', builtIn)).toBe(true);
+  });
+
+  it('does not hold for a name a person gave, or a built-in key the description no longer holds', () => {
+    expect(isAutoNamed('padaria', 'Padaria Sol', builtIn)).toBe(false);
+    expect(isAutoNamed('uber', 'Padaria Sol', builtIn)).toBe(false);
+  });
+});
 
 describe('keyOf', () => {
   it('is the normalized text, so installments share one merchant', () => {

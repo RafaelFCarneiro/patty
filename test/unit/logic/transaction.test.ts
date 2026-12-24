@@ -758,6 +758,7 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     categoryName: 'Transport',
     weight: 3,
     origin: ClassificationMethod.enum.rule,
+    isBrand: true,
   };
   const facts = (overrides: Partial<Parameters<typeof planNewTransaction>[0]> = {}) => ({
     id: 'tx-new',
@@ -788,8 +789,17 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     expect(entity.refs).toMatchObject({
       categoryId: 'cat-food',
       subCategoryId: 'sub-1',
-      merchantKey: normalizeMerchant('Uber Trip 99'),
+      merchantKey: 'uber',
     });
+  });
+
+  it('takes the category of a generic word and keeps the shop name', () => {
+    const generic: MerchantMatch = { ...match, merchantKey: 'trip', isBrand: false };
+
+    const { entity, classification } = planNewTransaction(facts({ candidates: [generic] }));
+
+    expect(classification).toMatchObject({ categoryId: 'cat-transport', merchantKey: 'uber trip' });
+    expect(entity.refs.merchantKey).toBe('uber trip');
   });
 
   it('classifies by the best merchant candidate and reuses its learned merchant key', () => {

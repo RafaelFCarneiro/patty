@@ -125,6 +125,7 @@ describe('ruleMerchantKey', () => {
     categoryName: 'Fun',
     weight: 3,
     origin: 'rule',
+    isBrand: true,
   };
 
   it('stores an explicit merchant normalized, ignoring any learned candidate', () => {
@@ -134,6 +135,12 @@ describe('ruleMerchantKey', () => {
 
   it('an explicit merchant that normalizes to nothing stores nothing', () => {
     expect(ruleMerchantKey({ description: 'Streaming', merchant: '***' }, [learned])).toBeUndefined();
+  });
+
+  it('names the rule from its description when the match is a generic word', () => {
+    const generic: MerchantMatch = { ...learned, merchantKey: 'padaria', isBrand: false };
+
+    expect(ruleMerchantKey({ description: 'Padaria Sol' }, [generic])).toBe('padaria sol');
   });
 
   it('reuses the learned merchant key over a fresh normalize', () => {
