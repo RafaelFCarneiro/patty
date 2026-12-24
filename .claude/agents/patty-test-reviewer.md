@@ -16,7 +16,8 @@ Check:
    any without one.
 2. **Proof.** A test for a fix must fail on the previous code. Flag fixtures that pass either way (for example, only
    canonical inputs for a parsing fix, or a race whose loser is refused by an ordinary guard before the version check
-   is reached). Where you can, state the input that would make it a real proof.
+   is reached). For a security or refusal test, name the line that refuses the request; if an earlier guard refuses it
+   first, the test proves nothing. Where you can, state the input that would make it a real proof.
 3. **Races.** A concurrency test injects the competitor after the loser has read what it decides on, and asserts the
    re-run (a read count or attempt count), not only the final state.
 4. **Isolation.** Each test passes alone (`vitest -t`). No test relies on another's data or leaves shared state

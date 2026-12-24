@@ -10,28 +10,30 @@ The loop every change goes through, who does each step, and when to stop. The ru
 | **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; answers review summaries marked "needs a closer look"; checks the release on the local instance |
 | **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
 | **Orchestrator** | A Claude Code session on Opus in auto mode, running `/patty-orchestrate` under `/goal` (optional, per branch) | Starts the Sonnet implementer as a subagent; relays `/patty-review` rounds to it; writes one deep review of the final diff; pushes the branch. Never edits code, never opens the PR |
-| **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner and the orchestrator), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
+| **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture, runtime and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner; the orchestrator passes `model: sonnet`), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
 | **Maintainer** | Rafael Carneiro | Validates designs, carries prompts between sessions, creates branches and PRs, merges, approves releases, decides scope |
 
 ## The loop
 
 1. **Design.** The planner writes the feature design and/or ADR. It states, for the domain: its create, read, update
-   and delete (or the exception and why), its MCP tools and their REST routes, and how a dashboard reads it.
+   and delete (or the exception and why), its MCP tools and their REST routes, and how a dashboard reads it. A limit
+   it lists as impossible to prevent says what was tried.
 2. **Validate.** The maintainer reviews and accepts the design.
 3. **Prompt.** The planner writes one implementation prompt for the branch (documents to read first, steps, tests,
    gate). The maintainer gives it to the implementer.
 4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate (and
    `/patty-review` for a feature-sized change, as `CLAUDE.md` defines it), fixes what it finds, and ends with a list of
    **deviations and known limits** (anything it did differently from the design, or left open).
-5. **Deep review.** The planner reviews the branch (on a feature-sized branch, with the architecture reviewer as a
-   second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
+5. **Deep review.** The planner reviews the branch (on a feature-sized branch, with the architecture reviewer, and the
+   runtime one for UI, HTTP and authentication changes, as a second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
    deviations list (each one is fixed in code or written into the design). The findings come back as **one** fix
    prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
    **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a
-   reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner.
+   reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner. Copilot reviews
+   every push, so collect the round's fixes and push once.
 8. **Cut-off.** After the second Copilot round, only correctness, data or contract issues are fixed; everything else
    is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared place (the
    shell, a shared rule), never call site by call site.
@@ -88,6 +90,8 @@ large PRs draw more review rounds.
 - **Product surface:** UI text from the i18n tables; MCP and REST equivalence; create, read, update and delete.
 - **Tests:** each fix is proven by a test that fails on the old code; race tests make the race happen; no test
   depends on another or on shared state it leaves behind.
+- **Runtime** (UI, HTTP and authentication changes): the running code under refusals, endings, event order, other
+  pages, tabs and users, unusual setups, and each limit said to be unpreventable.
 - **Docs:** the design, `docs/mcp-tools.md`, `docs/architecture.md`, the dashboard guide, the `CLAUDE.md` mirror,
   and the PR description (what, why, visible changes, data changes, tests).
 - **Branch hygiene:** based on the latest `main` (a squashed predecessor's commits are not carried along).
