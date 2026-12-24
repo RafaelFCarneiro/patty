@@ -280,6 +280,7 @@ export type RecurringCandidateInput = {
   categoryNames: Record<string, string> | null;
   date: IsoDate;
   amount: number;
+  onCard: boolean;
 };
 
 export const RecurringCandidateSchema = z.object({
@@ -290,6 +291,9 @@ export const RecurringCandidateSchema = z.object({
   occurrences: z.number().int().describe('Number of qualifying transactions within the lookback window'),
   lastDate: IsoDate.describe('Date of the most recent occurrence'),
   suggestedNextDue: IsoDate.describe("lastDate advanced one cadence — ready to be the recurring rule's startDate"),
+  chargedToCard: z
+    .boolean()
+    .describe('Some occurrence is a card charge: the card statement already brings it, so a rule would count it twice'),
 });
 export type RecurringCandidate = z.infer<typeof RecurringCandidateSchema>;
 

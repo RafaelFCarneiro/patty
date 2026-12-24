@@ -766,6 +766,7 @@ describe('shapeRecurringCandidates', () => {
     categoryNames: null,
     date: '2026-01-05',
     amount: 39.9,
+    onCard: false,
     ...overrides,
   });
 
@@ -784,7 +785,18 @@ describe('shapeRecurringCandidates', () => {
       occurrences: 3,
       lastDate: '2026-03-06',
       suggestedNextDue: '2026-04-06',
+      chargedToCard: false,
     });
+  });
+
+  it('marks a candidate with any card charge in its series, so it is not turned into a second charge', () => {
+    const rows = [
+      recurringRow({ date: '2026-01-05' }),
+      recurringRow({ date: '2026-02-04', onCard: true }),
+      recurringRow({ date: '2026-03-06' }),
+    ];
+    const [candidate] = shapeRecurringCandidates(rows, 3, Locale.enum.en, fiatDecimals);
+    expect(candidate!.chargedToCard).toBe(true);
   });
 
   it('excludes a merchant whose series does not qualify', () => {

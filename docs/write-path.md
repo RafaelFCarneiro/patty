@@ -422,9 +422,13 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   independently — no pre-plan step, and the batch-level `CurrencyCode.enum.USD` fallback (and the known gap it
   had: an unattached statement's per-item currency override wasn't consulted for it) is gone along with it. An
   unattached statement's per-item `currency` now correctly drives that line's own decimals rounding.
-- **Merchant key is always stored, matched or not** (`logic/transaction.ts`'s `planNewTransaction`, `keepsUnmatchedMerchant: true` — `planAccountMovement` passes it): when classification found no
-  merchant, it falls back to `normalizeMerchant(description)` (empty-string guarded) so a later category
-  correction (`resolveMerchantCorrection`) has a merchant to attach to. `add_card_purchase` still lacks this fallback (`planCardPurchase` passes `keepsUnmatchedMerchant: false`).
+- **Merchant key is always stored, matched or not** (`logic/transaction.ts`'s `planNewTransaction`, so card
+  purchases and account movements alike): when classification found no merchant, the key is
+  `logic/merchant.ts`'s `keyOf(description)` (the normalized description, absent when nothing is left), so a
+  later category correction (`resolveMerchantCorrection`) has a merchant to attach to. It plays no part in the
+  idempotency key. Card rows stored without one are repaired at startup (`diplomat/db/merchant-repair.ts`), outside
+  the effect runner: it bumps `version`, so an edit in flight conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same
+  transaction.
 - **Plan functions — the decide step** (function-shape series). The flows that build a transaction share their
   decision in `logic/`, so a controller only gathers and persists: `logic/transaction.ts`'s `planNewTransaction`
   (`addAccountExpense`/`addAccountIncome` via `planAccountMovement`, `addCardPurchase` via `planCardPurchase`: status

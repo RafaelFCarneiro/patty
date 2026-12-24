@@ -679,6 +679,7 @@ const recurringRow = (overrides: Partial<RecurringCandidateDbRow> = {}): Recurri
   categoryNames: null,
   date: '2026-01-05',
   amount: 39.9,
+  onCard: false,
   ...overrides,
 });
 
@@ -729,6 +730,7 @@ describe('findCorrelations — recurring_candidates', () => {
           occurrences: 3,
           lastDate: '2026-03-06',
           suggestedNextDue: '2026-04-06',
+          chargedToCard: false,
         },
       ],
     });

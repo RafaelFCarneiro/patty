@@ -770,7 +770,6 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     funding: { refs: { accountId: 'acc-1' }, sourceId: 'acc-1' },
     categorySelection: null,
     candidates: [],
-    keepsUnmatchedMerchant: true,
     ...overrides,
   });
 
@@ -799,9 +798,8 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     expect(entity.refs).toMatchObject({ categoryId: 'cat-transport', merchantKey: 'uber' });
   });
 
-  it('an unmatched transaction falls back to its normalized description only when asked to', () => {
+  it('an unmatched transaction keeps its normalized description as the merchant key', () => {
     expect(planNewTransaction(facts()).entity.refs.merchantKey).toBe(normalizeMerchant('Uber Trip 99'));
-    expect(planNewTransaction(facts({ keepsUnmatchedMerchant: false })).entity.refs.merchantKey).toBeUndefined();
   });
 
   it('never stores an empty normalized description as the merchant key', () => {

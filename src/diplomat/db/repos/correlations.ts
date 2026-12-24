@@ -48,7 +48,8 @@ const MERCHANT_CONCENTRATION_SELECT = (userId: string, from: string, to: string,
  *  The exclusion subquery's `IS NOT NULL` matters: `NOT IN` against a subquery that can return NULL
  *  would silently match nothing. */
 const RECURRING_CANDIDATES_SELECT = (userId: string, from: string, today: string) => sql`
-  SELECT t.merchant_key, t.currency, c.name AS category, c.names AS category_names, t.date, t.amount
+  SELECT t.merchant_key, t.currency, c.name AS category, c.names AS category_names, t.date, t.amount,
+         t.credit_card_id IS NOT NULL AS on_card
   FROM transactions t
   JOIN categories c ON c.id = t.category_id
   WHERE ${ownedBy(userId, 't')}

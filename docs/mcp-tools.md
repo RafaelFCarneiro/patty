@@ -105,7 +105,7 @@ Record a credit-card purchase, joining the cycle bill (fatura) — the credit-ca
 
 Input: `description`, `amount` (positive), `type` (`expense|income`), optional `date`, `card` (name — **required**; the card's own internal liability account is always the destination, so there is no `account` field here), `billMonth` + `billYear` (optional — explicit target bill cycle; both required together, see below), `category` OR `subCategory` (not both — `subCategory` implies its parent category), `currency` (accepted for schema symmetry with `add_account_expense`/`add_account_income`, but has no effect — a card's currency is fixed at creation and always wins), `discriminator` (optional — see Transaction write basics above), `rawInput` (original user phrasing), `note` (free-form memo/observação, max 1000 chars), `tags`, `status` (see Transaction write basics above).
 
-Returns `TransactionView` with `typeLabel`, `statusLabel`, and `billId` (the bill this transaction currently belongs to).
+Returns `TransactionView` with `typeLabel`, `statusLabel`, and `billId` (the bill this transaction currently belongs to). The transaction keeps a merchant: the learned one that matches, else the normalized `description` (none when nothing is left of it), so a later category correction is learned.
 
 **Bill assignment**: omit `billMonth`/`billYear` for the default cycle-based auto-assignment (from `date` + the card's `closingDay`/`dueDay`). Provide both together to target a specific cycle instead — the bill is auto-created (`open`) if that cycle has none yet; providing only one of the two is a `validation` error. Whether auto-assigned or explicit, a request that would land the transaction on an already-`paid` bill is rejected with a `validation` error pointing at `revert_bill_payment` — a `paid` bill's transaction membership is frozen (see `update_card_transaction`/`delete_card_transaction` below). A part-paid bill still takes purchases (its `remaining` follows); a refund (`type: income`) that would bring the bill's total below what is already paid is rejected with a `validation` error pointing at `revert_bill_payment`. `import_card_statement` applies this same policy to every item (see above).
 
@@ -453,11 +453,15 @@ occurrence's category (a merchant's category is stable in practice).
 { "analysis": "recurring_candidates",
   "candidates": [
     { "merchant": "netflix", "typicalAmount": 39.9, "currency": "BRL", "category": "Assinaturas",
-      "occurrences": 4, "lastDate": "2026-07-05", "suggestedNextDue": "2026-08-05" }
+      "occurrences": 4, "lastDate": "2026-07-05", "suggestedNextDue": "2026-08-05", "chargedToCard": false }
   ] }
 ```
 Sorted by `occurrences` descending, then merchant name. Pass `merchant`/`typicalAmount`/`currency`/`category`/
 `suggestedNextDue` straight through as `create_recurring`'s `merchant`/`amount`/`currency`/`category`/`startDate`.
+
+`chargedToCard` is true when some occurrence is a card charge. A recurring rule charges no card, so such a rule is
+counted again when the statement is imported: create it only if the person, told that, still wants it. A candidate can
+also be an installment series that ends.
 
 No REST mirror yet (MCP-only).
 

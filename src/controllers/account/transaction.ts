@@ -99,7 +99,6 @@ const planAccountMovement = (
         },
         categorySelection,
         candidates: await matchCandidatesFor(deps, input.description, categorySelection),
-        keepsUnmatchedMerchant: true,
       }),
     );
   });

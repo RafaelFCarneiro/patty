@@ -21,6 +21,8 @@ export const normalizeMerchant = (description: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
+
 export const resolveMerchantCorrection = (
   existing: { merchant?: string; categoryId?: string },
   newCategoryId: string | null | undefined,

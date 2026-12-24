@@ -495,7 +495,6 @@ export type NewTransactionFacts = {
   funding: NewTransactionFunding;
   categorySelection: CategorySelection | null;
   candidates: readonly MerchantMatch[];
-  keepsUnmatchedMerchant: boolean;
 };
 
 export type NewTransactionPlan = { entity: TransactionEntity; classification: ClassifyOutcome; idempotencyKey: string };

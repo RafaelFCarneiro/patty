@@ -4,7 +4,7 @@ import { sleep } from '../../common/time.js';
 import * as changeEventAdapters from '../../adapters/change-events.js';
 import type { ChangeEvent } from '../../models/tenancy.js';
 import { DataVersionRowSchema, LatestIdRowSchema } from '../../wire/db/change-events.js';
-import { closeDatabase, NEVER_BLOCK_IN_SQLITE_MS, openSibling, type Db } from './driver.js';
+import { closeDatabase, NEVER_BLOCK_IN_SQLITE_MS, openSibling, type Db, type Tx } from './driver.js';
 import { changeEvents } from './schema.js';
 import { isSqliteBusy } from './sqlite-errors.js';
 
@@ -12,7 +12,10 @@ import { isSqliteBusy } from './sqlite-errors.js';
  *  Never run a transaction on it. */
 export const openChangeLog = (db: Db): Promise<Db> => openSibling(db, NEVER_BLOCK_IN_SQLITE_MS);
 
-const insertRow = async (log: Db, { event, origin, createdAt }: NewChangeLogRecord<ChangeEvent>): Promise<void> => {
+export const insertRow = async (
+  log: Db | Tx,
+  { event, origin, createdAt }: NewChangeLogRecord<ChangeEvent>,
+): Promise<void> => {
   await log.insert(changeEvents).values({
     userId: event.userId,
     entities: JSON.stringify(event.entities),
