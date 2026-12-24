@@ -338,7 +338,10 @@ describe('comparative.html live update', () => {
   it('registers the hook with the page object, before anything is loaded', () => {
     const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
     expect(typeof fragment.sandbox.onAppDataChanged).toBe('function');
-    expect(Object.keys(fragment.sandbox.comparativePage).sort()).toEqual(['handleCategoryKey', 'toggleCategory']);
+    expect(Object.values(fragment.scope.ACTIONS).map((actions) => Object.keys(actions as object))).toEqual([
+      ['toggle-category'],
+      ['toggle-category'],
+    ]);
   });
 });
 
@@ -413,10 +416,7 @@ describe('comparative.html category rows', () => {
 
   it('wires its handlers through its page object, with data from the row it was called on', async () => {
     const { fragment } = await loaded('en-US', salaryAndRent());
-    expect(htmlOf(fragment, 'expense-categories-list')).toContain('onclick="comparativePage.toggleCategory(this)"');
-    expect(htmlOf(fragment, 'expense-categories-list')).toContain(
-      'onkeydown="comparativePage.handleCategoryKey(event, this)"',
-    );
+    expect(htmlOf(fragment, 'expense-categories-list')).toContain('data-action="toggle-category"');
   });
 });
 

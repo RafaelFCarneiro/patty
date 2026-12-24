@@ -1,11 +1,14 @@
 window.PATTY.definePage('dashboards', function () {
-window.dashboardsPage = {
-    handleUploadDashboard: handleUploadDashboard,
-    handleFileChange: handleFileChange,
-    closeModal: closeModal,
-    viewDashboardHtml: viewDashboardHtml,
-    downloadDashboard: downloadDashboard,
-    deleteDashboard: deleteDashboard,
+const ACTIONS = {
+    click: {
+        'pick-file': () => document.getElementById('dash-file').click(),
+        'close-code': () => closeModal('modal-view-code'),
+        'view-code': (button) => viewDashboardHtml(button.dataset.name),
+        'download': (button) => downloadDashboard(button.dataset.name),
+        'delete-dashboard': (button) => deleteDashboard(button.dataset.name),
+    },
+    change: { 'read-file': (_input, event) => handleFileChange(event) },
+    submit: { 'upload': (_form, event) => handleUploadDashboard(event) },
 };
 const TRANSLATIONS = {
     en: {
@@ -171,7 +174,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
         }
 
         // Close modal on ESC key
-        document.addEventListener('keydown', (e) => {
+        window.PATTY.listenWhileOnScreen('keydown', (e) => {
             if (e.key === 'Escape') {
                 const activeModal = document.querySelector('.modal-overlay.open');
                 if (activeModal) {
@@ -230,13 +233,13 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                         </div>
                     </div>
                     <div class="dashboard-actions">
-                        <button type="button" class="btn-action" onclick="dashboardsPage.viewDashboardHtml('${escapeJsAttr(d.name)}')">
+                        <button type="button" class="btn-action" data-action="view-code" data-name="${window.PATTY.escapeHtml(d.name)}">
                             <i class="fa-solid fa-code"></i> ${window.PATTY.escapeHtml(text.t('btn_view_code'))}
                         </button>
-                        <button type="button" class="btn-action" onclick="dashboardsPage.downloadDashboard('${escapeJsAttr(d.name)}')">
+                        <button type="button" class="btn-action" data-action="download" data-name="${window.PATTY.escapeHtml(d.name)}">
                             <i class="fa-solid fa-circle-down"></i> ${window.PATTY.escapeHtml(text.t('btn_download'))}
                         </button>
-                        <button type="button" class="btn-action danger" onclick="dashboardsPage.deleteDashboard('${escapeJsAttr(d.name)}')">
+                        <button type="button" class="btn-action danger" data-action="delete-dashboard" data-name="${window.PATTY.escapeHtml(d.name)}">
                             <i class="fa-solid fa-trash-can"></i> ${window.PATTY.escapeHtml(text.t('btn_delete'))}
                         </button>
                     </div>
@@ -391,19 +394,10 @@ const text = window.PATTY.i18n(TRANSLATIONS);
             }
         }
 
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). escapeHtml() alone is not
-        // enough here: the browser HTML-decodes the attribute before the JS parser reads it, so an
-        // HTML-escaped quote round-trips back into a real quote and still breaks out of the string.
-        // Escaping backslash+quote for the JS layer first, then HTML-escaping the result for the
-        // attribute layer, survives that decode step correctly for both layers.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
-
         // Bootstrap load
         text.translate();
+        window.PATTY.delegate(document.getElementById('dashboard-panels'), ACTIONS);
+        window.PATTY.delegate(document.getElementById('modal-view-code'), ACTIONS);
         loadDashboards();
 
 // ADR-027 Live-update listener

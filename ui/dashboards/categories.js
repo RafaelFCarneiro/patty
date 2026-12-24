@@ -1,14 +1,17 @@
 window.PATTY.definePage('categories', function () {
-window.categoriesPage = {
-    toggleAddCategoryForm: toggleAddCategoryForm,
-    setCategoryKind: setCategoryKind,
-    handleCreateCategory: handleCreateCategory,
-    toggleCategoryNode: toggleCategoryNode,
-    toggleAddSubcatForm: toggleAddSubcatForm,
-    handleSubcatKeyDown: handleSubcatKeyDown,
-    saveSubcategory: saveSubcategory,
-    handleDeleteCategory: handleDeleteCategory,
-    handleDeleteSubcategory: handleDeleteSubcategory,
+const ACTIONS = {
+    click: {
+        'toggle-category-form': () => toggleAddCategoryForm(),
+        'set-kind': (button) => setCategoryKind(button.dataset.kind),
+        'toggle-node': (button) => toggleCategoryNode(button),
+        'add-subcategory': (button) => toggleAddSubcatForm(button, true),
+        'save-subcategory': (button) => saveSubcategory(button),
+        'cancel-subcategory': (button) => toggleAddSubcatForm(button),
+        'delete-category': (button) => handleDeleteCategory(button.dataset.name),
+        'delete-subcategory': (button) => handleDeleteSubcategory(button.dataset.name),
+    },
+    keydown: { 'name-subcategory': (input, event) => handleSubcatKeyDown(event, input) },
+    submit: { 'create-category': (_form, event) => handleCreateCategory(event) },
 };
 window.onAppDataChanged = handleAppDataChanged;
 
@@ -171,6 +174,7 @@ const ID = {
     expenseList: 'expense-tree-list',
     categoryFormContainer: 'add-category-form-container',
     categoryForm: 'category-form',
+    panel: 'categories-panel',
 };
 const SELECTOR = {
     node: '.tree-node-parent',
@@ -356,7 +360,7 @@ function subcategoryRowHtml(sub) {
     return `
         <div class="tree-node-child">
             <span>${escapeHtml(sub.name)}</span>
-            <button type="button" class="btn-node-action delete-node" title="${title}" aria-label="${title}" data-name="${escapeHtml(sub.name)}" onclick="categoriesPage.handleDeleteSubcategory(this.dataset.name)">
+            <button type="button" class="btn-node-action delete-node" title="${title}" aria-label="${title}" data-name="${escapeHtml(sub.name)}" data-action="delete-subcategory">
                 <i class="fa-regular fa-trash-can"></i>
             </button>
         </div>`;
@@ -368,12 +372,12 @@ function categoryActionsHtml(c) {
     const addTitle = escapeHtml(text.t('title_add_subcategory'));
     const deleteTitle = escapeHtml(text.t('title_delete_category'));
     const deleteButton = isDefaultCategory(c) ? '' : `
-            <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" onclick="categoriesPage.handleDeleteCategory(this.dataset.name)">
+            <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" data-action="delete-category">
                 <i class="fa-regular fa-trash-can"></i>
             </button>`;
     return `
         <div class="category-actions">
-            <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" onclick="categoriesPage.toggleAddSubcatForm(this, true)">
+            <button type="button" class="btn-node-action add-sub" title="${addTitle}" aria-label="${addTitle}" data-action="add-subcategory">
                 <i class="fa-solid fa-plus"></i>
             </button>${deleteButton}
         </div>`;
@@ -382,9 +386,9 @@ function categoryActionsHtml(c) {
 function subcategoryFormHtml() {
     return `
         <div class="inline-subcat-form ${CLASS.hidden}">
-            <input type="text" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" onkeydown="categoriesPage.handleSubcatKeyDown(event, this)">
-            <button type="button" class="btn-inline-action save" onclick="categoriesPage.saveSubcategory(this)">${escapeHtml(text.t('btn_save'))}</button>
-            <button type="button" class="btn-inline-action cancel" onclick="categoriesPage.toggleAddSubcatForm(this)">${escapeHtml(text.t('btn_cancel'))}</button>
+            <input type="text" placeholder="${escapeHtml(text.t('placeholder_subcategory'))}" data-action="name-subcategory">
+            <button type="button" class="btn-inline-action save" data-action="save-subcategory">${escapeHtml(text.t('btn_save'))}</button>
+            <button type="button" class="btn-inline-action cancel" data-action="cancel-subcategory">${escapeHtml(text.t('btn_cancel'))}</button>
         </div>`;
 }
 
@@ -403,7 +407,7 @@ function categoryNodeHtml(c) {
         <div class="tree-node-parent${classIf(collapsed, CLASS.collapsed)}" data-id="${id}">
             <div class="category-row-item">
                 <div class="category-info">
-                    <button type="button" class="btn-collapse${classIf(collapsed, CLASS.collapsed)}" onclick="categoriesPage.toggleCategoryNode(this)" title="${toggleTitle}" aria-label="${toggleTitle}">
+                    <button type="button" class="btn-collapse${classIf(collapsed, CLASS.collapsed)}" data-action="toggle-node" title="${toggleTitle}" aria-label="${toggleTitle}">
                         <i class="fa-solid fa-chevron-down"></i>
                     </button>
                     <span class="category-name">${escapeHtml(c.name)}</span>
@@ -524,5 +528,6 @@ function handleAppDataChanged(entities) {
 }
 
 text.translate();
+window.PATTY.delegate(document.getElementById(ID.panel), ACTIONS);
 loadData();
 });

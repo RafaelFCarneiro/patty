@@ -1,8 +1,10 @@
 window.PATTY.definePage('tags', function () {
-window.tagsPage = {
-    toggleAddTagForm: toggleAddTagForm,
-    handleCreateTag: handleCreateTag,
-    handleDeleteTag: handleDeleteTag,
+const ACTIONS = {
+    click: {
+        'toggle-tag-form': () => toggleAddTagForm(),
+        'delete-tag': (button) => handleDeleteTag(button.dataset.id, button.dataset.name),
+    },
+    submit: { 'create-tag': (_form, event) => handleCreateTag(event) },
 };
 // State variables
         var tagsList = [];
@@ -70,7 +72,7 @@ window.tagsPage = {
                         <i class="fa-solid fa-tag"></i>
                         <span class="tag-pill-name" title="${window.PATTY.escapeHtml(tag.name)}">${window.PATTY.escapeHtml(tag.name)}</span>
                     </div>
-                    <button type="button" class="btn-tag-delete" title="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" aria-label="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" onclick="tagsPage.handleDeleteTag('${escapeJsAttr(tag.id)}', '${escapeJsAttr(tag.name)}')">
+                    <button type="button" class="btn-tag-delete" title="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" aria-label="${window.PATTY.escapeHtml(text.t('btn_delete_tag'))}" data-action="delete-tag" data-id="${window.PATTY.escapeHtml(tag.id)}" data-name="${window.PATTY.escapeHtml(tag.name)}">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 `;
@@ -149,17 +151,6 @@ window.tagsPage = {
             } finally {
                 if (isActiveFragment()) listLoading.classList.remove('active');
             }
-        }
-
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). escapeHtml() alone is not
-        // enough here: the browser HTML-decodes the attribute before the JS parser reads it, so an
-        // HTML-escaped quote round-trips back into a real quote and still breaks out of the string.
-        // Escaping backslash+quote for the JS layer first, then HTML-escaping the result for the
-        // attribute layer, survives that decode step correctly for both layers.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         }
 
 const TRANSLATIONS = {
@@ -241,6 +232,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
 
 
 text.translate();
+window.PATTY.delegate(document.getElementById('tags-panel'), ACTIONS);
 loadTagsData();
 
 // ADR-027 Live-update listener

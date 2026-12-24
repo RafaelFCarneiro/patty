@@ -33,7 +33,7 @@ export type StubElement = {
   appendChild: (child: StubElement) => void;
   remove: () => void;
   addEventListener: (type: string, handler: Listener) => void;
-  fireEvent: (type: string) => void;
+  fireEvent: (type: string, event?: object) => void;
   querySelector: () => StubElement;
   querySelectorAll: () => unknown[];
   closest: () => StubElement;
@@ -65,8 +65,8 @@ export const makeStubElement = (): StubElement => {
     addEventListener(type, handler) {
       (listeners[type] ??= []).push(handler);
     },
-    fireEvent(type) {
-      (listeners[type] ?? []).forEach((handler) => handler({ target: el }));
+    fireEvent(type, event = { target: el }) {
+      (listeners[type] ?? []).forEach((handler) => handler(event as { target: StubElement }));
     },
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
@@ -135,6 +135,7 @@ export type Translator = {
   translate(root?: unknown): void;
 };
 export type ShellHelpers = {
+  delegate(root: unknown, actions: unknown): void;
   i18n(table: unknown): Translator;
   escapeHtml(text: unknown): string;
   errorCode: Record<string, string>;
@@ -391,6 +392,16 @@ export const loadFragment = (
     },
     // Starts the page at once, as the shell does when its script has arrived for the load on screen.
     definePage: (_name: string, start: () => void) => start(),
+    delegate: helpers.delegate,
+    // The shell's, over this window's own document and load.
+    listenWhileOnScreen: (type: string, handler: (event: unknown) => void) => {
+      const ticket = loadTicket;
+      const listener = (event: unknown) => {
+        if (ticket !== loadTicket) return document.removeEventListener(type, listener);
+        handler(event);
+      };
+      document.addEventListener(type, listener);
+    },
   };
 
   vm.createContext(sandbox);
@@ -415,6 +426,8 @@ export const loadFragment = (
   const run = (page: string) => {
     vm.runInContext(scopeOf(page), sandbox, { filename: filenameOf(page) });
     evaluate = sandbox[SCOPE_ACCESSOR] as typeof evaluate;
+    // A page with a script file exposes no page object; its tests reach a function by name through this stand-in.
+    if (scriptFileOf(page) !== null) sandbox[`${page}Page`] = scope;
   };
   const scope = new Proxy({} as Record<string, any>, {
     get: (_target, key: string) => evaluate(key),

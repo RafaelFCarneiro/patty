@@ -461,7 +461,7 @@
             </div>
         </header>
 
-        <div class="grid-container">
+        <div class="grid-container" id="dashboard-panels">
             <!-- Left Panel: Active Dashboards -->
             <section class="panel">
                 <div class="loading-overlay" id="list-loading">
@@ -483,7 +483,7 @@
                 <div class="panel-title">
                     <i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="panel_upload_title">Register/Update Dashboard</span>
                 </div>
-                <form id="upload-form" onsubmit="dashboardsPage.handleUploadDashboard(event)">
+                <form id="upload-form" data-action="upload">
                     <div class="form-group">
                         <label class="form-label" for="dash-name" data-i18n="label_dash_name">Dashboard Name</label>
                         <input type="text" id="dash-name" class="form-control" data-i18n-placeholder="placeholder_dash_name" placeholder="E.g. overview, projections, comparative" required>
@@ -493,13 +493,13 @@
                     <!-- Upload Area -->
                     <div class="form-group">
                         <label class="form-label" data-i18n="label_layout_file">Layout File (.html)</label>
-                        <div class="upload-area" onclick="document.getElementById('dash-file').click()">
+                        <div class="upload-area" data-action="pick-file">
                             <i class="fa-solid fa-file-code"></i>
                             <span style="font-size:0.85rem; font-weight:600;" data-i18n="upload_prompt">Click to choose the HTML file</span>
                             <span style="font-size:0.75rem; color:var(--text-dark);" data-i18n="upload_size_hint">Recommended maximum size: 500KB</span>
                             <div class="upload-filename" id="upload-filename" data-i18n="no_file_selected">No file selected</div>
                         </div>
-                        <input type="file" id="dash-file" style="display:none;" accept=".html" data-i18n-aria-label="label_layout_file" aria-label="Layout File (.html)" onchange="dashboardsPage.handleFileChange(event)">
+                        <input type="file" id="dash-file" style="display:none;" accept=".html" data-i18n-aria-label="label_layout_file" aria-label="Layout File (.html)" data-action="read-file">
                     </div>
 
                     <button type="submit" class="btn-submit">
@@ -514,7 +514,7 @@
             <div class="modal-card" style="max-width: 900px;">
                 <div class="modal-header">
                     <span class="modal-title" id="modal-code-title"></span>
-                    <button type="button" class="btn-close-modal" data-i18n-title="btn_close" title="Close" data-i18n-aria-label="btn_close" aria-label="Close" onclick="dashboardsPage.closeModal('modal-view-code')">
+                    <button type="button" class="btn-close-modal" data-i18n-title="btn_close" title="Close" data-i18n-aria-label="btn_close" aria-label="Close" data-action="close-code">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>

@@ -357,7 +357,7 @@
         </div>
     </div>
 
-    <div class="heatmap-card" style="position: relative;">
+    <div class="heatmap-card" id="heatmap-card" style="position: relative;">
         <div class="loading-overlay" id="heatmap-loading" aria-hidden="true">
             <div class="spinner"></div>
         </div>
@@ -412,7 +412,7 @@
 
 <div class="modal-overlay" id="modal-cell-details" role="dialog" aria-modal="true" aria-labelledby="modal-details-title">
     <div class="modal-box">
-        <button type="button" class="modal-close-btn" id="modal-close-button" onclick="projectionsPage.closeModal()" data-i18n-aria-label="btn_close"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" class="modal-close-btn" id="modal-close-button" data-action="close-details" data-i18n-aria-label="btn_close"><i class="fa-solid fa-xmark"></i></button>
         <div class="modal-title">
             <i class="fa-solid fa-list-ul"></i>
             <span id="modal-details-title" data-i18n="modal_title">Projected Entries</span>
@@ -433,7 +433,7 @@
             </table>
         </div>
         <div class="modal-footer" style="margin-top:1.25rem;">
-            <button type="button" class="btn-action-primary" onclick="projectionsPage.closeModal()" style="width:auto;" data-i18n="btn_close">Close</button>
+            <button type="button" class="btn-action-primary" data-action="close-details" style="width:auto;" data-i18n="btn_close">Close</button>
         </div>
     </div>
 </div>

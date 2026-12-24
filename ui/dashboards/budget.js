@@ -1,9 +1,12 @@
 /* global Chart, DEFAULT_CURRENCY, addMultiCurrency, magnitudeOf, mergeCurrencyMaps, primaryCurrencyOf, valueIn -- the shell's: ui/money.js and Chart.js */
 window.PATTY.definePage('budget', function () {
-window.budgetPage = {
-    onFilterChange: onFilterChange,
-    onCurrencyChange: onCurrencyChange,
-    toggleAccordion: toggleAccordion,
+const ACTIONS = {
+    change: {
+        'filter': () => onFilterChange(),
+        'pick-currency': () => onCurrencyChange(),
+    },
+    click: { 'toggle-row': (header) => toggleAccordion(header.dataset.row) },
+    keydown: { 'toggle-row': (header, event) => handleRowKey(event, header.dataset.row) },
 };
 const TRANSLATIONS = {
     en: {
@@ -582,7 +585,7 @@ function renderIncomeCategories(incomeCats, totalIncome) {
 
         html += `
             <div class="category-row-container" id="${rowId}">
-                <div class="category-row-header" role="button" tabindex="0" aria-expanded="false" onclick="budgetPage.toggleAccordion('${rowId}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); budgetPage.toggleAccordion('${rowId}'); }">
+                <div class="category-row-header" role="button" tabindex="0" aria-expanded="false" data-action="toggle-row" data-row="${rowId}">
                     <div class="cat-meta-info">
                         <div class="cat-name-label">
                             <i class="fa-solid fa-chevron-down"></i> ${window.PATTY.escapeHtml(categoryLabel(catName))}
@@ -665,7 +668,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
 
         html += `
             <div class="category-row-container ${isOver ? 'over-budget' : ''}" id="${rowId}">
-                <div class="category-row-header" role="button" tabindex="0" aria-expanded="false" onclick="budgetPage.toggleAccordion('${rowId}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); budgetPage.toggleAccordion('${rowId}'); }">
+                <div class="category-row-header" role="button" tabindex="0" aria-expanded="false" data-action="toggle-row" data-row="${rowId}">
                     <div class="cat-meta-info">
                         <div class="cat-name-label">
                             <i class="fa-solid fa-chevron-down"></i> ${window.PATTY.escapeHtml(categoryLabel(catName))}
@@ -734,6 +737,12 @@ function renderTransactionsTable(txs) {
                 ${rows}
             </tbody>
         </table>`;
+}
+
+function handleRowKey(event, rowId) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleAccordion(rowId);
 }
 
 function toggleAccordion(rowId) {
@@ -1047,6 +1056,8 @@ async function renderTrendChart(selectedYear, selectedMonth) {
 
 (function init() {
     text.translate();
+    window.PATTY.delegate(document.getElementById('budget-filters'), ACTIONS);
+    window.PATTY.delegate(document.getElementById('budget-categories'), ACTIONS);
     initCurrencySelector();
     loadDashboardData();
 })();

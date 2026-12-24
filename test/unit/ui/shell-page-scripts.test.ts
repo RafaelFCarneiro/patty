@@ -206,3 +206,55 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.appended).toHaveLength(1);
   });
 });
+
+describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
+  type Shared = {
+    delegate(root: unknown, actions: Record<string, Record<string, (...args: unknown[]) => void>>): void;
+    listenWhileOnScreen(type: string, handler: Listener): void;
+  };
+
+  it('listens once per event type and hands the nearest control and the event to its action', async () => {
+    const shell = await boot();
+    const listeners: Record<string, Listener[]> = {};
+    const root = { addEventListener: (type: string, each: Listener) => void (listeners[type] ??= []).push(each) };
+    const calls: unknown[][] = [];
+    const record = (...args: unknown[]) => void calls.push(args);
+    (shell.sandbox.PATTY as Shared).delegate(root, { click: { go: record, stop: record }, keydown: { go: record } });
+
+    const control = { dataset: { action: 'go' } };
+    const event = { target: { closest: (selector: string) => (selector === '[data-action]' ? control : null) } };
+    listeners.click?.forEach((listener) => listener(event));
+    listeners.click?.forEach((listener) => listener({ target: { closest: () => null } }));
+    listeners.click?.forEach((listener) => listener({ target: { closest: () => ({ dataset: { action: 'gone' } }) } }));
+
+    expect(Object.fromEntries(Object.entries(listeners).map(([type, each]) => [type, each.length]))).toEqual({
+      click: 1,
+      keydown: 1,
+    });
+    expect(calls).toEqual([[control, event]]);
+  });
+
+  it('keeps one document listener however often a page is visited', async () => {
+    const shell = await boot();
+    const heard: number[] = [];
+    let visits = 0;
+    const start = () => {
+      const visit = (visits += 1);
+      (shell.sandbox.PATTY as Shared).listenWhileOnScreen('keydown', () => void heard.push(visit));
+    };
+    const before = shell.documentListeners.length;
+    await shell.visit('tags');
+    await shell.arrive('tags', start);
+    for (const name of ['budget', 'tags', 'budget', 'tags', 'budget', 'tags', 'budget', 'tags']) {
+      await shell.visit(name);
+    }
+    const fire = () => shell.documentListeners.slice(before).forEach(({ listener }) => listener({}));
+    fire();
+    heard.length = 0;
+    fire();
+
+    expect(visits).toBe(5);
+    expect(shell.documentListeners.slice(before)).toHaveLength(1);
+    expect(heard).toEqual([5]);
+  });
+});

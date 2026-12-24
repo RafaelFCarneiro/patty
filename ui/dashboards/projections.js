@@ -1,6 +1,11 @@
 /* global Chart, addMultiCurrency, magnitudeOf, mergeCurrencyMaps, primaryCurrencyOf, valueIn -- the shell's: ui/money.js and Chart.js */
 window.PATTY.definePage('projections', function () {
-window.projectionsPage = { showCellDetails, closeModal };
+const ACTIONS = {
+    click: {
+        'show-details': (cell) => showCellDetails(cell),
+        'close-details': () => closeModal(),
+    },
+};
 window.onAppDataChanged = handleAppDataChanged;
 
 const TRANSLATIONS = {
@@ -201,17 +206,6 @@ function setBusy(busy) {
     heatmapLoading.classList.toggle('active', busy);
 }
 
-// A document listener lives as long as the load that registered it: the first event after the page was replaced
-// removes it, so navigating back and forth never stacks handlers.
-function listenWhileOnScreen(type, handler) {
-    const isActiveFragment = window.PATTY.current();
-    const listener = (event) => {
-        if (!isActiveFragment()) return document.removeEventListener(type, listener);
-        handler(event);
-    };
-    document.addEventListener(type, listener);
-}
-
 async function fetchMonthTransactions(year, month) {
     const items = [];
     let cursor;
@@ -299,7 +293,7 @@ function cellHtml(row, month, maxima) {
         <td style="padding:0.4rem;">
             <button type="button" class="heatmap-cell-value" style="${heatStyleOf(row.kind, sums, maxima)}"
                     data-row-key="${escapeHtml(row.key)}" data-month-key="${month.key}"
-                    onclick="projectionsPage.showCellDetails(this)">${formatMultiCurrency(sums)}</button>
+                    data-action="show-details">${formatMultiCurrency(sums)}</button>
         </td>`;
 }
 
@@ -612,8 +606,10 @@ monthSelect.value = String(selectedMonth);
 yearSelect.value = String(selectedYear);
 horizonSelect.value = String(selectedHorizon);
 initCustomSelects();
+window.PATTY.delegate(document.getElementById('heatmap-card'), ACTIONS);
+window.PATTY.delegate(document.getElementById('modal-cell-details'), ACTIONS);
 [monthSelect, yearSelect, horizonSelect].forEach((select) => select.addEventListener('change', handleFilterChange));
-listenWhileOnScreen('click', closeCustomSelects);
-listenWhileOnScreen('keydown', handleDocumentKeydown);
+window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
+window.PATTY.listenWhileOnScreen('keydown', handleDocumentKeydown);
 loadDashboardData();
 });

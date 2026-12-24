@@ -23,3 +23,6 @@ export const dashboardSource = (name: string): string => {
   if (!markup.includes('<script>')) throw new Error(`${name} has no script to read`);
   return markup;
 };
+
+/** The dashboards whose script and handlers are still inline (PATTY-12 empties this list). */
+export const INLINE_SCRIPT_DASHBOARDS = ['overview', 'pending', 'accounts', 'cards'];

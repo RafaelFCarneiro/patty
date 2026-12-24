@@ -1,6 +1,9 @@
 /* global Chart, addMultiCurrency, magnitudeOf, mergeCurrencyMaps, primaryCurrencyOf, valueIn -- the shell's: ui/money.js and Chart.js */
 window.PATTY.definePage('comparative', function () {
-window.comparativePage = { toggleCategory, handleCategoryKey };
+const ACTIONS = {
+    click: { 'toggle-category': (header) => toggleCategory(header) },
+    keydown: { 'toggle-category': (header, event) => handleCategoryKey(event, header) },
+};
 window.onAppDataChanged = handleAppDataChanged;
 
 const TRANSLATIONS = {
@@ -202,17 +205,6 @@ function setBusy(busy) {
     categoriesGrid.setAttribute('aria-busy', String(busy));
 }
 
-// A document listener lives as long as the load that registered it: the first event after the page was replaced
-// removes it, so navigating back and forth never stacks handlers.
-function listenWhileOnScreen(type, handler) {
-    const isActiveFragment = window.PATTY.current();
-    const listener = (event) => {
-        if (!isActiveFragment()) return document.removeEventListener(type, listener);
-        handler(event);
-    };
-    document.addEventListener(type, listener);
-}
-
 async function fetchMonthTransactions(year, month) {
     const items = [];
     let cursor;
@@ -335,7 +327,7 @@ function categoryRowHtml(group, monthTotal) {
     const sorted = [...group.txs].sort((a, b) => b.date.localeCompare(a.date));
     return `
         <div class="category-row-header" role="button" tabindex="0" aria-expanded="false"
-             onclick="comparativePage.toggleCategory(this)" onkeydown="comparativePage.handleCategoryKey(event, this)">
+             data-action="toggle-category">
             <div class="cat-meta-info">
                 <div class="cat-name-label"><i class="fa-solid fa-chevron-down"></i> ${escapeHtml(group.name || text.t('category_none'))}</div>
                 <div class="cat-val-label">
@@ -631,8 +623,9 @@ fillMonthOptions();
 monthSelect.value = String(selectedMonth);
 yearSelect.value = String(selectedYear);
 initCustomSelects();
+window.PATTY.delegate(document.getElementById('categories-grid'), ACTIONS);
 monthSelect.addEventListener('change', handleFilterChange);
 yearSelect.addEventListener('change', handleFilterChange);
-listenWhileOnScreen('click', closeCustomSelects);
+window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 loadDashboardData();
 });

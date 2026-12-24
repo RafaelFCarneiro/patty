@@ -494,20 +494,20 @@
     </div>
 </header>
 
-<section class="panel">
+<section class="panel" id="categories-panel">
     <div class="loading-overlay" id="list-loading">
         <div class="spinner"></div>
     </div>
 
     <div class="panel-header-row">
         <div class="panel-title" data-i18n="panel_title"><i class="fa-solid fa-folder-tree"></i> Directory Structure</div>
-        <button type="button" class="btn-action-primary" data-i18n="btn_new_category" onclick="categoriesPage.toggleAddCategoryForm()">
+        <button type="button" class="btn-action-primary" data-i18n="btn_new_category" data-action="toggle-category-form">
             <i class="fa-solid fa-plus"></i> New Category
         </button>
     </div>
 
     <div id="add-category-form-container" class="panel-form-inline hidden">
-        <form id="category-form" onsubmit="categoriesPage.handleCreateCategory(event)">
+        <form id="category-form" data-action="create-category">
             <div class="form-row" style="display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap;">
                 <div class="form-group" style="flex: 2; min-width: 200px; display: flex; flex-direction: column; gap: 6px;">
                     <label class="form-label" for="cat-name" data-i18n="label_category_name">Category Name</label>
@@ -516,13 +516,13 @@
                 <div class="form-group" style="flex: 2; min-width: 280px; display: flex; flex-direction: column; gap: 6px;">
                     <span class="form-label" id="cat-kind-label" data-i18n="label_entry_type">Entry Type</span>
                     <div class="segmented-control" id="cat-kind-control" role="group" aria-labelledby="cat-kind-label" style="height: 38px; align-items: center; box-sizing: border-box;">
-                        <button type="button" class="segmented-btn expense active" id="btn-kind-expense" data-kind="expense" onclick="categoriesPage.setCategoryKind(this.dataset.kind)" style="height: 32px;">
+                        <button type="button" class="segmented-btn expense active" id="btn-kind-expense" data-kind="expense" data-action="set-kind" style="height: 32px;">
                             <i class="fa-solid fa-arrow-trend-down"></i> <span data-i18n="kind_expense">Expense</span>
                         </button>
-                        <button type="button" class="segmented-btn income" id="btn-kind-income" data-kind="income" onclick="categoriesPage.setCategoryKind(this.dataset.kind)" style="height: 32px;">
+                        <button type="button" class="segmented-btn income" id="btn-kind-income" data-kind="income" data-action="set-kind" style="height: 32px;">
                             <i class="fa-solid fa-arrow-trend-up"></i> <span data-i18n="kind_income">Income</span>
                         </button>
-                        <button type="button" class="segmented-btn both" id="btn-kind-both" data-kind="both" onclick="categoriesPage.setCategoryKind(this.dataset.kind)" style="height: 32px;">
+                        <button type="button" class="segmented-btn both" id="btn-kind-both" data-kind="both" data-action="set-kind" style="height: 32px;">
                             <i class="fa-solid fa-shuffle"></i> <span data-i18n="kind_both">Both</span>
                         </button>
                     </div>
@@ -530,7 +530,7 @@
                 </div>
                 <div style="display: flex; gap: 0.5rem; height: 38px; align-items: center;">
                     <button type="submit" class="btn-action-primary" data-i18n="btn_save" style="height: 38px; padding: 0 1.25rem;">Save</button>
-                    <button type="button" class="btn-action-primary" data-i18n="btn_cancel" style="height: 38px; padding: 0 1.25rem; background: rgba(255, 255, 255, 0.05); color: var(--text-muted);" onclick="categoriesPage.toggleAddCategoryForm()">Cancel</button>
+                    <button type="button" class="btn-action-primary" data-i18n="btn_cancel" style="height: 38px; padding: 0 1.25rem; background: rgba(255, 255, 255, 0.05); color: var(--text-muted);" data-action="toggle-category-form">Cancel</button>
                 </div>
             </div>
         </form>

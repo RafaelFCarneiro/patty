@@ -260,6 +260,29 @@
     });
   }
 
+  // One listener per event type on a page's own element, which goes away with the page. `actions` is
+  // { type: { name: handler } }: a control names its handler in data-action, and the nearest one wins.
+  function delegate(root, actions) {
+    Object.keys(actions).forEach(function (type) {
+      root.addEventListener(type, function (event) {
+        var control = event.target.closest('[data-action]');
+        var handler = control && actions[type][control.dataset.action];
+        if (handler) handler(control, event);
+      });
+    });
+  }
+
+  // For what only `document` hears. The listener lives as long as the load that registered it: the first event after
+  // the page was replaced removes it, so navigating back and forth never stacks handlers.
+  function listenWhileOnScreen(type, handler) {
+    var isOnScreen = window.PATTY.current();
+    var listener = function (event) {
+      if (!isOnScreen()) return document.removeEventListener(type, listener);
+      handler(event);
+    };
+    document.addEventListener(type, listener);
+  }
+
   // Every member reads the current locale and base currency when called, so a reference a fragment holds stays
   // correct after a setting changes.
   function exposeShellApi() {
@@ -284,6 +307,8 @@
     api.definePage = function (name, start) {
       pageStarts[name] = start;
     };
+    api.delegate = delegate;
+    api.listenWhileOnScreen = listenWhileOnScreen;
     api.deleteAfterPreview = deleteAfterPreview;
     api.toast = showToast;
     window.PATTY = api;

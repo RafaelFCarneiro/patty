@@ -443,10 +443,10 @@
             <h1><i class="fa-solid fa-bullseye"></i> <span data-i18n="header_title">Monthly Budget</span></h1>
             <p data-i18n="header_subtitle">Monitor your monthly limits, committed spending, and category balance</p>
         </div>
-        <div class="controls-area">
+        <div class="controls-area" id="budget-filters">
             <div class="controls-group">
                 <label for="month-select" data-i18n="reference_label">Reference:</label>
-                <select id="month-select" class="select-custom" onchange="budgetPage.onFilterChange()">
+                <select id="month-select" class="select-custom" data-action="filter">
                     <option value="1" data-i18n="january">January</option>
                     <option value="2" data-i18n="february">February</option>
                     <option value="3" data-i18n="march">March</option>
@@ -460,7 +460,7 @@
                     <option value="11" data-i18n="november">November</option>
                     <option value="12" data-i18n="december">December</option>
                 </select>
-                <select id="year-select" class="select-custom" onchange="budgetPage.onFilterChange()">
+                <select id="year-select" class="select-custom" data-action="filter">
                     <option value="2025">2025</option>
                     <option value="2026" selected>2026</option>
                     <option value="2027">2027</option>
@@ -468,7 +468,7 @@
             </div>
             <div class="controls-group">
                 <label for="currency-select" data-i18n="currency_label">Currency:</label>
-                <select id="currency-select" class="select-custom" onchange="budgetPage.onCurrencyChange()">
+                <select id="currency-select" class="select-custom" data-action="pick-currency">
                     <option value="" data-i18n="currency_none">No conversion</option>
                 </select>
             </div>
@@ -538,7 +538,7 @@
     </div>
 
     <!-- Dual Category Breakdown Panels -->
-    <div class="categories-grid">
+    <div class="categories-grid" id="budget-categories">
         <!-- Incomes by Category -->
         <div class="category-panel">
             <div class="category-panel-header">

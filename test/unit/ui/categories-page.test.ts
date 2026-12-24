@@ -631,10 +631,10 @@ describe.each(LANGUAGES)('categories.html in %s draws the tree', (tag, key) => {
     const defaults = html(pageWith(tag, { categories: [EDUCATION], subs: [] }), 'expense-tree-list');
     const own = html(pageWith(tag, { categories: [FOOD], subs: [] }), 'expense-tree-list');
     const deleteTitle = `title="${tableOf(pageWith(tag), key).title_delete_category}"`;
-    expect(defaults).not.toContain('handleDeleteCategory');
+    expect(defaults).not.toContain('data-action="delete-category"');
     expect(defaults).not.toContain(deleteTitle);
     expect(defaults).toContain('Education');
-    expect(own).toContain('handleDeleteCategory');
+    expect(own).toContain('data-action="delete-category"');
     expect(own).toContain(deleteTitle);
   });
 
@@ -684,8 +684,8 @@ describe('categories.html escapes what the API names', () => {
     expect(expenses).toContain('data-name="O&#039;Neil &quot;&lt;b&gt;&quot;"');
     expect(expenses).not.toContain(`'${TRICKY}'`);
     expect(expenses).not.toContain('<b>');
-    expect(expenses).toContain('categoriesPage.handleDeleteCategory(this.dataset.name)');
-    expect(expenses).toContain('categoriesPage.handleDeleteSubcategory(this.dataset.name)');
+    expect(expenses).toContain('data-action="delete-category"');
+    expect(expenses).toContain('data-action="delete-subcategory"');
   });
 
   it('deletes the item by the exact name the data attribute carried', async () => {
