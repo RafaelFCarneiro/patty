@@ -91,9 +91,9 @@ These rules are shared by every transaction-creating tool below (`add_card_purch
 
 ## Merchant and category
 
-Every movement keeps a **merchant**: the longest built-in brand its normalized description holds (`uber`, `uber eats`, `netflix`), else the normalized description itself (none when nothing is left of it). The name is the same whether the category was matched or chosen.
+Every movement keeps a **merchant**: the longest built-in brand its normalized description holds as whole words (`uber`, `uber eats`, `netflix`), else the normalized description itself (none when nothing is left of it). The name is the same whether the category was matched or chosen. It is set when the movement is recorded and kept if the description is edited later; a recurring occurrence carries its rule's.
 
-A new movement or statement line without a category is classified by the merchant rules whose key its description holds as whole words. A built-in generic word (`padaria`) only suggests a category. A correction teaches the transaction's merchant and applies from the first time: a learned one-word name applies only to that merchant, while a longer one also applies to longer descriptions that hold it. Among the rules that apply, the longest key wins, then a learned one over a built-in one, then the most often taught. With no rule that applies, the movement is unclassified (`needs_review` on an import).
+A new movement or statement line without a category is classified by the merchant rules whose key its description holds as whole words. A built-in generic word (`padaria`) only suggests a category. A correction teaches the transaction's merchant, and once is enough to beat a built-in rule for it: a learned one-word name applies only to that merchant, while a longer one also applies to longer descriptions that hold it. Among the rules that apply, one learned for this very merchant wins, then the longest key, then a learned one over a built-in one, then the most often taught, then the key itself. Two categories taught equally often for one name are not ordered, so changing a category already taught can take more than one correction. With no rule that applies, the movement is unclassified (`needs_review` on an import).
 
 ## import_card_statement / import_account_statement
 
@@ -157,7 +157,7 @@ Input: `card` (name), `confirmation?`. Hard delete: removes the card, its intern
 
 ## create_recurring / list_recurring / apply_due_recurring
 
-`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given; when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)). A rule created before this field existed has no merchant until re-saved (there is no `update_recurring` today).
+`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though at a later start a name equal to the normalized description, or a built-in word or brand found in it, counts as PATTY's own and may be renamed); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)). A rule created before this field existed has no merchant until re-saved (there is no `update_recurring` today).
 
 `list_recurring`: returns all recurring rules with `periodLabel` (localized period).
 

@@ -12,21 +12,32 @@ export const userClassification = (category: { id: string; name: string }): Clas
 
 const isLearned = ({ origin }: MerchantMatch): boolean => origin === ClassificationMethod.enum.history;
 
-/** A learned one-word key applies only to the shop it names; a longer one also covers descriptions that hold it. */
+const hasSeveralWords = ({ merchantKey }: MerchantMatch): boolean => merchantKey.includes(' ');
+
+const isLearnedNameOf =
+  (merchantKey: string | undefined) =>
+  (match: MerchantMatch): boolean =>
+    isLearned(match) && match.merchantKey === merchantKey;
+
 const appliesTo =
   (merchantKey: string | undefined) =>
   (match: MerchantMatch): boolean =>
-    !isLearned(match) || match.merchantKey === merchantKey || match.merchantKey.includes(' ');
+    !isLearned(match) || match.merchantKey === merchantKey || hasSeveralWords(match);
 
 export const pickClassification = (
   merchantKey: string | undefined,
   matches: readonly MerchantMatch[],
 ): ClassifyOutcome => {
-  const best = R.firstBy(
-    matches.filter(appliesTo(merchantKey)),
-    [(m) => m.merchantKey.length, 'desc'],
-    [isLearned, 'desc'],
-    [(m) => m.weight, 'desc'],
+  const best = R.pipe(
+    matches,
+    R.filter(appliesTo(merchantKey)),
+    R.firstBy(
+      [isLearnedNameOf(merchantKey), 'desc'],
+      [(m) => m.merchantKey.length, 'desc'],
+      [isLearned, 'desc'],
+      [(m) => m.weight, 'desc'],
+      (m) => m.merchantKey,
+    ),
   );
   if (!best) return UNCLASSIFIED;
   return {

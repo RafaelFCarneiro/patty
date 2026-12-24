@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  containsWords,
-  isAutoNamed,
   keyOf,
   nameOf,
   normalizeMerchant,
+  repairedName,
   resolveMerchantCorrection,
   withMerchant,
   withMerchantLearning,
@@ -41,24 +40,29 @@ describe('nameOf', () => {
   });
 });
 
-describe('containsWords', () => {
-  it('matches whole words only', () => {
-    expect(containsWords('cursor ai', 'curso')).toBe(false);
-    expect(containsWords('uber eats br', 'uber eats')).toBe(true);
+describe('repairedName', () => {
+  const seedKeys = {
+    builtInKeys: new Set(['amazon', 'cine', 'padaria', 'uber']),
+    brandKeys: new Set(['amazon', 'uber']),
+  };
+
+  it.each([
+    ['a missing one', null, 'Uber Trip', 'uber'],
+    ['the description itself', 'uber trip', 'Uber Trip', 'uber'],
+    ['a built-in word found in it', 'padaria', 'Padaria Sol 3', 'padaria sol'],
+    ['a built-in key found inside a longer word', 'cine', 'MEDICINE SHOP', 'medicine shop'],
+    ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
+  ])('renames %s', (_, stored, description, name) => {
+    expect(repairedName(stored, description, seedKeys)).toBe(name);
   });
-});
 
-describe('isAutoNamed', () => {
-  const builtIn = new Set(['cine', 'uber']);
-
-  it('holds for the description itself and for a built-in key found anywhere in it', () => {
-    expect(isAutoNamed('padaria sol', 'Padaria Sol 3', builtIn)).toBe(true);
-    expect(isAutoNamed('cine', 'MEDICINE SHOP', builtIn)).toBe(true);
-  });
-
-  it('does not hold for a name a person gave, or a built-in key the description no longer holds', () => {
-    expect(isAutoNamed('padaria', 'Padaria Sol', builtIn)).toBe(false);
-    expect(isAutoNamed('uber', 'Padaria Sol', builtIn)).toBe(false);
+  it.each([
+    ['a name a person gave', 'landlord llc', 'Aluguel'],
+    ['a built-in key the description no longer holds', 'uber', 'Padaria Sol'],
+    ['a name that would not change', 'uber', 'Uber Trip'],
+    ['a description with nothing to name', null, '123'],
+  ])('keeps %s', (_, stored, description) => {
+    expect(repairedName(stored, description, seedKeys)).toBeUndefined();
   });
 });
 

@@ -4,6 +4,7 @@ import {
   type MerchantCategoryEdge,
   NOISE_PREFIXES,
   MERCHANT_LEARNING_WEIGHT_DELTA,
+  type SeedMerchantKeys,
 } from '../models/merchant.js';
 import * as R from 'remeda';
 import type { Persistable } from '@rfc0/effect-runner';
@@ -24,28 +25,41 @@ export const normalizeMerchant = (description: string): string =>
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 
-/** The longest built-in brand among the matches, else the description's own words. */
 export const nameOf = (
   description: string,
   matches: readonly Pick<MerchantMatch, 'merchantKey' | 'isBrand'>[],
-): string | undefined => {
-  const brand = R.firstBy(
-    matches.filter(({ isBrand }) => isBrand),
-    [({ merchantKey }) => merchantKey.length, 'desc'],
-    ({ merchantKey }) => merchantKey,
-  );
-  return brand?.merchantKey ?? keyOf(description);
-};
+): string | undefined =>
+  R.pipe(
+    matches,
+    R.filter(({ isBrand }) => isBrand),
+    R.firstBy([({ merchantKey }) => merchantKey.length, 'desc'], ({ merchantKey }) => merchantKey),
+  )?.merchantKey ?? keyOf(description);
 
-/** Both sides normalized: letters and single spaces. */
-export const containsWords = (normalizedDescription: string, key: string): boolean =>
-  ` ${normalizedDescription} `.includes(` ${key} `);
+const containsWords = (normalizedDescription: string, normalizedKey: string): boolean =>
+  ` ${normalizedDescription} `.includes(` ${normalizedKey} `);
 
-/** A stored key that no person named: the description itself, or a built-in key found anywhere in it, even inside a
- *  longer word. */
-export const isAutoNamed = (key: string, description: string, builtInKeys: ReadonlySet<string>): boolean => {
+const isAutoNamed = (key: string, description: string, builtInKeys: ReadonlySet<string>): boolean => {
   const normalized = normalizeMerchant(description);
   return key === normalized || (builtInKeys.has(key) && normalized.includes(key));
+};
+
+const brandsIn = (description: string, brandKeys: ReadonlySet<string>) => {
+  const normalized = normalizeMerchant(description);
+  return R.pipe(
+    [...brandKeys],
+    R.filter((key) => containsWords(normalized, key)),
+    R.map((merchantKey) => ({ merchantKey, isBrand: true })),
+  );
+};
+
+export const repairedName = (
+  stored: string | null,
+  description: string,
+  { builtInKeys, brandKeys }: SeedMerchantKeys,
+): string | undefined => {
+  if (stored !== null && !isAutoNamed(stored, description, builtInKeys)) return undefined;
+  const name = nameOf(description, brandsIn(description, brandKeys));
+  return name === stored ? undefined : name;
 };
 
 export const resolveMerchantCorrection = (

@@ -9,6 +9,7 @@ import { SKIPPED_MESSAGE } from '../../../src/diplomat/db/merchant-repair.js';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { toIsoDate } from '../../../src/logic/period.js';
+import { DAY_MS } from '../../../src/models/auth/time.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../src/models/auth/principal.js';
 import { RECURRING_ENTITY_TAG, RecurringPeriod } from '../../../src/models/recurring.js';
@@ -126,22 +127,37 @@ describe('merchant rules match whole words', () => {
   );
 
   it.each([
-    ['MERCADOLIVRE*3PRODUTOS', 'Shopping'],
-    ['UBER EATS', 'Food'],
-    ['SUPERMERCADOS BH', 'Food'],
-  ])('classifies %s as %s', async (description, category) => {
-    const { classification } = await purchase(owner, description);
+    ['MERCADOLIVRE*3PRODUTOS', 'Shopping', 'mercadolivre'],
+    ['UBER EATS', 'Food', 'uber eats'],
+    ['SUPERMERCADOS BH', 'Food', 'supermercados bh'],
+    ['HIPERMERCADO NORTE', 'Food', 'hipermercado norte'],
+    ['MINIMERCADO CENTRAL', 'Food', 'minimercado central'],
+    ['RESTAURANTES SABOR', 'Food', 'restaurantes sabor'],
+    ['AUTOPOSTO SERRA', 'Transport', 'autoposto serra'],
+    ['FARMACIAS POPULAR', 'Health', 'farmacias popular'],
+    ['DROGARIAS CENTRAL', 'Health', 'drogarias central'],
+    ['TELEFONICA BRASIL', 'Utilities', 'telefonica brasil'],
+    ['ELECTRICITY CO', 'Utilities', 'electricity co'],
+    ['ENERGIAS DO SUL', 'Utilities', 'energias do sul'],
+    ['HOTEIS COSTA', 'Travel', 'hoteis costa'],
+    ['AMAZONPRIME BR', 'Subscriptions', 'amazonprime'],
+    ['DISNEYPLUS MENSAL', 'Subscriptions', 'disneyplus'],
+    ['CINEMARK CENTER', 'Leisure', 'cinemark'],
+    ['CINEPOLIS SUL', 'Leisure', 'cinepolis'],
+  ])('classifies %s as %s, under %s', async (description, category, merchant) => {
+    const bought = await purchase(owner, description);
 
-    expect(classification.categoryName).toBe(category);
+    expect(bought.classification.categoryName).toBe(category);
+    expect(await merchantOf(bought)).toBe(merchant);
   });
 });
 
 describe('one correction teaches a shop', () => {
   it.each([
-    ['a card', purchase, 'update_card_transaction'],
-    ['an account', expense, 'update_account_transaction'],
-  ])('covers that shop alone on %s, over the built-in word', async (_, add, update) => {
-    const client = update === 'update_card_transaction' ? owner : second;
+    ['a card', purchase, 'update_card_transaction', () => owner],
+    ['an account', expense, 'update_account_transaction', () => second],
+  ])('covers that shop alone on %s, over the built-in word', async (_, add, update, user) => {
+    const client = user();
     const first = await add(client, 'Padaria Sol');
     await call(client, update, { id: first.transaction.id, category: 'Transport' });
 
@@ -166,6 +182,20 @@ describe('one correction teaches a shop', () => {
 
     expect(ride.classification.categoryName).toBe('Leisure');
     expect(meal.classification.categoryName).toBe('Food');
+  });
+
+  it('needs one correction of a brand also taught under its old longer name', async () => {
+    const first = await purchase(owner, 'Lyft Ride');
+    await rememberMerchant('lyft ride');
+    await rename('transactions', first.transaction.id, 'lyft ride');
+    await call(owner, 'update_card_transaction', { id: first.transaction.id, category: 'Leisure' });
+    const next = await purchase(owner, 'Lyft Ride', { amount: 11 });
+    await call(owner, 'update_card_transaction', { id: next.transaction.id, category: 'Health' });
+
+    const later = await purchase(owner, 'Lyft Ride', { amount: 12 });
+
+    expect(next.classification.categoryName).toBe('Leisure');
+    expect(later.classification.categoryName).toBe('Health');
   });
 
   it('keeps a one-word name to its shop, and marks a longer one for review', async () => {
@@ -193,7 +223,7 @@ describe('a shop keeps one merchant', () => {
   });
 
   it('gives a recurring rule and its purchases one merchant, also after the repair', async () => {
-    const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * 86_400_000));
+    const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * DAY_MS));
     const rule = await recurring(owner, 'Padaria Rua');
     const ids: string[] = [];
     for (const days of [60, 30, 0]) {
@@ -219,7 +249,6 @@ describe('a shop keeps one merchant', () => {
 
 type Case = { table: Table; id: string; before: string | null; after: string | null };
 
-/** One row of every kind the repair meets, each stored under the name it had. */
 const seedSavedRows = async (client: Client): Promise<Case[]> => {
   const idOf = async (result: Promise<{ transaction: { id: string } }>) => (await result).transaction.id;
   const onCard = async (description: string, before: string | null, after: string | null): Promise<Case> => ({
@@ -244,6 +273,7 @@ const seedSavedRows = async (client: Client): Promise<Case[]> => {
     await onCard('Padaria Norte', 'padaria', 'padaria norte'),
     await onCard('Medicine Store', 'cine', 'medicine store'),
     await onCard('Mercadolivre Loja', 'mercado', 'mercadolivre'),
+    await onCard('Padaria Amazonas', 'amazon', 'padaria amazonas'),
     await onCard('Netflix.com', null, 'netflix'),
     await onAccount('Uber Viagem', 'uber viagem', 'uber'),
     await onAccount('Padaria Leste', 'padaria', 'padaria leste'),
@@ -277,14 +307,22 @@ const repaired = (cases: readonly Case[], before: readonly Stored[]): Stored[] =
 describe('startup repair of merchant names', () => {
   it('renames what PATTY named itself, for every user, once, and nothing else', async () => {
     const cases = [...(await seedSavedRows(owner)), ...(await seedSavedRows(second))];
+    const taught = await purchase(owner, 'Quixel Atelier');
+    await call(owner, 'update_card_transaction', { id: taught.transaction.id, category: 'Travel' });
+    const correction = expect.objectContaining({
+      merchant_key: 'quixel atelier',
+      origin: ClassificationMethod.enum.history,
+    });
     const before = await readAll(cases);
     const edges = await learned();
+    expect(edges).toContainEqual(correction);
     const mark = await lastEventId();
 
     await restart();
 
     expect(await readAll(cases)).toEqual(repaired(cases, before));
     expect(await learned()).toEqual(edges);
+    expect(await learned()).toContainEqual(correction);
     const events = await app.db.all<{ user_id: string; entities: string }>(
       sql`SELECT user_id, entities FROM change_events WHERE id > ${mark}`,
     );

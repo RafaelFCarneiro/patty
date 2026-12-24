@@ -37,6 +37,7 @@ Add `merchant_key` to `recurring_rules` and thread it onto materialized occurren
    case, which could fragment merchant identity — e.g. `"netflix com"` instead of a seeded/learned `"netflix"`.)
    The flow emits the `MERCHANT_ENTITY_TAG` `Persistable` alongside the rule (via `withMerchant`) so the
    `merchants` row exists before the FK is written — same batch (rule 5).
+   *Amended:* a rule without an explicit `merchant` is named like a transaction; keys match whole words and ranking lives in `logic/` (`docs/architecture.md` Invariant 5).
 3. **`apply_due_recurring` threads it** — each materialized occurrence carries the rule's `merchant_key`, so
    recurring transactions now appear in merchant concentration and are matchable. The merchant row already
    exists (created with the rule), so the occurrence just references it; no extra merchant emission needed at

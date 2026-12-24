@@ -73,8 +73,6 @@ const brandRules: MerchantRule[] = [
   { key: 'cinepolis', category: D['cat-leisure'] },
 ];
 
-export const BRAND_KEYS: ReadonlySet<string> = new Set(brandRules.map(({ key }) => key));
-
 // ─── English keyword pack ───────────────────────────────────────────────────────
 const enRules: MerchantRule[] = [
   { key: 'restaurant', category: D['cat-food'] },
@@ -246,3 +244,8 @@ const esRules: MerchantRule[] = [
  * appending a new pack here.
  */
 export const DEFAULT_MERCHANT_RULES: MerchantRule[] = [...brandRules, ...enRules, ...ptRules, ...esRules];
+
+const keysOf = (rules: readonly MerchantRule[]): ReadonlySet<string> => new Set(rules.map(({ key }) => key));
+
+export const BRAND_KEYS = keysOf(brandRules);
+export const BUILT_IN_KEYS = keysOf(DEFAULT_MERCHANT_RULES);

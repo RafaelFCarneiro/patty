@@ -29,13 +29,39 @@ describe('pickClassification', () => {
   });
 
   it('picks the longest key over a heavier or learned shorter one, and reports the given merchant', () => {
-    const out = pickClassification('uber', [
-      edge('uber eats', { weight: 1 }),
-      edge('uber', { weight: 9 }),
-      learned('uber', { weight: 9 }),
+    const out = pickClassification('padaria sol sp', [
+      edge('padaria sol', { weight: 1 }),
+      edge('padaria', { weight: 9 }),
+      learned('sol sp', { weight: 9 }),
     ]);
 
-    expect(out).toMatchObject({ categoryId: 'cat-uber eats', method: 'rule', merchantKey: 'uber' });
+    expect(out).toMatchObject({ categoryId: 'cat-padaria sol', method: 'rule', merchantKey: 'padaria sol sp' });
+  });
+
+  it('puts what was learned for this merchant over a longer learned key', () => {
+    const out = pickClassification('uber', [
+      learned('uber trip', { categoryId: 'cat-old', weight: 9 }),
+      learned('uber'),
+    ]);
+
+    expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
+  });
+
+  it('puts what was learned for this merchant over a longer built-in word', () => {
+    const out = pickClassification('ifood', [edge('restaurante'), learned('ifood')]);
+
+    expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
+  });
+
+  it('gives a built-in key of this merchant no precedence over a longer one', () => {
+    expect(pickClassification('ifood', [edge('ifood'), edge('restaurante')]).categoryId).toBe('cat-restaurante');
+  });
+
+  it('breaks a full tie by the key, whatever the order of the matches', () => {
+    const matches = [learned('loja sol', { categoryId: 'cat-sol' }), learned('loja mar', { categoryId: 'cat-mar' })];
+    const picked = [matches, [...matches].reverse()].map((m) => pickClassification('loja sol mar', m).categoryId);
+
+    expect(picked).toEqual(['cat-mar', 'cat-mar']);
   });
 
   it('puts a learned edge over a heavier built-in one for the same key', () => {

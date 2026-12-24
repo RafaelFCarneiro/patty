@@ -397,8 +397,8 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   `merchant` (normalized, stored as-is — no candidate lookup, since the user is naming it directly); otherwise the
   same name a transaction gets (`logic/recurring.ts`'s `ruleMerchantKey` → `logic/merchant.ts`'s `nameOf` over
   `deps.merchants.matchCandidates(normalizedDescription)`): the longest matching built-in brand, else the
-  normalized `description` (empty-string guarded). Either way the key is emitted via `withMerchant` — a `MERCHANT_ENTITY_TAG`
-  insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions use.
+  normalized `description` (empty-string guarded). Either way the key is emitted via `withMerchant` — a
+  `MERCHANT_ENTITY_TAG` insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions use.
   `applyDueRecurring` reads every due rule, computes each rule's occurrences
   (bounded `MAX_RECURRING_OCCURRENCES_PER_RUN = 36`) and `nextDue` in the domain, and emits **one atomic batch** —
   every occurrence (`TRANSACTION_ENTITY_TAG` insert, `refs.merchantKey` copied straight from the rule — the
@@ -425,10 +425,12 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   purchases and account movements alike): the key is `logic/merchant.ts`'s `nameOf(description, matches)` (a
   built-in brand, else the normalized description, absent when nothing is left), whether the category was matched
   or chosen, so a later category correction (`resolveMerchantCorrection`) has that shop to attach to. The matches
-  are therefore read for every new transaction. The key plays no part in the idempotency key. Merchants PATTY
-  named itself are repaired at startup (`diplomat/db/merchant-repair.ts`), outside the effect runner: it bumps
-  `version`, so an edit in flight conflicts and retries, and it teaches nothing. It appends its own
-  `change_events` rows in the same transaction.
+  are therefore read for every new transaction; with no category chosen, `logic/classify.ts`'s
+  `pickClassification` ranks them: what was learned for that merchant, then the longest key, a learned edge over
+  a built-in one, weight, and the key (which edges count: `docs/architecture.md` Invariant 5). The key plays no
+  part in the idempotency key. Merchants PATTY named itself are repaired at startup
+  (`diplomat/db/merchant-repair.ts`), outside the effect runner: it bumps `version`, so an edit in flight
+  conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same transaction.
 - **Plan functions — the decide step** (function-shape series). The flows that build a transaction share their
   decision in `logic/`, so a controller only gathers and persists: `logic/transaction.ts`'s `planNewTransaction`
   (`addAccountExpense`/`addAccountIncome` via `planAccountMovement`, `addCardPurchase` via `planCardPurchase`: status

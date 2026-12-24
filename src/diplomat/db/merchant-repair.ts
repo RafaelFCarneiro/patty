@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as R from 'remeda';
 import * as merchant from '../../logic/merchant.js';
@@ -8,19 +8,18 @@ import { TRANSACTION_ENTITY_TAG, TransactionType } from '../../models/transactio
 import * as changeEventLog from './change-events.js';
 import type { Db, Tx } from './driver.js';
 import { merchants, recurringRules, transactions } from './schema.js';
-import { BRAND_KEYS, DEFAULT_MERCHANT_RULES } from './seed/merchant-rules.js';
+import { BRAND_KEYS, BUILT_IN_KEYS } from './seed/merchant-rules.js';
 
-/** The tables that store a merchant, by the entity a change to their rows is announced as. */
-const TABLE_OF = { [TRANSACTION_ENTITY_TAG]: transactions, [RECURRING_ENTITY_TAG]: recurringRules };
-type Entity = keyof typeof TABLE_OF;
+const MERCHANT_TABLES = { [TRANSACTION_ENTITY_TAG]: transactions, [RECURRING_ENTITY_TAG]: recurringRules };
+type Entity = keyof typeof MERCHANT_TABLES;
 
 type Stored = { id: string; userId: string; description: string; merchantKey: string | null };
 type Repair = { entity: Entity; id: string; userId: string; merchantKey: string };
 
-const BUILT_IN_KEYS: ReadonlySet<string> = new Set(DEFAULT_MERCHANT_RULES.map(({ key }) => key));
+const SEED_KEYS = { builtInKeys: BUILT_IN_KEYS, brandKeys: BRAND_KEYS };
 
 /** SQLite caps the variables one statement binds. */
-const KEYS_PER_INSERT = 500;
+const VALUES_PER_STATEMENT = 500;
 
 export const SKIPPED_MESSAGE = `${LOG_PREFIX} could not repair merchant names, trying again at the next start:`;
 const UNKNOWN_FAILURE = 'unknown failure';
@@ -34,19 +33,10 @@ const databaseReasonOf = (error: unknown): string => {
 
 export const logSkipped = (error: unknown): void => console.warn(`${SKIPPED_MESSAGE} ${databaseReasonOf(error)}`);
 
-const brandsIn = (description: string) => {
-  const normalized = merchant.normalizeMerchant(description);
-  return [...BRAND_KEYS]
-    .filter((key) => merchant.containsWords(normalized, key))
-    .map((merchantKey) => ({ merchantKey, isBrand: true }));
-};
-
-/** A missing merchant is only filled where the query selects it: on a card transaction. */
 const repairsOf = (entity: Entity, rows: readonly Stored[]): Repair[] =>
   rows.flatMap(({ id, userId, description, merchantKey: stored }) => {
-    if (stored !== null && !merchant.isAutoNamed(stored, description, BUILT_IN_KEYS)) return [];
-    const merchantKey = merchant.nameOf(description, brandsIn(description));
-    return merchantKey && merchantKey !== stored ? [{ entity, id, userId, merchantKey }] : [];
+    const merchantKey = merchant.repairedName(stored, description, SEED_KEYS);
+    return merchantKey ? [{ entity, id, userId, merchantKey }] : [];
   });
 
 const findTransactionRepairs = async (tx: Tx): Promise<Repair[]> => {
@@ -82,18 +72,23 @@ const findRuleRepairs = async (tx: Tx): Promise<Repair[]> => {
 
 const applyRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void> => {
   const keys = R.unique(repairs.map(({ merchantKey }) => merchantKey));
-  for (const chunk of R.chunk(keys, KEYS_PER_INSERT)) {
+  for (const chunk of R.chunk(keys, VALUES_PER_STATEMENT)) {
     await tx
       .insert(merchants)
       .values(chunk.map((key) => ({ key })))
       .onConflictDoNothing();
   }
-  for (const { entity, id, merchantKey } of repairs) {
-    const table = TABLE_OF[entity];
-    await tx
-      .update(table)
-      .set({ merchantKey, version: sql`${table.version} + 1` })
-      .where(eq(table.id, id));
+  const sameName = R.groupBy(repairs, ({ entity, merchantKey }) => `${entity}:${merchantKey}`);
+  for (const group of R.values(sameName)) {
+    const [{ entity, merchantKey }] = group;
+    const table = MERCHANT_TABLES[entity];
+    const ids = group.map(({ id }) => id);
+    for (const chunk of R.chunk(ids, VALUES_PER_STATEMENT)) {
+      await tx
+        .update(table)
+        .set({ merchantKey, version: sql`${table.version} + 1` })
+        .where(inArray(table.id, chunk));
+    }
   }
 };
 

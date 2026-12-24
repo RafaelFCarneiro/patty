@@ -463,7 +463,6 @@ export type MerchantMatch = {
   categoryName: string;
   weight: number;
   origin: typeof ClassificationMethod.enum.rule | typeof ClassificationMethod.enum.history;
-  /** The key is a built-in brand, which names the merchant of every description that holds it. */
   isBrand: boolean;
 };
 
