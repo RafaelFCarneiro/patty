@@ -139,6 +139,40 @@ describe('auth disabled — a non-loopback Host is refused on every route', () =
     expect(res.body).not.toContain('evil.example');
   });
 
+  describe('a dashboard frame', () => {
+    const font = '/ui/assets/vendor/fontawesome/webfonts/fa-solid-900.woff2';
+    const framed = { host: LOOPBACK_HOSTS[0] as string, origin: 'null' };
+
+    it('may fetch its public font with `Origin: null`, which every origin may read', async () => {
+      const res = await ctx.app.inject({ method: 'GET', url: font, headers: framed });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['access-control-allow-origin']).toBe('*');
+    });
+
+    it('is still refused a foreign Origin on every other file it loads (no CORS, so no Origin)', async () => {
+      for (const url of ['/ui/assets/patty.js', '/ui/assets/vendor/chart.js/chart.umd.min.js', '/api/status']) {
+        const res = await ctx.app.inject({ method: 'GET', url, headers: framed });
+        expect(res.statusCode, url).toBe(403);
+      }
+      const plain = await ctx.app.inject({
+        method: 'GET',
+        url: '/ui/assets/vendor/chart.js/chart.umd.min.js',
+        headers: { host: LOOPBACK_HOSTS[0] as string },
+      });
+      expect(plain.statusCode).toBe(200);
+      expect(plain.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('is refused its font when the Host is not loopback', async () => {
+      const rebound = await ctx.app.inject({
+        method: 'GET',
+        url: font,
+        headers: { ...framed, host: 'attacker.example' },
+      });
+      expect(rebound.statusCode).toBe(403);
+    });
+  });
+
   it('refuses over a real connection as well (a rebound page speaks real HTTP)', async () => {
     const res = await wire({ method: 'POST', path: '/mcp', headers: { host: 'attacker.example' }, body: INITIALIZE });
     expect(res.status).toBe(403);

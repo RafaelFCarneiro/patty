@@ -29,6 +29,7 @@ import { registerInviteRoutes } from './routes/invite.js';
 import { registerTokenRoutes } from './routes/tokens.js';
 import { registerUserRoutes } from './routes/users.js';
 import { registerProtectedResourceMetadataRoutes } from './routes/well-known.js';
+import { registerFrameRoute } from './routes/ui-frame.js';
 import { registerUiRoutes, type SessionRecheck } from './routes/ui.js';
 import { resolvePrincipal } from './session.js';
 
@@ -86,6 +87,7 @@ export const registerRoutes = (
     authControls: authRequired,
     session: authRequired ? sessionRecheck(auth) : undefined,
   });
+  registerFrameRoute(app, ctx, authRequired ? auth.publicUrl : undefined);
   if (authRequired) {
     registerAuthRoutes(app, auth);
     registerSetupRoutes(app, auth);

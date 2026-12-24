@@ -52,23 +52,22 @@ Real, version-controlled files at the package root, sibling to `src/`/`drizzle/`
 import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works under `tsx src/...` (dev) and
 `node dist/...` (published) regardless of `cwd`.
 
-- **`ui/shell.html`** — shared `<head>` (links `ui/app.css`; loads Chart.js, Flatpickr, and Font Awesome from
-  a CDN, each version-pinned with an SRI `integrity` hash (#165); Google Fonts' CSS2 API is the one
-  intentional exception — its response varies by requesting User-Agent, so there's no single fixed body that
-  an SRI hash could pin, documented inline at that `<link>`), the left nav menu (`#dashboard-menu`), and the
-  `#content` container fragments render into. Fragments load none of these themselves — Chart.js and
-  Flatpickr are called as shell-provided globals (`ui/dashboards/*.html`'s date inputs call `flatpickr(...)`
-  directly) — so the shell's `<head>` is the *only* place external hosts are referenced; a fragment carrying
-  its own `<script src>`/`<link>` is rejected by `save_dashboard` (see Management flows below).
-  `test/integration/http/dashboard-template.test.ts` pins the allowed host+version list for both the shell and
-  every fragment.
+- **`ui/shell.html`** — shared `<head>` (links `ui/app.css`; the vendor tags are the `<!--patty:vendor-head-->` marker,
+  which `registerUiRoutes` replaces with `renderVendorHead` — Chart.js, Flatpickr (dark theme, pt and es locales), Font
+  Awesome and Plus Jakarta Sans from `/ui/assets/vendor/`, no CDN and no third-party host), the left nav menu
+  (`#dashboard-menu`), and the `#content` container dashboards render into. A bundled (`file`) fragment loads none of
+  these itself — Chart.js and Flatpickr are shell-provided globals — and a fragment carrying its own
+  `<script src>`/`<link>` is rejected by `save_dashboard` (see Management flows below).
+  `test/integration/http/dashboard-template.test.ts` lists the served vendor files instead of CDN hosts: no page carries
+  an external URL.
 - **`ui/app.css`** — shell/layout styling for the sidebar-nav shell (menu, toolbar chrome, Flatpickr theme
   overrides), reworked from the original per-dashboard `<style>` blocks rather than a verbatim lift of them.
   Also owns the shared dashboard-fragment component classes — see below.
 - **`ui/app.js`** — the shell client: renders the menu from `GET /api/dashboards` (see the `source`
   discriminator section above for how defaults vs. customs are placed), resolves the active dashboard name
-  from `location.pathname`, fetches its fragment (`GET /api/dashboards/:name`), and injects it into
-  `#content`. Handles menu clicks (`history.pushState`, no reload) and direct/refresh navigation to
+  from `location.pathname`, fetches its fragment (`GET /api/dashboards/:name`), and injects a bundled one into
+  `#content`; an agent-saved (`inline`) one renders in a sandboxed frame instead (see the next section). Handles menu
+  clicks (`history.pushState`, no reload) and direct/refresh navigation to
   `/ui/:name`. A fragment's `<script>` is inert once inserted via `innerHTML`, so `app.js` replaces it with a
   freshly created `<script>` element (standard SPA workaround) to execute it; the fragment's script runs its
   init **synchronously** at that point rather than waiting for `DOMContentLoaded` (which fires once, for the
@@ -226,7 +225,9 @@ every guide class against `ui/app.css`):
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
   `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, errorCode,
-  refusal, escapeHtml, toast, current, deleteAfterPreview }`; the formatters are all `Intl` with that tag.
+  refusal, escapeHtml, toast, current, deleteAfterPreview }` — the shell's, for the bundled dashboards that run in it
+  (the `PATTY` of an agent-saved dashboard's frame is described in § Sandboxed dashboards); the formatters are all
+  `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
@@ -286,19 +287,82 @@ every guide class against `ui/app.css`):
   format their numbers the way the rest of the page does. A chart sits in a `.chart-box` with
   `maintainAspectRatio: false`.
 
+## Sandboxed dashboards (ADR-041, Feature Design 029)
+
+An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mounts it with `PattyBridge.mountFrame`
+(`ui/bridge.js`) in `<iframe sandbox="allow-scripts">`, without `allow-same-origin`, so the frame has an opaque origin
+and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
+
+- **The shell** sends `Cross-Origin-Opener-Policy: same-origin`, so a page that opened it keeps no handle a dashboard
+  could post what it reads to (browsers honour it only on https or a loopback address such as `127.0.0.1`; elsewhere the
+  shell sets `window.opener = null`, so a dashboard finds no opener, but the page that opened it keeps its own handle). It also sends `frame-ancestors 'self'; frame-src 'self'`: another site
+  cannot embed it, navigate the frame inside it before PATTY's script runs and offer its own port, and the frame can
+  navigate only to PATTY itself.
+- **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
+  the login redirect), main port only, inline dashboards only (a `file` one is 404). It is PATTY's fixed head (vendor
+  tags, `app.css`, `money.js`, `patty-core.js`, a `patty-init` JSON block of settings only — locale, base currency,
+  currency codes, symbols and decimals, never a record — then `patty.js`) plus the fragment as saved. Its CSP is
+  `sandbox allow-scripts` with `connect-src 'none'`, `form-action 'none'`, scripts, styles and fonts from
+  `/ui/assets/` only (under the request's own origin, and `PUBLIC_URL` when it is set), images `data:`/`blob:`, and `frame-ancestors 'self'`; `no-store`, `nosniff` and
+  `no-referrer` too. The shell's query string is passed through to the frame URL.
+- **The handshake.** The frame's `patty.js` makes a `MessageChannel` and posts `ready` to its parent with one end of
+  it; the shell accepts it only from the iframe it created (`event.source`), with origin `'null'`, carrying exactly one
+  port, and once. It posts nothing to the iframe's window, so the channel dies with the document that made it, and a
+  page the frame navigated to never holds it. Everything goes over that port, with request ids, and each message is
+  checked against a table in `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts` pins the
+  protocol version). The bridge answers `get` and `storage.*` only after the iframe's first `load`: a request that
+  lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the
+  frame and the banner says so. The shell's `frame-src 'self'` lets no navigation reach an outside address: before the
+  first `load` the browser's error page is left in the frame with no banner, and after it that error page is the second
+  `load`. No HTTP request leaves either way. No CSP directive covers
+  WebRTC or `<link rel="preconnect">`, so the frame page also sends `Connection-Allowlist: (response-origin)`. Chromium
+  152 and later then block both; in Safari, Firefox and older versions a dashboard script can still send data out
+  through either, through a blocked navigation's host name or through a `<link rel="prerender">`. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
+- **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
+  `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
+  language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while
+  one is open answers `false`, which `patty.js` enforces because the dialog blocks the shell (a script that goes around `patty.js` can still queue
+  questions that open one after another); the browser's `confirm()`
+  is blocked in the sandbox),
+  `onChange`, `navigate`, `setQuery`, `toast`, plus the formatters, `i18n`, `refusal` and `escapeHtml` that fragments
+  already use. A dashboard reads only: there is no send. A `get`, `storage` or `confirm` request the shell could not read (a key
+  over 200 characters, say) is rejected in the frame with `invalid_request`, and a `navigate`, `setQuery` or `toast`
+  one is dropped; unset query values are left out, and `confirm` and `toast` text is cut to 1000 characters.
+- **The read allowlist** is `READ_ALLOWLIST` in `models/dashboard-bridge.ts` (GET routes in OpenAPI `{param}` form),
+  rendered as `bridge-allowlist.json`, which also carries the sandbox tokens (`FRAME_SANDBOX_TOKENS`) the shell sets on
+  the iframe. `test/integration/http/bridge-allowlist.test.ts` classifies every GET route of
+  the OpenAPI document as allowed or excluded by name, so a new read route fails until someone decides. The shell
+  checks a path is canonical, then matches it; anything else is answered `not_allowed`.
+- **Storage** lives in the shell's `sessionStorage` under `patty.<encoded name>:<key>`, at most 64 KB per dashboard
+  (`quota_exceeded` beyond it), and the sign-out wipe of every `patty.` key clears it
+  (the shell closes the frame first, so it cannot save again while the sign-out is on its way).
+- **The banner.** Above the frame, a "needs updating" banner (shell i18n, en/pt/es) lists a blocked API a script seems
+  to use (`FRAME_API_RULES`, the same rules `save_dashboard` refuses; a hint, the sandbox is the guard), a CSP violation
+  the frame reports, or that the frame left its page.
+- **`test/fixtures/sandbox-canary-dashboard.html`** is a dashboard that attempts the escapes a page can observe; its header comment
+  holds the live check. `test/unit/ui/dashboard-guide-reads.test.ts` holds the guide's `PATTY.get` examples to the
+  allowlist and to the route schemas.
+
 ## Routes
 
 - **`GET /ui` and `GET /ui/:name`** (`registerUiRoutes`, `diplomat/http/routes/ui.ts`) both serve the **same
   shell file**, always `200`, `cache-control: no-cache`. There is **no server-side existence check** on
   `:name` — the shell resolves it client-side and shows a not-found state inside `#content` if the fragment
   fetch 404s; `overview` is the default for bare `/ui`.
-- **`GET /ui/assets/app.css` / `app.js` / `money.js` / `setup.js`** — four fixed routes
-  reading four fixed files (not a general static server), also `no-cache`.
+- **`GET /ui/assets/app.css` / `app.js` / `money.js` / `patty-core.js` / `patty.js` / `bridge.js` / `setup.js`** —
+  fixed routes reading fixed files (not a general static server), also `no-cache`; `bridge-allowlist.json` is the
+  read allowlist and settings the shell fetches (`diplomat/http/bridge-config.ts`).
+- **`GET /ui/assets/vendor/…`** — the vendored packages at fixed paths (`diplomat/http/vendor-assets.ts`): `chart.js/`,
+  `flatpickr/` (with `themes/dark.css` and `l10n/{pt,es}.js`), `fontawesome/css/all.min.css` plus `webfonts/:file`,
+  `plus-jakarta-sans/{300,400,500,600,700}.css` plus `files/:file`. Served from `node_modules` with the right content
+  type, `no-cache` and `access-control-allow-origin: *`.
+- **`GET /ui/frame/:name`** — the page of an inline dashboard (next section).
 - **`GET /ui/events`** — the SSE live-update stream (see below).
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css` and `setup.js` are public; `POST /ui/logout` is an
-  authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js` and the files a dashboard frame loads
+  (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no cookie;
+  `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
   `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
   setup page runs a script, `setup.js` (`script-src 'self'`): it moves the codes from the URL fragment into the form and
@@ -307,7 +371,8 @@ every guide class against `ui/app.css`):
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
   every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`.
 - These are browser-facing routes, **not** `RouteDefinition`s, so `/ui*` is deliberately excluded from the
-  `/api` OpenAPI document (that document exists to give agents `fetch()` shapes for the JSON API). Dashboard
+  `/api` OpenAPI document (that document exists to give agents the request and response shapes of the JSON API, which a
+  dashboard reads with `PATTY.get`). Dashboard
   *management* (list/get/save/delete/rename) has full REST parity under `/api/dashboards*` and is documented
   there like every other route.
 
@@ -328,10 +393,13 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
 - **`save_dashboard` / `POST /api/dashboards`** — an upsert by name. Before persisting, `saveDashboard` runs
   `findHtmlValidationIssues` (`logic/dashboard.ts`, pure) and rejects with `validation` (422) on: empty
   content; a full `<!doctype>`/`<html>` document root (the shell owns that now — inverted from the pre-ADR-027
-  check); an external `<script src>` reference (fragments carry zero external references — the client also
-  drops any `src`-bearing script as defense-in-depth); or an inline `<script>` that fails to *compile* (via
-  Node's `vm.Script` — checked, never executed). This is a narrow render-ability check, **not** sanitization
-  (full sanitization stays out of scope for this local single-user app, ADR-013). Always builds
+  check); an external `<script src>` reference (fragments carry zero external references — for a bundled dashboard
+  the client also drops any `src`-bearing script as defense-in-depth); a script that visibly uses a name the sandbox
+  blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`,
+  `window.parent`, `window.top`; `FRAME_API_RULES`): the issue names the call and the hint names the `PATTY` call that
+  replaces it, and the refusal is a hint, since the sandbox is the guard; or an inline `<script>` that fails to
+  *compile* (via Node's `vm.Script` — checked, never executed). This is a narrow render-ability check, **not**
+  sanitization (full sanitization stays out of scope for this local single-user app, ADR-013). Always builds
   `source: 'inline'`, `path: null`.
 - **`delete_dashboard` / `DELETE /api/dashboards/:name`** — idempotent (mirrors `delete_tag`): absent →
   `{ deleted: false }`, no write and no preview; present → without a confirmation the preview (REST `428`), with its
@@ -360,14 +428,16 @@ the API already provides (`typeLabel`, `categoryName`, `periodLabel`, …); date
 state, so a slow or failing endpoint degrades one card, not the page.
 
 **Every fragment embeds zero financial data or secrets** — the ADR-013 non-negotiable, held equally across all
-ten. `test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
+ten. These guards cover the bundled `file` dashboards, which run in the shell: an `inline` dashboard is held by its
+frame, the read allowlist and `test/unit/ui/dashboard-guide-reads.test.ts` instead.
+`test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
 names: each fragment must contain a `fetch()` call, match no inline-data-blob pattern, carry no full document
-root, reference no external host outside the pinned CDN allowlist, fetch only `/api` paths that exist in the
+root, reference no external host, fetch only `/api` paths that exist in the
 live OpenAPI document, and — checked independently of that OpenAPI-membership check, so a fetch target that
 isn't a documented `/api` path fails loudly instead of silently passing through unchecked — target only a
 same-origin `/api/*` path when expressed as a literal or template literal (no `/mcp`, no other origin; a
 `fetch(someVariable)` call is opaque to this static check either way and stays uncovered); a companion test
-asserts `GET /ui` (the shell itself) references no external host outside that same allowlist.
+asserts `GET /ui` (the shell itself) references no external host and loads exactly the served vendor files.
 
 `ui/guides/dashboard-building.md` is the guardrail checklist an MCP client follows to build or adapt a
 dashboard, from any client: `get_dashboard_guide` returns it and `get_api_contract` the routes (the index, then each

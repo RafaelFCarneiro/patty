@@ -3,7 +3,7 @@ import { INCLUDE_TOTAL_DESCRIPTION, SortDirection } from '../../models/page.js';
 import * as modelTransaction from '../../models/transaction.js';
 import { SearchTransactionsSchema, TransactionSortField, type SearchTransactions } from '../../models/transaction.js';
 import { BooleanQuerySchema } from './common.js';
-import { coerceToNumber } from './coerce.js';
+import { coerceToArray, coerceToNumber } from './coerce.js';
 
 // Wire input schemas — derived from model schemas.
 // Boundary-only behavior (limit default) stays here; everything else is pass-through.
@@ -22,6 +22,7 @@ export const SearchTransactionsQuerySchema = SearchTransactionsSchema.extend({
   month: z.preprocess(coerceToNumber, SearchTransactionsSchema.shape.month),
   year: z.preprocess(coerceToNumber, SearchTransactionsSchema.shape.year),
   limit: z.preprocess(coerceToNumber, SearchTransactionsSchema.shape.limit).optional(),
+  tags: z.preprocess(coerceToArray, SearchTransactionsSchema.shape.tags).optional(),
   sort: SearchTransactionsSchema.shape.sort.optional(),
   dir: SearchTransactionsSchema.shape.dir.optional(),
   includeTotal: BooleanQuerySchema.optional().describe(INCLUDE_TOTAL_DESCRIPTION),

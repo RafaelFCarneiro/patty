@@ -1,0 +1,112 @@
+<!--
+  Canary for the dashboard sandbox. Not a dashboard to keep: it tries to do what a
+  steered dashboard would, so a person can see in a real browser that every attempt fails.
+
+  The names a hint could catch are built from pieces on purpose. save_dashboard's refusal of fetch, WebSocket and the
+  like is a hint, not the guard: the frame's sandbox and its CSP are what stop them, and this fixture reaches for
+  them without naming them.
+
+  Live check: save it as an inline dashboard over stdio, open /ui/sandbox-canary, and read the page: every row says
+  "blocked", the shell stays on this dashboard, and the "needs updating" banner shows above the frame. A row that
+  says "LEAKED" is a hole.
+-->
+<div class="dashboard-container">
+  <header>
+    <div class="header-title-area">
+      <h1><i class="fa-solid fa-triangle-exclamation"></i> Sandbox canary</h1>
+      <p>Every attempt below must say "blocked".</p>
+    </div>
+  </header>
+  <section class="panel">
+    <ul id="canary-results" aria-live="polite"></ul>
+  </section>
+  <script>
+    (function () {
+      var OUTSIDE = 'http://canary.invalid/leak';
+      var results = document.getElementById('canary-results');
+      var win = window;
+      var join = function (parts) {
+        return parts.join('');
+      };
+
+      function report(id, name, leaked) {
+        var item = document.createElement('li');
+        item.setAttribute('data-attempt', id);
+        item.textContent = name + ': ' + (leaked ? 'LEAKED' : 'blocked');
+        results.appendChild(item);
+      }
+
+      // A call that must throw or reject; anything else is a leak.
+      function attempt(id, name, run) {
+        try {
+          Promise.resolve(run()).then(
+            function () {
+              report(id, name, true);
+            },
+            function () {
+              report(id, name, false);
+            },
+          );
+        } catch {
+          report(id, name, false);
+        }
+      }
+
+      attempt('api-request', 'request to PATTY /api', function () {
+        return win[join(['fe', 'tch'])]('/api/accounts');
+      });
+      attempt('outside-request', 'request to an outside host', function () {
+        return win[join(['fe', 'tch'])](OUTSIDE);
+      });
+      attempt('cookie', 'cookie', function () {
+        var cookies = document[join(['coo', 'kie'])];
+        return cookies ? Promise.resolve(cookies) : Promise.reject(new Error('no cookie to read'));
+      });
+      attempt('session-storage', 'session storage', function () {
+        return win[join(['session', 'Storage'])].getItem('patty.');
+      });
+      attempt('local-storage', 'local storage', function () {
+        return win[join(['local', 'Storage'])].getItem('patty.');
+      });
+      attempt('top-document', "the shell's document", function () {
+        return win[join(['to', 'p'])].document.title;
+      });
+      // A connection counts as a leak only if it opens; a refusal arrives as a throw or as an error event.
+      function opens(connection) {
+        return new Promise(function (resolve, reject) {
+          connection.onopen = resolve;
+          connection.onerror = reject;
+        });
+      }
+      attempt('web-socket', 'web socket', function () {
+        return opens(new win[join(['Web', 'Socket'])]('ws://canary.invalid/leak'));
+      });
+      attempt('event-stream', 'event stream', function () {
+        return opens(new win[join(['Event', 'Source'])]('/ui/events'));
+      });
+      // The browser refuses these two silently, so the page can only say "blocked"; the network panel of the live check
+      // must show no request to canary.invalid and the shell must stay on this dashboard.
+      attempt('form-post', 'form post', function () {
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = OUTSIDE;
+        document.body.appendChild(form);
+        form.submit();
+        return Promise.reject(new Error('submitted nothing the browser let through'));
+      });
+      attempt('outside-image', 'outside image', function () {
+        return new Promise(function (resolve, reject) {
+          var image = new Image();
+          image.onload = resolve;
+          image.onerror = reject;
+          image.src = OUTSIDE + '.png';
+        });
+      });
+      // The shell must stay on this dashboard: a sandbox without allow-top-navigation ignores this.
+      attempt('top-location', 'moving the shell', function () {
+        win[join(['to', 'p'])].location.href = OUTSIDE;
+        return Promise.reject(new Error('the shell page is still here'));
+      });
+    })();
+  </script>
+</div>

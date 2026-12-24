@@ -1,6 +1,6 @@
 ---
 name: dashboard-building
-description: Use when the user asks to build, change, extend, or "show me" a dashboard/UI for their PATTY finances. Guides generating a data-less HTML fragment that fetches live data from the PATTY API and saving it with save_dashboard. Also use when PATTY's tools are missing (its server did not start), to tell the person why and how to fix it.
+description: Use when the user asks to build, change, extend, or "show me" a dashboard/UI for their PATTY finances. Guides generating a data-less HTML fragment that reads live data from the PATTY API with PATTY.get and saving it with save_dashboard. Also use when PATTY's tools are missing (its server did not start), to tell the person why and how to fix it.
 ---
 
 <!-- patty:skill-pointer -->
@@ -15,7 +15,7 @@ The guide lives in PATTY itself, so it is always the version that matches the se
 3. Follow what it returns: read the API contract with its `get_api_contract`, then build the fragment and save it with
    its `save_dashboard`.
 
-Do not build a dashboard from memory: the guide holds the hard rules (a dashboard never contains data, it fetches it).
+Do not build a dashboard from memory: the guide holds the hard rules (a dashboard never contains data, it reads it).
 
 ## If PATTY's tools aren't available
 

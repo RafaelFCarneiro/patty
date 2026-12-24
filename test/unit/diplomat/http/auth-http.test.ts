@@ -10,10 +10,16 @@ import {
   PUBLIC_ROUTES,
   SETUP_PATH,
   UI_APP_CSS_PATH,
+  UI_BRIDGE_ALLOWLIST_PATH,
+  UI_BRIDGE_SCRIPT_PATH,
+  UI_CORE_SCRIPT_PATH,
+  UI_FRAME_SCRIPT_PATH,
+  UI_MONEY_SCRIPT_PATH,
   UI_SETUP_SCRIPT_PATH,
   MCP_PRM_PATH,
   PRM_WELL_KNOWN_PATH,
 } from '../../../../src/diplomat/http/auth-paths.js';
+import { VENDOR_ROUTE_PATTERNS } from '../../../../src/diplomat/http/vendor-assets.js';
 import {
   clearedSessionCookie,
   readCookie,
@@ -29,7 +35,7 @@ import {
 } from '../../../../src/diplomat/http/rate-limiter.js';
 
 describe('PUBLIC_ROUTES (ADR-033 §6)', () => {
-  it('is exactly liveness, the session-creating pages, their stylesheet and script, and the resource metadata', () => {
+  it('is exactly liveness, the sign-in pages and their assets, the frame assets and the metadata', () => {
     expect(Object.keys(PUBLIC_ROUTES).sort()).toEqual(
       [
         HEALTH_PATH,
@@ -38,10 +44,20 @@ describe('PUBLIC_ROUTES (ADR-033 §6)', () => {
         SETUP_PATH,
         UI_APP_CSS_PATH,
         UI_SETUP_SCRIPT_PATH,
+        UI_MONEY_SCRIPT_PATH,
+        UI_CORE_SCRIPT_PATH,
+        UI_FRAME_SCRIPT_PATH,
+        ...VENDOR_ROUTE_PATTERNS,
         PRM_WELL_KNOWN_PATH,
         MCP_PRM_PATH,
       ].sort(),
     );
+  });
+
+  it('keeps the shell-only scripts and the bridge allowlist behind a session', () => {
+    for (const path of [UI_BRIDGE_SCRIPT_PATH, UI_BRIDGE_ALLOWLIST_PATH]) {
+      expect(isPublicRoute(path, 'GET')).toBe(false);
+    }
   });
 
   it('never exposes logout, status, the API, MCP or the other UI assets', () => {

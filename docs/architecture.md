@@ -604,7 +604,13 @@ sets `req.principal` (`models/auth/principal.ts`'s `Principal` = `{ userId, role
 `scopes` is a list of `Scope` (`patty:read`, `patty:write`; write implies read — `logic/auth/scope.ts`'s `hasScope`); `via` is
 `session | token | owner | stdio` (`PrincipalVia`; `stdio` = a stdio sign-in, see below):
 
-- auth `disabled` → `OWNER_PRINCIPAL` (every scope, `via: owner`), but only for a request that passes `logic/auth/origin.ts`'s `isLoopbackRequest` (a loopback `Host`, and a loopback `Origin` if one is sent — the DNS-rebinding/cross-site guard; otherwise `403 forbidden_origin` on every route). The `Authorization` header is ignored. No auth, token or metadata routes are registered;
+- auth `disabled` → `OWNER_PRINCIPAL` (every scope, `via: owner`), but only for a request that passes
+  `logic/auth/origin.ts`'s `isLoopbackRequest` (a loopback `Host`, and a loopback `Origin` if one is sent — the
+  DNS-rebinding/cross-site guard; otherwise `403 forbidden_origin` on every route, with one exception: the vendored font
+  files a dashboard's frame loads skip the `Origin` comparison, because an opaque frame sends `Origin: null` on a CORS
+  font request, and answer `access-control-allow-origin: *` (`isFrameFontRoute`); the loopback `Host` check still
+  applies to them, and the frame's scripts and stylesheets, fetched without CORS, send no `Origin`). The `Authorization`
+  header is ignored. No auth, token or metadata routes are registered;
 - auth `required`, on `/api` and `/mcp` (`logic/auth/bearer.ts`'s `acceptsBearer`), **an `Authorization` header is authoritative** (`credentialOf`): it must be `Bearer ptk_…`, and `controllers/auth/access-tokens.ts`'s `authenticateToken(sha256(token))` must find an unrevoked, unexpired token whose owner can log in — principal with the *token's* scopes, `via: token`. Anything else (another scheme, an unknown/revoked/expired token) is `401 invalid_token`, and **the cookie is never consulted** — a bad bearer does not fall back to a session. A bearer-authenticated request skips the CSRF check (no ambient credential);
 - auth `required`, otherwise (no header, or any `/ui` path, where a bearer is never accepted) → `controllers/auth/session.ts`'s `authenticate(tokenHash)` on the `patty_session` cookie (every scope, `via: session`). No credential → `401` JSON `{ error: { code: 'unauthenticated' } }` **with a Bearer challenge** for `/api`, `/mcp` and anything outside `/ui`, or a `303` to `/ui/setup` (owner unclaimed) / `/ui/login?next=…` for `/ui`.
 
@@ -612,7 +618,10 @@ After authentication the hook checks **scope** against the matched route: `req.r
 
 The only exemptions are `PUBLIC_ROUTES` (`diplomat/http/auth-paths.ts`), matched on the route's **registered pattern +
 method** (`req.routeOptions.url`), never the raw URL: `GET|HEAD /api/health`, `GET|HEAD|POST /ui/login`,
-`GET|HEAD|POST /ui/setup`, `GET|HEAD|POST /ui/access/invite` (an invited person has no login yet), `GET|HEAD /ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), and the two Protected Resource Metadata routes. A path with no route is protected. An integration test
+`GET|HEAD|POST /ui/setup`, `GET|HEAD|POST /ui/access/invite` (an invited person has no login yet), `GET|HEAD
+/ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), the files a dashboard frame loads without
+a cookie (`money.js`, `patty-core.js`, `patty.js` and `/ui/assets/vendor/…`, `FRAME_ASSET_ROUTES`), and the two
+Protected Resource Metadata routes. A path with no route is protected. An integration test
 enumerates every route Fastify registers (an `onRoute` listener attached before registration) and asserts each one
 outside the list is rejected without a credential (and, outside `/ui`, with a challenge). Controllers still do not take the principal: the edge turns it into that user's scoped `Deps` (§ Tenancy), so a controller can only ever see the caller's data.
 
@@ -945,8 +954,9 @@ shared reply and request helpers — `send`, `sendUpsert` (201 created / 200 rep
 `invalidQueryResponse`, `unprocessable` (the one 422 shape), `pathParam`, `isConfirmed` — and the OpenAPI shorthands
 (`validation422`, `notFound404`, `conflict409`, `nameParam`, `idParam`, `confirmQuery`, `CACHE_CONTROL_NO_CACHE`); no
 handler writes a `reply.status(4xx).send({ error })` literal. `context.ts` defines `HttpContext`, built once in
-`routes.ts`. `GET /ui`, `GET /ui/:name`, and `GET /ui/assets/{app.css,app.js,money.js}` — browser-facing HTML/asset
-routes, not `RouteDefinition`s (no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
+`routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, `bridge-allowlist.json` and the
+vendored `vendor/` packages) and `GET /ui/frame/:name` (`routes/ui-frame.ts`, an inline dashboard's sandboxed page) —
+browser-facing HTML/asset routes, not `RouteDefinition`s (no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
 `registerRoutes` alongside `mountRoutes` (ADR-027 Phase 1; see § Dashboards / `/ui` surface), its live-update stream split
 into open / forward / session-recheck steps. `routes/auth.ts`'s `registerAuthRoutes` (the `/ui/login` and
 `/ui/logout` pages) and `routes/setup.ts`'s `registerSetupRoutes` (`/ui/setup`; its script is one of `registerUiRoutes`' assets) — browser HTML like `routes/ui.ts`, no OpenAPI entry, mounted only when auth is `required` — are called
@@ -1014,6 +1024,14 @@ discriminator (default dashboards are git-versioned `.html` files under `ui/dash
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
 fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table
 shape is in § Relational schema; decisions + rationale are in ADR-013 and ADR-027.
+
+**Sandbox as built (ADR-041, step 1).** An agent-saved (`inline`) dashboard runs only in `<iframe sandbox="allow-scripts">`
+(`GET /ui/frame/:name`, its own CSP and `Connection-Allowlist: (response-origin)`, which Chromium 152+ enforces against
+WebRTC and preconnect): an opaque origin with no cookie, no storage and no `/api`. Its data comes only
+through the bridge's `PATTY.get`, which the shell checks against `READ_ALLOWLIST` (`models/dashboard-bridge.ts`); a
+classification test fails when a new GET route is in neither the allowlist nor `EXCLUDED_READS`. The frame page carries
+settings only (locale, base currency, currencies), never a record, and the bridge reads only: there is no write
+message. The shell picks frame or injection by `source`: `inline` is framed, a bundled `file` dashboard is injected.
 
 ## Data conventions
 
@@ -1170,6 +1188,10 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-036: live update across processes — the database is the transport: a `change_events` table, `@rfc0/effect-runner` 0.6's relayed `ChangeBus` and polling relay over PATTY's SQLite `ChangeLogStore` (steps 1 and 2 — dashboard tag lists, stream recovery and resync; the table, the store, the wiring, retention — implemented)
 - ADR-038: no lock wait inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`) on a write connection of its own, asynchronous backoff across processes (`contentionBackoffMs`); only the startup writes wait; revises ADR-024 §2
 - ADR-039: the first login can be created in the browser — while the owner is unclaimed a stdio process opens `/ui/setup` itself, the setup code only in a private launcher file and the page's fragment, and one submit claims the owner and approves that process's sign-in; revises ADR-034 §5 (the terminal stays the fallback)
-- ADR-040 (accepted): exposed deployments — a loopback-only proxy listener serving MCP only, opened only once an owner exists (§1–2, built); closed tool arguments and REST bodies (§3, built); a background service that runs on `npx @rfc0/patty@latest` and restarts itself when it falls behind (§4, built); `check_hosting` (§5, built); `TRUST_PROXY=loopback`, the proxy listener's default (§6, built); no writes through the proxy listener (§7, built) until its three conditions hold: dashboards sandboxed (ADR-041, open), deletes bound to a preview (§8, built: invariant 25) and records marked untrusted in the instructions (§9, built)
-- ADR-041 (proposed): dashboards run sandboxed — an opaque-origin frame with its own CSP, a versioned `postMessage` contract (reads for every dashboard, writes for bundled ones), revising ADR-027; only this computer saves a scripted dashboard (`save_dashboard` of one is refused through the proxy listener)
+- ADR-040 (accepted): exposed deployments — a loopback-only proxy listener serving MCP only, opened only once an owner exists (§1–2, built); closed tool arguments and REST bodies (§3, built); a background service that runs on `npx @rfc0/patty@latest` and restarts itself when it falls behind (§4, built); `check_hosting` (§5, built); `TRUST_PROXY=loopback`, the proxy listener's default (§6, built); no writes through the proxy listener (§7, built) until its three conditions hold: dashboards sandboxed (ADR-041, step 1 built; open until step 3: bundled scripts out of the page, the shell's CSP, the proxy's refusal of scripted saves), deletes bound to a preview (§8, built: invariant 25) and records marked untrusted in the instructions (§9, built)
+- ADR-041 (proposed; step 1 built: vendored assets, `GET /ui/frame/:name`, the read-only bridge and `PATTY` client,
+  `save_dashboard`'s blocked-name refusal): dashboards run sandboxed — an opaque-origin frame with its own CSP, a
+  versioned `postMessage` contract (reads only, no write bridge; only `inline` dashboards are framed, bundled ones stay
+  in the shell), revising ADR-027; only this computer saves a scripted dashboard (`save_dashboard` of one is refused
+  through the proxy listener)
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; steps 1 — holdings, prices, valuation, net worth, `refresh_quotes` — and 2 — buy, sell, split, cash legs, dividends — done; step 3, performance and reconciliation, next)

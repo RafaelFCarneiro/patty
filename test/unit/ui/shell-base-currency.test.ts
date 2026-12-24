@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { currencyMetadata, makeStubElement } from './fragment-sandbox.js';
 
 // ui/app.js is a browser-global IIFE; its boot sequence is run in node:vm with a stubbed fetch to
@@ -20,6 +20,7 @@ const bootShell = async (
   const windowHandlers: Record<string, () => void> = {};
   const activeLinks: string[] = [];
   const titles: string[] = [];
+  const created: { tag: string; attributes: Record<string, string> }[] = [];
   const stream: { onmessage?: (event: { data: string }) => void } = {};
   const respond = (url: string) => {
     const path = url.split('?')[0] ?? '';
@@ -35,16 +36,20 @@ const bootShell = async (
   };
   const markedDemo = (name: string) => (demo && name === 'data-instance-kind' ? 'demo' : null);
   const body = { ...makeStubElement(), getAttribute: markedDemo };
+  const documentHandlers: Record<string, (event: unknown) => void> = {};
   const document = {
     title: '',
     getElementById: () => makeStubElement(),
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
-    createElement: () => {
+    createElement: (tag: string) => {
       let href = '';
       const el = makeStubElement();
+      const attributes: Record<string, string> = {};
+      created.push({ tag, attributes });
       return Object.assign(el, {
         setAttribute(key: string, value: string) {
+          attributes[key] = value;
           if (key === 'href') href = value;
           if (key === 'title') titles.push(value);
         },
@@ -53,6 +58,7 @@ const bootShell = async (
     },
     addEventListener: (type: string, handler: () => void) => {
       if (type === 'DOMContentLoaded') onReady = handler;
+      documentHandlers[type] = handler as (event: unknown) => void;
     },
     body,
     documentElement: { lang: 'en' },
@@ -81,24 +87,34 @@ const bootShell = async (
     },
     location: { pathname: '/ui/overview', search: '' },
     history: { pushState() {} },
+    opener: {},
     addEventListener: (type: string, handler: () => void) => {
       windowHandlers[type] = handler;
     },
+    removeEventListener() {},
+    TextEncoder,
     Chart: chart,
     getComputedStyle: () => ({ getPropertyValue: (name: string) => theme[name] ?? '' }),
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(read('money.js'), sandbox);
+  vm.runInContext(read('patty-core.js'), sandbox);
+  vm.runInContext(read('bridge.js'), sandbox);
   vm.runInContext(read('app.js'), sandbox);
   onReady?.();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  return { sandbox, loaded, stream, document, windowHandlers, activeLinks, titles };
+  return { sandbox, loaded, stream, document, documentHandlers, windowHandlers, activeLinks, titles, created };
 };
 
 const currencies = Object.values(currencyMetadata);
 
 describe('shell boot (ui/app.js)', () => {
+  it('lets go of the page that opened it, so a dashboard finds no opener to post to', async () => {
+    const { sandbox } = await bootShell({});
+    expect(sandbox.opener).toBeNull();
+  });
+
   it('sets DEFAULT_CURRENCY from the user base currency before loading a dashboard', async () => {
     const { sandbox, loaded } = await bootShell({
       '/api/currencies': () => currencies,
@@ -160,6 +176,80 @@ describe('shell boot (ui/app.js)', () => {
     });
   });
 
+  describe('a dashboard in a sandboxed frame', () => {
+    const bridgeConfig = {
+      sandbox: 'allow-scripts',
+      framePathPrefix: '/ui/frame/',
+      storageCapBytes: 1024,
+      reads: [],
+      unsupportedApis: [],
+    };
+    const framed = (name: string) => ({ name, html: '<p>ok</p>', source: 'inline' });
+
+    it('mounts only the frame of the load still on screen when an earlier load is answered late', async () => {
+      let answerConfig: (config: unknown) => void = () => {};
+      const pendingConfig = new Promise((resolve) => (answerConfig = resolve));
+      const { sandbox, windowHandlers, created } = await bootShell({
+        '/api/dashboards/a': () => framed('a'),
+        '/api/dashboards/b': () => framed('b'),
+        '/ui/assets/bridge-allowlist.json': () => pendingConfig,
+      });
+      const location = sandbox.location as { pathname: string };
+
+      location.pathname = '/ui/a';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      location.pathname = '/ui/b';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(created.filter(({ tag }) => tag === 'iframe')).toEqual([]);
+
+      answerConfig(bridgeConfig);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      const frames = created.filter(({ tag }) => tag === 'iframe');
+      expect(frames).toHaveLength(1);
+      expect(frames[0]?.attributes['title']).toBe('b');
+      expect(frames[0]?.attributes['src']).toBe('/ui/frame/b');
+    });
+  });
+
+  describe('a rejected allowlist request', () => {
+    it('is asked again on the next load, which then mounts its frame', async () => {
+      let asked = 0;
+      const { sandbox, windowHandlers, created } = await bootShell({
+        '/api/dashboards/a': () => ({ name: 'a', html: '<p>ok</p>', source: 'inline' }),
+        '/api/dashboards/b': () => ({ name: 'b', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => {
+          asked += 1;
+          if (asked === 1) throw new Error('down');
+          return {
+            sandbox: 'allow-scripts',
+            framePathPrefix: '/ui/frame/',
+            storageCapBytes: 1024,
+            reads: [],
+            unsupportedApis: [],
+          };
+        },
+      });
+      const location = sandbox.location as { pathname: string };
+
+      location.pathname = '/ui/a';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(created.filter(({ tag }) => tag === 'iframe')).toEqual([]);
+
+      location.pathname = '/ui/b';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(asked).toBe(2);
+      const frames = created.filter(({ tag }) => tag === 'iframe');
+      expect(frames).toHaveLength(1);
+      expect(frames[0]?.attributes['title']).toBe('b');
+    });
+  });
+
   describe('a userSettings event', () => {
     const settingsEvent = { data: JSON.stringify({ entities: ['userSettings'] }) };
     const bootWith = (state: { locale: string; base: string }) =>
@@ -213,6 +303,141 @@ describe('shell boot (ui/app.js)', () => {
 
       expect(loaded.length).toBe(loadsBefore);
       expect(forwarded).toEqual([['userSettings']]);
+    });
+
+    it('hands a frame the new base currency before telling it what changed', async () => {
+      const state = { locale: 'en', base: 'USD' };
+      const { sandbox, stream, windowHandlers } = await bootShell({
+        '/api/dashboards': () => [{ name: 'mine', source: 'inline' }],
+        '/api/currencies': () => currencies,
+        '/api/status': () => ({ locale: state.locale }),
+        '/api/preferences': () => ({ baseCurrency: state.base }),
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const told: string[] = [];
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = () => ({
+        close: () => {},
+        changed: () => told.push('changed'),
+        settings: (currency: string) => told.push(`settings ${currency}`),
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      state.base = 'MXN';
+      stream.onmessage?.(settingsEvent);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(told).toEqual(['settings MXN', 'changed']);
+    });
+
+    it('closes the frame bridge when the person signs out', async () => {
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const close = vi.fn();
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = () => ({
+        close,
+        changed: () => {},
+        settings: () => {},
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('mounts no frame for a dashboard still loading when the person signs out', async () => {
+      let release = (_dashboard: unknown): void => {};
+      const pending = new Promise((resolve) => (release = resolve));
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({
+        '/api/dashboards/mine': () => pending,
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const mountFrame = vi.fn();
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = mountFrame;
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      release({ name: 'mine', html: '<p>ok</p>', source: 'inline' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(mountFrame).not.toHaveBeenCalled();
+    });
+
+    it('reloads a signed-out shell that the browser restores', async () => {
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({});
+      const reload = vi.fn();
+      (sandbox.location as { reload?: () => void }).reload = reload;
+      const restore = () => (windowHandlers.pageshow as (event: unknown) => void)({ persisted: true });
+
+      restore();
+      expect(reload).not.toHaveBeenCalled();
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      restore();
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no new dashboard load once the person signs out', async () => {
+      const load = vi.fn(() => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }));
+      const { sandbox, windowHandlers, documentHandlers } = await bootShell({ '/api/dashboards/mine': load });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+
+      documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    it('still mounts a frame where reading sessionStorage throws', async () => {
+      const { sandbox, windowHandlers } = await bootShell({
+        '/api/dashboards/mine': () => ({ name: 'mine', html: '<p>ok</p>', source: 'inline' }),
+        '/ui/assets/bridge-allowlist.json': () => ({
+          sandbox: 'allow-scripts',
+          framePathPrefix: '/ui/frame/',
+          storageCapBytes: 1024,
+          reads: [],
+          unsupportedApis: [],
+        }),
+      });
+      const mounted = vi.fn(() => ({ close: () => {}, changed: () => {}, settings: () => {} }));
+      (sandbox.PattyBridge as Record<string, unknown>).mountFrame = mounted;
+      Object.defineProperty(sandbox.window as object, 'sessionStorage', {
+        configurable: true,
+        get: () => {
+          throw new Error('SecurityError');
+        },
+      });
+      (sandbox.location as { pathname: string }).pathname = '/ui/mine';
+      windowHandlers.popstate?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(mounted).toHaveBeenCalledTimes(1);
     });
   });
 

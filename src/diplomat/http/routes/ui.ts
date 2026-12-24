@@ -1,24 +1,48 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ChangeBus } from '@rfc0/effect-runner';
 import { SHARED_ENTITY_TAGS, type ChangeEvent } from '../../../models/tenancy.js';
-import { LOGOUT_PATH, TOKENS_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH, UI_SETUP_SCRIPT_PATH } from '../auth-paths.js';
+import {
+  LOGOUT_PATH,
+  TOKENS_PATH,
+  UI_APP_CSS_PATH,
+  UI_BRIDGE_ALLOWLIST_PATH,
+  UI_BRIDGE_SCRIPT_PATH,
+  UI_CORE_SCRIPT_PATH,
+  UI_FRAME_SCRIPT_PATH,
+  UI_MONEY_SCRIPT_PATH,
+  UI_ROOT_PATH,
+  UI_SETUP_SCRIPT_PATH,
+} from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
-import { HTML_CONTENT_TYPE, readCached, UI_ROOT } from '../ui-files.js';
+import { CSP_HEADER, SEVERED_OPENER, SHELL_POLICY } from '../security-headers.js';
+import { bridgeConfig } from '../bridge-config.js';
+import { renderVendorHead } from '../vendor-head.js';
+import { registerVendorRoutes } from './ui-vendor.js';
+import {
+  CSS_CONTENT_TYPE,
+  HTML_CONTENT_TYPE,
+  JS_CONTENT_TYPE,
+  JSON_CONTENT_TYPE,
+  readCached,
+  UI_ROOT,
+} from '../ui-files.js';
 
 const SHELL_PATH = `${UI_ROOT}/shell.html`;
 const APP_CSS_PATH = `${UI_ROOT}/app.css`;
 const APP_JS_PATH = `${UI_ROOT}/app.js`;
 const MONEY_JS_PATH = `${UI_ROOT}/money.js`;
+const CORE_JS_PATH = `${UI_ROOT}/patty-core.js`;
+const FRAME_JS_PATH = `${UI_ROOT}/patty.js`;
+const BRIDGE_JS_PATH = `${UI_ROOT}/bridge.js`;
 const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
 
-const CSS_CONTENT_TYPE = 'text/css; charset=utf-8';
-const JS_CONTENT_TYPE = 'text/javascript; charset=utf-8';
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
 const SSE_SESSION_RECHECK_MS = 30_000;
 
 // Where ui/shell.html reserves room for controls that only exist when sessions do (ADR-033).
 const AUTH_CONTROLS_MARKER = '<!--patty:auth-controls-->';
+const VENDOR_HEAD_MARKER = '<!--patty:vendor-head-->';
 const TOKENS_CONTROL =
   `<a href="${TOKENS_PATH}" class="sidebar-more-btn sidebar-tokens" aria-label="Access tokens" title="Access tokens">` +
   '<i class="fa-solid fa-key"></i></a>';
@@ -123,16 +147,32 @@ export const registerUiRoutes = (
   subscribeToChanges: ChangeBus<ChangeEvent>['subscribe'],
   options: { authControls: boolean; session?: SessionRecheck } = { authControls: false },
 ): void => {
+  // Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port, and
+  // one that opened it could be sent what a dashboard reads.
   const serveShell = async (_req: unknown, reply: FastifyReply) => {
     const shell = await readCached(SHELL_PATH);
-    const html = shell.replace(AUTH_CONTROLS_MARKER, options.authControls ? `${TOKENS_CONTROL}${LOGOUT_CONTROL}` : '');
-    return reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(HTML_CONTENT_TYPE).send(html);
+    const html = shell
+      .replace(AUTH_CONTROLS_MARKER, options.authControls ? `${TOKENS_CONTROL}${LOGOUT_CONTROL}` : '')
+      .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }));
+    return reply
+      .header('cache-control', CACHE_CONTROL_NO_CACHE)
+      .header(CSP_HEADER, SHELL_POLICY)
+      .headers(SEVERED_OPENER)
+      .type(HTML_CONTENT_TYPE)
+      .send(html);
   };
   app.get(UI_ROOT_PATH, serveShell);
   app.get(`${UI_ROOT_PATH}/:name`, serveShell);
   app.get(UI_APP_CSS_PATH, async (_req, reply) => serveUiFile(reply, APP_CSS_PATH, CSS_CONTENT_TYPE));
   app.get(`${UI_ROOT_PATH}/assets/app.js`, async (_req, reply) => serveUiFile(reply, APP_JS_PATH, JS_CONTENT_TYPE));
-  app.get(`${UI_ROOT_PATH}/assets/money.js`, async (_req, reply) => serveUiFile(reply, MONEY_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_MONEY_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, MONEY_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_CORE_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, CORE_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_FRAME_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, FRAME_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_BRIDGE_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, BRIDGE_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_BRIDGE_ALLOWLIST_PATH, async (_req, reply) =>
+    reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(JSON_CONTENT_TYPE).send(bridgeConfig()),
+  );
+  registerVendorRoutes(app);
   app.get(UI_SETUP_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, SETUP_JS_PATH, JS_CONTENT_TYPE));
   registerUiEventsRoute(app, subscribeToChanges, options.session);
 };

@@ -92,9 +92,79 @@ describe('auth hook — required mode', () => {
     expect(health.json()).toMatchObject({ status: 'ok', db: 'ok' });
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/assets/app.css' })).statusCode).toBe(200);
     expect((await ctx.app.inject({ method: 'GET', url: '/ui/setup' })).statusCode).toBe(200);
-    for (const protectedPath of ['/ui/assets/app.js', '/ui/assets/money.js', '/api/openapi.json', '/api/preferences']) {
+    for (const protectedPath of [
+      '/ui/assets/app.js',
+      '/ui/assets/bridge.js',
+      '/ui/assets/bridge-allowlist.json',
+      '/api/openapi.json',
+      '/api/preferences',
+    ]) {
       expect((await ctx.app.inject({ method: 'GET', url: protectedPath })).statusCode, protectedPath).not.toBe(200);
     }
+  });
+
+  it('serves a dashboard frame its files without a session, which it has no cookie to send', async () => {
+    const ctx = await createApp();
+    for (const [url, type] of [
+      ['/ui/assets/money.js', 'javascript'],
+      ['/ui/assets/patty-core.js', 'javascript'],
+      ['/ui/assets/patty.js', 'javascript'],
+      ['/ui/assets/vendor/chart.js/chart.umd.min.js', 'javascript'],
+      ['/ui/assets/vendor/fontawesome/webfonts/fa-solid-900.woff2', 'font/woff2'],
+    ] as const) {
+      const res = await ctx.app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(200);
+      expect(res.headers['content-type'], url).toContain(type);
+    }
+  });
+
+  it('answers a frame page without a session with a plain 401, never the sign-in page', async () => {
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui/frame/anything' });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers.location).toBeUndefined();
+  });
+
+  it('refuses to write a malformed Host into the frame policy, even for a signed-in reader', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/ui/frame/anything',
+      headers: { cookie, host: 'evil.example;x' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.headers['content-security-policy']).toBeUndefined();
+  });
+
+  it.each(['/ui', '/ui/overview'])(
+    'lets no other site embed %s or keep a handle on it, nor its frame leave PATTY',
+    async (url) => {
+      const ctx = await createApp();
+      const cookie = await claimOwner(ctx);
+      const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'; frame-src 'self'");
+      expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
+    },
+  );
+
+  it('lets a frame behind a proxy that rewrites Host load its files from the configured public origin', async () => {
+    const publicUrl = 'https://patty.example.com';
+    const ctx = await createApp({ auth: { PUBLIC_URL: publicUrl } });
+    const cookie = await claimOwner(ctx);
+    await ctx.app.inject({
+      method: 'POST',
+      url: '/api/dashboards',
+      headers: { cookie, origin: publicUrl, host: LOOPBACK_HOST },
+      payload: { name: 'framed', html: '<p>ok</p>' },
+    });
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/ui/frame/framed',
+      headers: { cookie, host: LOOPBACK_HOST },
+    });
+    expect(res.headers['content-security-policy']).toContain(`${publicUrl}/ui/assets/`);
+    expect(res.headers['content-security-policy']).toContain(`http://${LOOPBACK_HOST}/ui/assets/`);
   });
 
   it('resolves the owner as the principal for an authenticated request', async () => {

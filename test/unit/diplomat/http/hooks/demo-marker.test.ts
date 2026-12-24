@@ -1,3 +1,4 @@
+import { UI_FRAME_PATH } from '../../../../../src/diplomat/http/auth-paths.js';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import {
@@ -50,9 +51,15 @@ describe('registerDemoMarkerHook', () => {
     const app = Fastify();
     registerDemoMarkerHook(app, { instanceKind: async () => kind, instanceLocale: async () => locale });
     app.get('/page', async (_req, reply) => reply.type('text/html; charset=utf-8').send(PAGE));
+    app.get(UI_FRAME_PATH, async (_req, reply) => reply.type('text/html; charset=utf-8').send(PAGE));
     app.get('/data', async () => ({ title: '<title>x</title><body>' }));
     return app;
   };
+
+  it('leaves the framed dashboard to the banner of the shell around it', async () => {
+    const res = await appFor(InstanceKind.enum.demo).inject({ method: 'GET', url: '/ui/frame/mine' });
+    expect(res.body).toBe(PAGE);
+  });
 
   it('marks an HTML page of a demo database', async () => {
     const res = await appFor(InstanceKind.enum.demo).inject({ method: 'GET', url: '/page' });

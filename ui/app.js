@@ -6,13 +6,17 @@
 // fragment is currently loaded via the window.onAppDataChanged contract (see connectEvents
 // below) — the shell knows nothing about a fragment's own sections, only that one may want to
 // know when data changed.
+/* global PattyCore, PattyBridge -- ui/patty-core.js and ui/bridge.js, loaded before this file */
 (function () {
   'use strict';
 
   // Everything a dashboard keeps in sessionStorage lives under this prefix. Signing out wipes it, so the next person
-  // on the tab inherits no attempt, description or amount (the sign-in pages do the same on load).
+  // on the tab inherits no attempt, description or amount.
   var SESSION_KEY_PREFIX = 'patty.';
   var LOGOUT_FORM_CLASS = 'sidebar-logout';
+
+  // A browser ignores the opener header over plain http off this machine, and a dashboard can post to parent.opener.
+  window.opener = null;
 
   function clearSessionState() {
     try {
@@ -31,8 +35,13 @@
   document.addEventListener(
     'submit',
     function (event) {
-      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS))
+      if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
+        // A frame left open, or one still loading, could save a value again while the sign-out is on its way.
+        isSigningOut = true;
+        loadTicket += 1;
+        closeFrame();
         clearSessionState();
+      }
     },
     true,
   );
@@ -75,6 +84,9 @@
   }
 
   var DEFAULT_DASHBOARD_NAME = 'overview';
+  var BRIDGE_CONFIG_PATH = '/ui/assets/bridge-allowlist.json';
+  var FRAMED_SOURCE = 'inline';
+  var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
   var LOGIN_PATH = '/ui/login';
@@ -99,38 +111,12 @@
     'transaction',
     'userSettings',
   ];
-  var DEFAULT_LANGUAGE = 'en';
-  var currentLocale = DEFAULT_LANGUAGE;
-  var HTML_LANG_BY_LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
-  var DEFAULT_HTML_LANG = 'en-US';
+  var currentLocale = PattyCore.DEFAULT_LANGUAGE;
   var TOAST_CONTAINER_ID = 'shell-toast-container';
   var TOAST_KIND_SUCCESS = 'success';
   var TOAST_ICONS = { success: 'fa-circle-check', error: 'fa-circle-exclamation', info: 'fa-circle-info' };
   var TOAST_VISIBLE_MS = 3500;
   var TOAST_FADE_MS = 400;
-  var HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-  var I18N_ATTRIBUTES = [
-    ['data-i18n-placeholder', 'placeholder'],
-    ['data-i18n-title', 'title'],
-    ['data-i18n-aria-label', 'aria-label'],
-  ];
-  var EMPTY_VALUE = '—';
-  var DATE_COMPONENT_OPTIONS = [
-    'year',
-    'month',
-    'day',
-    'weekday',
-    'hour',
-    'minute',
-    'second',
-    'era',
-    'timeZoneName',
-    'dayPeriod',
-    'fractionalSecondDigits',
-  ];
-  var THEME_TEXT_VAR = '--text-muted';
-  var THEME_GRID_VAR = '--chart-grid';
-  var THEME_FONT_VAR = '--font-family';
 
   var DASHBOARD_ICONS = {
     overview: 'fa-chart-pie',
@@ -195,59 +181,17 @@
   var settingsRefresh = Promise.resolve();
   var shellIsReady = false;
   var loadTicket = 0;
+  var isSigningOut = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
+  var activeFrameHost = null;
+  var bridgeConfigRequest = null;
 
   function htmlLang() {
-    return HTML_LANG_BY_LOCALE[currentLocale] || DEFAULT_HTML_LANG;
+    return PattyCore.htmlLangOf(currentLocale);
   }
 
-  function escapeHtml(text) {
-    if (text === null || text === undefined) return '';
-    return String(text).replace(/[&<>"']/g, function (char) {
-      return HTML_ESCAPES[char];
-    });
-  }
-
-  function hasOwn(object, key) {
-    return Object.prototype.hasOwnProperty.call(object, key);
-  }
-
-  // The language a page's table is read in: the shell's own, when the table family knows it.
-  function pageLanguage() {
-    return hasOwn(HTML_LANG_BY_LOCALE, currentLocale) ? currentLocale : DEFAULT_LANGUAGE;
-  }
-
-  // A page's translation helpers, bound to its own table and to the language at the moment it asks: a request
-  // that outlives its page still reads that page's words, whatever dashboard is on screen by then.
-  function createI18n(table) {
-    var words = table[pageLanguage()] || table[DEFAULT_LANGUAGE] || {};
-    function t(key) {
-      return hasOwn(words, key) ? words[key] : key;
-    }
-    function fill(key, values) {
-      return t(key).replace(/\{(\w+)\}/g, function (placeholder, name) {
-        return hasOwn(values, name) ? String(values[name]) : placeholder;
-      });
-    }
-    function translate(root) {
-      var scope = root || document;
-      scope.querySelectorAll('[data-i18n]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n');
-        if (!hasOwn(words, key)) return;
-        var icon = el.querySelector('i');
-        if (icon) el.innerHTML = icon.outerHTML + ' ' + escapeHtml(words[key]);
-        else el.textContent = words[key];
-      });
-      I18N_ATTRIBUTES.forEach(function (pair) {
-        scope.querySelectorAll('[' + pair[0] + ']').forEach(function (el) {
-          var key = el.getAttribute(pair[0]);
-          if (hasOwn(words, key)) el.setAttribute(pair[1], words[key]);
-        });
-      });
-    }
-    return { t: t, fill: fill, translate: translate };
-  }
+  var escapeHtml = PattyCore.escapeHtml;
 
   // One shell-owned container, so a message shows whichever dashboard is on screen when a write completes.
   function showToast(message, kind) {
@@ -271,41 +215,8 @@
     }, TOAST_VISIBLE_MS);
   }
 
-  function isMissingNumber(value) {
-    return value === null || value === undefined || Number.isNaN(Number(value));
-  }
-
-  function isMissingDate(date) {
-    return Number.isNaN(date.getTime());
-  }
-
-  // A bare YYYY-MM-DD is a calendar day, not an instant: it parses as UTC and formatDate renders in UTC.
-  function dateOf(value) {
-    return value instanceof Date ? value : new Date(value === null || value === undefined ? NaN : value);
-  }
-
-  function formatNumberWith(tag, value, opts) {
-    return isMissingNumber(value) ? EMPTY_VALUE : new Intl.NumberFormat(tag, opts).format(Number(value));
-  }
-
-  // dateStyle/timeStyle cannot coexist with component options: the style defaults are dropped only when
-  // the caller passes one; any other option (timeZone, hour12, calendar…) merges over them.
-  function hasDateComponent(opts) {
-    return Object.keys(opts || {}).some(function (key) {
-      return DATE_COMPONENT_OPTIONS.indexOf(key) !== -1;
-    });
-  }
-
-  function formatDateWith(value, base, styleDefaults, opts) {
-    var date = dateOf(value);
-    if (isMissingDate(date)) return EMPTY_VALUE;
-    var defaults = hasDateComponent(opts) ? {} : styleDefaults;
-    return new Intl.DateTimeFormat(htmlLang(), Object.assign({}, base, defaults, opts)).format(date);
-  }
-
   function syncLanguage() {
-    document.documentElement.lang = htmlLang();
-    if (window.Chart && window.Chart.defaults) window.Chart.defaults.locale = htmlLang();
+    PattyCore.syncLanguage(htmlLang());
   }
 
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.
@@ -318,88 +229,6 @@
         console.error('Could not refresh the locale:', err);
       })
       .then(syncLanguage);
-  }
-
-  // The codes an API refusal carries in `error.code`; a page keys its words by these names.
-  var ERROR_CODE = Object.freeze({
-    conflict: 'conflict',
-    duplicateName: 'duplicate_name',
-    inUse: 'in_use',
-    validation: 'validation',
-    categoryKindMismatch: 'category_kind_mismatch',
-    unknownAccount: 'unknown_account',
-    ambiguousAccount: 'ambiguous_account',
-    unknownCard: 'unknown_card',
-    ambiguousCard: 'ambiguous_card',
-    unknownCategory: 'unknown_category',
-    ambiguousCategory: 'ambiguous_category',
-    unknownSubCategory: 'unknown_sub_category',
-    ambiguousSubCategory: 'ambiguous_sub_category',
-    unknownDashboard: 'unknown_dashboard',
-    unknownTransaction: 'unknown_transaction',
-    unknownBill: 'unknown_bill',
-    confirmationInvalid: 'confirmation_invalid',
-    confirmationExpired: 'confirmation_expired',
-    confirmationOtherRecord: 'confirmation_other_record',
-    recordChanged: 'record_changed',
-  });
-
-  // A refused delete confirmation, in the shell's words: the same for every page, so a page needs none of its own.
-  var CONFIRMATION_REFUSALS = {
-    en: {
-      confirmation_invalid: 'This confirmation is no longer valid. Nothing was deleted: try again.',
-      confirmation_expired: 'The confirmation expired. Nothing was deleted: try again.',
-      confirmation_other_record: 'This confirmation was for another record. Nothing was deleted: try again.',
-      record_changed: 'It changed since you were asked. Nothing was deleted: try again to see it as it is now.',
-    },
-    pt: {
-      confirmation_invalid: 'Esta confirmação não é mais válida. Nada foi excluído: tente de novo.',
-      confirmation_expired: 'A confirmação expirou. Nada foi excluído: tente de novo.',
-      confirmation_other_record: 'Esta confirmação era de outro registro. Nada foi excluído: tente de novo.',
-      record_changed: 'Isso mudou desde a pergunta. Nada foi excluído: tente de novo para ver como está agora.',
-    },
-    es: {
-      confirmation_invalid: 'Esta confirmación ya no es válida. No se eliminó nada: inténtalo de nuevo.',
-      confirmation_expired: 'La confirmación expiró. No se eliminó nada: inténtalo de nuevo.',
-      confirmation_other_record: 'Esta confirmación era de otro registro. No se eliminó nada: inténtalo de nuevo.',
-      record_changed:
-        'Esto cambió desde la pregunta. No se eliminó nada: inténtalo de nuevo para verlo como está ahora.',
-    },
-  };
-
-  function confirmationRefusal(code) {
-    var table = CONFIRMATION_REFUSALS[pageLanguage()];
-    return typeof code === 'string' && Object.hasOwn(table, code) ? table[code] : undefined;
-  }
-
-  function isNonBlankText(part) {
-    return typeof part === 'string' && part.trim() !== '';
-  }
-
-  // The words of a refused request: the page's own words for the error's code, else the reasons the server gives (its
-  // issues, then its hint), else the page's generic words. `words` maps a code to a function of the error body.
-  function describeRefusal(res, options) {
-    return Promise.resolve(res.json())
-      .catch(function () {
-        return {};
-      })
-      .then(function (body) {
-        var error = (body && body.error) || {};
-        var words = options.words || {};
-        if (
-          typeof error.code === 'string' &&
-          Object.hasOwn(words, error.code) &&
-          typeof words[error.code] === 'function'
-        ) {
-          return words[error.code](error);
-        }
-        var shellWords = confirmationRefusal(error.code);
-        if (shellWords !== undefined) return shellWords;
-        var issues = Object.hasOwn(error, 'issues') && Array.isArray(error.issues) ? error.issues : [];
-        var hint = Object.hasOwn(error, 'hint') ? error.hint : undefined;
-        var reasons = issues.concat([hint]).filter(isNonBlankText);
-        return reasons.length > 0 ? reasons.join(' ') : options.fallback;
-      });
   }
 
   var PRECONDITION_REQUIRED = 428;
@@ -424,66 +253,30 @@
     });
   }
 
-  // The fragment-facing API: everything formats with the resolved UI language, never the browser's,
-  // and a missing value is EMPTY_VALUE, never a 0 or a 1970 date. Every member reads the current
-  // locale and base currency when called, so a reference a fragment holds stays correct after a setting changes.
+  // Every member reads the current locale and base currency when called, so a reference a fragment holds stays
+  // correct after a setting changes.
   function exposeShellApi() {
     syncLanguage();
-    applyChartDefaults();
-    window.PATTY = {
-      get locale() {
-        return htmlLang();
+    PattyCore.applyChartDefaults();
+    var api = PattyCore.createApi({
+      locale: function () {
+        return currentLocale;
       },
-      // A function that stays true only while the dashboard load that took it is still the one on screen: after an
-      // await a fragment checks it before touching the page, which a reload of the same dashboard has replaced.
-      current: function () {
-        var ticket = loadTicket;
-        return function () {
-          return ticket === loadTicket;
-        };
-      },
-      i18n: createI18n,
-      errorCode: ERROR_CODE,
-      refusal: describeRefusal,
-      deleteAfterPreview: deleteAfterPreview,
-      escapeHtml: escapeHtml,
-      toast: showToast,
-      get baseCurrency() {
+      baseCurrency: function () {
         return window.BASE_CURRENCY || window.DEFAULT_CURRENCY;
       },
-      formatMoney: function (value, currencyCode, opts) {
-        if (isMissingNumber(value)) return EMPTY_VALUE;
-        return window.formatMoney(value, currencyCode, Object.assign({ locale: htmlLang() }, opts));
-      },
-      formatNumber: function (value, opts) {
-        return formatNumberWith(htmlLang(), value, opts);
-      },
-      formatDate: function (value, opts) {
-        return formatDateWith(value, { timeZone: 'UTC' }, { dateStyle: 'medium' }, opts);
-      },
-      formatDateTime: function (value, opts) {
-        return formatDateWith(value, {}, { dateStyle: 'medium', timeStyle: 'short' }, opts);
-      },
+    });
+    // A function that stays true only while the dashboard load that took it is still the one on screen: after an
+    // await a fragment checks it before touching the page, which a reload of the same dashboard has replaced.
+    api.current = function () {
+      var ticket = loadTicket;
+      return function () {
+        return ticket === loadTicket;
+      };
     };
-  }
-
-  // Chart.js draws on a canvas, which cannot read CSS variables itself: the theme is read from :root.
-  function applyChartDefaults() {
-    if (!window.Chart || typeof window.getComputedStyle !== 'function') return;
-    var theme = window.getComputedStyle(document.documentElement);
-    var read = function (name) {
-      return String(theme.getPropertyValue(name) || '').trim();
-    };
-    var defaults = window.Chart.defaults;
-    var text = read(THEME_TEXT_VAR);
-    var grid = read(THEME_GRID_VAR);
-    var font = read(THEME_FONT_VAR);
-    if (text) {
-      defaults.color = text;
-      defaults.plugins.legend.labels.color = text;
-    }
-    if (grid) defaults.borderColor = grid;
-    if (font) defaults.font.family = font;
+    api.deleteAfterPreview = deleteAfterPreview;
+    api.toast = showToast;
+    window.PATTY = api;
   }
 
   var Api = {
@@ -539,7 +332,7 @@
   }
 
   function fetchJson(path) {
-    return fetch(path, { headers: { accept: 'application/json' } }).then(function (res) {
+    return fetch(path, { headers: JSON_ACCEPT }).then(function (res) {
       if (res.ok) return res.json();
       return res
         .json()
@@ -605,20 +398,93 @@
     executeScripts(container);
   }
 
+  function loadBridgeConfig() {
+    if (!bridgeConfigRequest) {
+      bridgeConfigRequest = fetchJson(BRIDGE_CONFIG_PATH).catch(function (err) {
+        bridgeConfigRequest = null; // a later load asks again
+        throw err;
+      });
+    }
+    return bridgeConfigRequest;
+  }
+
+  function closeFrame() {
+    if (activeFrameHost) activeFrameHost.close();
+    activeFrameHost = null;
+  }
+
+  function readForFrame(path, query) {
+    var search = PattyBridge.queryString(query);
+    return fetch(search ? path + '?' + search : path, { headers: JSON_ACCEPT }).then(function (res) {
+      return res.text().then(function (text) {
+        var body = null;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          // A reply that is not JSON reaches the frame as a null body, with its status.
+        }
+        return { ok: res.ok, status: res.status, body: body };
+      });
+    });
+  }
+
+  function navigateFromFrame(name, query) {
+    var search = PattyBridge.queryString(query);
+    navigate(name, true, search ? '?' + search : '');
+  }
+
+  function replaceShellQuery(query) {
+    var search = PattyBridge.queryString(query);
+    window.history.replaceState(null, '', window.location.pathname + (search ? '?' + search : ''));
+  }
+
+  function renderFrame(container, dashboard, ticket) {
+    window.onAppDataChanged = null;
+    return loadBridgeConfig().then(function (config) {
+      if (ticket !== loadTicket) return;
+      clearNode(container);
+      activeFrameHost = PattyBridge.mountFrame({
+        document: document,
+        listen: window,
+        container: container,
+        dashboard: dashboard,
+        search: window.location.search,
+        config: config,
+        text: window.PATTY.i18n(PattyBridge.FRAME_TEXT),
+        sessionStorage: PattyBridge.sessionStorageOf(window),
+        storagePrefix: SESSION_KEY_PREFIX,
+        encoder: new TextEncoder(),
+        services: {
+          read: readForFrame,
+          confirm: function (text) {
+            return window.confirm(text);
+          },
+          toast: showToast,
+          navigate: navigateFromFrame,
+          setQuery: replaceShellQuery,
+        },
+      });
+    });
+  }
+
   // The server marks <body> on a demo database (Feature Design 022 §5); titles set after load keep the prefix.
   function demoTitlePrefix() {
     return document.body.getAttribute('data-instance-kind') === 'demo' ? '[Demo] ' : '';
   }
 
   function loadDashboard(name) {
+    if (isSigningOut) return Promise.resolve();
     var container = document.getElementById('content');
     window.onAppDataChanged = null;
+    closeFrame();
+    container.classList.remove(PattyBridge.FRAME_HOST_CLASS);
     setLoading(container, 'Loading dashboard…');
     var ticket = ++loadTicket;
     return fetchJson(Api.dashboard(name) + '?t=' + Date.now())
       .then(function (dashboard) {
         if (ticket !== loadTicket) return;
         document.title = demoTitlePrefix() + 'PATTY — ' + dashboard.name;
+        if (dashboard.source === FRAMED_SOURCE) return renderFrame(container, dashboard, ticket);
         renderFragment(container, dashboard.html);
       })
       .catch(function (err) {
@@ -733,11 +599,16 @@
     });
   }
 
-  function navigate(name, push) {
-    if (push) window.history.pushState(null, '', UI_PATH_PREFIX + encodeURIComponent(name));
+  function navigate(name, push, search) {
+    if (push) window.history.pushState(null, '', UI_PATH_PREFIX + encodeURIComponent(name) + (search || ''));
     updateActiveMenuLink(name);
     return loadDashboard(name);
   }
+
+  // A shell restored by Back after sign-out would load nothing again.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && isSigningOut) location.reload();
+  });
 
   window.addEventListener('popstate', function () {
     if (shellIsReady) navigate(currentDashboardName(), false);
@@ -761,9 +632,17 @@
       });
   }
 
+  function forwardToFrame(entities) {
+    if (entities.indexOf('userSettings') !== -1) {
+      activeFrameHost.settings(window.BASE_CURRENCY || window.DEFAULT_CURRENCY);
+    }
+    activeFrameHost.changed(entities);
+  }
+
   function forwardEntities(entities) {
     var forward = function () {
       if (typeof window.onAppDataChanged === 'function') window.onAppDataChanged(entities);
+      if (activeFrameHost) forwardToFrame(entities);
     };
     if (entities.indexOf('userSettings') === -1) return forward();
     // A locale or base-currency change updates the shell before the fragment sees it. A language change reloads
@@ -799,7 +678,7 @@
 
   function handleStreamClosed() {
     eventSource = null;
-    fetch(Api.status, { headers: { accept: 'application/json' } })
+    fetch(Api.status, { headers: JSON_ACCEPT })
       .then(function (res) {
         if (res.status === HTTP_UNAUTHORIZED) return goToLogin();
         scheduleReconnect();

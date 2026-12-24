@@ -3,6 +3,7 @@ import {
   canAutoSwitchLocale,
   fromAcceptLanguage,
   localeToBaseCurrency,
+  preferencesOf,
   resolveBaseCurrency,
 } from '../../../src/logic/locale.js';
 import { localeErrors, Locale, LocaleSource } from '../../../src/models/locale.js';
@@ -80,5 +81,43 @@ describe('fromAcceptLanguage — the language a page served before any login is 
     [undefined, Locale.enum.en],
   ])('%j → %s', (header, locale) => {
     expect(fromAcceptLanguage(header)).toBe(locale);
+  });
+});
+
+describe('preferencesOf', () => {
+  const row = { locale: Locale.enum.pt, localeSource: LocaleSource.enum.explicit, baseCurrency: null, version: 1 };
+
+  it.each([undefined, null])('is English, the default source and USD without a settings row (%s)', (missing) => {
+    expect(preferencesOf(missing)).toEqual({
+      locale: Locale.enum.en,
+      localeSource: LocaleSource.enum.default,
+      baseCurrency: CurrencyCode.enum.USD,
+    });
+  });
+
+  it('takes the base currency from the locale when the row has none', () => {
+    expect(preferencesOf(row)).toEqual({
+      locale: Locale.enum.pt,
+      localeSource: LocaleSource.enum.explicit,
+      baseCurrency: CurrencyCode.enum.BRL,
+    });
+  });
+
+  it('keeps the locale and source of a row, and a stored currency over the locale default', () => {
+    const spanish = { ...row, locale: Locale.enum.es, localeSource: LocaleSource.enum.inferred };
+    expect(preferencesOf({ ...spanish, baseCurrency: CurrencyCode.enum.MXN })).toEqual({
+      locale: Locale.enum.es,
+      localeSource: LocaleSource.enum.inferred,
+      baseCurrency: CurrencyCode.enum.MXN,
+    });
+    expect(preferencesOf({ ...row, locale: Locale.enum.en }).baseCurrency).toBe(CurrencyCode.enum.USD);
+  });
+
+  it('keeps every field of a full row', () => {
+    expect(preferencesOf({ ...row, baseCurrency: CurrencyCode.enum.USDC })).toEqual({
+      locale: Locale.enum.pt,
+      localeSource: LocaleSource.enum.explicit,
+      baseCurrency: CurrencyCode.enum.USDC,
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
 import type { AppError } from '../common/errors.js';
 import { guard } from '../common/result.js';
-import { canAutoSwitchLocale, resolveBaseCurrency } from '../logic/locale.js';
+import { canAutoSwitchLocale, preferencesOf } from '../logic/locale.js';
 import * as persistence from '../logic/persistence.js';
 import {
   Locale,
@@ -18,15 +18,8 @@ import {
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import type { Deps } from './deps.js';
 
-export const getPreferences = async (deps: Deps): Promise<Preferences> => {
-  const row = await deps.settings.getLocale();
-  const locale = row?.locale ?? Locale.enum.en;
-  return {
-    locale,
-    localeSource: row?.localeSource ?? LocaleSource.enum.default,
-    baseCurrency: resolveBaseCurrency(row?.baseCurrency, locale),
-  };
-};
+export const getPreferences = async (deps: Deps): Promise<Preferences> =>
+  preferencesOf(await deps.settings.getLocale());
 
 export const setLocale = (deps: Deps, input: SetLocaleInput): ResultAsync<FlowOutcome<LocalePreferences>, AppError> =>
   safeTry(async function* () {
