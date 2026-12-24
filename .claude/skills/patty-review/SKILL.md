@@ -24,10 +24,12 @@ Dispatch these agents (`.claude/agents/`), each on `git diff origin/main...HEAD`
 - `patty-test-reviewer`
 - `patty-surface-reviewer`
 - `patty-docs-reviewer`
-- `patty-runtime-reviewer`, when the diff touches `ui/`, `src/diplomat/http/` or authentication
+- `patty-runtime-reviewer`, when the diff touches `ui/`, `src/diplomat/http/` or authentication; give it the
+  design and the hand-back's known limits, when there are any
 
-Run the first five always. A docs-only diff (every changed file is Markdown, none under `skills/` or `ui/`, which ship in the
-package) may run only the docs and quality reviewers; the hand-back then names the skipped verifiers as a deviation.
+Run the first five, and the runtime one under its condition. A docs-only diff (every changed file is Markdown, none
+under `skills/` or `ui/`, which ship in the package) may run only the docs and quality reviewers; the hand-back then
+names the skipped verifiers as a deviation.
 
 If the PR has review comments, also dispatch `patty-review-triage`.
 
@@ -44,7 +46,7 @@ Write:
 1. **Fit with the goal** — a table: what was asked → status.
 2. **What's right** — briefly; it tells the implementer what to keep.
 3. **Should change** — each finding with `path:line`, why it matters and the fix. Blocking first.
-4. **Nits** — safe to leave.
+4. **Nits and known limits** — safe to leave; write the limits down.
 5. **Comments** — keep/remove table for new comments.
 6. **One fix prompt** — every change in one prompt, ending with the gate
    (`npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check`).

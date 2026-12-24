@@ -29,7 +29,7 @@ The loop every change goes through, who does each step, and when to stop. The ru
    second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
    deviations list (each one is fixed in code or written into the design). The findings come back as **one** fix
    prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
-6. **Copilot review.** The maintainer requests it on the PR.
+6. **Copilot review.** The maintainer requests it on the PR; it then reviews every push.
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
    **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a
    reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner. Copilot reviews
