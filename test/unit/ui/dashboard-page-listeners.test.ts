@@ -77,8 +77,7 @@ const CASES: Case[] = ROWS.map(([page, root, type, action, dataset, runs, args])
 
 const PAGES = [...new Set(CASES.map(({ page }) => page))];
 
-// Where each page's script writes the controls it builds.
-const GENERATED_INTO: Record<string, string[]> = {
+const CONTROL_CONTAINERS: Record<string, string[]> = {
   tags: ['tags-list'],
   dashboards: ['dashboard-list'],
   categories: ['income-tree-list', 'expense-tree-list'],
@@ -89,7 +88,6 @@ const GENERATED_INTO: Record<string, string[]> = {
 
 const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'link', 'meta']);
 
-// Each element of a page's markup, with the ids of itself and of every element around it.
 const elementsOf = (page: string) => {
   const open: { tag: string; id?: string }[] = [];
   const elements: { id?: string; action?: string; within: string[] }[] = [];
@@ -145,7 +143,7 @@ describe.each(PAGES)('%s controls', (page) => {
 
   it('has every control of its markup, and every place it builds controls in, under one of those', () => {
     const controls = elements.filter(({ action, within }) => action !== undefined && !isUnderRoot(within));
-    const containers = (GENERATED_INTO[page] ?? []).filter(
+    const containers = CONTROL_CONTAINERS[page]!.filter(
       (container) => !isUnderRoot(elements.find(({ id }) => id === container)?.within ?? []),
     );
     expect({ controls, containers }).toEqual({ controls: [], containers: [] });
@@ -212,6 +210,12 @@ describe('dashboards.html upload area', () => {
     fragment.document.getElementById('dashboard-panels').fireEvent('click', { target });
 
     expect(chosen).toBe(1);
+  });
+});
+
+describe('categories.html kind buttons', () => {
+  it.each(['expense', 'income', 'both'])('carry the %s kind the set-kind action reads', (kind) => {
+    expect(markupOf('categories')).toContain(`id="btn-kind-${kind}" data-kind="${kind}" data-action="set-kind"`);
   });
 });
 

@@ -241,8 +241,8 @@ every guide class against `ui/app.css`):
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
   `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, errorCode,
   refusal, escapeHtml, toast, current, definePage, delegate, listenWhileOnScreen, deleteAfterPreview }` — the shell's,
-  for the bundled dashboards that run in it (the `PATTY` of an agent-saved dashboard's frame is described in § Sandboxed dashboards); the formatters are all
-  `Intl` with that tag.
+  for the bundled dashboards that run in it (the `PATTY` of an agent-saved dashboard's frame is described in
+  § Sandboxed dashboards); the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and

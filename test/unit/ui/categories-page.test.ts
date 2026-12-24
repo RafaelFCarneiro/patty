@@ -681,11 +681,11 @@ describe('categories.html escapes what the API names', () => {
       subs: [{ ...GROCERIES, name: TRICKY }],
     });
     const expenses = html(fragment, 'expense-tree-list');
-    expect(expenses).toContain('data-name="O&#039;Neil &quot;&lt;b&gt;&quot;"');
     expect(expenses).not.toContain(`'${TRICKY}'`);
     expect(expenses).not.toContain('<b>');
-    expect(expenses).toContain('data-action="delete-category"');
-    expect(expenses).toContain('data-action="delete-subcategory"');
+    const escaped = 'data-name="O&#039;Neil &quot;&lt;b&gt;&quot;"';
+    expect(expenses).toContain(`${escaped} data-action="delete-category"`);
+    expect(expenses).toContain(`${escaped} data-action="delete-subcategory"`);
   });
 
   it('deletes the item by the exact name the data attribute carried', async () => {

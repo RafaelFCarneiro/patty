@@ -134,7 +134,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 - Each bundled fragment keeps its markup and its `<style>`; its script moves to `ui/dashboards/<name>.js`. The shell
   loads the script by `src` from `/ui/assets/dashboards/<name>.js`, in place of re-creating an inline `<script>`. A file
   only registers its page (`PATTY.definePage`); the shell injects the markup and starts the page when both have arrived
-  and that load is still the one on screen, so a script that arrives late never runs on another page.
+  and that load is still the one on screen, so a script that arrives late never runs on another page. The markup's
+  first element names its script (`data-page`), so a renamed bundled dashboard still loads it.
 - Inline handlers (in markup and in HTML strings the code builds) become `addEventListener` calls or one delegated
   listener per container with `data-action` attributes.
 - Step 1 already sends `frame-ancestors 'self'; frame-src 'self'` on the shell, so another site cannot embed it and

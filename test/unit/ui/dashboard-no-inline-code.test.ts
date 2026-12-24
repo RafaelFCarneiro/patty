@@ -5,7 +5,6 @@ import { DASHBOARDS, INLINE_SCRIPT_DASHBOARDS, markupOf, scriptFileOf } from './
 // markup or in the HTML its script builds, carries code.
 const INLINE_CODE = {
   'a <script> element': /<script\b/i,
-  // Not a property (`reader.onload =`), not a declared variable (`const online =`), not a comparison.
   'a handler attribute': /(?<![\w.$-])(?<!\b(?:const|let|var)\s+)on[a-z]+\s*=(?!=)/i,
   'a handler set by name': /setAttribute(?:NS)?\(\s*(?:[^,()]+,\s*)?['"`]on/i,
   'a javascript: URL': /javascript:/i,
@@ -40,7 +39,7 @@ describe('the inline code guard', () => {
     expect(inlineCodeIn(source)).toContain(what);
   });
 
-  it('accepts a property handler and a data attribute', () => {
+  it('accepts a property handler, a declared variable, a comparison and a data attribute', () => {
     const source = 'reader.onload = read; const online = navigator.onLine; if (only === 1) go(); <a data-action="go">';
     expect(inlineCodeIn(`${source} chart = { onClick: null };`)).toEqual([]);
   });

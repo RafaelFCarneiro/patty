@@ -97,7 +97,7 @@
     pt: 'o script da página não carregou',
     es: 'el script de la página no se cargó',
   };
-  var PAGE_NAME = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
+  var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
   var HAS_SCRIPT = /<script[\s>]/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
@@ -464,9 +464,8 @@
   }
 
   function renderPage(container, dashboard, ticket) {
-    // A renamed bundled dashboard keeps its file's markup, which names the script; the row's name does not.
-    var named = PAGE_NAME.exec(dashboard.html);
-    return loadPageScript(named ? named[1] : dashboard.name).then(function (start) {
+    var markupPageName = PAGE_NAME_ATTRIBUTE.exec(dashboard.html);
+    return loadPageScript(markupPageName ? markupPageName[1] : dashboard.name).then(function (start) {
       if (ticket !== loadTicket) return;
       renderFragment(container, dashboard.html);
       // Reported as an inline script's own error would be: the page stays as it is.
