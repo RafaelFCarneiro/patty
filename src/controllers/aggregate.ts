@@ -4,7 +4,8 @@ import { guard } from '../common/result.js';
 import { shapeAggregateResult, wantsDisplayConversion } from '../logic/aggregate.js';
 import { consolidateInCurrency } from '../logic/currency-rate.js';
 import { decimalsLookup } from '../logic/money.js';
-import { assertHasPeriodOrRange, resolveDateRange } from '../logic/period.js';
+import { isMonthYearPaired, assertHasPeriodOrRange, resolveDateRange } from '../logic/period.js';
+import { periodErrors } from '../models/date.js';
 import {
   aggregateErrors,
   type CurrencyBlock,
@@ -48,6 +49,7 @@ export const aggregateSpending = (
   input: ResolvedAggregateSpending,
 ): ResultAsync<AggregateResult, AppError> =>
   safeTry(async function* () {
+    yield* guard(isMonthYearPaired(input), periodErrors.partialPeriod);
     yield* guard(assertHasPeriodOrRange(input), aggregateErrors.missingPeriod);
 
     const { from, to } = resolveDateRange(input);

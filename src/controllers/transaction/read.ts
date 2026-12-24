@@ -2,8 +2,9 @@ import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
 import { guard } from '../../common/result.js';
-import { assertExclusivePeriodOrRange, periodBounds } from '../../logic/period.js';
+import { isMonthYearPaired, assertExclusivePeriodOrRange, periodBounds } from '../../logic/period.js';
 import { addLocalizedLabels, nextCursorAfter, resolveCursorKey } from '../../logic/transaction.js';
+import { periodErrors } from '../../models/date.js';
 import type { Page } from '../../models/page.js';
 import {
   transactionErrors,
@@ -33,6 +34,7 @@ export const searchTransactions = (
   input: SearchTransactions,
 ): ResultAsync<Page<TransactionView>, AppError> =>
   safeTry(async function* () {
+    yield* guard(isMonthYearPaired(input), periodErrors.partialPeriod);
     yield* guard(assertExclusivePeriodOrRange(input), transactionErrors.exclusivePeriodRange);
     const refs = yield* resolveSearchRefs(deps, input);
 

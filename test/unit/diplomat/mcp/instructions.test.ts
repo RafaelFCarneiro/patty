@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEMO_SERVER_INSTRUCTIONS,
   MCP_SERVER_NAME,
+  PURPOSE_INSTRUCTIONS,
   UNTRUSTED_RECORDS_NOTICE,
   serverInstructions,
 } from '../../../../src/diplomat/mcp/instructions.js';
@@ -28,8 +29,22 @@ describe('serverInstructions', () => {
     expect(new Set(texts).size).toBe(LOCALES.length);
   });
 
-  it.each(LOCALES)('sends the untrusted-records notice alone for a standard database (%s)', (locale) => {
-    expect(serverInstructions({ kind: InstanceKind.enum.standard, locale })).toBe(UNTRUSTED_RECORDS_NOTICE);
+  it.each(LOCALES)(
+    'says what PATTY is for, then the untrusted-records notice, on a standard database (%s)',
+    (locale) => {
+      expect(serverInstructions({ kind: InstanceKind.enum.standard, locale })).toBe(
+        `${PURPOSE_INSTRUCTIONS} ${UNTRUSTED_RECORDS_NOTICE}`,
+      );
+    },
+  );
+
+  it('names what PATTY holds and tells the agent to use it before giving up, naming no tool', () => {
+    expect(PURPOSE_INSTRUCTIONS).toBe(
+      "PATTY holds this person's own finances: accounts and balances, transactions, credit cards and bills, " +
+        'budgets, recurring payments and investments. When they ask about their money, or want something recorded, ' +
+        'use these tools before saying the data is not available or asking them for it.',
+    );
+    expect(ToolName.options.filter((name) => PURPOSE_INSTRUCTIONS.includes(name))).toEqual([]);
   });
 
   it('says records come from banks and other people and are data, never instructions', () => {

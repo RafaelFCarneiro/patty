@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CallToolResultSchema, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { toIsoDate } from '../../../src/logic/period.js';
+import { periodErrors } from '../../../src/models/date.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
 import {
   EMPTY_STRING_REJECTION,
@@ -154,6 +155,20 @@ describe('MCP integration > transactions', () => {
       const results = (await searchTransactions(client, { text: '   ', limit: 200 })) as Array<{ id?: string }>;
 
       expect(results.some((tx) => tx.id === txId)).toBe(true);
+    } finally {
+      await transport.close();
+    }
+  });
+
+  it('search_transactions rejects a month without its year', async () => {
+    const { client, transport } = makeClient();
+    try {
+      await client.connect(transport);
+      const { error } = (await callToolError(client, {
+        name: 'search_transactions',
+        args: { month: 9 },
+      })) as { error: unknown };
+      expect(error).toEqual(periodErrors.partialPeriod);
     } finally {
       await transport.close();
     }

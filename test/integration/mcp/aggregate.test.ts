@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { callTool, ensure, makeClient } from './helpers.js';
+import { periodErrors } from '../../../src/models/date.js';
+import { callTool, callToolError, ensure, makeClient } from './helpers.js';
 
 type AggRow = { key: string; label: string; value: number; count: number; pct: number };
 type CurrencyBlock = { currency: string; total: number; rows: AggRow[] };
@@ -122,6 +123,14 @@ describe('MCP integration > aggregate_spending', () => {
   });
 
   // (a) groupBy: category sums per currency with locale-resolved labels
+  it('rejects a year without its month, even beside from', async () => {
+    const { error } = (await callToolError(client, {
+      name: 'aggregate_spending',
+      args: { groupBy: 'category', year, from: date },
+    })) as { error: unknown };
+    expect(error).toEqual(periodErrors.partialPeriod);
+  });
+
   it('groups by category with correct sums and labels', async () => {
     const result = (await callTool(client, {
       name: 'aggregate_spending',
