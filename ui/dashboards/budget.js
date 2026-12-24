@@ -360,10 +360,10 @@ async function loadDashboardData() {
 
         // Compute totalIncome map
         const totalIncome = {};
-        for (var c in incomeTotalEff) {
+        for (const c in incomeTotalEff) {
             addMultiCurrency(totalIncome, c, incomeTotalEff[c]);
         }
-        for (var c in incomeTotalPend) {
+        for (const c in incomeTotalPend) {
             addMultiCurrency(totalIncome, c, incomeTotalPend[c]);
         }
 
@@ -803,7 +803,7 @@ function renderMonthlyCompareChart(data) {
                         color: '#9ca3af',
                         font: { family: 'Inter, sans-serif' },
                         boxWidth: 12,
-                        generateLabels: function(chart) {
+                        generateLabels: function() {
                             return [
                                 {
                                     text: text.t('kpi_effective'),
@@ -859,13 +859,13 @@ function renderMonthlyCompareChart(data) {
                             if (datasetIndex === 0) {
                                 return individualStr;
                             } else if (datasetIndex === 1) {
-                                var cum = v0 + v1;
+                                const cum = v0 + v1;
                                 return [
                                     individualStr,
                                     '• ' + accumLabel + accumSeparator + formatCurrency(cum, data.currency)
                                 ];
                             } else if (datasetIndex === 2) {
-                                var cum = v0 + v1 + v2;
+                                const cum = v0 + v1 + v2;
                                 return [
                                     individualStr,
                                     '• ' + accumLabel + accumSeparator + formatCurrency(cum, data.currency)

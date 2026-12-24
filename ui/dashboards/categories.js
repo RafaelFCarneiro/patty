@@ -435,7 +435,7 @@ const requestOf = ({ url, method, body, approve }) => {
     return fetch(url, body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 };
 
-async function sendWrite({ write, url, method, body, approve, name }) {
+async function sendWrite({ write, url, method, body, approve }) {
     try {
         const res = await requestOf({ url, method, body, approve });
         if (res === null) return { done: false, declined: true };
@@ -450,7 +450,7 @@ async function runWrite({ write, url, method, body, approve, name, afterSuccess 
     const isActiveFragment = window.PATTY.current();
     setBusy(true);
     try {
-        const outcome = await sendWrite({ write, url, method, body, approve, name });
+        const outcome = await sendWrite({ write, url, method, body, approve });
         if (outcome.declined) return;
         if (!outcome.done) return window.PATTY.toast(outcome.message, TOAST_ERROR);
         window.PATTY.toast(text.fill(write.success, { name }), TOAST_SUCCESS);
