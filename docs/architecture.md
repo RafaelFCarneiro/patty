@@ -1026,7 +1026,8 @@ fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui
 shape is in § Relational schema; decisions + rationale are in ADR-013 and ADR-027.
 
 **Sandbox as built (ADR-041, step 1).** An agent-saved (`inline`) dashboard runs only in `<iframe sandbox="allow-scripts">`
-(`GET /ui/frame/:name`, its own CSP): an opaque origin with no cookie, no storage and no `/api`. Its data comes only
+(`GET /ui/frame/:name`, its own CSP and `Connection-Allowlist: (response-origin)`, which Chromium 152+ enforces against
+WebRTC and preconnect): an opaque origin with no cookie, no storage and no `/api`. Its data comes only
 through the bridge's `PATTY.get`, which the shell checks against `READ_ALLOWLIST` (`models/dashboard-bridge.ts`); a
 classification test fails when a new GET route is in neither the allowlist nor `EXCLUDED_READS`. The frame page carries
 settings only (locale, base currency, currencies), never a record, and the bridge reads only: there is no write

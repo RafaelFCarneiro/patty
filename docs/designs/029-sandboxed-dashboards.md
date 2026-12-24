@@ -27,7 +27,7 @@ ADR-041 frames the agent-saved ones and puts PATTY's own under a strict shell CS
   change to what they do.
 - **Goal:** nothing here constrains a later move to a frontend framework (React, Angular or other).
 - **Non-goals:** the framework migration itself; the declarative dashboard format for remote clients (ADR-041 §6);
-  closing the two known limits.
+  closing the WebRTC and preconnect limit in browsers that ignore `Connection-Allowlist`.
 
 ## Design
 
@@ -186,17 +186,20 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
   `new WebSocket`. The live check saves it as an `inline` dashboard: every attempt must fail and "needs updating"
   must show. After step 3, every bundled dashboard is clicked through once with the browser console open: no CSP
   violation.
+- The canary does not try WebRTC or preconnect, since a page cannot see whether they reached the outside. Check them
+  by hand in Chromium against a local STUN address and an outside host, watching the receiving side.
 
 ## Known limits
 
-ADR-041's: WebRTC and `<link rel="preconnect">`, which no CSP directive covers. The frame's `Connection-Allowlist`
-header blocks both in Chromium 152 and later (tried in 158); Safari, Firefox and older versions ignore it, and there a
-dashboard script can still send data out through either. The frame cannot navigate to an outside address, before or after its first `load`: the shell's
-`frame-src 'self'` governs where its frame may go. One blocked before the first `load` leaves the browser's error page in
-the frame with no banner. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't load
-anything from outside. Browsers honour `Cross-Origin-Opener-Policy` only on https or a loopback address: elsewhere the
-shell drops its `window.opener`, so a dashboard cannot post to the page that opened it, but that page keeps its handle
-and could message a dashboard that listens for it.
+ADR-041's: no CSP directive covers WebRTC or `<link rel="preconnect">`. The frame's `Connection-Allowlist` header
+blocks both in Chromium 152 and later (tried in 158). Safari, Firefox and older versions ignore it, and there a
+dashboard script can still send data out: through either, through the host name of a blocked navigation, or through a
+`<link rel="prerender">`. The frame cannot load an outside page, before or after its first `load`: the shell's
+`frame-src 'self'` governs where its frame may go. One blocked before the first `load` leaves the browser's error page
+in the frame with no banner. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't
+load anything from outside. Browsers honour `Cross-Origin-Opener-Policy` only on https or a loopback address: elsewhere
+the shell drops its `window.opener`, so a dashboard cannot post to the page that opened it, but that page keeps its
+handle and could message a dashboard that listens for it.
 
 ## Implementation prompt
 

@@ -42,7 +42,7 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
    fragment. The response also sends `Connection-Allowlist: (response-origin)` for the channels no CSP directive
    covers (see Known limits).
    - The frame can't take itself to an outside address: the shell's `frame-src 'self'` governs where its frame may
-     navigate, so no request leaves. The frame page's own CSP has no directive for this.
+     navigate, so no HTTP request leaves. The frame page's own CSP has no directive for this.
 3. **One versioned message contract between shell and frame,** over a channel the frame's own document makes
    and hands to the shell that created the frame. The shell identifies the frame by `event.source`, never by a field in the message.
    - **Reads only:** a named allowlist of GET routes (never auth, users, tokens, sessions or another dashboard's
@@ -79,12 +79,12 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
 
 - **WebRTC and `<link rel="preconnect">`:** no CSP directive covers them. The frame's response sends
   `Connection-Allowlist: (response-origin)`, which limits its connections to PATTY's own origin, and Chromium 152 and
-  later enforce it. Tried in Chromium 158: without the header a STUN server received packets and an outside host was
-  looked up and connected to; with it, neither happened. Safari, Firefox and older versions ignore the header, so there
-  a dashboard script can send data out through a WebRTC connection or in a preconnect's host name.
-- In those browsers the limit matters for a scripted dashboard an agent saved on this computer after being steered,
-  for example by a poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote
-  clients out of it.
+  later enforce it. Tried in Chromium 158 with the header: nothing reached the outside.
+- **Browsers that ignore the header** (Safari, Firefox, older Chromium): a dashboard script can send data out through a
+  WebRTC connection or a preconnect's host name. With the header removed in Chromium 158, it could also send it in the
+  host name of a navigation that `frame-src` then blocks, and in the full URL of a `<link rel="prerender">`.
+- There the limit matters for a scripted dashboard an agent saved on this computer after being steered, for example by
+  a poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote clients out of it.
 - A `file` dashboard runs with the session because it is released with PATTY. A bug in one that renders data as
   markup can still alter the page, but under §4 it can't run code.
 

@@ -6,5 +6,5 @@ export const SAME_ORIGIN_ANCESTORS = "frame-ancestors 'self'";
 export const SHELL_POLICY = `${SAME_ORIGIN_ANCESTORS}; frame-src 'self'`;
 export const SEVERED_OPENER = { 'cross-origin-opener-policy': 'same-origin' } as const;
 export const NO_SNIFF = { 'x-content-type-options': 'nosniff' } as const;
-// Limits every connection of the page to its own origin, WebRTC and preconnect included, which no CSP directive covers.
+// The CSP covers neither WebRTC nor preconnect. Only Chromium 152 and later enforce this; other browsers ignore it.
 export const OWN_ORIGIN_CONNECTIONS = { 'connection-allowlist': '(response-origin)' } as const;

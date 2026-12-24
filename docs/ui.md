@@ -314,10 +314,10 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the
   frame and the banner says so. The shell's `frame-src 'self'` lets no navigation reach an outside address: before the
   first `load` the browser's error page is left in the frame with no banner, and after it that error page is the second
-  `load`. No request leaves either way. No CSP directive covers
+  `load`. No HTTP request leaves either way. No CSP directive covers
   WebRTC or `<link rel="preconnect">`, so the frame page also sends `Connection-Allowlist: (response-origin)`. Chromium
   152 and later then block both; in Safari, Firefox and older versions a dashboard script can still send data out
-  through either. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
+  through either, through a blocked navigation's host name or through a `<link rel="prerender">`. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while
@@ -339,7 +339,7 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **The banner.** Above the frame, a "needs updating" banner (shell i18n, en/pt/es) lists a blocked API a script seems
   to use (`FRAME_API_RULES`, the same rules `save_dashboard` refuses; a hint, the sandbox is the guard), a CSP violation
   the frame reports, or that the frame left its page.
-- **`test/fixtures/sandbox-canary-dashboard.html`** is a dashboard that attempts every escape; its header comment
+- **`test/fixtures/sandbox-canary-dashboard.html`** is a dashboard that attempts the escapes a page can observe; its header comment
   holds the live check. `test/unit/ui/dashboard-guide-reads.test.ts` holds the guide's `PATTY.get` examples to the
   allowlist and to the route schemas.
 
