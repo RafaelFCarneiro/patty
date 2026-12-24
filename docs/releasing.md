@@ -8,7 +8,7 @@ without the owner's approval**, twice: once for npm, once for the image's `lates
 
 The `.github/workflows/release.yml` workflow runs on every push to `main`. It:
 
-1. Installs deps, then runs the quality gate: `typecheck` → unit tests → integration tests → `build`.
+1. Installs deps, then runs the quality gate: `lint` → `typecheck` → unit tests → integration tests → `build`.
 2. Runs **semantic-release**, which inspects the Conventional Commits since the last release and:
    - `fix:` → patch (`0.1.0` → `0.1.1`)
    - `feat:` → minor (`0.1.0` → `0.2.0`)
@@ -40,10 +40,9 @@ tags / the GitHub Release. semantic-release intentionally does **not** commit an
 
 ### `RELEASE_ENABLED` (the switch)
 
-The whole workflow is gated with `if: vars.RELEASE_ENABLED == 'true'`. The repository variable **is unset** until the
-rename is done and the pre-publication scan has passed (ADR-035 steps 6–7), so a merge to `main` runs nothing here
-and publishes nothing. To turn releases on: Settings → Secrets and variables → Actions → Variables →
-`RELEASE_ENABLED` = `true`. To stop them again, delete the variable or set it to anything else.
+The whole workflow is gated with `if: vars.RELEASE_ENABLED == 'true'`. The repository variable is on and releases run
+(`patty-v2.1.0` came from this workflow). To stop them, delete the variable or set it to anything else: Settings →
+Secrets and variables → Actions → Variables. To turn them back on, set it to `true`.
 
 ### One-time setup (before the first automated release)
 
@@ -55,6 +54,26 @@ and publishes nothing. To turn releases on: Settings → Secrets and variables �
 - **GitHub Environment.** Create the environment **`release`** (Settings → Environments) with *Required reviewers*
   set to the owner.
 - **Delete the old private package** on GitHub Packages once the move is done.
+
+## Telling Linear which version included an issue
+
+The last job, `linear-comment`, runs after `promote-latest`, so after both approvals. It first checks that the version is
+on npm, then runs `scripts/comment-released-issues.mjs <version>`: it takes the PRs between the previous `patty-v*` tag
+and this one (the `(#n)` that ends each squash title), reads the `Fixes PATTY-n` and `Part of PATTY-n` lines of their
+bodies, and posts one comment on each issue, "Released in <version>" with links to the GitHub release and the npm
+version. It changes nothing else in Linear.
+
+**Secret:** `LINEAR_API_KEY` (Settings → Secrets and variables → Actions → Secrets), a Linear personal API key that may
+create comments. Without it the job fails.
+
+**When it fails**, the release itself is unaffected. Fix the cause (an unapproved npm version, the secret, or what the
+log says Linear refused), then re-run **only the failed job** (*Re-run failed jobs*). A full re-run finds the tag already
+there, counts no release and skips this job. Each comment has a fixed id derived from issue and version, meant to stop a
+re-run posting it twice; what Linear answers to a repeated id is not documented, so the re-run may report as failed
+issues that already have their comment.
+
+To see what a release would post, without posting: `GITHUB_TOKEN=… node scripts/comment-released-issues.mjs <version>
+--dry-run` (the token is optional while the repository is public).
 
 ## Secret scanning
 

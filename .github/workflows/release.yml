@@ -1,8 +1,6 @@
 name: Release
 
-# SWITCHED OFF. Every job below is gated on the repository variable RELEASE_ENABLED == 'true', which stays
-# unset until the pre-publication scan (ADR-035 step 6) has passed and the first manual npm publish and the
-# trusted-publisher setup (step 7) are done. Merging this file publishes nothing; see docs/releasing.md.
+# Every job below is gated on the repository variable RELEASE_ENABLED == 'true'; see docs/releasing.md.
 #
 # On every push to main that contains releasable commits (feat → minor, fix → patch, BREAKING CHANGE → major),
 # semantic-release derives the version from Conventional Commits and cuts the tag + GitHub Release; docs/chore/etc.
@@ -185,3 +183,39 @@ jobs:
           IMAGE: ghcr.io/rafaelfcarneiro/patty
           VERSION: ${{ needs.release.outputs.version }}
         run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+
+  linear-comment:
+    name: Tell Linear which issues were released
+    needs: [release, promote-latest]
+    if: vars.RELEASE_ENABLED == 'true' && needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # the PR bodies name the issues
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG_PREFIX }}${{ needs.release.outputs.version }}
+          fetch-depth: 0 # the range starts at the previous release tag
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      # The npm version is approved by hand: no comment may say "released" before it is installable.
+      - name: Check the version is live on npm
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          if [ "$(npm view "@rfc0/patty@$VERSION" version)" != "$VERSION" ]; then
+            echo "::error::@rfc0/patty@$VERSION is not on npm. Approve the version on npm, then re-run only this job."
+            exit 1
+          fi
+
+      - name: Comment on the released Linear issues
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+        run: node scripts/comment-released-issues.mjs "$VERSION"
