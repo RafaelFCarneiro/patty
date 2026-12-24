@@ -47,10 +47,10 @@ const findCorrelationsDescription =
   `${DEFAULT_LOOKBACK_MONTHS}) that are not already backing a recurring rule (exact ` +
   '`merchant_key` match, Feature Design 017) — each candidate is a ready-to-confirm create_recurring ' +
   `shape: pass its \`merchant\`, \`typicalAmount\`, \`currency\`, \`category\`, and \`suggestedNextDue\` ` +
-  'straight through as `merchant`/`amount`/`currency`/`category`/`startDate`. A candidate can be a ' +
-  'card charge or an installment series, and a recurring rule charges no card: a card charge turned into ' +
-  'a rule is counted again when the statement is imported, so check with the person before creating one. ' +
-  'Requires at least ' +
+  'straight through as `merchant`/`amount`/`currency`/`category`/`startDate`. A recurring rule charges ' +
+  'no card, so do not create one for a candidate with `chargedToCard: true` unless the person, told it would ' +
+  'be counted again when the card statement is imported, still wants it. It may also be an installment ' +
+  'series that ends. Requires at least ' +
   '`minOccurrences` (default ' +
   `${DEFAULT_MIN_OCCURRENCES}) qualifying transactions at a consistent ~30-day gap and a stable amount ` +
   '— irregular gaps or amount drift disqualify a merchant. ' +

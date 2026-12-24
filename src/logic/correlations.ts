@@ -299,6 +299,7 @@ const toRecurringCandidate = (
     currency,
     category: localizeCategoryName(latest.category, latest.categoryNames, locale) ?? latest.category,
     ...cadence,
+    chargedToCard: rows.some((row) => row.onCard),
   };
 };
 

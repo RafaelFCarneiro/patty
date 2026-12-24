@@ -453,14 +453,15 @@ occurrence's category (a merchant's category is stable in practice).
 { "analysis": "recurring_candidates",
   "candidates": [
     { "merchant": "netflix", "typicalAmount": 39.9, "currency": "BRL", "category": "Assinaturas",
-      "occurrences": 4, "lastDate": "2026-07-05", "suggestedNextDue": "2026-08-05" }
+      "occurrences": 4, "lastDate": "2026-07-05", "suggestedNextDue": "2026-08-05", "chargedToCard": false }
   ] }
 ```
 Sorted by `occurrences` descending, then merchant name. Pass `merchant`/`typicalAmount`/`currency`/`category`/
 `suggestedNextDue` straight through as `create_recurring`'s `merchant`/`amount`/`currency`/`category`/`startDate`.
 
-A candidate can be a card charge or an installment series. A recurring rule charges no card, so a card charge turned
-into a rule is counted again when the statement is imported: check with the person before creating one.
+`chargedToCard` is true when some occurrence is a card charge. A recurring rule charges no card, so such a rule is
+counted again when the statement is imported: create it only if the person, told that, still wants it. A candidate can
+also be an installment series that ends.
 
 No REST mirror yet (MCP-only).
 

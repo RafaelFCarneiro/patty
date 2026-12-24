@@ -115,6 +115,17 @@ describe('card purchases keep their merchant', () => {
     expect(next.classification.method).toBe(ClassificationMethod.enum.history);
   });
 
+  it('offers installments as a recurring candidate marked as a card charge', async () => {
+    const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * 86_400_000));
+    for (const [index, days] of [60, 30, 0].entries()) {
+      await purchase(owner, `Sable Studio 0${index + 1}/03`, { date: daysAgo(days), category: 'Food' });
+    }
+
+    const { candidates } = await call(owner, 'find_correlations', { analysis: 'recurring_candidates' });
+
+    expect(candidates).toContainEqual(expect.objectContaining({ merchant: 'sable studio', chargedToCard: true }));
+  });
+
   it('gives two installments one merchant', async () => {
     const one = await purchase(owner, 'Morrow Furniture 01/06');
     const two = await purchase(owner, 'Morrow Furniture 02/06');

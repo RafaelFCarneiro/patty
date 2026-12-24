@@ -48,9 +48,11 @@ export const RecurringCandidateDbRowSchema = z
     category_names: z.string().nullable().default(null),
     date: z.string(),
     amount: z.number(),
+    on_card: z.coerce.boolean(),
   })
-  .transform(({ merchant_key, category_names, ...rest }) => ({
+  .transform(({ merchant_key, category_names, on_card, ...rest }) => ({
     ...rest,
+    onCard: on_card,
     merchantKey: merchant_key,
     categoryNames: parseCategoryNames(category_names),
   }));
