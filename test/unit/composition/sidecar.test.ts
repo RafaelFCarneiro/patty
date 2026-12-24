@@ -1,7 +1,7 @@
 import { connect, Server, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as time from '../../../src/common/time.js';
-import { WebPageStanding } from '../../../src/models/web-page.js';
+import { WebPageCause } from '../../../src/models/web-page.js';
 
 // Routes, hooks and the MCP route are the edges' business; this suite is about the sidecar's wait for its port.
 vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: vi.fn() }));
@@ -62,7 +62,7 @@ const isListeningOn = (port: number): Promise<boolean> =>
 type Options = NonNullable<Parameters<typeof startHttpSidecar>[4]>;
 
 const started = (port: number, options: Options = {}, host = HOST) => {
-  const report = vi.fn<(standing: WebPageStanding) => void>();
+  const report = vi.fn<(cause: WebPageCause) => void>();
   const onOpen = vi.fn(async (_origin: string, _closing: AbortSignal) => undefined);
   const sidecar = startHttpSidecar(SURFACE, '1.0.0', port, host, { report, onOpen, ...options });
   const listen = vi.spyOn(sidecar.app, 'listen');
@@ -72,22 +72,22 @@ const started = (port: number, options: Options = {}, host = HOST) => {
 
 const lines = (): string[] => logged.mock.calls.map((call: unknown[]) => String(call[0]));
 const pause = (ms = 60) => new Promise((resume) => setTimeout(resume, ms));
-const installed = async () => true;
+const leftToService = async () => true;
 
 describe('startHttpSidecar — a held port', () => {
   it('waits, then opens by itself once the port is free, one line for each change and none on stdout', async () => {
     const held = await holdPort();
     const { sidecar, report, onOpen, listen } = started(held.port);
-    await sidecar.started;
+    await sidecar.firstAttempt;
     await vi.waitFor(() => expect(listen.mock.calls.length).toBeGreaterThan(2));
-    expect(report.mock.calls).toEqual([[WebPageStanding.enum.port_in_use]]);
+    expect(report.mock.calls).toEqual([[WebPageCause.enum.port_in_use]]);
     expect(onOpen).not.toHaveBeenCalled();
 
     await held.release();
     await vi.waitFor(() => expect(onOpen).toHaveBeenCalled());
 
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(`http://${HOST}:${held.port}`, expect.any(AbortSignal));
-    expect(report).toHaveBeenLastCalledWith(WebPageStanding.enum.open);
+    expect(report).toHaveBeenLastCalledWith(WebPageCause.enum.open);
     expect(await isListeningOn(held.port)).toBe(true);
     expect(lines()).toEqual([
       expect.stringContaining('Dashboards will open when the port is free'),
@@ -100,7 +100,7 @@ describe('startHttpSidecar — a held port', () => {
     interval.ms = 60_000;
     const held = await holdPort();
     const { sidecar } = started(held.port);
-    await sidecar.started;
+    await sidecar.firstAttempt;
     await vi.waitFor(() => expect(lines()).toHaveLength(1));
 
     await sidecar.close();
@@ -124,7 +124,26 @@ describe('startHttpSidecar — a held port', () => {
     let finish: () => void = () => undefined;
     const onOpen = () => new Promise<void>((done) => (finish = () => (order.push('opened'), done())));
     const { sidecar, report } = started(await freePort(), { onOpen });
-    await vi.waitFor(() => expect(report).toHaveBeenCalledWith(WebPageStanding.enum.open));
+    await vi.waitFor(() => expect(report).toHaveBeenCalledWith(WebPageCause.enum.open));
+
+    const closed = sidecar.close().then(() => order.push('closed'));
+    await pause();
+    expect(order).toEqual([]);
+    finish();
+    await closed;
+
+    expect(order).toEqual(['opened', 'closed']);
+  });
+
+  it('also closes only after what a late opening started has finished', async () => {
+    const order: string[] = [];
+    let finish: () => void = () => undefined;
+    const onOpen = () => new Promise<void>((done) => (finish = () => (order.push('opened'), done())));
+    const held = await holdPort();
+    const { sidecar, report } = started(held.port, { onOpen });
+    await sidecar.firstAttempt;
+    await held.release();
+    await vi.waitFor(() => expect(report).toHaveBeenCalledWith(WebPageCause.enum.open));
 
     const closed = sidecar.close().then(() => order.push('closed'));
     await pause();
@@ -139,36 +158,36 @@ describe('startHttpSidecar — a held port', () => {
 describe('startHttpSidecar — what is not waited for', () => {
   it('reports a failure other than a held port once, and does not try again', async () => {
     const { sidecar, report, listen, onOpen } = started(0, {}, UNASSIGNABLE_HOST);
-    await sidecar.started;
+    await sidecar.firstAttempt;
     await pause();
 
-    expect(report.mock.calls).toEqual([[WebPageStanding.enum.failed]]);
-    expect(listen.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(report.mock.calls).toEqual([[WebPageCause.enum.failed]]);
+    expect(listen).not.toHaveBeenCalled();
     expect(lines()).toEqual([expect.stringContaining('HTTP sidecar disabled')]);
     expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('leaves a held port to the installed background service', async () => {
     const held = await holdPort();
-    const { sidecar, report } = started(held.port, { isServiceInstalled: installed });
-    await sidecar.started;
+    const { sidecar, report } = started(held.port, { isPortLeftToService: leftToService });
+    await sidecar.firstAttempt;
     await held.release();
     await pause();
 
-    expect(report.mock.calls).toEqual([[WebPageStanding.enum.background_service]]);
-    expect(lines()).toEqual([expect.stringContaining('background service serves the dashboards')]);
+    expect(report.mock.calls).toEqual([[WebPageCause.enum.background_service]]);
+    expect(lines()).toEqual([expect.stringContaining('left to the background service')]);
     expect(await isListeningOn(held.port)).toBe(false);
   });
 
   it('asks before every retry, so a service installed during the wait ends it', async () => {
     const held = await holdPort();
-    const isServiceInstalled = vi.fn(async () => false);
-    const { sidecar, report } = started(held.port, { isServiceInstalled });
-    await sidecar.started;
-    await vi.waitFor(() => expect(isServiceInstalled.mock.calls.length).toBeGreaterThan(2));
+    const isPortLeftToService = vi.fn(async () => false);
+    const { sidecar, report } = started(held.port, { isPortLeftToService });
+    await sidecar.firstAttempt;
+    await vi.waitFor(() => expect(isPortLeftToService.mock.calls.length).toBeGreaterThan(2));
 
-    isServiceInstalled.mockResolvedValue(true);
-    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith(WebPageStanding.enum.background_service));
+    isPortLeftToService.mockResolvedValue(true);
+    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith(WebPageCause.enum.background_service));
     await held.release();
     await pause();
 
@@ -178,13 +197,13 @@ describe('startHttpSidecar — what is not waited for', () => {
 
   it('does not wait when the service cannot be checked, and says why on stderr', async () => {
     const held = await holdPort();
-    const isServiceInstalled = vi.fn(async () => Promise.reject(new Error('no manifest access')));
-    const { sidecar, report } = started(held.port, { isServiceInstalled });
-    await sidecar.started;
+    const isPortLeftToService = vi.fn(async () => Promise.reject(new Error('no manifest access')));
+    const { sidecar, report } = started(held.port, { isPortLeftToService });
+    await sidecar.firstAttempt;
     await pause();
 
-    expect(report.mock.calls).toEqual([[WebPageStanding.enum.failed]]);
-    expect(isServiceInstalled).toHaveBeenCalledOnce();
+    expect(report.mock.calls).toEqual([[WebPageCause.enum.failed]]);
+    expect(isPortLeftToService).toHaveBeenCalledOnce();
     expect(lines()).toEqual([expect.stringContaining('no manifest access')]);
   });
 });
@@ -193,20 +212,22 @@ describe('startHttpSidecar — a failure while opening', () => {
   const failure = new Error('announcement failed');
   const onOpen = async () => Promise.reject(failure);
 
-  it('rejects `started` when the page opened at startup', async () => {
+  it('rejects `firstAttempt` when the page opened at startup', async () => {
     const { sidecar } = started(await freePort(), { onOpen });
 
-    await expect(sidecar.started).rejects.toBe(failure);
+    await expect(sidecar.firstAttempt).rejects.toBe(failure);
   });
 
   it('only logs it when the page opened late', async () => {
     const held = await holdPort();
     const { sidecar } = started(held.port, { onOpen });
-    await sidecar.started;
+    await sidecar.firstAttempt;
 
     await held.release();
 
-    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(failure));
+    await vi.waitFor(() =>
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('a follow-up step failed'), failure),
+    );
     expect(await isListeningOn(held.port)).toBe(true);
   });
 });

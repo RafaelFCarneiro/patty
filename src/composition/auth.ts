@@ -6,7 +6,7 @@ import { issueSetupCode } from '../controllers/auth/owner.js';
 import { pruneExpiredSessions } from '../controllers/auth/session.js';
 import { pruneExpiredGrants } from '../controllers/auth/grants.js';
 import { pruneExpiredInvites } from '../controllers/auth/users.js';
-import type { AuthDeps, RunEffects, SignInInterpreter } from '../controllers/deps.js';
+import type { AuthDeps, ProcessSetupPage, RunEffects, SignInInterpreter } from '../controllers/deps.js';
 import type { RuntimeConfig } from './runtime.js';
 import { startSetupPage } from './sign-in/setup-page.js';
 import { createSignInFor } from './sign-in/wiring.js';
@@ -129,16 +129,30 @@ const housekeeping = async (run: RunEffects, deps: AuthDeps): Promise<void> => {
     throw new Error(`${LOG_PREFIX} could not prune expired invites — ${formatAppError(invites.error)}`);
 };
 
-const stdioSignIn = async (
+const stdioSignIn = (
   config: AuthConfig,
   world: { db: Db; deps: AuthDeps; run: RunEffects },
-): Promise<NonNullable<PreparedAuth['stdio']>> => {
-  const setupPage = await startSetupPage(config, world);
-  return {
-    signIn: (profile, origin) =>
-      createSignInFor({ config, ...world }, { profile, origin, canServePage: config.PATTY_HTTP, setupPage }),
+  setupPage: ProcessSetupPage,
+): NonNullable<PreparedAuth['stdio']> => ({
+  signIn: (profile, origin) =>
+    createSignInFor({ config, ...world }, { profile, origin, canServePage: config.PATTY_HTTP, setupPage }),
+});
+
+const setupAnnouncer =
+  (
+    config: AuthConfig,
+    { deps, run }: { deps: AuthDeps; run: RunEffects },
+    setupPage: ProcessSetupPage | null,
+  ): PreparedAuth['issueAndAnnounceSetup'] =>
+  async (boundOrigin, announce = console.error) => {
+    if (setupPage?.hasLiveCode()) return;
+    const issued = await run(() => issueSetupCode(deps, config.PATTY_AUTH));
+    if (issued.isErr()) throw new Error(`${LOG_PREFIX} could not issue a setup code — ${formatAppError(issued.error)}`);
+    const code = issued.value;
+    if (!code) return;
+    const origin = config.PUBLIC_URL ?? boundOrigin;
+    announce(setupBanner({ code: code.code, setupUrl: `${origin}${SETUP_PATH}`, expiresAt: code.expiresAt }));
   };
-};
 
 export const prepareAuth = async (config: AuthConfig, db: Db, runEffects: RunEffects): Promise<PreparedAuth> => {
   if (config.PATTY_AUTH === AuthMode.enum.disabled) {
@@ -149,7 +163,9 @@ export const prepareAuth = async (config: AuthConfig, db: Db, runEffects: RunEff
   const run = bindAuthRunEffects(runEffects);
   await housekeeping(run, deps);
 
-  const stdio = config.MCP_TRANSPORT === McpTransport.enum.stdio ? await stdioSignIn(config, { db, deps, run }) : null;
+  const setupPage =
+    config.MCP_TRANSPORT === McpTransport.enum.stdio ? await startSetupPage(config, { deps, run }) : null;
+  const stdio = setupPage && stdioSignIn(config, { db, deps, run }, setupPage);
   if (!httpSurfaceEnabled(config)) return { auth: DISABLED_AUTH, stdio, issueAndAnnounceSetup: NO_SETUP_TO_ISSUE };
 
   return {
@@ -161,14 +177,6 @@ export const prepareAuth = async (config: AuthConfig, db: Db, runEffects: RunEff
       secureCookie: isSecureOrigin(config.PUBLIC_URL),
     },
     stdio,
-    issueAndAnnounceSetup: async (boundOrigin, announce = console.error) => {
-      const issued = await run(() => issueSetupCode(deps, config.PATTY_AUTH));
-      if (issued.isErr())
-        throw new Error(`${LOG_PREFIX} could not issue a setup code — ${formatAppError(issued.error)}`);
-      const code = issued.value;
-      if (!code) return;
-      const origin = config.PUBLIC_URL ?? boundOrigin;
-      announce(setupBanner({ code: code.code, setupUrl: `${origin}${SETUP_PATH}`, expiresAt: code.expiresAt }));
-    },
+    issueAndAnnounceSetup: setupAnnouncer(config, { deps, run }, setupPage),
   };
 };

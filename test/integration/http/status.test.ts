@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 import { version } from '../../../src/common/build-version.js';
-import { WEB_PAGES } from '../../../src/models/web-page.js';
+import { WEB_PAGE_BY_CAUSE } from '../../../src/models/web-page.js';
 
 const { inject } = setupHttpTest();
 
@@ -23,6 +23,6 @@ describe('GET /api/status', () => {
     expect(body).toHaveProperty('locale');
     expect(body).toHaveProperty('demo', false);
     // This app is built with no page holder, so it reports what get_status would say of it.
-    expect(body).toHaveProperty('webPage', WEB_PAGES.turned_off);
+    expect(body).toHaveProperty('webPage', WEB_PAGE_BY_CAUSE.turned_off);
   });
 });

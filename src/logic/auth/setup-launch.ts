@@ -1,4 +1,5 @@
 import { SETUP_PATH, SetupFragmentParam } from '../../models/auth/origin.js';
+import { SETUP_CODE_TTL_MS } from '../../models/auth/owner.js';
 import {
   SETUP_REOPEN_INTERVAL_MS,
   SetupOpenOutcome,
@@ -23,6 +24,9 @@ export const canOpenBrowser = (facts: BrowserFacts): boolean =>
 
 export const isReopenDue = (lastOpenedAt: Date | null, now: Date): boolean =>
   lastOpenedAt === null || now.getTime() - lastOpenedAt.getTime() >= SETUP_REOPEN_INTERVAL_MS;
+
+export const isCodeLive = (opened: OpenedPage | null, now: Date): boolean =>
+  opened !== null && now.getTime() - opened.at.getTime() < SETUP_CODE_TTL_MS;
 
 const isOpenFor = (opened: OpenedPage, origin: string, userCode: string): boolean =>
   opened.origin === origin && opened.userCode === userCode;

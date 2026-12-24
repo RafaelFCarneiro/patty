@@ -1,7 +1,7 @@
-import { PORT_RETRY_MS } from './web-page.js';
 import { z } from 'zod';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from './package.js';
 import { isHttpsPublicOrigin, ListenPort } from './proxy-listener.js';
+import { PORT_RETRY_MS } from './web-page.js';
 
 export const PUBLIC_URL_FLAG = 'public-url';
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;

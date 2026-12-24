@@ -9,15 +9,17 @@ export type LocaleResolver = {
 
 // resetLocale is shell-only — never a Deps field; a diplomat handler calls it after its own
 // setLocale write commits. configLocale (PATTY_LOCALE) always wins, for every user, and is never cached.
-// Keyed by user, so one person's language never becomes another's. A reset also bumps the user's generation: a lookup
-// that started before it (it may have read the old language) must not put its result back in the cache.
+// Keyed by user, so one person's language never becomes another's. A reset also bumps the user's generation (a reset
+// of all, everyone's): a lookup that started before it (it may have read the old language) must not put its result back
+// in the cache.
 export const createLocaleResolver = (configLocale?: Locale): LocaleResolver => {
   const cachedByUser = new Map<string, Locale>();
   const generationByUser = new Map<string, number>();
-  const generationOf = (userId: string): number => generationByUser.get(userId) ?? 0;
+  let epoch = 0;
+  const generationOf = (userId: string): number => epoch + (generationByUser.get(userId) ?? 0);
 
   const resetLocale = (userId: string): void => {
-    generationByUser.set(userId, generationOf(userId) + 1);
+    generationByUser.set(userId, (generationByUser.get(userId) ?? 0) + 1);
     cachedByUser.delete(userId);
   };
 
@@ -33,6 +35,9 @@ export const createLocaleResolver = (configLocale?: Locale): LocaleResolver => {
       return locale;
     },
     resetLocale,
-    resetAll: () => [...cachedByUser.keys()].forEach(resetLocale),
+    resetAll: () => {
+      epoch += 1;
+      cachedByUser.clear();
+    },
   };
 };

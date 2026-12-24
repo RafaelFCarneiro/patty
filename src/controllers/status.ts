@@ -2,7 +2,7 @@ import * as R from 'remeda';
 import { Locale } from '../models/locale.js';
 import { DEFAULT_INSTANCE_KIND, isDemoInstance } from '../models/instance.js';
 import type { StatusOut } from '../wire/out/status.js';
-import { WEB_PAGES } from '../models/web-page.js';
+import { WEB_PAGE_BY_CAUSE } from '../models/web-page.js';
 import type { Deps, Tenancy } from './deps.js';
 import type { DatabaseState, Health } from '../models/database.js';
 
@@ -28,6 +28,6 @@ export const getStatus = async (deps: Deps, tenancy: Pick<Tenancy, 'webPage'>, v
       db,
       locale,
       demo: isDemoInstance(kind),
-      webPage: WEB_PAGES[tenancy.webPage()],
+      webPage: WEB_PAGE_BY_CAUSE[tenancy.webPage()],
     }),
   );

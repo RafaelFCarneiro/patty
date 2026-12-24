@@ -42,23 +42,6 @@ Error codes added by token authentication (HTTP only, not tool results): `invali
 is an HTTP `403` before the tool runs, never a tool result; read tools work there as usual. Inside a tool call a scope failure (defence in depth) comes back as a tool error
 `{ "error": { "code": "insufficient_scope", "scope": "patty:write" } }`.
 
-## get_status
-
-No input. Answers `{ name, version, db, locale, demo, webPage }`; `GET /api/status` answers the same. `webPage` says
-whether this PATTY's web page (the dashboards) is open: `{ "state": "open" }`, or `state` `waiting` or `off` with a
-`message` in plain words.
-
-| `state` | When |
-|---|---|
-| `open` | the page is served |
-| `waiting` | another program has the port (PATTY opens the page by itself once it is free), or the page is being opened |
-| `off` | turned off (`PATTY_HTTP=false`), left to the installed background service, or it failed (the reason is in PATTY's log) |
-
-```json
-{ "name": "patty", "version": "4.0.0", "db": "ok", "locale": "en", "demo": false,
-  "webPage": { "state": "waiting", "message": "Another program has the port. PATTY opens its web page by itself when the port is free. If that program is another PATTY, the dashboards may already be open there." } }
-```
-
 ## Deletes: preview, then confirm
 
 Every tool that removes a record (`delete_account`, `delete_account_transaction`, `delete_card_transaction`,
@@ -754,13 +737,26 @@ The rule is enforced by `test/unit/diplomat/mcp/tool-paths.test.ts` over `diplom
 
 ## get_status
 
-No input. Returns `{ name: "patty", version, db, locale, demo }`:
+No input. Returns `{ name: "patty", version, db, locale, demo, webPage }`:
 
 - `name` — always `"patty"`.
 - `version` — the package version from `package.json` (same value as the `serverInfo.version` reported in the MCP `initialize` handshake). In dev: `0.0.0-development`; in published releases: the semantic-release version.
 - `db` — `"ok"` if the database is reachable, `"error"` otherwise.
 - `locale` — the effective active locale (`en`, `es`, or `pt`).
 - `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
+- `webPage` — whether this PATTY's web page (the dashboards) is open: `{ "state": "open" }`, or `state` `waiting` or
+  `off` with a `message` in plain words.
+
+| `state` | When |
+|---|---|
+| `open` | the page is served |
+| `waiting` | another program has the port (PATTY opens the page by itself once it is free), or the page is being opened |
+| `off` | turned off (`PATTY_HTTP=false`), the held port is left to the installed background service (its own port, or its manifest cannot be read), or it failed (the reason is in PATTY's log) |
+
+```json
+{ "name": "patty", "version": "4.0.0", "db": "ok", "locale": "en", "demo": false,
+  "webPage": { "state": "waiting", "message": "Another program has the port. PATTY opens its web page by itself when the port is free. If that program is another PATTY, the dashboards may already be open there." } }
+```
 
 A convenience for tool-only callers (AI agent / chat user). The MCP protocol already exposes version via the `initialize` handshake `serverInfo` and liveness via `ping` — this tool complements those for callers that can only invoke tools.
 

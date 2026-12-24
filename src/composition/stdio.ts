@@ -5,6 +5,7 @@ import { proxyListenerHttpOnlyMessage } from '../models/proxy-listener.js';
 import { hostingSetupOf } from './hosting.js';
 import { connectStdio, type StdioAuth, type StdioConnection } from '../diplomat/mcp/stdio.js';
 import { signInOrigin } from '../logic/auth/origin.js';
+import { isInstalledOn } from '../logic/service/state.js';
 import type { StartupRefusal } from '../models/startup.js';
 import { AuthMode } from '../models/auth/mode.js';
 import type { PreparedAuth } from './auth.js';
@@ -45,22 +46,20 @@ const stdioAuthFor = (config: Config, stdio: PreparedAuth['stdio'], linkOrigin: 
 
 const closeLogged = (closing: Promise<void>): Promise<void> => closing.catch((err: unknown) => console.error(err));
 
-/** What opening the page started, for the shutdown to stop. */
-type Served = { relay: ChangeRelay | null };
+type OpenedResources = { relay: ChangeRelay | null };
 
 type SidecarWorld = {
   config: Config;
   booted: Pick<Booted, 'runtime' | 'prepared' | 'webPage'>;
   link: ReturnType<typeof signInLink>;
-  served: Served;
+  opened: OpenedResources;
 };
 
-/** Everything that waits for the page to be open, whether that is at startup or later. */
 const onPageOpen =
-  ({ booted: { runtime, prepared }, link, served }: SidecarWorld) =>
+  ({ booted: { runtime, prepared }, link, opened }: SidecarWorld) =>
   async (origin: string, closing: AbortSignal): Promise<void> => {
-    // Only a process that serves a dashboard listens for the others' writes (ADR-036 §3).
-    served.relay = await startServingRelay(runtime);
+    // Only a process that serves a dashboard listens for the others' writes.
+    opened.relay = await startServingRelay(runtime);
     runtime.resetLocales();
     link.bind(origin);
     if (!closing.aborted) await prepared.issueAndAnnounceSetup(origin);
@@ -73,7 +72,7 @@ const startSidecar = ({ startHttpSidecar }: HttpModule, world: SidecarWorld): Ht
     trustProxy: config.TRUST_PROXY,
     hosting: hostingSetupOf(config, { servesProxyListener: false }),
     report: booted.webPage.set,
-    isServiceInstalled: async () => (await booted.runtime.service()).installed,
+    isPortLeftToService: async () => isInstalledOn(await booted.runtime.service(), config.PORT),
     onOpen: onPageOpen(world),
   });
 };
@@ -81,7 +80,7 @@ const startSidecar = ({ startHttpSidecar }: HttpModule, world: SidecarWorld): Ht
 const shutdownOf = (
   { server, session }: StdioConnection,
   sidecar: HttpSidecar | null,
-  served: Served,
+  opened: OpenedResources,
   { changeLog }: Pick<Runtime, 'changeLog'>,
 ): (() => void) => {
   let shuttingDown = false;
@@ -94,7 +93,7 @@ const shutdownOf = (
       session?.close(),
     ])
       // Writers have stopped: stop listening, then let the last write's queued announcement land.
-      .then(() => closeLogged(Promise.resolve(served.relay?.stop())))
+      .then(() => closeLogged(Promise.resolve(opened.relay?.stop())))
       .then(() => closeLogged(changeLog.close()))
       .finally(() => process.exit(0));
   };
@@ -124,11 +123,10 @@ export const runStdio = (config: Config): ResultAsync<void, StartupRefusal> =>
     );
 
     noteIgnoredProxyListener(config);
-    const served: Served = { relay: null };
+    const opened: OpenedResources = { relay: null };
     const http = config.PATTY_HTTP ? await loadHttpModule() : null;
-    const sidecar = http && startSidecar(http, { config, booted, link, served });
-    // The handlers go on before the first attempt is awaited: a shutdown can arrive during it.
-    shutDownOnDisconnect(shutdownOf(connection, sidecar, served, runtime));
-    await sidecar?.started;
+    const sidecar = http && startSidecar(http, { config, booted, link, opened });
+    shutDownOnDisconnect(shutdownOf(connection, sidecar, opened, runtime));
+    await sidecar?.firstAttempt;
     return ok(undefined);
   });

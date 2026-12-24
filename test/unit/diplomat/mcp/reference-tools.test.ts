@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Scoped } from '../../../../src/controllers/deps.js';
+import { WebPageCause } from '../../../../src/models/web-page.js';
 import type { McpContext } from '../../../../src/diplomat/mcp/context.js';
 import { documentationContext } from '../../../../src/diplomat/http/context.js';
 import { buildOpenApiDocument } from '../../../../src/diplomat/http/openapi.js';
@@ -21,7 +22,7 @@ const ctx = {
   openApiDocument,
   dashboardGuide: async () => GUIDE,
   as: () => scoped,
-  tenancy: { ownerClaimed: async () => false, service: noService, webPage: () => 'open' as const },
+  tenancy: { ownerClaimed: async () => false, service: noService, webPage: () => WebPageCause.enum.open },
   hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
 } as McpContext;
 const scoped = { deps: { clock: () => new Date('2026-03-15T12:00:00Z') } } as unknown as Scoped;

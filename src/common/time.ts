@@ -1,4 +1,3 @@
-/** Resolves after `ms`, or at once when `signal` aborts; it never rejects. */
 export const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resume) => {
     if (signal?.aborted) return resume();

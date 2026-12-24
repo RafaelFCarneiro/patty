@@ -245,7 +245,7 @@ MCP_TRANSPORT=http PORT=3007 npx @rfc0/patty@latest
 **Bind-failure behavior differs by mode, by design (ADR-013 Decision 7):**
 
 - **Pure `http` mode:** if the chosen port is already taken, startup fails fast with an actionable message (the port number and the exact `PORT=… patty` command to retry) rather than a raw `EADDRINUSE` stack trace, and the process exits — there's nothing else running to fall back to.
-- **`stdio` sidecar (on by default):** the same conflict is **non-fatal** — this is a resilience fallback, not the normal state. The sidecar logs one line to stderr and keeps trying: the page opens by itself once the port is free, and until then `get_status` says why it is not open. With the background service installed it does not wait, since the service serves the dashboards. The stdio MCP connection keeps working.
+- **`stdio` sidecar (on by default):** the same conflict is **non-fatal** — this is a resilience fallback, not the normal state. The sidecar logs one line to stderr and keeps trying: the page opens by itself once the port is free, and until then `get_status` says why it is not open. With the background service installed on that port (or its manifest unreadable) it does not wait, since the port is the service's. The stdio MCP connection keeps working.
 
 How this lands in each HTTP-mode client:
 

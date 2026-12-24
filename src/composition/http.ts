@@ -25,7 +25,7 @@ import { EXIT_FAILURE, EXIT_OK, type StartupRefusal } from '../models/startup.js
 import { SERVICE_ENV_VAR, SERVICE_RESTART_EXIT_CODE, serviceMainPortWaitingMessage } from '../models/service.js';
 import { waitIfServiceBehind, watchIfService, type ServiceWatch } from './service-watch.js';
 import { sleep } from '../common/time.js';
-import { PORT_RETRY_MS, WebPageStanding } from '../models/web-page.js';
+import { PORT_RETRY_MS, WebPageCause } from '../models/web-page.js';
 export type HttpOptions = {
   logger?: boolean;
   /** Fastify `trustProxy` (`TRUST_PROXY`): lets rate limiting see the real client IP behind a proxy. */
@@ -92,7 +92,7 @@ const bindUnlessHeld = async (app: FastifyInstance, port: number, host: string):
   }
 };
 
-/** Asks `settle` every `PORT_RETRY_MS` until it answers true; answers false when `closing` ended the wait first. */
+/** Asks `settle` until it answers true; answers false when `closing` ended the wait first. */
 const retryUntil = async (settle: () => Promise<boolean>, closing: AbortSignal): Promise<boolean> => {
   while (!closing.aborted) {
     await sleep(PORT_RETRY_MS, closing);
@@ -101,37 +101,38 @@ const retryUntil = async (settle: () => Promise<boolean>, closing: AbortSignal):
   return false;
 };
 
-export type SidecarOptions = Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'> & {
-  report?: (standing: WebPageStanding) => void;
-  /** With the background service installed, a held port is its to take: the sidecar does not wait for it. */
-  isServiceInstalled?: () => Promise<boolean>;
-  /** Runs once the page is open; `closing` aborts when the process is shutting down. */
+type SidecarAppOptions = Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'>;
+
+export type SidecarOptions = SidecarAppOptions & {
+  report?: (cause: WebPageCause) => void;
+  /** A held port that is the background service's to take is not waited for. */
+  isPortLeftToService?: () => Promise<boolean>;
   onOpen?: (origin: string, closing: AbortSignal) => Promise<void>;
 };
 
-/** `started` settles with the first attempt; `close` ends the wait, or closes what opened. */
-export type HttpSidecar = { app: FastifyInstance; started: Promise<void>; close: () => Promise<void> };
+export type HttpSidecar = { app: FastifyInstance; firstAttempt: Promise<void>; close: () => Promise<void> };
 
 type Sidecar = {
   app: FastifyInstance;
   port: number;
   host: string;
-  options: Required<Omit<SidecarOptions, 'trustProxy' | 'auth' | 'hosting'>>;
+  options: Required<Omit<SidecarOptions, keyof SidecarAppOptions>>;
   closing: AbortSignal;
 };
 
 const SIDECAR_LOG = `${LOG_PREFIX} HTTP sidecar`;
 const MCP_GOES_ON = 'MCP over stdio keeps working.';
+const FOLLOW_UP_FAILED = 'a follow-up step failed after the page opened';
 const UNAVAILABLE_THIS_RUN = `Dashboards/REST are unavailable this run; ${MCP_GOES_ON}`;
 
-const disableSidecar = ({ options }: Sidecar, standing: WebPageStanding, reason: string): void => {
-  options.report(standing);
+const disableSidecar = ({ options }: Sidecar, cause: WebPageCause, reason: string): void => {
+  options.report(cause);
   console.error(`${SIDECAR_LOG} disabled — ${reason}`);
 };
 
 const openSidecar = async ({ app, host, options, closing }: Sidecar): Promise<void> => {
   const origin = originOf(app, host);
-  options.report(WebPageStanding.enum.open);
+  options.report(WebPageCause.enum.open);
   console.error(`${SIDECAR_LOG} up — REST ${origin}/api · MCP ${origin}/mcp · dashboard ${origin}${DASHBOARD_PATH}`);
   await options.onOpen(origin, closing);
 };
@@ -141,7 +142,7 @@ const tryOpening = async (sidecar: Sidecar): Promise<boolean> => {
   try {
     if (!(await bindUnlessHeld(sidecar.app, sidecar.port, sidecar.host))) return false;
   } catch (e) {
-    disableSidecar(sidecar, WebPageStanding.enum.failed, `${String(e)}. ${UNAVAILABLE_THIS_RUN}`);
+    disableSidecar(sidecar, WebPageCause.enum.failed, `${String(e)}. ${UNAVAILABLE_THIS_RUN}`);
     return true;
   }
   if (!sidecar.closing.aborted) await openSidecar(sidecar);
@@ -149,30 +150,30 @@ const tryOpening = async (sidecar: Sidecar): Promise<boolean> => {
 };
 
 /** An observation that fails also ends the wait: the port may be the service's to take. */
-const isLeftToService = async (sidecar: Sidecar): Promise<boolean> => {
+const stopIfLeftToService = async (sidecar: Sidecar): Promise<boolean> => {
   const held = portInUseReason(sidecar.port);
   try {
-    if (!(await sidecar.options.isServiceInstalled())) return false;
+    if (!(await sidecar.options.isPortLeftToService())) return false;
     disableSidecar(
       sidecar,
-      WebPageStanding.enum.background_service,
-      `${held}. The background service serves the dashboards on this computer; ${MCP_GOES_ON}`,
+      WebPageCause.enum.background_service,
+      `${held}. The port is left to the background service; ${MCP_GOES_ON}`,
     );
   } catch (e) {
     const reason = `${held}, and the background service could not be checked: ${String(e)}. ${UNAVAILABLE_THIS_RUN}`;
-    disableSidecar(sidecar, WebPageStanding.enum.failed, reason);
+    disableSidecar(sidecar, WebPageCause.enum.failed, reason);
   }
   return true;
 };
 
 const waitForSidecarPort = async (sidecar: Sidecar): Promise<void> => {
-  if ((await isLeftToService(sidecar)) || sidecar.closing.aborted) return;
-  sidecar.options.report(WebPageStanding.enum.port_in_use);
+  if ((await stopIfLeftToService(sidecar)) || sidecar.closing.aborted) return;
+  sidecar.options.report(WebPageCause.enum.port_in_use);
   console.error(
     `${SIDECAR_LOG} waiting — ${portInUseReason(sidecar.port)}. Dashboards will open when the port is free; ` +
       MCP_GOES_ON,
   );
-  const settle = async (): Promise<boolean> => (await isLeftToService(sidecar)) || tryOpening(sidecar);
+  const settle = async (): Promise<boolean> => (await stopIfLeftToService(sidecar)) || tryOpening(sidecar);
   await retryUntil(settle, sidecar.closing);
 };
 
@@ -186,20 +187,23 @@ export const startHttpSidecar = (
   version: string,
   port: number,
   host: string = LOOPBACK_HOST,
-  { report, isServiceInstalled, onOpen, ...appOptions }: SidecarOptions = {},
+  { report, isPortLeftToService, onOpen, ...appOptions }: SidecarOptions = {},
 ): HttpSidecar => {
   const app = buildHttpApp(surface, version, { ...appOptions, logger: false });
   const closing = new AbortController();
   const options = {
     report: report ?? (() => undefined),
-    isServiceInstalled: isServiceInstalled ?? (async () => false),
+    isPortLeftToService: isPortLeftToService ?? (async () => false),
     onOpen: onOpen ?? (async () => undefined),
   };
   const sidecar: Sidecar = { app, port, host, options, closing: closing.signal };
   const first = tryOpening(sidecar);
-  // A failure at startup is `started`'s to report; one that comes later must never end the stdio session.
+  // A failure at startup is `firstAttempt`'s to report; one that comes later must never end the stdio session.
   const settled = first.then(
-    (done) => (done ? undefined : waitForSidecarPort(sidecar).catch((e: unknown) => console.error(e))),
+    (done) =>
+      done
+        ? undefined
+        : waitForSidecarPort(sidecar).catch((e: unknown) => console.error(`${SIDECAR_LOG}: ${FOLLOW_UP_FAILED}`, e)),
     () => undefined,
   );
   const close = async (): Promise<void> => {
@@ -207,7 +211,7 @@ export const startHttpSidecar = (
     await settled;
     await app.close();
   };
-  return { app, started: first.then(() => undefined), close };
+  return { app, firstAttempt: first.then(() => undefined), close };
 };
 
 /** `closing` is aborted by the shutdown, so a service still waiting for the main port stops waiting. */
@@ -260,19 +264,18 @@ const bindMainPort = async (app: FastifyInstance, config: MainPortConfig): Promi
 };
 
 const serveMainPort = async (app: FastifyInstance, { prepared, webPage }: Booted, host: string) => {
-  webPage.set(WebPageStanding.enum.open);
+  webPage.set(WebPageCause.enum.open);
   const origin = originOf(app, host);
   // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
   console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
   await prepared.issueAndAnnounceSetup(origin);
 };
 
-/** The service's first try for the main port: served at once, or said to be waited for. */
 const openMainPort = async (app: FastifyInstance, config: MainPortConfig, booted: Booted): Promise<boolean> => {
   const bound = await bindMainPort(app, config);
   if (bound) await serveMainPort(app, booted, config.HOST);
   else {
-    booted.webPage.set(WebPageStanding.enum.port_in_use);
+    booted.webPage.set(WebPageCause.enum.port_in_use);
     console.error(serviceMainPortWaitingMessage(config.PORT));
   }
   return bound;

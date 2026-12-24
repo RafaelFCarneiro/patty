@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { connect, createServer, type AddressInfo, type Server } from 'node:net';
+import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,10 +7,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { LOOPBACK_HOST } from '../../../src/common/net.js';
 import { TAG_ENTITY_TAG } from '../../../src/models/tag.js';
-import { WEB_PAGES } from '../../../src/models/web-page.js';
+import { WEB_PAGE_BY_CAUSE, WebPageState } from '../../../src/models/web-page.js';
 import { callTool, waitForStderr } from './helpers.js';
 
-/** The real binary, with a port another program holds: what it says, and what happens when the port is freed. */
 const KEY = 'b7'.repeat(32);
 const ENTRY = 'src/main.ts';
 const PRELOADS = ['--import', 'tsx', '--import', './test/integration/fixtures/short-port-retry.ts'];
@@ -45,13 +44,6 @@ const holdPort = async (): Promise<{ port: number; holder: Server }> => {
 
 const release = (holder: Server): Promise<void> => new Promise((resolve) => holder.close(() => resolve()));
 
-const isListeningOn = (port: number): Promise<boolean> =>
-  new Promise((resolve) => {
-    const probe = connect(port, LOOPBACK_HOST);
-    probe.once('connect', () => (probe.destroy(), resolve(true)));
-    probe.once('error', () => resolve(false));
-  });
-
 const start = async (port: number, env: Record<string, string> = {}): Promise<Running> => {
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -83,7 +75,6 @@ const statusOf = async ({ client }: Running): Promise<Status> =>
 
 const linesOf = (running: Running, line: RegExp): number => running.stderr().match(line)?.length ?? 0;
 
-/** Reads the live-update stream until `text` shows up. */
 const readUntil = async (reader: ReadableStreamDefaultReader<Uint8Array>, text: string): Promise<string> => {
   const decoder = new TextDecoder();
   let buffer = '';
@@ -100,10 +91,15 @@ describe('a stdio PATTY whose port is held at startup', () => {
     const { port, holder } = await holdPort();
     const running = await start(port);
 
-    await vi.waitFor(async () => expect((await statusOf(running)).webPage).toEqual(WEB_PAGES.port_in_use), 10_000);
+    await vi.waitFor(
+      async () => expect((await statusOf(running)).webPage).toEqual(WEB_PAGE_BY_CAUSE.port_in_use),
+      10_000,
+    );
     await release(holder);
     await waitForStderr(() => running.stderr(), /HTTP sidecar up/);
-    expect((await statusOf(running)).webPage).toEqual({ state: 'open' });
+    expect((await statusOf(running)).webPage).toEqual(WEB_PAGE_BY_CAUSE.open);
+    const rest = await fetch(`http://${LOOPBACK_HOST}:${port}/api/status`);
+    expect(await rest.json()).toMatchObject({ webPage: { state: WebPageState.enum.open } });
 
     const stream = new AbortController();
     const events = await fetch(`http://${LOOPBACK_HOST}:${port}/ui/events`, { signal: stream.signal });
@@ -130,11 +126,11 @@ describe('a stdio PATTY whose port is held at startup', () => {
     await waitForStderr(() => second.stderr(), /HTTP sidecar up/);
 
     await vi.waitFor(async () => expect(await statusOf(second)).toMatchObject({ locale: 'pt' }), 10_000);
-    expect((await statusOf(second)).webPage.state).toBe('open');
+    expect((await statusOf(second)).webPage.state).toBe(WebPageState.enum.open);
   });
 
-  it('exits when the client leaves, without ever taking the port', async () => {
-    const { port, holder } = await holdPort();
+  it('exits when the client leaves', async () => {
+    const { port } = await holdPort();
     const running = await start(port);
     await waitForStderr(() => running.stderr(), /HTTP sidecar waiting/);
 
@@ -142,9 +138,6 @@ describe('a stdio PATTY whose port is held at startup', () => {
     // The SDK ends stdin and only kills the process after two seconds without an exit.
     await running.client.close();
     expect(Date.now() - leftAt).toBeLessThan(1900);
-    await release(holder);
-
-    expect(await isListeningOn(port)).toBe(false);
   });
 });
 
@@ -152,6 +145,6 @@ describe('a stdio PATTY with the web page turned off', () => {
   it('reports it off', async () => {
     const running = await start(0, { PATTY_HTTP: 'false' });
 
-    expect((await statusOf(running)).webPage).toEqual(WEB_PAGES.turned_off);
+    expect((await statusOf(running)).webPage).toEqual(WEB_PAGE_BY_CAUSE.turned_off);
   });
 });

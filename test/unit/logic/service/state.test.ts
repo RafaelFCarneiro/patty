@@ -5,6 +5,7 @@ import {
   installRefusal,
   ownerRefusal,
   isNewerPublished,
+  isInstalledOn,
   standingOf,
 } from '../../../../src/logic/service/state.js';
 import {
@@ -129,5 +130,24 @@ describe('isOwnerOnlyMode', () => {
   it('refuses one its group or others can read', () => {
     expect(isOwnerOnlyMode(0o100640)).toBe(false);
     expect(isOwnerOnlyMode(0o100604)).toBe(false);
+  });
+});
+
+describe('isInstalledOn', () => {
+  const service = (manifest: ReturnType<typeof manifestWith> | null): ServiceObservation => ({
+    installed: true,
+    manifest,
+    running: false,
+    version: undefined,
+    waiting: false,
+  });
+
+  it.each([
+    ['no service is installed', NO_SERVICE, false],
+    ['the manifest names this port', service(manifestWith({ port: 51737 })), true],
+    ['the manifest names another port', service(manifestWith({ port: 51738 })), false],
+    ['the manifest cannot be read', service(null), true],
+  ])('when %s, answers for port 51737', (_case, observation, expected) => {
+    expect(isInstalledOn(observation, 51737)).toBe(expected);
   });
 });

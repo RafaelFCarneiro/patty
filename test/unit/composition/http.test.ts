@@ -9,7 +9,7 @@ import {
   ServicePlatform,
   serviceMainPortWaitingMessage,
 } from '../../../src/models/service.js';
-import { WebPageStanding } from '../../../src/models/web-page.js';
+import { WebPageCause } from '../../../src/models/web-page.js';
 
 const mocks = vi.hoisted(() => ({
   boot: vi.fn(),
@@ -53,7 +53,7 @@ const deferred = () => {
 const booted = (closeLog: () => Promise<void>) => {
   const runtime = { changeLog: { close: vi.fn(closeLog) }, changeBus: { subscribe: vi.fn() } };
   const issueAndAnnounceSetup = vi.fn(async () => undefined);
-  const webPage = holdWebPage(WebPageStanding.enum.opening);
+  const webPage = holdWebPage(WebPageCause.enum.opening);
   mocks.boot.mockReturnValue(
     okAsync({ runtime, webPage, prepared: { auth: { mode: 'disabled' }, issueAndAnnounceSetup } }),
   );
@@ -233,11 +233,11 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     const { webPage } = booted(async () => undefined);
     const sidecar = await holdPort();
     await runHttp({ ...SERVICE, PORT: sidecar.port });
-    expect(webPage.read()).toBe(WebPageStanding.enum.port_in_use);
+    expect(webPage.read()).toBe(WebPageCause.enum.port_in_use);
 
     await sidecar.release();
 
-    await vi.waitFor(() => expect(webPage.read()).toBe(WebPageStanding.enum.open), { timeout: 5000 });
+    await vi.waitFor(() => expect(webPage.read()).toBe(WebPageCause.enum.open), { timeout: 5000 });
     handlers.SIGTERM?.();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
@@ -329,7 +329,7 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await runHttp({ ...SERVICE, PORT: free.port });
 
     const sidecar = startHttpSidecar(runtime as never, '1.0.0', free.port);
-    await sidecar.started;
+    await sidecar.firstAttempt;
     expect(sidecar.app.server.listening).toBe(false);
     expect(await isListeningOn(free.port)).toBe(true);
     await sidecar.close();

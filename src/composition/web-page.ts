@@ -1,14 +1,13 @@
-import type { WebPageStanding } from '../models/web-page.js';
+import type { WebPageCause } from '../models/web-page.js';
 
-export type WebPageHolder = { read: () => WebPageStanding; set: (standing: WebPageStanding) => void };
+export type WebPageHolder = { read: () => WebPageCause; set: (cause: WebPageCause) => void };
 
-/** One holder per process: whatever serves the page writes it, and status reads it when asked. */
-export const holdWebPage = (initial: WebPageStanding): WebPageHolder => {
+export const holdWebPage = (initial: WebPageCause): WebPageHolder => {
   let current = initial;
   return {
     read: () => current,
-    set: (standing) => {
-      current = standing;
+    set: (cause) => {
+      current = cause;
     },
   };
 };

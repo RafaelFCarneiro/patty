@@ -11,7 +11,7 @@ export type McpContext = {
   openApiDocument: OpenAPIObject;
   dashboardGuide: () => Promise<string>;
   as: (extra: unknown) => Scoped;
-  /** Instance-wide facts the hosting check reads; no principal is needed to ask. */
+  /** Instance-wide facts the hosting check and status read; no principal is needed to ask. */
   tenancy: Pick<Tenancy, 'ownerClaimed' | 'service' | 'webPage'>;
   hosting: McpHosting;
 };

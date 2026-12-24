@@ -10,7 +10,7 @@ import { httpSurfaceEnabled, prepareAuth } from './auth.js';
 import { createRuntime, type Runtime } from './runtime.js';
 import { serviceObserver } from './service.js';
 import { holdWebPage, type WebPageHolder } from './web-page.js';
-import { WebPageStanding } from '../models/web-page.js';
+import { WebPageCause } from '../models/web-page.js';
 
 /**
  * What every server start shares, in order: open the database, bootstrap it (version guard, safety copy, migrations,
@@ -36,9 +36,7 @@ export const boot = (config: Config): ResultAsync<Booted, StartupRefusal> =>
     if (config.PATTY_DEMO && !databaseExists(config.DB_PATH)) return err(demoNotReady(config.DB_PATH));
     const db = await openDatabase(config);
     yield* bootstrap(db).orElse((refusal) => refuseAndClose(db, refusal));
-    const webPage = holdWebPage(
-      httpSurfaceEnabled(config) ? WebPageStanding.enum.opening : WebPageStanding.enum.turned_off,
-    );
+    const webPage = holdWebPage(httpSurfaceEnabled(config) ? WebPageCause.enum.opening : WebPageCause.enum.turned_off);
     const runtime = createRuntime(db, config, { service: serviceObserver(config), webPage: webPage.read });
     if (config.PATTY_DEMO && !isDemoInstance(await runtime.instanceKind())) {
       closeDatabase(db);

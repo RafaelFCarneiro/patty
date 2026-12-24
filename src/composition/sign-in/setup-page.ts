@@ -1,7 +1,7 @@
 import { issueSetupCode } from '../../controllers/auth/owner.js';
-import type { AuthDeps, BrowserLauncher, RunEffects, SetupPage } from '../../controllers/deps.js';
+import type { AuthDeps, BrowserLauncher, RunEffects, ProcessSetupPage } from '../../controllers/deps.js';
 import { createSetupLauncher } from '../../diplomat/auth/setup-launcher.js';
-import { canOpenBrowser, openStepOf, pageUrl } from '../../logic/auth/setup-launch.js';
+import { canOpenBrowser, isCodeLive, openStepOf, pageUrl } from '../../logic/auth/setup-launch.js';
 import type { AuthMode } from '../../models/auth/mode.js';
 import { SetupOpenOutcome, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
 import type { AuthConfig } from '../auth.js';
@@ -31,7 +31,7 @@ export const createSetupPage = (world: {
   run: RunEffects;
   mode: AuthMode;
   launcher: BrowserLauncher;
-}): SetupPage => {
+}): ProcessSetupPage => {
   const { deps, run, mode, launcher } = world;
   const opened = { last: null as OpenedPage | null };
 
@@ -56,6 +56,7 @@ export const createSetupPage = (world: {
       return step === OUTCOME.opened ? openAt(origin, userCode, now) : step;
     },
     discard: launcher.discard,
+    hasLiveCode: () => isCodeLive(opened.last, deps.clock()),
   };
 };
 
@@ -63,7 +64,7 @@ export const createSetupPage = (world: {
 export const startSetupPage = async (
   config: Pick<AuthConfig, 'PATTY_HTTP' | 'PUBLIC_URL' | 'PATTY_AUTH'>,
   world: { deps: AuthDeps; run: RunEffects },
-): Promise<SetupPage> => {
+): Promise<ProcessSetupPage> => {
   const launcher = createSetupLauncher({ canOpen: canOpenBrowser(browserFactsOf(config)) });
   await launcher.removeStale(world.deps.clock()).catch(() => undefined);
   return createSetupPage({ ...world, mode: config.PATTY_AUTH, launcher });

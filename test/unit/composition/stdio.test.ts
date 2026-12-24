@@ -1,6 +1,9 @@
 import { okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SidecarOptions } from '../../../src/composition/http.js';
 import type { Config } from '../../../src/config.js';
+import { WebPageCause } from '../../../src/models/web-page.js';
+import { manifestWith } from '../fixtures/service.js';
 
 const mocks = vi.hoisted(() => ({
   boot: vi.fn(),
@@ -56,22 +59,16 @@ const connection = (closing: { server?: Promise<void>; session?: Promise<void> }
   return { server, session };
 };
 
-type SidecarOptions = {
-  report: (standing: string) => void;
-  isServiceInstalled: () => Promise<boolean>;
-  onOpen: (origin: string, closing: AbortSignal) => Promise<void>;
-};
+const sidecarOptions = (): Required<SidecarOptions> =>
+  mocks.startHttpSidecar.mock.calls[0]?.[4] as Required<SidecarOptions>;
 
-const sidecarOptions = (): SidecarOptions => mocks.startHttpSidecar.mock.calls[0]?.[4] as SidecarOptions;
-
-/** The sidecar as `runStdio` sees it: `listening` opens at startup, otherwise it is still waiting for its port. */
-const sidecar = (listening: boolean, port = 51737, started?: Promise<void>) => {
+const sidecar = (opensAtStartup: boolean, port = 51737, firstAttempt?: Promise<void>) => {
   const closing = new AbortController();
   const close = vi.fn(() => (closing.abort(), order.push('sidecar'), Promise.resolve()));
   const open = (): Promise<void> => sidecarOptions().onOpen(`http://127.0.0.1:${port}`, closing.signal);
   mocks.startHttpSidecar.mockImplementation(() => ({
     close,
-    started: started ?? Promise.resolve().then(() => (listening ? open() : undefined)),
+    firstAttempt: firstAttempt ?? Promise.resolve().then(() => (opensAtStartup ? open() : undefined)),
   }));
   return { close, open };
 };
@@ -86,7 +83,7 @@ const booted = (stdio: unknown = undefined) => {
 
 const relay = () => {
   const stop = vi.fn(() => (order.push('relay'), Promise.resolve()));
-  mocks.startServingRelay.mockResolvedValue({ stop });
+  mocks.startServingRelay.mockImplementation(async () => (order.push('relay-start'), { stop }));
   return stop;
 };
 
@@ -94,14 +91,14 @@ beforeEach(() => {
   handlers = {};
   order = [];
   changeLogClose = vi.fn(() => (order.push('change-log'), Promise.resolve()));
-  webPage = holdWebPage('opening');
+  webPage = holdWebPage(WebPageCause.enum.opening);
   runtime = {
     tag: 'runtime',
     changeLog: { close: changeLogClose },
     resetLocales: vi.fn(() => order.push('reset-locales')),
     service: vi.fn(async () => ({ installed: false })),
   };
-  mocks.startServingRelay.mockResolvedValue(null);
+  mocks.startServingRelay.mockImplementation(async () => (order.push('relay-start'), null));
   vi.spyOn(process, 'once').mockImplementation(((event: string, handler: () => void) => {
     handlers[`process:${event}`] = handler;
     return process;
@@ -241,23 +238,35 @@ describe('runStdio — startup', () => {
     await app.open();
 
     expect(mocks.startServingRelay).toHaveBeenCalledExactlyOnceWith(runtime);
-    // After the relay starts, so a change made before it listened is read again.
-    expect(order).toEqual(['reset-locales']);
+    expect(order).toEqual(['relay-start', 'reset-locales']);
     expect(linkOrigin()).toBe('http://127.0.0.1:4242');
     expect(announce).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:4242');
   });
 
-  it('gives the sidecar the page holder to report to and the installed service to ask about', async () => {
+  it('gives the sidecar the page holder to report to', async () => {
     booted(undefined);
     connection();
     sidecar(false);
-    runtime.service.mockResolvedValue({ installed: true });
     await runStdio(configWith({ PATTY_HTTP: true }));
 
-    sidecarOptions().report('port_in_use');
+    sidecarOptions().report(WebPageCause.enum.port_in_use);
 
-    expect(webPage.read()).toBe('port_in_use');
-    expect(await sidecarOptions().isServiceInstalled()).toBe(true);
+    expect(webPage.read()).toBe(WebPageCause.enum.port_in_use);
+  });
+
+  it.each([
+    ['no service', { installed: false }, false],
+    ['a service on this port', { installed: true, manifest: manifestWith({ port: 51737 }) }, true],
+    ['a service on another port', { installed: true, manifest: manifestWith({ port: 51737 }) }, false, 51738],
+    ['a service whose manifest cannot be read', { installed: true, manifest: null }, true],
+  ])('with %s, asks whether the held port is left to it', async (_case, observation, left, port = 51737) => {
+    booted(undefined);
+    connection();
+    sidecar(false);
+    runtime.service.mockResolvedValue(observation);
+    await runStdio(configWith({ PATTY_HTTP: true, PORT: port }));
+
+    expect(await sidecarOptions().isPortLeftToService()).toBe(left);
   });
 
   it('handles a shutdown that arrives during the first attempt', async () => {
@@ -308,7 +317,7 @@ describe('runStdio — shutdown', () => {
 
     handlers['stdin:end']?.();
 
-    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session']);
+    expect(order).toEqual(['relay-start', 'reset-locales', 'server', 'sidecar', 'session']);
     expect(server.close).toHaveBeenCalledOnce();
     expect(app.close).toHaveBeenCalledOnce();
     expect(session.close).toHaveBeenCalledOnce();
@@ -317,14 +326,15 @@ describe('runStdio — shutdown', () => {
 
     serverClosed.resolve();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
+    expect(order).toEqual(['relay-start', 'reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
   });
 
   it('stops the relay, then closes the change log, and exits only after both have finished', async () => {
     booted(undefined);
     const relayStopped = deferred();
     const logClosed = deferred();
-    mocks.startServingRelay.mockResolvedValue({ stop: vi.fn(() => (order.push('relay'), relayStopped.promise)) });
+    const stop = vi.fn(() => (order.push('relay'), relayStopped.promise));
+    mocks.startServingRelay.mockImplementation(async () => (order.push('relay-start'), { stop }));
     changeLogClose.mockImplementation(() => (order.push('change-log'), logClosed.promise));
     connection();
     sidecar(true);
@@ -341,7 +351,7 @@ describe('runStdio — shutdown', () => {
 
     logClosed.resolve();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
+    expect(order).toEqual(['relay-start', 'reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
   });
 
   it('shuts down once however many of the signals arrive', async () => {

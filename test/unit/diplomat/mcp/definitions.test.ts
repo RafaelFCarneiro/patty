@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Scoped } from '../../../../src/controllers/deps.js';
+import { WebPageCause } from '../../../../src/models/web-page.js';
 import { MUTATING, READ_ONLY } from '../../../../src/diplomat/mcp/annotations.js';
 import { authInfoOf } from '../../../../src/diplomat/mcp/auth-info.js';
 import type { McpContext } from '../../../../src/diplomat/mcp/context.js';
@@ -49,7 +50,7 @@ describe('registerDefinitions', () => {
     openApiDocument: {} as McpContext['openApiDocument'],
     dashboardGuide: async () => '',
     as: () => scoped,
-    tenancy: { ownerClaimed: async () => false, service: noService, webPage: () => 'open' as const },
+    tenancy: { ownerClaimed: async () => false, service: noService, webPage: () => WebPageCause.enum.open },
     hosting: { setup: LOCAL_HOSTING_SETUP, connection: LOCAL_CONNECTION, readOnly: false },
   };
   const extra = { authInfo: authInfoOf(OWNER_PRINCIPAL) };
