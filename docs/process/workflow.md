@@ -25,8 +25,8 @@ The loop every change goes through, who does each step, and when to stop. The ru
 4. **Implement.** On a branch off the latest `main`. Before handing back, the implementer runs the gate (and
    `/patty-review` for a feature-sized change, as `CLAUDE.md` defines it), fixes what it finds, and ends with a list of
    **deviations and known limits** (anything it did differently from the design, or left open).
-5. **Deep review.** The planner reviews the branch (on a feature-sized branch, with the architecture reviewer as a
-   second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
+5. **Deep review.** The planner reviews the branch (on a feature-sized branch, with the architecture reviewer, and the
+   runtime one for UI, HTTP and authentication changes, as a second check): fit with the goal, the rules, the tests, the docs, the PR description, and the implementer's
    deviations list (each one is fixed in code or written into the design). The findings come back as **one** fix
    prompt. Steps 4 and 5 repeat until the branch is clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.

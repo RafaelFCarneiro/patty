@@ -68,8 +68,8 @@ this change and if the PR description."*
    branch before writing the review. It inherits the planner's model, so it runs on Opus here. In a session whose
    working folder is not the repo (a cloud session reading a clone), start a general agent with
    `.claude/agents/patty-architecture-reviewer.md` as its instructions and the branch's checkout as its folder.
-   Check each finding in the code before it goes into the review. When the diff touches `ui/`, `src/diplomat/http/`
-   or authentication, also run `patty-runtime-reviewer`, the same way.
+   When the diff touches `ui/`, `src/diplomat/http/` or authentication, also run `patty-runtime-reviewer`, the same
+   way. Check each finding in the code before it goes into the review.
 4. **Write the review** in this order:
    - **Fit with the goal** — a table: what was asked → status.
    - **What's right** — briefly; it tells the implementer what to keep.
