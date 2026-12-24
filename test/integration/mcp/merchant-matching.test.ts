@@ -5,13 +5,15 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
-import { SKIPPED_MESSAGE } from '../../../src/diplomat/db/merchant-repair.js';
+import { openSibling, closeDatabase, NEVER_BLOCK_IN_SQLITE_MS } from '../../../src/diplomat/db/driver.js';
+import { repairMerchants, SKIPPED_MESSAGE } from '../../../src/diplomat/db/merchant-repair.js';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { toIsoDate } from '../../../src/logic/period.js';
 import { DAY_MS } from '../../../src/models/auth/time.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../src/models/auth/principal.js';
+import { AccountType } from '../../../src/models/account.js';
 import { RECURRING_ENTITY_TAG, RecurringPeriod } from '../../../src/models/recurring.js';
 import {
   ClassificationMethod,
@@ -107,7 +109,7 @@ beforeAll(async () => {
   second = await clientOf({ ...OWNER_PRINCIPAL, userId: SECOND_USER_ID });
   for (const client of [owner, second]) {
     await call(client, 'create_credit_card', { name: CARD, closingDay: 28, dueDay: 5, currency: 'BRL' });
-    await call(client, 'create_account', { name: ACCOUNT, type: 'wallet', currency: 'BRL' });
+    await call(client, 'create_account', { name: ACCOUNT, type: AccountType.enum.wallet, currency: 'BRL' });
   }
 });
 
@@ -336,6 +338,39 @@ describe('startup repair of merchant names', () => {
     await restart();
     expect(await readAll(cases)).toEqual(settled);
     expect(await lastEventId()).toBe(settledMark);
+  });
+
+  it('names in each user’s event only what changed of theirs', async () => {
+    const rule = await recurring(owner, 'Padaria Falcon');
+    const bought = (await purchase(second, 'Padaria Heron')).transaction.id;
+    await restart();
+    await rememberMerchant('padaria');
+    await rename('recurring_rules', rule, 'padaria');
+    await rename('transactions', bought, 'padaria');
+    const mark = await lastEventId();
+
+    await restart();
+
+    const events = await app.db.all<{ user_id: string; entities: string }>(
+      sql`SELECT user_id, entities FROM change_events WHERE id > ${mark}`,
+    );
+    expect(Object.fromEntries(events.map((e) => [e.user_id, JSON.parse(e.entities)]))).toEqual({
+      [OWNER_PRINCIPAL.userId]: [RECURRING_ENTITY_TAG],
+      [SECOND_USER_ID]: [TRANSACTION_ENTITY_TAG],
+    });
+  });
+
+  it('takes no write lock when there is nothing to repair', async () => {
+    await restart();
+    const holder = await openSibling(app.db, NEVER_BLOCK_IN_SQLITE_MS);
+
+    try {
+      await holder.transaction(async () => {
+        await expect(repairMerchants(app.db)).resolves.toBeUndefined();
+      });
+    } finally {
+      closeDatabase(holder);
+    }
   });
 
   it('changes nothing when a rule cannot be written, and logs no merchant', async () => {

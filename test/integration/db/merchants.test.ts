@@ -211,6 +211,21 @@ describe('merchantsRepo.matchCandidates', () => {
     expect(own.filter((r) => r.isBrand).map((r) => r.merchantKey)).toEqual(['uber']);
   });
 
+  it('keeps a built-in edge and the user’s own for one key and category apart', async () => {
+    const category = await insertCategory('Both');
+    await insertEdge('zzq pair', category, 2);
+    await db
+      .insert(merchantCategory)
+      .values({ merchantKey: 'zzq pair', categoryId: category, weight: 3, origin: ClassificationMethod.enum.rule });
+
+    const rows = await repo.matchCandidates('zzq pair');
+
+    expect(rows.map(({ weight, origin }) => ({ weight, origin })).sort((a, b) => a.weight - b.weight)).toEqual([
+      { weight: 2, origin: ClassificationMethod.enum.history },
+      { weight: 3, origin: ClassificationMethod.enum.rule },
+    ]);
+  });
+
   it('matches whole words only', async () => {
     await insertEdge('zzq', await insertCategory('Other'), 3);
 

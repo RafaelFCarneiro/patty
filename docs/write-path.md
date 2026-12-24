@@ -398,8 +398,8 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   same name a transaction gets (`logic/recurring.ts`'s `ruleMerchantKey` → `logic/merchant.ts`'s `nameOf` over
   `deps.merchants.matchCandidates(normalizedDescription)`): the longest matching built-in brand, else the
   normalized `description` (empty-string guarded). Either way the key is emitted via `withMerchant` — a
-  `MERCHANT_ENTITY_TAG` insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions use.
-  `applyDueRecurring` reads every due rule, computes each rule's occurrences
+  `MERCHANT_ENTITY_TAG` insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions
+  use. `applyDueRecurring` reads every due rule, computes each rule's occurrences
   (bounded `MAX_RECURRING_OCCURRENCES_PER_RUN = 36`) and `nextDue` in the domain, and emits **one atomic batch** —
   every occurrence (`TRANSACTION_ENTITY_TAG` insert, `refs.merchantKey` copied straight from the rule — the
   `merchants` row already exists from rule creation, so materialization emits no merchant `Persistable` of its

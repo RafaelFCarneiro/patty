@@ -25,40 +25,44 @@ export const normalizeMerchant = (description: string): string =>
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 
-export const nameOf = (
-  description: string,
+const pickName = (
+  normalizedDescription: string,
   matches: readonly Pick<MerchantMatch, 'merchantKey' | 'isBrand'>[],
-): string | undefined =>
-  R.pipe(
+): string | undefined => {
+  const brand = R.pipe(
     matches,
     R.filter(({ isBrand }) => isBrand),
     R.firstBy([({ merchantKey }) => merchantKey.length, 'desc'], ({ merchantKey }) => merchantKey),
-  )?.merchantKey ?? keyOf(description);
+  );
+  return brand?.merchantKey ?? (normalizedDescription || undefined);
+};
+
+export const nameOf = (
+  description: string,
+  matches: readonly Pick<MerchantMatch, 'merchantKey' | 'isBrand'>[],
+): string | undefined => pickName(normalizeMerchant(description), matches);
 
 const containsWords = (normalizedDescription: string, normalizedKey: string): boolean =>
   ` ${normalizedDescription} `.includes(` ${normalizedKey} `);
 
-const isAutoNamed = (key: string, description: string, builtInKeys: ReadonlySet<string>): boolean => {
-  const normalized = normalizeMerchant(description);
-  return key === normalized || (builtInKeys.has(key) && normalized.includes(key));
-};
+const isAutoNamed = (key: string, normalizedDescription: string, builtInKeys: ReadonlySet<string>): boolean =>
+  key === normalizedDescription || (builtInKeys.has(key) && normalizedDescription.includes(key));
 
-const brandsIn = (description: string, brandKeys: ReadonlySet<string>) => {
-  const normalized = normalizeMerchant(description);
-  return R.pipe(
+const brandsIn = (normalizedDescription: string, brandKeys: ReadonlySet<string>) =>
+  R.pipe(
     [...brandKeys],
-    R.filter((key) => containsWords(normalized, key)),
+    R.filter((key) => containsWords(normalizedDescription, key)),
     R.map((merchantKey) => ({ merchantKey, isBrand: true })),
   );
-};
 
 export const repairedName = (
   stored: string | null,
   description: string,
   { builtInKeys, brandKeys }: SeedMerchantKeys,
 ): string | undefined => {
-  if (stored !== null && !isAutoNamed(stored, description, builtInKeys)) return undefined;
-  const name = nameOf(description, brandsIn(description, brandKeys));
+  const normalized = normalizeMerchant(description);
+  if (stored !== null && !isAutoNamed(stored, normalized, builtInKeys)) return undefined;
+  const name = pickName(normalized, brandsIn(normalized, brandKeys));
   return name === stored ? undefined : name;
 };
 

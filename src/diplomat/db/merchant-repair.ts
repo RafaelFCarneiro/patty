@@ -15,6 +15,7 @@ type Entity = keyof typeof MERCHANT_TABLES;
 
 type Stored = { id: string; userId: string; description: string; merchantKey: string | null };
 type Repair = { entity: Entity; id: string; userId: string; merchantKey: string };
+type Reader = Pick<Db, 'select'>;
 
 const SEED_KEYS = { builtInKeys: BUILT_IN_KEYS, brandKeys: BRAND_KEYS };
 
@@ -39,8 +40,8 @@ const repairsOf = (entity: Entity, rows: readonly Stored[]): Repair[] =>
     return merchantKey ? [{ entity, id, userId, merchantKey }] : [];
   });
 
-const findTransactionRepairs = async (tx: Tx): Promise<Repair[]> => {
-  const rows = await tx
+const findTransactionRepairs = async (db: Reader): Promise<Repair[]> => {
+  const rows = await db
     .select({
       id: transactions.id,
       userId: transactions.userId,
@@ -57,8 +58,8 @@ const findTransactionRepairs = async (tx: Tx): Promise<Repair[]> => {
   return repairsOf(TRANSACTION_ENTITY_TAG, rows);
 };
 
-const findRuleRepairs = async (tx: Tx): Promise<Repair[]> => {
-  const rows = await tx
+const findRuleRepairs = async (db: Reader): Promise<Repair[]> => {
+  const rows = await db
     .select({
       id: recurringRules.id,
       userId: recurringRules.userId,
@@ -69,6 +70,11 @@ const findRuleRepairs = async (tx: Tx): Promise<Repair[]> => {
     .where(isNotNull(recurringRules.merchantKey));
   return repairsOf(RECURRING_ENTITY_TAG, rows);
 };
+
+const findRepairs = async (db: Reader): Promise<Repair[]> => [
+  ...(await findTransactionRepairs(db)),
+  ...(await findRuleRepairs(db)),
+];
 
 const applyRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void> => {
   const keys = R.unique(repairs.map(({ merchantKey }) => merchantKey));
@@ -104,10 +110,13 @@ const announceRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void
 
 /** Renames the merchants PATTY chose by itself, every user's. SQL cannot reproduce the normalization, so no
  *  migration. */
-export const repairMerchants = (db: Db): Promise<void> =>
-  db.transaction(async (tx) => {
-    const repairs = [...(await findTransactionRepairs(tx)), ...(await findRuleRepairs(tx))];
+export const repairMerchants = async (db: Db): Promise<void> => {
+  // A transaction takes the write lock at once: only open one when there is something to write.
+  if ((await findRepairs(db)).length === 0) return;
+  await db.transaction(async (tx) => {
+    const repairs = await findRepairs(tx);
     if (repairs.length === 0) return;
     await applyRepairs(tx, repairs);
     await announceRepairs(tx, repairs);
   });
+};

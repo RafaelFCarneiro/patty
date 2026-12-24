@@ -71,6 +71,12 @@ describe('pickClassification', () => {
     expect(out.confidence).toBeCloseTo(0.6);
   });
 
+  it('puts the person’s own edge over a heavier built-in one for a shorter name than the merchant', () => {
+    const out = pickClassification('padaria sol sp', [edge('padaria sol', { weight: 3 }), learned('padaria sol')]);
+
+    expect(out.categoryId).toBe('cat-learned');
+  });
+
   it('breaks a tie between learned edges by weight', () => {
     const out = pickClassification('uber', [learned('uber'), learned('uber', { categoryId: 'cat-more', weight: 2 })]);
 

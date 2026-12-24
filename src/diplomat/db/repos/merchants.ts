@@ -77,7 +77,7 @@ const matchCandidates = async (
   { db, userId }: RepoScope,
   normalizedDescription: string,
 ): ReturnType<MerchantsRepo['matchCandidates']> => {
-  // Padding both sides with spaces matches whole words; keys hold only letters and spaces, so none is a wildcard.
+  // Keys hold only letters and spaces, so none is a LIKE wildcard.
   const rows = await db.all<Record<string, unknown>>(sql`
     SELECT mc.merchant_key AS "merchantKey", mc.category_id AS "categoryId",
            c.name AS "categoryName", mc.weight AS weight, mc.origin AS origin
