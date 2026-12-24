@@ -379,7 +379,6 @@ describe('prepareAuth — what the stdio channel signs in with (ADR-034)', () =>
 describe('announcing while a setup page this process opened is still being filled in', () => {
   const ORIGIN = 'http://127.0.0.1:51737';
 
-  /** A stdio process that has opened the setup page, and whose page is served late, after it. */
   const withOpenedSetupPage = async () => {
     const ctx = await createApp();
     const clock = movableClock();

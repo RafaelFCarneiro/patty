@@ -67,10 +67,12 @@ flowchart TD
     OH -- "no: PATTY_HTTP=false" --> RS[Ready: stdio only<br/>sign in with PATTY_TOKEN or login]
     OH -- yes --> P[Bind HTTP]
     P --> Q{Bound successfully?}
-    Q -- no --> R[No setup code issued<br/>the process that owns the port keeps its own]
+    Q -- no --> R[No setup code issued yet<br/>the process that owns the port keeps its own]
+    R -- "port in use, not the service's: retried until it binds" --> S
+    R -- "left to the background service, or another failure" --> RS
     Q -- yes --> S{Owner unclaimed?}
     S -- no --> T[Ready: login required]
-    S -- yes --> U[Generate a 100-bit code<br/>store only its sha256 in the single setup_codes row<br/>expires in 30 min, replaces any older code]
+    S -- yes --> U[Generate a 100-bit code<br/>store only its sha256 in the single setup_codes row<br/>expires in 30 min, replaces any older code<br/>none is issued while a setup page this process opened<br/>still holds a working code]
     U --> V[Print the banner to STDERR once<br/>docker compose logs · a stdio client's log file<br/>names /ui/setup AND npx … auth setup]
 ```
 

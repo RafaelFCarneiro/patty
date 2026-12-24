@@ -18,8 +18,8 @@ npm run dev   # stdio MCP server + HTTP sidecar (REST /api, /ui dashboards)
 | Demo | — | `http://127.0.0.1:51738` |
 
 The sidecar starts with stdio and is a core feature; `PATTY_HTTP=false` turns it off. `MCP_TRANSPORT=http` serves HTTP
-only. A sidecar that cannot bind its port is non-fatal for stdio; a taken port is
-tried again until it is free (unless it is the installed background service's port). `HOST` (default `127.0.0.1`) is the bind address.
+only. A sidecar that cannot bind its port is non-fatal for stdio; a taken port is tried again until it is free (unless
+it is the installed background service's port). `HOST` (default `127.0.0.1`) is the bind address.
 
 ## Database and key
 

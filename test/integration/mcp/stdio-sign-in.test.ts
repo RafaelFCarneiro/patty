@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '../../../src/diplomat/db/driver.js';
-import { waitForStderr } from './helpers.js';
+import { SHORT_RETRY_PRELOADS, waitForStderr } from './helpers.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 /**
@@ -47,7 +47,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 type Running = { client: Client; transport: StdioClientTransport; origin: string; stderr: () => string };
 
-const SHORT_RETRY = ['--import', 'tsx', '--import', './test/integration/fixtures/short-port-retry.ts', 'src/main.ts'];
+const SHORT_RETRY = [...SHORT_RETRY_PRELOADS, 'src/main.ts'];
 
 const startServer = async (
   port = '0',

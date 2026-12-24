@@ -300,12 +300,12 @@ npx @rfc0/patty@latest
 
 Set `PATTY_HTTP=false` if you want stdio-only with nothing bound at all.
 
-**If the dashboards don't open**, ask your AI: `get_status` says whether PATTY's web page is open and, if not, why.
-When the port is taken by another PATTY or program, PATTY keeps trying and opens the page as soon as the port is free,
-with no restart; if that other program is another PATTY, the dashboards may already be open there (once you are signed
-in). A program that isn't PATTY and keeps the port blocks the page until it lets go, or you change `PORT` and restart.
-With the [background service](setup.md#run-as-a-background-service) installed on that port (or its manifest
-unreadable), PATTY leaves the port to the service; if the dashboards don't open then, the service may not be running.
+**If the dashboards don't open**, ask your AI, once you are signed in: `get_status` says whether PATTY's web page is
+open and, if not, why. When the port is taken by another PATTY or program, PATTY keeps trying and opens the page as soon
+as the port is free, with no restart; if that other program is another PATTY, the dashboards may already be open there.
+A program that isn't PATTY and keeps the port blocks the page until it lets go, or you change `PORT` and restart. With
+the [background service](setup.md#run-as-a-background-service) installed on that port (or its manifest unreadable),
+PATTY leaves the port to the service; if the dashboards don't open then, the service may not be running.
 **stdio MCP keeps working** throughout.
 
 The sidecar binds `127.0.0.1` by default (`HOST` overrides it, e.g. `0.0.0.0` inside a container whose port is published on host loopback only) — never the LAN unless you override it. With the default bind it is

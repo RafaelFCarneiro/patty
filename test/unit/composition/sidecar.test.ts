@@ -195,6 +195,39 @@ describe('startHttpSidecar — what is not waited for', () => {
     expect(lines()).toHaveLength(2);
   });
 
+  it('does not make a shutdown wait for a service check, and binds, reports and logs nothing after it', async () => {
+    const held = await holdPort();
+    const isPortLeftToService = vi.fn(() => new Promise<boolean>(() => undefined));
+    const { sidecar, report, onOpen } = started(held.port, { isPortLeftToService });
+    await sidecar.firstAttempt;
+    await vi.waitFor(() => expect(isPortLeftToService).toHaveBeenCalled());
+
+    await sidecar.close();
+    await held.release();
+    await pause();
+
+    expect(await isListeningOn(held.port)).toBe(false);
+    expect(report).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(lines()).toEqual([]);
+  });
+
+  it('stays silent when an abandoned service check fails after the shutdown', async () => {
+    const held = await holdPort();
+    let fail: (reason: Error) => void = () => undefined;
+    const isPortLeftToService = vi.fn(() => new Promise<boolean>((_, reject) => (fail = reject)));
+    const { sidecar, report } = started(held.port, { isPortLeftToService });
+    await sidecar.firstAttempt;
+    await vi.waitFor(() => expect(isPortLeftToService).toHaveBeenCalled());
+
+    await sidecar.close();
+    fail(new Error('the check timed out'));
+    await pause();
+
+    expect(report).not.toHaveBeenCalled();
+    expect(lines()).toEqual([]);
+  });
+
   it('does not wait when the service cannot be checked, and says why on stderr', async () => {
     const held = await holdPort();
     const isPortLeftToService = vi.fn(async () => Promise.reject(new Error('no manifest access')));

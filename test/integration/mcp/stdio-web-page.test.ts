@@ -8,11 +8,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { LOOPBACK_HOST } from '../../../src/common/net.js';
 import { TAG_ENTITY_TAG } from '../../../src/models/tag.js';
 import { WEB_PAGE_BY_CAUSE, WebPageState } from '../../../src/models/web-page.js';
-import { callTool, waitForStderr } from './helpers.js';
+import { callTool, SHORT_RETRY_PRELOADS, waitForStderr } from './helpers.js';
 
 const KEY = 'b7'.repeat(32);
 const ENTRY = 'src/main.ts';
-const PRELOADS = ['--import', 'tsx', '--import', './test/integration/fixtures/short-port-retry.ts'];
 const WAITING_LINE = /HTTP sidecar waiting/g;
 const UP_LINE = /HTTP sidecar up/g;
 
@@ -47,7 +46,7 @@ const release = (holder: Server): Promise<void> => new Promise((resolve) => hold
 const start = async (port: number, env: Record<string, string> = {}): Promise<Running> => {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [...PRELOADS, ENTRY],
+    args: [...SHORT_RETRY_PRELOADS, ENTRY],
     stderr: 'pipe',
     env: {
       ...process.env,

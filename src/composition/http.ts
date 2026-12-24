@@ -92,6 +92,15 @@ const bindUnlessHeld = async (app: FastifyInstance, port: number, host: string):
   }
 };
 
+/** Answers `undefined` once `closing` begins, without waiting for `check`, whose late failure is then dropped. */
+const unlessClosing = <T>(check: Promise<T>, closing: AbortSignal): Promise<T | undefined> =>
+  new Promise((resolve, reject) => {
+    const abandon = (): void => resolve(undefined);
+    closing.addEventListener('abort', abandon, { once: true });
+    void check.finally(() => closing.removeEventListener('abort', abandon)).then(resolve, reject);
+    if (closing.aborted) abandon();
+  });
+
 /** Asks `settle` until it answers true; answers false when `closing` ended the wait first. */
 const retryUntil = async (settle: () => Promise<boolean>, closing: AbortSignal): Promise<boolean> => {
   while (!closing.aborted) {
@@ -105,7 +114,6 @@ type SidecarAppOptions = Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'>;
 
 export type SidecarOptions = SidecarAppOptions & {
   report?: (cause: WebPageCause) => void;
-  /** A held port that is the background service's to take is not waited for. */
   isPortLeftToService?: () => Promise<boolean>;
   onOpen?: (origin: string, closing: AbortSignal) => Promise<void>;
 };
@@ -149,17 +157,20 @@ const tryOpening = async (sidecar: Sidecar): Promise<boolean> => {
   return true;
 };
 
-/** An observation that fails also ends the wait: the port may be the service's to take. */
+/** True ends the wait: the shutdown began, or the port may be the service's to take, as when it cannot be checked. */
 const stopIfLeftToService = async (sidecar: Sidecar): Promise<boolean> => {
   const held = portInUseReason(sidecar.port);
   try {
-    if (!(await sidecar.options.isPortLeftToService())) return false;
+    const isLeft = await unlessClosing(sidecar.options.isPortLeftToService(), sidecar.closing);
+    if (sidecar.closing.aborted) return true;
+    if (!isLeft) return false;
     disableSidecar(
       sidecar,
       WebPageCause.enum.background_service,
       `${held}. The port is left to the background service; ${MCP_GOES_ON}`,
     );
   } catch (e) {
+    if (sidecar.closing.aborted) return true;
     const reason = `${held}, and the background service could not be checked: ${String(e)}. ${UNAVAILABLE_THIS_RUN}`;
     disableSidecar(sidecar, WebPageCause.enum.failed, reason);
   }
