@@ -1,8 +1,9 @@
 window.PATTY.definePage('dashboards', function () {
+const CODE_MODAL_ID = 'modal-view-code';
 const ACTIONS = {
     click: {
         'pick-file': () => document.getElementById('dash-file').click(),
-        'close-code': () => closeModal('modal-view-code'),
+        'close-code': () => closeModal(CODE_MODAL_ID),
         'view-code': (button) => viewDashboardHtml(button.dataset.name),
         'download': (button) => downloadDashboard(button.dataset.name),
         'delete-dashboard': (button) => deleteDashboard(button.dataset.name),
@@ -329,7 +330,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
                     if (!isActiveFragment()) return;
                     document.getElementById('modal-code-title').innerHTML = `<i class="fa-solid fa-code"></i> ${window.PATTY.escapeHtml(text.fill('modal_code_title', { name }))}`;
                     document.getElementById('modal-code-viewer').textContent = html;
-                    openModal('modal-view-code');
+                    openModal(CODE_MODAL_ID);
                 } else {
                     window.PATTY.toast(await refusalMessage(res, REFUSALS.code), "error");
                 }
@@ -397,7 +398,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
         // Bootstrap load
         text.translate();
         window.PATTY.delegate(document.getElementById('dashboard-panels'), ACTIONS);
-        window.PATTY.delegate(document.getElementById('modal-view-code'), ACTIONS);
+        window.PATTY.delegate(document.getElementById(CODE_MODAL_ID), ACTIONS);
         loadDashboards();
 
 // ADR-027 Live-update listener

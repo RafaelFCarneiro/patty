@@ -47,13 +47,17 @@
   );
 
   window.addEventListener('error', function (e) {
-    showDiagnosticError(e.error ? e.error.message + '\n' + e.error.stack : e.message);
+    showDiagnosticError(e.error ? describeError(e.error) : e.message);
   });
   window.addEventListener('unhandledrejection', function (e) {
     showDiagnosticError(
       'Unhandled Promise Rejection: ' + (e.reason ? e.reason.stack || e.reason.message || e.reason : e),
     );
   });
+
+  function describeError(err) {
+    return err.message + '\n' + err.stack;
+  }
 
   function showDiagnosticError(message) {
     console.error('DIAGNOSTIC ERROR CAUGHT:', message);
@@ -88,7 +92,12 @@
   var FRAMED_SOURCE = 'inline';
   var BUNDLED_SOURCE = 'file';
   var PAGE_SCRIPT_PATH = '/ui/assets/dashboards/';
-  var PAGE_SCRIPT_ERROR = 'the page script did not load';
+  var PAGE_SCRIPT_ERRORS = {
+    en: 'the page script did not load',
+    pt: 'o script da página não carregou',
+    es: 'el script de la página no se cargó',
+  };
+  var PAGE_NAME = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
   var HAS_SCRIPT = /<script[\s>]/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
@@ -190,9 +199,8 @@
   var menuDashboards = null;
   var activeFrameHost = null;
   var bridgeConfigRequest = null;
-  // What each bundled page's script registered, and the one request for it.
   var pageStarts = {};
-  var pageScripts = {};
+  var pageScriptRequests = {};
 
   function htmlLang() {
     return PattyCore.htmlLangOf(currentLocale);
@@ -260,8 +268,7 @@
     });
   }
 
-  // One listener per event type on a page's own element, which goes away with the page. `actions` is
-  // { type: { name: handler } }: a control names its handler in data-action, and the nearest one wins.
+  // `root` is an element of the page, so its listeners go away with it. `actions` is { type: { name: handler } }.
   function delegate(root, actions) {
     Object.keys(actions).forEach(function (type) {
       root.addEventListener(type, function (event) {
@@ -436,13 +443,13 @@
   // A script file arrives after the person may have moved on, so it only registers its page (PATTY.definePage) and the
   // shell starts it while it is on screen. A script that registers nothing (a sign-in page, a syntax error) failed.
   function loadPageScript(name) {
-    if (!pageScripts[name]) {
-      pageScripts[name] = new Promise(function (resolve, reject) {
+    if (!pageScriptRequests[name]) {
+      pageScriptRequests[name] = new Promise(function (resolve, reject) {
         var script = document.createElement('script');
         function fail() {
-          delete pageScripts[name];
+          delete pageScriptRequests[name];
           script.remove();
-          reject(new Error(PAGE_SCRIPT_ERROR));
+          reject(new Error(PAGE_SCRIPT_ERRORS[currentLocale] || PAGE_SCRIPT_ERRORS[PattyCore.DEFAULT_LANGUAGE]));
         }
         script.onload = function () {
           if (pageStarts[name]) resolve(pageStarts[name]);
@@ -453,18 +460,20 @@
         document.head.appendChild(script);
       });
     }
-    return pageScripts[name];
+    return pageScriptRequests[name];
   }
 
   function renderPage(container, dashboard, ticket) {
-    return loadPageScript(dashboard.name).then(function (start) {
+    // A renamed bundled dashboard keeps its file's markup, which names the script; the row's name does not.
+    var named = PAGE_NAME.exec(dashboard.html);
+    return loadPageScript(named ? named[1] : dashboard.name).then(function (start) {
       if (ticket !== loadTicket) return;
       renderFragment(container, dashboard.html);
       // Reported as an inline script's own error would be: the page stays as it is.
       try {
         start();
       } catch (err) {
-        showDiagnosticError(err.message + '\n' + err.stack);
+        showDiagnosticError(describeError(err));
       }
     });
   }
@@ -652,7 +661,7 @@
     // 3. Render any custom (user-uploaded) dashboards inside the dropdown as well
     var customs = dashboards.filter(function (d) {
       var key = d.name.toLowerCase();
-      return d.source !== 'file' && mainSequence.indexOf(key) === -1 && dropdownSequence.indexOf(key) === -1;
+      return d.source !== BUNDLED_SOURCE && mainSequence.indexOf(key) === -1 && dropdownSequence.indexOf(key) === -1;
     });
 
     if (customs.length > 0) {

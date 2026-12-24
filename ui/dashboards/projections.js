@@ -607,7 +607,7 @@ yearSelect.value = String(selectedYear);
 horizonSelect.value = String(selectedHorizon);
 initCustomSelects();
 window.PATTY.delegate(document.getElementById('heatmap-card'), ACTIONS);
-window.PATTY.delegate(document.getElementById('modal-cell-details'), ACTIONS);
+window.PATTY.delegate(modal, ACTIONS);
 [monthSelect, yearSelect, horizonSelect].forEach((select) => select.addEventListener('change', handleFilterChange));
 window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 window.PATTY.listenWhileOnScreen('keydown', handleDocumentKeydown);

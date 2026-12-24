@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { DASHBOARDS, INLINE_SCRIPT_DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
 import { later, makeStubElement } from './fragment-sandbox.js';
 
 // How ui/app.js loads a bundled dashboard whose script is a file: the shell runs in node:vm, and the test plays the
@@ -45,13 +46,15 @@ const parserStub = () => {
   return element;
 };
 
-const boot = async () => {
+type StubAppended = { children: { textContent: string }[] };
+
+const boot = async ({ dashboards = {}, locale }: { dashboards?: Record<string, string>; locale?: string } = {}) => {
   let onReady: (() => void) | undefined;
   const windowHandlers: Record<string, Listener> = {};
   const scripts: ScriptElement[] = [];
   const documentListeners: { type: string; listener: Listener }[] = [];
   const content = contentStub();
-  const appended: string[] = [];
+  const appended: StubAppended[] = [];
   const location = { pathname: '/ui/nothing', search: '' };
   const document = {
     title: '',
@@ -74,7 +77,7 @@ const boot = async () => {
     body: {
       ...makeStubElement(),
       getAttribute: () => null,
-      appendChild: (el: { textContent: string }) => void appended.push(el.textContent),
+      appendChild: (el: StubAppended) => void appended.push(el),
     },
     addEventListener: (type: string, listener: Listener) => {
       if (type === 'DOMContentLoaded') onReady = listener as () => void;
@@ -87,7 +90,8 @@ const boot = async () => {
   };
   const respond = (url: string) => {
     const name = /^\/api\/dashboards\/([\w-]+)/.exec(url)?.[1];
-    const body = name ? { name, source: 'file', html: `<p>${name} markup</p>` } : [];
+    const html = name ? (dashboards[name] ?? `<p>${name} markup</p>`) : '';
+    const body = url.startsWith('/api/status') ? { locale } : name ? { name, source: 'file', html } : [];
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
   };
   const sandbox: Record<string, unknown> = {
@@ -149,6 +153,74 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.started).toEqual(['tags']);
   });
 
+  it('asks for no script for a bundled page that still carries its own', async () => {
+    const shell = await boot({ dashboards: { overview: '<p>overview markup</p><script>go()</script>' } });
+    await shell.visit('overview');
+
+    expect(shell.scriptsFor('overview')).toHaveLength(0);
+    expect(shell.content.text()).toContain('overview markup');
+  });
+
+  it('loads the script its markup names, for a bundled page renamed since', async () => {
+    const shell = await boot({ dashboards: { orcamento: markupOf('budget') } });
+    await shell.visit('orcamento');
+    expect(shell.scriptsFor('orcamento')).toHaveLength(0);
+    expect(shell.scriptsFor('budget')).toHaveLength(1);
+
+    await shell.arrive('budget');
+
+    expect(shell.started).toEqual(['budget']);
+    expect(shell.content.text()).toContain('budget-categories');
+  });
+
+  it('starts a page over its markup, and keeps the live-update hook it sets', async () => {
+    const shell = await boot();
+    const hook = () => {};
+    let markupAtStart = '';
+    await shell.visit('tags');
+    await shell.arrive('tags', () => {
+      markupAtStart = shell.content.text();
+      shell.sandbox.onAppDataChanged = hook;
+    });
+
+    expect(markupAtStart).toContain('tags markup');
+    expect(shell.sandbox.onAppDataChanged).toBe(hook);
+  });
+
+  it('shows nothing on the new page for a download that fails after the person left', async () => {
+    const shell = await boot();
+    await shell.visit('tags');
+    await shell.visit('budget');
+    shell.scriptsFor('tags')[0]?.onerror?.();
+    await later(5);
+
+    expect(shell.content.text()).not.toContain('Could not load');
+  });
+
+  it('adds one script and starts once when the person comes back before it arrives', async () => {
+    const shell = await boot();
+    await shell.visit('tags');
+    await shell.visit('budget');
+    await shell.visit('tags');
+    expect(shell.scriptsFor('tags')).toHaveLength(1);
+
+    await shell.arrive('tags');
+
+    expect(shell.started).toEqual(['tags']);
+  });
+
+  it.each([
+    ['pt', 'o script da página não carregou'],
+    ['es', 'el script de la página no se cargó'],
+  ])('words a failed script in %s', async (locale, words) => {
+    const shell = await boot({ locale });
+    await shell.visit('tags');
+    shell.scriptsFor('tags')[0]?.onerror?.();
+    await later(5);
+
+    expect(shell.content.text()).toContain(words);
+  });
+
   it('never starts the page the person left before its script arrived', async () => {
     const shell = await boot();
     await shell.visit('tags');
@@ -204,7 +276,16 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.content.text()).toContain('tags markup');
     expect(shell.content.text()).not.toContain('Could not load');
     expect(shell.appended).toHaveLength(1);
+    expect(shell.appended[0]?.children.map((child) => child.textContent).join('')).toContain('boom at start');
   });
+
+  it.each(DASHBOARDS.filter((name) => !INLINE_SCRIPT_DASHBOARDS.includes(name)))(
+    '%s names its own script file, which registers the same page',
+    (name) => {
+      expect(/^<[a-z]+ data-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
+      expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
+    },
+  );
 });
 
 describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {

@@ -23,6 +23,7 @@ import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
 import {
   CSS_CONTENT_TYPE,
+  DASHBOARDS_DIR,
   HTML_CONTENT_TYPE,
   JS_CONTENT_TYPE,
   JSON_CONTENT_TYPE,
@@ -38,7 +39,6 @@ const CORE_JS_PATH = `${UI_ROOT}/patty-core.js`;
 const FRAME_JS_PATH = `${UI_ROOT}/patty.js`;
 const BRIDGE_JS_PATH = `${UI_ROOT}/bridge.js`;
 const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
-const DASHBOARDS_DIR = `${UI_ROOT}/dashboards`;
 const SCRIPT_FILE_EXTENSION = '.js';
 
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';

@@ -623,7 +623,7 @@ fillMonthOptions();
 monthSelect.value = String(selectedMonth);
 yearSelect.value = String(selectedYear);
 initCustomSelects();
-window.PATTY.delegate(document.getElementById('categories-grid'), ACTIONS);
+window.PATTY.delegate(categoriesGrid, ACTIONS);
 monthSelect.addEventListener('change', handleFilterChange);
 yearSelect.addEventListener('change', handleFilterChange);
 window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
