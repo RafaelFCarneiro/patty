@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // A bundled dashboard is its markup (<name>.html) and its script, a file beside it or still inline.
-export const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
+const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
 
 export const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
   .filter((file) => file.endsWith('.html'))
@@ -24,5 +24,4 @@ export const dashboardSource = (name: string): string => {
   return markup;
 };
 
-/** The dashboards whose script and handlers are still inline (PATTY-12 empties this list). */
 export const INLINE_SCRIPT_DASHBOARDS = ['overview', 'pending', 'accounts', 'cards'];

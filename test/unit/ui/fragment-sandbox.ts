@@ -136,6 +136,7 @@ export type Translator = {
 };
 export type ShellHelpers = {
   delegate(root: unknown, actions: unknown): void;
+  listenWhileOnScreen(type: string, handler: (event: unknown) => void): void;
   i18n(table: unknown): Translator;
   escapeHtml(text: unknown): string;
   errorCode: Record<string, string>;
@@ -393,18 +394,13 @@ export const loadFragment = (
     // Starts the page at once, as the shell does when its script has arrived for the load on screen.
     definePage: (_name: string, start: () => void) => start(),
     delegate: helpers.delegate,
-    // The shell's, over this window's own document and load.
-    listenWhileOnScreen: (type: string, handler: (event: unknown) => void) => {
-      const ticket = loadTicket;
-      const listener = (event: unknown) => {
-        if (ticket !== loadTicket) return document.removeEventListener(type, listener);
-        handler(event);
-      };
-      document.addEventListener(type, listener);
-    },
   };
 
   vm.createContext(sandbox);
+  // The shell's own function, rebound to this window so that it uses this page's document and load.
+  Object.assign(sandbox.PATTY as object, {
+    listenWhileOnScreen: vm.runInContext(`(${String(helpers.listenWhileOnScreen)})`, sandbox) as unknown,
+  });
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox, { filename: MONEY_JS_PATH });
   if (baseCurrency) (sandbox.setBaseCurrency as (code: string) => void)(baseCurrency);
 
@@ -425,6 +421,10 @@ export const loadFragment = (
   let evaluate: (source: string) => unknown = () => undefined;
   const run = (page: string) => {
     vm.runInContext(scopeOf(page), sandbox, { filename: filenameOf(page) });
+    const published = sandbox[`${page}Page`];
+    if (scriptFileOf(page) !== null && published !== undefined && published !== scope) {
+      throw new Error(`${page} has a script file and still defines window.${page}Page`);
+    }
     evaluate = sandbox[SCOPE_ACCESSOR] as typeof evaluate;
     // A page with a script file exposes no page object; its tests reach a function by name through this stand-in.
     if (scriptFileOf(page) !== null) sandbox[`${page}Page`] = scope;

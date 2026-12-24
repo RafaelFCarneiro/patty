@@ -131,6 +131,7 @@ describe('auth hook — required mode', () => {
     const anonymous = await ctx.app.inject({ method: 'GET', url });
     expect(anonymous.statusCode).toBe(401);
     expect(anonymous.headers.location).toBeUndefined();
+    expect(anonymous.headers['www-authenticate']).toContain('Bearer');
 
     const cookie = await claimOwner(ctx);
     const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });

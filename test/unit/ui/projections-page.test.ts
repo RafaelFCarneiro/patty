@@ -682,7 +682,7 @@ describe('projections.html live update', () => {
     expect(await requestsAfter(['budget'])).toBe(0);
   });
 
-  it('registers the hook with the page object, before anything is loaded', () => {
+  it('registers the hook and its click actions, before anything is loaded', () => {
     const { fragment } = loadPage('projections', 'en-US', apiOfEntries([]));
     expect(typeof fragment.sandbox.onAppDataChanged).toBe('function');
     expect(Object.keys(fragment.scope.ACTIONS.click).sort()).toEqual(['close-details', 'show-details']);

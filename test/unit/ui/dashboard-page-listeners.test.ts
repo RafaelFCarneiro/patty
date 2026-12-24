@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardSource } from './dashboard-sources.js';
+import { contract, PATH } from './api-contract.js';
+import { BUDGET_STATUS, DASHBOARD_LIST_ITEM, INCOME_TRANSACTION, TRANSACTION } from './api-examples.js';
+import { dashboardSource, markupOf } from './dashboard-sources.js';
 import { loadFragment, makeStubElement, type Fragment } from './fragment-sandbox.js';
 
 // A page with a script file answers its controls through listeners on its own elements: each control names its action
@@ -75,6 +77,37 @@ const CASES: Case[] = ROWS.map(([page, root, type, action, dataset, runs, args])
 
 const PAGES = [...new Set(CASES.map(({ page }) => page))];
 
+// Where each page's script writes the controls it builds.
+const GENERATED_INTO: Record<string, string[]> = {
+  tags: ['tags-list'],
+  dashboards: ['dashboard-list'],
+  categories: ['income-tree-list', 'expense-tree-list'],
+  comparative: ['income-categories-list', 'expense-categories-list'],
+  projections: ['heatmap-income-body', 'heatmap-expense-body'],
+  budget: ['income-categories-list', 'expense-categories-list'],
+};
+
+const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'link', 'meta']);
+
+// Each element of a page's markup, with the ids of itself and of every element around it.
+const elementsOf = (page: string) => {
+  const open: { tag: string; id?: string }[] = [];
+  const elements: { id?: string; action?: string; within: string[] }[] = [];
+  const markup = markupOf(page).replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, '');
+  for (const [, closing, tag = '', attributes = ''] of markup.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^>"])*)>/gi)) {
+    if (closing) {
+      open.splice(open.map((each) => each.tag).lastIndexOf(tag));
+      continue;
+    }
+    const id = /\sid="([^"]*)"/.exec(attributes)?.[1];
+    const action = /\sdata-action="([^"]*)"/.exec(attributes)?.[1];
+    const within = [...open.map((each) => each.id), id].filter((each) => each !== undefined);
+    elements.push({ id, action, within });
+    if (!VOID_ELEMENTS.has(tag) && !attributes.endsWith('/')) open.push({ tag, id });
+  }
+  return elements;
+};
+
 const recordCalls = (fragment: Fragment, name: string) => {
   const calls: unknown[][] = [];
   fragment.scope[name] = (...args: unknown[]) => void calls.push(args);
@@ -102,12 +135,28 @@ describe.each(PAGES)('%s controls', (page) => {
     expect([...new Set(named)].sort()).toEqual([...new Set(listed)].sort());
   });
 
+  const elements = elementsOf(page);
+  const roots = [...new Set(CASES.filter((each) => each.page === page).map(({ root }) => root))];
+  const isUnderRoot = (within: string[]) => within.some((id) => roots.includes(id));
+
+  it('delegates on ids its markup has', () => {
+    expect(roots.filter((root) => !elements.some(({ id }) => id === root))).toEqual([]);
+  });
+
+  it('has every control of its markup, and every place it builds controls in, under one of those', () => {
+    const controls = elements.filter(({ action, within }) => action !== undefined && !isUnderRoot(within));
+    const containers = (GENERATED_INTO[page] ?? []).filter(
+      (container) => !isUnderRoot(elements.find(({ id }) => id === container)?.within ?? []),
+    );
+    expect({ controls, containers }).toEqual({ controls: [], containers: [] });
+  });
+
   it('ignores a click or a key outside every control', () => {
     const fragment = loadFragment(page);
     const target = { closest: () => null };
-    const roots = CASES.filter((each) => each.page === page);
+    const listened = CASES.filter((each) => each.page === page);
     expect(() =>
-      roots.forEach(({ root, type }) => fragment.document.getElementById(root).fireEvent(type, { target })),
+      listened.forEach(({ root, type }) => fragment.document.getElementById(root).fireEvent(type, { target })),
     ).not.toThrow();
   });
 
@@ -150,5 +199,72 @@ describe('budget.html category rows from the keyboard', () => {
 
   it('leaves other keys alone', () => {
     expect(press('Tab')).toEqual({ toggled: [], prevented: false });
+  });
+});
+
+describe('dashboards.html upload area', () => {
+  it('opens the file chooser on a click', () => {
+    const fragment = loadFragment('dashboards');
+    let chosen = 0;
+    fragment.document.getElementById('dash-file').click = () => void (chosen += 1);
+    const target = control('pick-file');
+
+    fragment.document.getElementById('dashboard-panels').fireEvent('click', { target });
+
+    expect(chosen).toBe(1);
+  });
+});
+
+describe('the attributes a built control carries', () => {
+  const NAME = `O'Neil "<b>"`;
+  const ESCAPED = 'O&#039;Neil &quot;&lt;b&gt;&quot;';
+
+  const built = async (page: string, load: string, api: ReturnType<typeof contract>, lists: string[]) => {
+    const fragment = loadFragment(page, { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope[load]();
+    return lists.map((list) => fragment.document.getElementById(list).innerHTML).join('');
+  };
+
+  it('tags: the id and the name of the tag to delete', async () => {
+    const api = contract().serve('GET', PATH.tags, [{ id: 'tag-1', name: NAME }]);
+    const html = await built('tags', 'loadTagsData', api, ['tags-list']);
+    expect(html).toContain(`data-action="delete-tag" data-id="tag-1" data-name="${ESCAPED}"`);
+  });
+
+  it('dashboards: the name on each button of a row', async () => {
+    const api = contract().serve('GET', PATH.dashboards, [{ ...DASHBOARD_LIST_ITEM, name: NAME }]);
+    const html = await built('dashboards', 'loadDashboards', api, ['dashboard-list']);
+    ['view-code', 'download', 'delete-dashboard'].forEach((action) =>
+      expect(html).toContain(`data-action="${action}" data-name="${ESCAPED}"`),
+    );
+  });
+
+  it('budget: the row to open, beside an escaped category name', async () => {
+    const named = { categoryName: NAME };
+    const api = contract()
+      .serve('GET', PATH.budgetStatus, BUDGET_STATUS)
+      .serve('GET', PATH.transactions, {
+        items: [
+          { ...INCOME_TRANSACTION, ...named },
+          { ...TRANSACTION, ...named },
+        ],
+      });
+    const fragment = loadFragment('budget', { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    fragment.document.getElementById('month-select').value = '7';
+    fragment.document.getElementById('year-select').value = '2026';
+    fragment.document.getElementById('currency-select').value = 'USD';
+    fragment.scope.currentDisplayCurrency = 'USD';
+    await fragment.scope.loadDashboardData();
+
+    ['income', 'expense'].forEach((kind) => {
+      const html = fragment.document.getElementById(`${kind}-categories-list`).innerHTML;
+      const row = `${kind.slice(0, 3)}-cat-0`;
+      expect(html).toContain(`id="${row}"`);
+      expect(html).toContain(`data-action="toggle-row" data-row="${row}"`);
+      expect(html).toContain(ESCAPED);
+      expect(html).not.toContain('<b>');
+    });
   });
 });

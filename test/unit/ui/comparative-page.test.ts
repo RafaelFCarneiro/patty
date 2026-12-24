@@ -335,7 +335,7 @@ describe('comparative.html live update', () => {
     expect(await requestsAfter(['budget'])).toBe(0);
   });
 
-  it('registers the hook with the page object, before anything is loaded', () => {
+  it('registers the hook and its row actions, before anything is loaded', () => {
     const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
     expect(typeof fragment.sandbox.onAppDataChanged).toBe('function');
     expect(Object.values(fragment.scope.ACTIONS).map((actions) => Object.keys(actions as object))).toEqual([
@@ -414,7 +414,7 @@ describe('comparative.html category rows', () => {
     expect([...open]).toEqual([]);
   });
 
-  it('wires its handlers through its page object, with data from the row it was called on', async () => {
+  it("marks each row's header with the action its listener runs", async () => {
     const { fragment } = await loaded('en-US', salaryAndRent());
     expect(htmlOf(fragment, 'expense-categories-list')).toContain('data-action="toggle-category"');
   });
