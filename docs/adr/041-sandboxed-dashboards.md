@@ -37,7 +37,7 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
    - The frame's response repeats the restriction with a `sandbox allow-scripts` CSP directive.
    - The frame has an opaque origin: no cookie, no `/api`, no shell, no storage.
    - A default saved over with `save_dashboard` becomes `inline` (ADR-027), so it is framed too.
-2. **The frame's CSP blocks network access:** `connect-src 'none'`, no scripts, styles, images, fonts or frames
+2. **The frame's CSP blocks network requests:** `connect-src 'none'`, no scripts, styles, images, fonts or frames
    from anywhere but PATTY's own assets, `form-action 'none'`. Inline code is allowed, since a dashboard is one
    fragment.
    - The frame can't take itself to an outside address: the shell's `frame-src 'self'` governs where its frame may
@@ -76,10 +76,12 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
 
 ## Known limits
 
+- **Preconnect:** no CSP directive covers `<link rel="preconnect">`. A dashboard script can put data in a host name,
+  and the browser looks it up and opens a connection to it, so whoever runs that domain reads it.
 - **WebRTC:** CSP's `connect-src` doesn't cover it, and no browser directive blocks it reliably today. A sandboxed
   frame could still try to send data through a WebRTC connection. Revisit when browsers support a `webrtc 'block'`
   directive.
-- This limit matters for a scripted dashboard an agent saved on this computer after being steered, for example by a
+- Both limits matter for a scripted dashboard an agent saved on this computer after being steered, for example by a
   poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote clients out of it.
 - A `file` dashboard runs with the session because it is released with PATTY. A bug in one that renders data as
   markup can still alter the page, but under §4 it can't run code.

@@ -87,6 +87,7 @@ const bootShell = async (
     },
     location: { pathname: '/ui/overview', search: '' },
     history: { pushState() {} },
+    opener: {},
     addEventListener: (type: string, handler: () => void) => {
       windowHandlers[type] = handler;
     },
@@ -109,6 +110,11 @@ const bootShell = async (
 const currencies = Object.values(currencyMetadata);
 
 describe('shell boot (ui/app.js)', () => {
+  it('lets go of the page that opened it, so a dashboard finds no opener to post to', async () => {
+    const { sandbox } = await bootShell({});
+    expect(sandbox.opener).toBeNull();
+  });
+
   it('sets DEFAULT_CURRENCY from the user base currency before loading a dashboard', async () => {
     const { sandbox, loaded } = await bootShell({
       '/api/currencies': () => currencies,

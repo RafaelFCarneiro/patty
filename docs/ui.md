@@ -294,8 +294,8 @@ An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mou
 and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 
 - **The shell** sends `Cross-Origin-Opener-Policy: same-origin`, so a page that opened it keeps no handle a dashboard
-  could post what it reads to (browsers honour it only on https or a loopback address such as `127.0.0.1`, so over plain
-  http on another host name the handle stays). It also sends `frame-ancestors 'self'; frame-src 'self'`: another site
+  could post what it reads to (browsers honour it only on https or a loopback address such as `127.0.0.1`; elsewhere the
+  shell sets `window.opener = null`, so a dashboard finds no opener, but the page that opened it keeps its own handle). It also sends `frame-ancestors 'self'; frame-src 'self'`: another site
   cannot embed it, navigate the frame inside it before PATTY's script runs and offer its own port, and the frame can
   navigate only to PATTY itself.
 - **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
@@ -314,7 +314,8 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the
   frame and the banner says so. The shell's `frame-src 'self'` lets no navigation reach an outside address: before the
   first `load` the browser's error page is left in the frame with no banner, and after it that error page is the second
-  `load`. No request leaves either way. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
+  `load`. No request leaves either way. One way out stays open beside WebRTC: no CSP directive covers
+  `<link rel="preconnect">`, so a dashboard script can put data in a host name the browser looks up and connects to. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while

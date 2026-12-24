@@ -15,6 +15,9 @@
   var SESSION_KEY_PREFIX = 'patty.';
   var LOGOUT_FORM_CLASS = 'sidebar-logout';
 
+  // A browser ignores the opener header over plain http off this machine, and a dashboard can post to parent.opener.
+  window.opener = null;
+
   function clearSessionState() {
     try {
       Object.keys(sessionStorage)
