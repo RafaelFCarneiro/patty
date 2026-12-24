@@ -43,6 +43,7 @@ describe('GET /ui/frame/:name', () => {
         "frame-ancestors 'self'",
       ].join('; '),
     );
+    expect(res.headers['connection-allowlist']).toBe('(response-origin)');
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['referrer-policy']).toBe('no-referrer');
@@ -108,6 +109,7 @@ describe('GET /ui/frame/:name', () => {
     const res = await inject({ method: 'GET', url: '/ui/frame/framed', headers: { host: '127.0.0.1;x' } });
     expect(res.statusCode).toBe(403);
     expect(res.headers['content-security-policy']).toBeUndefined();
+    expect(res.headers['connection-allowlist']).toBeUndefined();
   });
 });
 

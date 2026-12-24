@@ -8,7 +8,14 @@ import {
   UI_MONEY_SCRIPT_PATH,
   UI_ROOT_PATH,
 } from './auth-paths.js';
-import { CSP_HEADER, NO_SNIFF, NO_STORE, REFERRER_POLICY_HEADER, SAME_ORIGIN_ANCESTORS } from './security-headers.js';
+import {
+  CSP_HEADER,
+  NO_SNIFF,
+  NO_STORE,
+  OWN_ORIGIN_CONNECTIONS,
+  REFERRER_POLICY_HEADER,
+  SAME_ORIGIN_ANCESTORS,
+} from './security-headers.js';
 import { renderVendorHead } from './vendor-head.js';
 
 const FRAME_INIT_ELEMENT_ID = 'patty-init';
@@ -57,6 +64,7 @@ export const frameHeaders = (origins: readonly string[]): Record<string, string>
       "base-uri 'none'",
       SAME_ORIGIN_ANCESTORS,
     ].join('; '),
+    ...OWN_ORIGIN_CONNECTIONS,
     ...NO_STORE,
     ...NO_SNIFF,
     [REFERRER_POLICY_HEADER]: 'no-referrer',

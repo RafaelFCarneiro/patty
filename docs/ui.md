@@ -314,8 +314,10 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the
   frame and the banner says so. The shell's `frame-src 'self'` lets no navigation reach an outside address: before the
   first `load` the browser's error page is left in the frame with no banner, and after it that error page is the second
-  `load`. No request leaves either way. One way out stays open beside WebRTC: no CSP directive covers
-  `<link rel="preconnect">`, so a dashboard script can put data in a host name the browser looks up and connects to. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
+  `load`. No request leaves either way. No CSP directive covers
+  WebRTC or `<link rel="preconnect">`, so the frame page also sends `Connection-Allowlist: (response-origin)`. Chromium
+  152 and later then block both; in Safari, Firefox and older versions a dashboard script can still send data out
+  through either. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while

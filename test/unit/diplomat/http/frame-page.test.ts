@@ -40,6 +40,10 @@ describe('frameHeaders', () => {
     expect(csp).toContain("default-src 'none'");
   });
 
+  it('limits every connection of the frame to PATTY’s own origin', () => {
+    expect(headers['connection-allowlist']).toBe('(response-origin)');
+  });
+
   it('names PATTY’s asset folder, written out, for scripts, styles and fonts', () => {
     expect(csp).toContain("script-src 'unsafe-inline' http://127.0.0.1:3000/ui/assets/");
     expect(csp).toContain('font-src http://127.0.0.1:3000/ui/assets/');

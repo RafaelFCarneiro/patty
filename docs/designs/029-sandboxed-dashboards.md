@@ -59,6 +59,7 @@ query>">`, filling `#content`. The frame scrolls itself. `file` dashboards are n
     font-src <origin>/ui/assets/; img-src data: blob:; connect-src 'none'; frame-src 'none';
     form-action 'none'; base-uri 'none'; frame-ancestors 'self'
   Cache-Control: no-store
+  Connection-Allowlist: (response-origin)
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   ```
@@ -188,8 +189,9 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 
 ## Known limits
 
-ADR-041's: WebRTC and `<link rel="preconnect">`, neither blockable by CSP today; each lets a dashboard script send
-data out. The frame cannot navigate to an outside address, before or after its first `load`: the shell's
+ADR-041's: WebRTC and `<link rel="preconnect">`, which no CSP directive covers. The frame's `Connection-Allowlist`
+header blocks both in Chromium 152 and later (tried in 158); Safari, Firefox and older versions ignore it, and there a
+dashboard script can still send data out through either. The frame cannot navigate to an outside address, before or after its first `load`: the shell's
 `frame-src 'self'` governs where its frame may go. One blocked before the first `load` leaves the browser's error page in
 the frame with no banner. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't load
 anything from outside. Browsers honour `Cross-Origin-Opener-Policy` only on https or a loopback address: elsewhere the
