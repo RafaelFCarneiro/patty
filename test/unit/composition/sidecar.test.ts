@@ -212,6 +212,33 @@ describe('startHttpSidecar — what is not waited for', () => {
     expect(lines()).toEqual([]);
   });
 
+  it('binds nothing when closed during the check before a retry', async () => {
+    const held = await holdPort();
+    const isPortLeftToService = vi
+      .fn(() => new Promise<boolean>(() => undefined))
+      .mockImplementationOnce(async () => false);
+    const { sidecar, listen } = started(held.port, { isPortLeftToService });
+    await sidecar.firstAttempt;
+    await vi.waitFor(() => expect(isPortLeftToService).toHaveBeenCalledTimes(2));
+    await held.release();
+    listen.mockClear();
+
+    await sidecar.close();
+
+    expect(listen).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a check asked after the shutdown began', async () => {
+    const held = await holdPort();
+    const isPortLeftToService = () => new Promise<boolean>(() => undefined);
+    const { sidecar, report } = started(held.port, { isPortLeftToService });
+
+    await sidecar.close();
+
+    expect(report).not.toHaveBeenCalled();
+    expect(lines()).toEqual([]);
+  });
+
   it('stays silent when an abandoned service check fails after the shutdown', async () => {
     const held = await holdPort();
     let fail: (reason: Error) => void = () => undefined;

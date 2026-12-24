@@ -178,7 +178,7 @@ const stopIfLeftToService = async (sidecar: Sidecar): Promise<boolean> => {
 };
 
 const waitForSidecarPort = async (sidecar: Sidecar): Promise<void> => {
-  if ((await stopIfLeftToService(sidecar)) || sidecar.closing.aborted) return;
+  if (await stopIfLeftToService(sidecar)) return;
   sidecar.options.report(WebPageCause.enum.port_in_use);
   console.error(
     `${SIDECAR_LOG} waiting — ${portInUseReason(sidecar.port)}. Dashboards will open when the port is free; ` +

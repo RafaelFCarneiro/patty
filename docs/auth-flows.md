@@ -68,8 +68,8 @@ flowchart TD
     OH -- yes --> P[Bind HTTP]
     P --> Q{Bound successfully?}
     Q -- no --> R[No setup code issued yet<br/>the process that owns the port keeps its own]
-    R -- "port in use, not the service's: retried until it binds" --> S
-    R -- "left to the background service, or another failure" --> RS
+    R -- "stdio: port in use, not the service's: retried until it binds" --> S
+    R -- "stdio: left to the background service, or another failure" --> RS
     Q -- yes --> S{Owner unclaimed?}
     S -- no --> T[Ready: login required]
     S -- yes --> U[Generate a 100-bit code<br/>store only its sha256 in the single setup_codes row<br/>expires in 30 min, replaces any older code<br/>none is issued while a setup page this process opened<br/>still holds a working code]
