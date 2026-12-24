@@ -141,7 +141,7 @@ describe('auth hook — required mode', () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);
     const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
-    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'");
+    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'; frame-src 'self'");
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
   });
 

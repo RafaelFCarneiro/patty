@@ -74,15 +74,14 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
 
 ## Known limits
 
-- **Self-navigation:** a sandboxed frame can't move the main page (no `allow-top-navigation`), but it can navigate
-  itself to an outside address with data in the URL. CSP no longer has a directive that blocks this. The shell
-  notices when the frame leaves its own URL, removes the frame and marks the dashboard, but only after that request
-  has gone out.
-  A navigation before the first `load` is not detected; that page holds no channel, so no read reaches it.
+A sandboxed frame can't move the main page (no `allow-top-navigation`), and it can't take itself to an outside address
+either: the shell's `frame-src 'self'` governs where its frame may navigate, so no request leaves. The frame page's own
+CSP has no directive for this.
+
 - **WebRTC:** CSP's `connect-src` doesn't cover it, and no browser directive blocks it reliably today. A sandboxed
   frame could still try to send data through a WebRTC connection. Revisit when browsers support a `webrtc 'block'`
   directive.
-- Both limits matter for a scripted dashboard an agent saved on this computer after being steered, for example by a
+- This limit matters for a scripted dashboard an agent saved on this computer after being steered, for example by a
   poisoned bank description. That risk exists today; the sandbox narrows it, and §6 keeps remote clients out of it.
 - A `file` dashboard runs with the session because it is released with PATTY. A bug in one that renders data as
   markup can still alter the page, but under §4 it can't run code.

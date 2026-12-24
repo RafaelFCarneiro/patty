@@ -294,9 +294,10 @@ An `inline` (agent-saved) dashboard never runs in the shell: `loadDashboard` mou
 and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 
 - **The shell** sends `Cross-Origin-Opener-Policy: same-origin`, so a page that opened it keeps no handle a dashboard
-  could post what it reads to (browsers honour it only on https or a loopback address (localhost, 127.0.0.1), so over plain http on another host name
-  the handle stays), and `frame-ancestors 'self'`: another site that embeds it could navigate the frame inside it before
-  PATTY's script runs and offer its own port.
+  could post what it reads to (browsers honour it only on https or a loopback address such as `127.0.0.1`, so over plain
+  http on another host name the handle stays). It also sends `frame-ancestors 'self'; frame-src 'self'`: another site
+  cannot embed it, navigate the frame inside it before PATTY's script runs and offer its own port, and the frame can
+  navigate only to PATTY itself.
 - **The frame page** `GET /ui/frame/:name` (`routes/ui-frame.ts`, `frame-page.ts`): session required (a plain 401, not
   the login redirect), main port only, inline dashboards only (a `file` one is 404). It is PATTY's fixed head (vendor
   tags, `app.css`, `money.js`, `patty-core.js`, a `patty-init` JSON block of settings only — locale, base currency,
@@ -310,11 +311,10 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   page the frame navigated to never holds it. Everything goes over that port, with request ids, and each message is
   checked against a table in `ui/patty-core.js` (the shell JS cannot import zod; `models/dashboard-bridge.ts` pins the
   protocol version). The bridge answers `get` and `storage.*` only after the iframe's first `load`: a request that
-  lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the frame and
-  the banner says so. A navigation that happens before the first `load` is not detected (the outside page stays in the
-  frame with no banner), but it has no channel. After the first `load`, a dashboard can read and then navigate with the
-  data in the URL: that one request leaves before the frame is closed. `confirm`, `toast`, `navigate` and `setQuery`
-  move no data and are not held.
+  lands earlier waits. A second `load` means the frame navigated away: the shell closes the host, removes the
+  frame and the banner says so. The shell's `frame-src 'self'` lets no navigation reach an outside address: before the
+  first `load` the browser's error page is left in the frame with no banner, and after it that error page is the second
+  `load`. No request leaves either way. `confirm`, `toast`, `navigate` and `setQuery` move no data and are not held.
 - **The client API** (`ui/patty.js`, `window.PATTY` in the frame): `get(path, query)` resolves `{ ok, status, body }`;
   `storage.get/set/remove`, `confirm` (the shell's dialog: its text starts with a fixed shell line, "A dashboard asks:" in the shell's
   language, then the dashboard's text capped at 300 characters, and only one is open at a time: a request while

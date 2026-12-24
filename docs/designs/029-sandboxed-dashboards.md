@@ -134,9 +134,10 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
   an inline `<script>`.
 - Inline handlers (in markup and in HTML strings the code builds) become `addEventListener` calls or one delegated
   listener per container with `data-action` attributes.
-- Step 1 already sends `frame-ancestors 'self'` on the shell, so another site cannot embed it and navigate the
-  dashboard frame before the handshake, and `Cross-Origin-Opener-Policy: same-origin`, so a page that opened the
-  shell cannot be sent what a dashboard reads.
+- Step 1 already sends `frame-ancestors 'self'; frame-src 'self'` on the shell, so another site cannot embed it and
+  navigate the dashboard frame before the handshake, and the frame cannot navigate to an outside address. It also sends
+  `Cross-Origin-Opener-Policy: same-origin`, so a page that opened the shell cannot be sent what a dashboard reads.
+  Step 3 keeps `frame-src 'self'` in the full policy.
 - Then the shell's CSP:
 
   ```
@@ -187,12 +188,11 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
 
 ## Known limits
 
-ADR-041's two: WebRTC, not blockable by CSP today, and self-navigation: after the first `load` a dashboard can read
-through the bridge and then navigate to an outside address with the data in the URL; one request leaves before the
-second `load` closes the frame. A navigation before the first `load` is not detected (no banner), but the outside page
-holds no channel. Inline styles stay allowed in both the frame and the shell; under these CSPs they can't load anything
-from outside. Browsers honour `Cross-Origin-Opener-Policy` only on https or a loopback address: over plain http on
-another host name, a page that opened the shell keeps its handle and can be sent what a dashboard reads.
+ADR-041's: WebRTC, not blockable by CSP today. The frame cannot navigate to an outside address, before or after its
+first `load`: the shell's `frame-src 'self'` governs where its frame may go. Inline styles stay allowed in both the
+frame and the shell; under these CSPs they can't load anything from outside. Browsers honour
+`Cross-Origin-Opener-Policy` only on https or a loopback address: over plain http on another host name, a page that
+opened the shell keeps its handle and can be sent what a dashboard reads.
 
 ## Implementation prompt
 

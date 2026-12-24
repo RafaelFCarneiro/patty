@@ -15,7 +15,7 @@ import {
 } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
-import { CSP_HEADER, SAME_ORIGIN_ANCESTORS, SEVERED_OPENER } from '../security-headers.js';
+import { CSP_HEADER, SEVERED_OPENER, SHELL_POLICY } from '../security-headers.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
@@ -156,7 +156,7 @@ export const registerUiRoutes = (
       .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }));
     return reply
       .header('cache-control', CACHE_CONTROL_NO_CACHE)
-      .header(CSP_HEADER, SAME_ORIGIN_ANCESTORS)
+      .header(CSP_HEADER, SHELL_POLICY)
       .headers(SEVERED_OPENER)
       .type(HTML_CONTENT_TYPE)
       .send(html);
