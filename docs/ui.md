@@ -452,7 +452,7 @@ state, so a slow or failing endpoint degrades one card, not the page.
 ten. These guards cover the bundled `file` dashboards, which run in the shell: an `inline` dashboard is held by its
 frame, the read allowlist and `test/unit/ui/dashboard-guide-reads.test.ts` instead.
 `test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
-names: each fragment must contain a `fetch()` call, match no inline-data-blob pattern, carry no full document
+names: each page (the fragment and, where it has one, its script file) must contain a `fetch()` call, match no inline-data-blob pattern, carry no full document
 root, reference no external host, fetch only `/api` paths that exist in the
 live OpenAPI document, and — checked independently of that OpenAPI-membership check, so a fetch target that
 isn't a documented `/api` path fails loudly instead of silently passing through unchecked — target only a

@@ -98,7 +98,7 @@
   var EVENT_SOURCE_CLOSED = 2; // EventSource.CLOSED — the browser gave up retrying
   // Fixed, no backoff: each attempt costs one cheap local /api/status call.
   var RECONNECT_DELAY_MS = 3000;
-  // Every entity tag a bundled dashboard listens for (tested against ui/dashboards/*.html); a
+  // Every entity tag a bundled dashboard listens for (tested against ui/dashboards/); a
   // resync after a gap in the event stream sends all of them so every dashboard refetches.
   var ALL_ENTITY_TAGS = [
     'account',
