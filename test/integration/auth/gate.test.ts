@@ -137,13 +137,16 @@ describe('auth hook — required mode', () => {
     expect(res.headers['content-security-policy']).toBeUndefined();
   });
 
-  it.each(['/ui', '/ui/overview'])('lets no other site embed %s or keep a handle on it', async (url) => {
-    const ctx = await createApp();
-    const cookie = await claimOwner(ctx);
-    const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
-    expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'; frame-src 'self'");
-    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
-  });
+  it.each(['/ui', '/ui/overview'])(
+    'lets no other site embed %s or keep a handle on it, nor its frame leave PATTY',
+    async (url) => {
+      const ctx = await createApp();
+      const cookie = await claimOwner(ctx);
+      const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'self'; frame-src 'self'");
+      expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
+    },
+  );
 
   it('lets a frame behind a proxy that rewrites Host load its files from the configured public origin', async () => {
     const publicUrl = 'https://patty.example.com';

@@ -40,6 +40,8 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
 2. **The frame's CSP blocks network access:** `connect-src 'none'`, no scripts, styles, images, fonts or frames
    from anywhere but PATTY's own assets, `form-action 'none'`. Inline code is allowed, since a dashboard is one
    fragment.
+   - The frame can't take itself to an outside address: the shell's `frame-src 'self'` governs where its frame may
+     navigate, so no request leaves. The frame page's own CSP has no directive for this.
 3. **One versioned message contract between shell and frame,** over a channel the frame's own document makes
    and hands to the shell that created the frame. The shell identifies the frame by `event.source`, never by a field in the message.
    - **Reads only:** a named allowlist of GET routes (never auth, users, tokens, sessions or another dashboard's
@@ -73,10 +75,6 @@ dashboards are PATTY's own code, reviewed and released with it. Each gets the pr
      planned way for remote clients to make dashboards. It is a separate feature, not part of this decision.
 
 ## Known limits
-
-A sandboxed frame can't move the main page (no `allow-top-navigation`), and it can't take itself to an outside address
-either: the shell's `frame-src 'self'` governs where its frame may navigate, so no request leaves. The frame page's own
-CSP has no directive for this.
 
 - **WebRTC:** CSP's `connect-src` doesn't cover it, and no browser directive blocks it reliably today. A sandboxed
   frame could still try to send data through a WebRTC connection. Revisit when browsers support a `webrtc 'block'`
