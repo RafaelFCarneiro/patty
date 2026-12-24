@@ -28,7 +28,7 @@ beforeAll(async () => {
   tmpDir = mkdtempSync(join(tmpdir(), 'patty-sidecar-stdio-test-'));
   const dbPath = join(tmpDir, 'sidecar.db');
 
-  // Occupy the sidecar's target port before the server ever starts, so its bind attempt fails.
+  // Occupy the sidecar's target port before the server ever starts, so its first bind attempt fails.
   blocker = createServer();
   await new Promise<void>((resolve) => blocker.listen(0, LOOPBACK_HOST, () => resolve()));
   blockedPort = (blocker.address() as AddressInfo).port;
@@ -66,8 +66,8 @@ describe('HTTP sidecar bind failure alongside stdio MCP (ADR-013 Decision 7)', (
     expect(result.tools.length).toBeGreaterThan(10);
   });
 
-  it('surfaces the bind failure on stderr — never on stdout, which carries the MCP protocol', async () => {
-    await waitForStderr(() => stderr, /HTTP sidecar disabled/i);
+  it('says on stderr that it waits for the port — never on stdout, which carries the MCP protocol', async () => {
+    await waitForStderr(() => stderr, /HTTP sidecar waiting/i);
     expect(stderr).toContain(String(blockedPort));
   });
 });

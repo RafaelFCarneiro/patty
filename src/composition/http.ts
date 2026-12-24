@@ -22,14 +22,10 @@ import { registerRoutes } from '../diplomat/http/routes.js';
 import { registerMcpRoute } from '../diplomat/mcp/route.js';
 import { LOG_PREFIX } from '../models/package.js';
 import { EXIT_FAILURE, EXIT_OK, type StartupRefusal } from '../models/startup.js';
-import {
-  SERVICE_ENV_VAR,
-  SERVICE_MAIN_PORT_RETRY_MS,
-  SERVICE_RESTART_EXIT_CODE,
-  serviceMainPortWaitingMessage,
-} from '../models/service.js';
+import { SERVICE_ENV_VAR, SERVICE_RESTART_EXIT_CODE, serviceMainPortWaitingMessage } from '../models/service.js';
 import { waitIfServiceBehind, watchIfService, type ServiceWatch } from './service-watch.js';
 import { sleep } from '../common/time.js';
+import { PORT_RETRY_MS, WebPageStanding } from '../models/web-page.js';
 export type HttpOptions = {
   logger?: boolean;
   /** Fastify `trustProxy` (`TRUST_PROXY`): lets rate limiting see the real client IP behind a proxy. */
@@ -82,48 +78,144 @@ export const registerHttpApp = (
   });
 };
 
-export type HttpSidecar = { app: FastifyInstance; listening: boolean };
+const originOf = (app: FastifyInstance, host: string): string =>
+  // The port may be 0 (OS-assigned): read back the address actually bound.
+  httpOrigin(host, (app.server.address() as AddressInfo).port);
+
+const bindUnlessHeld = async (app: FastifyInstance, port: number, host: string): Promise<boolean> => {
+  try {
+    await app.listen({ port, host });
+    return true;
+  } catch (e) {
+    if (!isPortInUse(e)) throw e;
+    return false;
+  }
+};
+
+/** Asks `settle` every `PORT_RETRY_MS` until it answers true; answers false when `closing` ended the wait first. */
+const retryUntil = async (settle: () => Promise<boolean>, closing: AbortSignal): Promise<boolean> => {
+  while (!closing.aborted) {
+    await sleep(PORT_RETRY_MS, closing);
+    if (!closing.aborted && (await settle())) return true;
+  }
+  return false;
+};
+
+export type SidecarOptions = Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'> & {
+  report?: (standing: WebPageStanding) => void;
+  /** With the background service installed, a held port is its to take: the sidecar does not wait for it. */
+  isServiceInstalled?: () => Promise<boolean>;
+  /** Runs once the page is open; `closing` aborts when the process is shutting down. */
+  onOpen?: (origin: string, closing: AbortSignal) => Promise<void>;
+};
+
+/** `started` settles with the first attempt; `close` ends the wait, or closes what opened. */
+export type HttpSidecar = { app: FastifyInstance; started: Promise<void>; close: () => Promise<void> };
+
+type Sidecar = {
+  app: FastifyInstance;
+  port: number;
+  host: string;
+  options: Required<Omit<SidecarOptions, 'trustProxy' | 'auth' | 'hosting'>>;
+  closing: AbortSignal;
+};
+
+const SIDECAR_LOG = `${LOG_PREFIX} HTTP sidecar`;
+const MCP_GOES_ON = 'MCP over stdio keeps working.';
+const UNAVAILABLE_THIS_RUN = `Dashboards/REST are unavailable this run; ${MCP_GOES_ON}`;
+
+const disableSidecar = ({ options }: Sidecar, standing: WebPageStanding, reason: string): void => {
+  options.report(standing);
+  console.error(`${SIDECAR_LOG} disabled — ${reason}`);
+};
+
+const openSidecar = async ({ app, host, options, closing }: Sidecar): Promise<void> => {
+  const origin = originOf(app, host);
+  options.report(WebPageStanding.enum.open);
+  console.error(`${SIDECAR_LOG} up — REST ${origin}/api · MCP ${origin}/mcp · dashboard ${origin}${DASHBOARD_PATH}`);
+  await options.onOpen(origin, closing);
+};
+
+/** Answers false only while the port is held; any other failure is reported here and never tried again. */
+const tryOpening = async (sidecar: Sidecar): Promise<boolean> => {
+  try {
+    if (!(await bindUnlessHeld(sidecar.app, sidecar.port, sidecar.host))) return false;
+  } catch (e) {
+    disableSidecar(sidecar, WebPageStanding.enum.failed, `${String(e)}. ${UNAVAILABLE_THIS_RUN}`);
+    return true;
+  }
+  if (!sidecar.closing.aborted) await openSidecar(sidecar);
+  return true;
+};
+
+/** An observation that fails also ends the wait: the port may be the service's to take. */
+const isLeftToService = async (sidecar: Sidecar): Promise<boolean> => {
+  const held = portInUseReason(sidecar.port);
+  try {
+    if (!(await sidecar.options.isServiceInstalled())) return false;
+    disableSidecar(
+      sidecar,
+      WebPageStanding.enum.background_service,
+      `${held}. The background service serves the dashboards on this computer; ${MCP_GOES_ON}`,
+    );
+  } catch (e) {
+    const reason = `${held}, and the background service could not be checked: ${String(e)}. ${UNAVAILABLE_THIS_RUN}`;
+    disableSidecar(sidecar, WebPageStanding.enum.failed, reason);
+  }
+  return true;
+};
+
+const waitForSidecarPort = async (sidecar: Sidecar): Promise<void> => {
+  if ((await isLeftToService(sidecar)) || sidecar.closing.aborted) return;
+  sidecar.options.report(WebPageStanding.enum.port_in_use);
+  console.error(
+    `${SIDECAR_LOG} waiting — ${portInUseReason(sidecar.port)}. Dashboards will open when the port is free; ` +
+      MCP_GOES_ON,
+  );
+  const settle = async (): Promise<boolean> => (await isLeftToService(sidecar)) || tryOpening(sidecar);
+  await retryUntil(settle, sidecar.closing);
+};
 
 /**
- * Best-effort HTTP sidecar alongside stdio MCP (ADR-013 Decision 7). A bind failure is
- * caught here and never propagates: the stdio MCP connection this runs beside is the
- * resilient primary and must keep working even when the port is taken. All output goes to
- * stderr — stdout carries the MCP protocol in stdio mode (ADR-007) — and the Fastify
- * request logger is disabled for the same reason.
+ * Best-effort HTTP sidecar alongside stdio MCP. A bind failure never propagates: the stdio connection it runs beside
+ * must keep working, so a held port is waited for in the background. All output goes to stderr, and the Fastify
+ * request logger is off, because stdout carries the MCP protocol.
  */
-export const startHttpSidecar = async (
+export const startHttpSidecar = (
   surface: HttpSurface,
   version: string,
   port: number,
   host: string = LOOPBACK_HOST,
-  opts?: Pick<HttpOptions, 'trustProxy' | 'auth' | 'hosting'>,
-): Promise<HttpSidecar> => {
-  const app = buildHttpApp(surface, version, { ...opts, logger: false });
-  try {
-    await app.listen({ port, host });
-    // `port` may be 0 (OS-assigned); read back the address actually bound for the banner.
-    const boundPort = (app.server.address() as AddressInfo).port;
-    const origin = httpOrigin(host, boundPort);
-    console.error(
-      `${LOG_PREFIX} HTTP sidecar up — REST ${origin}/api · MCP ${origin}/mcp · dashboard ${origin}${DASHBOARD_PATH}`,
-    );
-    return { app, listening: true };
-  } catch (e) {
-    const reason = isPortInUse(e) ? portInUseReason(port) : String(e);
-    console.error(
-      `${LOG_PREFIX} HTTP sidecar disabled — ${reason}. Dashboards/REST are unavailable this run; MCP over stdio ` +
-        `keeps working. Free the port (or set PORT=<other> and restart) to enable it.`,
-    );
-    return { app, listening: false };
-  }
+  { report, isServiceInstalled, onOpen, ...appOptions }: SidecarOptions = {},
+): HttpSidecar => {
+  const app = buildHttpApp(surface, version, { ...appOptions, logger: false });
+  const closing = new AbortController();
+  const options = {
+    report: report ?? (() => undefined),
+    isServiceInstalled: isServiceInstalled ?? (async () => false),
+    onOpen: onOpen ?? (async () => undefined),
+  };
+  const sidecar: Sidecar = { app, port, host, options, closing: closing.signal };
+  const first = tryOpening(sidecar);
+  // A failure at startup is `started`'s to report; one that comes later must never end the stdio session.
+  const settled = first.then(
+    (done) => (done ? undefined : waitForSidecarPort(sidecar).catch((e: unknown) => console.error(e))),
+    () => undefined,
+  );
+  const close = async (): Promise<void> => {
+    closing.abort();
+    await settled;
+    await app.close();
+  };
+  return { app, started: first.then(() => undefined), close };
 };
 
-/** `closing` is set by the shutdown, so a service still waiting for the main port stops waiting. */
+/** `closing` is aborted by the shutdown, so a service still waiting for the main port stops waiting. */
 type Running = {
   relay: ChangeRelay | null;
   proxy: FastifyInstance | null;
   watch: ServiceWatch | null;
-  closing: boolean;
+  closing: AbortController;
 };
 
 /** In the background service, every write on both listeners first asks the watch, which checks the database. */
@@ -147,7 +239,7 @@ const shutdownOf = (
   return (code: number): void => {
     if (shuttingDown) return;
     shuttingDown = true;
-    running.closing = true;
+    running.closing.abort();
     running.watch?.stop();
     void stage(() => running.relay?.stop())
       .then(() => stage(() => running.proxy?.close()))
@@ -157,39 +249,33 @@ const shutdownOf = (
   };
 };
 
-type Prepared = { issueAndAnnounceSetup: (origin: string) => Promise<void> };
 type MainPortConfig = Pick<Config, 'PORT' | 'HOST' | typeof SERVICE_ENV_VAR>;
-
-const originOf = (app: FastifyInstance, host: string): string =>
-  // The port may be 0 (OS-assigned): read back the address actually bound.
-  httpOrigin(host, (app.server.address() as AddressInfo).port);
 
 /** Binds the main port. A background service that finds it held by a stdio sidecar answers `false` and waits for
  *  it; any other start keeps a taken port fatal. */
 const bindMainPort = async (app: FastifyInstance, config: MainPortConfig): Promise<boolean> => {
-  try {
-    await app.listen({ port: config.PORT, host: config.HOST });
-    return true;
-  } catch (e) {
-    if (config[SERVICE_ENV_VAR] === undefined || !isPortInUse(e)) throw e;
-    return false;
-  }
+  if (config[SERVICE_ENV_VAR] !== undefined) return bindUnlessHeld(app, config.PORT, config.HOST);
+  await app.listen({ port: config.PORT, host: config.HOST });
+  return true;
 };
 
-/** Answers whether it bound: a shutdown while it waits ends the wait unbound. */
-const retryMainPort = async (app: FastifyInstance, config: MainPortConfig, running: Running): Promise<boolean> => {
-  while (!running.closing) {
-    await sleep(SERVICE_MAIN_PORT_RETRY_MS);
-    if (!running.closing && (await bindMainPort(app, config))) return true;
-  }
-  return false;
-};
-
-const serveMainPort = async (app: FastifyInstance, prepared: Prepared, host: string) => {
+const serveMainPort = async (app: FastifyInstance, { prepared, webPage }: Booted, host: string) => {
+  webPage.set(WebPageStanding.enum.open);
   const origin = originOf(app, host);
   // eslint-disable-next-line no-console -- HTTP-mode banner; stdout safe.
   console.log(`${LOG_PREFIX} REST ${origin}/api · MCP ${origin}/mcp`);
   await prepared.issueAndAnnounceSetup(origin);
+};
+
+/** The service's first try for the main port: served at once, or said to be waited for. */
+const openMainPort = async (app: FastifyInstance, config: MainPortConfig, booted: Booted): Promise<boolean> => {
+  const bound = await bindMainPort(app, config);
+  if (bound) await serveMainPort(app, booted, config.HOST);
+  else {
+    booted.webPage.set(WebPageStanding.enum.port_in_use);
+    console.error(serviceMainPortWaitingMessage(config.PORT));
+  }
+  return bound;
 };
 
 const failStart = (e: unknown): never => {
@@ -205,7 +291,7 @@ const waitForMainPort = (
   running: Running,
   serve: () => Promise<void>,
 ): void => {
-  void retryMainPort(app, config, running)
+  void retryUntil(() => bindMainPort(app, config), running.closing.signal)
     .then((bound) => (bound ? serve() : undefined))
     .catch(failStart);
 };
@@ -225,9 +311,10 @@ export const runHttp = (config: Config): ResultAsync<void, StartupRefusal> =>
     return serveHttp(config, yield* booted);
   });
 
-const serveHttp = (config: Config, { db, runtime, prepared }: Booted): ResultAsync<void, StartupRefusal> =>
+const serveHttp = (config: Config, booted: Booted): ResultAsync<void, StartupRefusal> =>
   safeTry(async function* () {
-    const running: Running = { relay: null, proxy: null, watch: null, closing: false };
+    const { db, runtime, prepared } = booted;
+    const running: Running = { relay: null, proxy: null, watch: null, closing: new AbortController() };
     const writeGuard = serviceWriteGuard(config, running);
     const app = buildHttpApp(runtime, version, {
       auth: prepared.auth,
@@ -244,12 +331,10 @@ const serveHttp = (config: Config, { db, runtime, prepared }: Booted): ResultAsy
 
     // Both listeners serve this runtime, so its caches follow other processes' writes from the start.
     running.relay = await startServingRelay(runtime);
-    const bound = await bindMainPort(app, config);
-    if (bound) await serveMainPort(app, prepared, config.HOST);
-    else console.error(serviceMainPortWaitingMessage(config.PORT));
+    const bound = await openMainPort(app, config, booted);
     // Unbound, the main port is the configured one: a service never asks for port 0.
     const mainOrigin = bound ? originOf(app, config.HOST) : httpOrigin(config.HOST, config.PORT);
     running.proxy = yield* await openProxyListener(runtime, version, prepared.auth, config, mainOrigin, writeGuard);
-    if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, prepared, config.HOST));
+    if (!bound) waitForMainPort(app, config, running, () => serveMainPort(app, booted, config.HOST));
     return ok(undefined);
   });

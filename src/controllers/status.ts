@@ -2,7 +2,8 @@ import * as R from 'remeda';
 import { Locale } from '../models/locale.js';
 import { DEFAULT_INSTANCE_KIND, isDemoInstance } from '../models/instance.js';
 import type { StatusOut } from '../wire/out/status.js';
-import type { Deps } from './deps.js';
+import { WEB_PAGES } from '../models/web-page.js';
+import type { Deps, Tenancy } from './deps.js';
 import type { DatabaseState, Health } from '../models/database.js';
 
 const databaseState = async (deps: Pick<Deps, 'health'>): Promise<DatabaseState> =>
@@ -14,7 +15,7 @@ export const getHealth = async (deps: Pick<Deps, 'health'>, version: string): Pr
   version,
 });
 
-export const getStatus = async (deps: Deps, version: string): Promise<StatusOut> =>
+export const getStatus = async (deps: Deps, tenancy: Pick<Tenancy, 'webPage'>, version: string): Promise<StatusOut> =>
   R.pipe(
     await Promise.all([
       databaseState(deps),
@@ -27,5 +28,6 @@ export const getStatus = async (deps: Deps, version: string): Promise<StatusOut>
       db,
       locale,
       demo: isDemoInstance(kind),
+      webPage: WEB_PAGES[tenancy.webPage()],
     }),
   );

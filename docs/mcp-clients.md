@@ -298,10 +298,14 @@ npm run dev
 npx @rfc0/patty@latest
 ```
 
-Set `PATTY_HTTP=false` if you want stdio-only with nothing bound at all. If the sidecar's port is already
-taken, it logs an actionable message to stderr and skips starting instead of failing the whole process —
-**stdio MCP keeps working regardless**; this is a resilience fallback, not the normal state, and the same chat
-session can then help you find and free the port (see `docs/architecture.md` § HTTP sidecar).
+Set `PATTY_HTTP=false` if you want stdio-only with nothing bound at all.
+
+**If the dashboards don't open**, ask your AI: `get_status` says whether PATTY's web page is open and, if not, why.
+When the port is taken by another PATTY or program, PATTY keeps trying and opens the page as soon as the port is
+free, with no restart; if that other program is another PATTY, the dashboards may already be open there. A program
+that isn't PATTY and keeps the port blocks the page until it lets go, or you change `PORT` and restart. With the
+[background service](setup.md#run-as-a-background-service) installed, the service is what opens the dashboards.
+**stdio MCP keeps working** throughout.
 
 The sidecar binds `127.0.0.1` by default (`HOST` overrides it, e.g. `0.0.0.0` inside a container whose port is published on host loopback only) — never the LAN unless you override it. With the default bind it is
 not reachable from other devices on your network, only from this machine (and it needs a login unless `PATTY_AUTH=disabled`); setting `HOST` to a wildcard (`0.0.0.0`/`::`) outside a loopback-only port publish exposes it to the whole network. Use `127.0.0.1` in the URL, not

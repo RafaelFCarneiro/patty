@@ -238,7 +238,8 @@ npx @rfc0/patty@latest auth setup
 While authentication is `required` **and** the owner has no credentials, startup prints a one-time code to
 **stderr** — once the HTTP server is listening, so the URL it names is the one really bound (even with `PORT=0`).
 A second process whose sidecar cannot bind (another one already owns the port) issues and prints nothing, so it
-cannot replace the code you were shown (stdout carries the MCP protocol, so it is never used):
+cannot replace the code you were shown. If it takes the port over later, it prints a new code then, which replaces
+the old one (stdout carries the MCP protocol, so it is never used):
 
 ```
 ┌─ patty: first-time setup ─────────────────────────────────────────

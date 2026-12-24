@@ -27,31 +27,33 @@ describe('HTTP sidecar (ADR-013 Decision 7)', () => {
   let sidecar: HttpSidecar | undefined;
 
   afterEach(async () => {
-    if (sidecar?.listening) await sidecar.app.close();
+    await sidecar?.close();
     sidecar = undefined;
     vi.restoreAllMocks();
   });
 
-  it('does not throw when the port is already bound, and logs the failure to stderr', async () => {
+  it('does not throw when the port is already bound, and says on stderr that it waits', async () => {
     const blocker = createServer();
     await new Promise<void>((resolve) => blocker.listen(0, LOOPBACK_HOST, () => resolve()));
     const port = (blocker.address() as AddressInfo).port;
 
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    sidecar = await startHttpSidecar(runtime, version, port);
+    sidecar = startHttpSidecar(runtime, version, port);
+    await sidecar.started;
 
-    expect(sidecar.listening).toBe(false);
+    expect(sidecar.app.server.listening).toBe(false);
+    await vi.waitFor(() => expect(stderr.mock.calls.flat().join(' ')).toContain('HTTP sidecar waiting'));
     const logged = stderr.mock.calls.flat().join(' ');
-    expect(logged).toContain('HTTP sidecar disabled');
     expect(logged).toContain(String(port));
 
     await new Promise<void>((resolve) => blocker.close(() => resolve()));
   });
 
   it('comes up and serves /api routes when the port is free', async () => {
-    sidecar = await startHttpSidecar(runtime, version, 0);
-    expect(sidecar.listening).toBe(true);
+    sidecar = startHttpSidecar(runtime, version, 0);
+    await sidecar.started;
+    expect(sidecar.app.server.listening).toBe(true);
 
     const port = (sidecar.app.server.address() as AddressInfo).port;
     const res = await fetch(`http://${LOOPBACK_HOST}:${port}/api/health`);
@@ -60,8 +62,9 @@ describe('HTTP sidecar (ADR-013 Decision 7)', () => {
   });
 
   it('binds loopback-only, not the LAN-reachable wildcard address', async () => {
-    sidecar = await startHttpSidecar(runtime, version, 0);
-    expect(sidecar.listening).toBe(true);
+    sidecar = startHttpSidecar(runtime, version, 0);
+    await sidecar.started;
+    expect(sidecar.app.server.listening).toBe(true);
 
     const address = sidecar.app.server.address() as AddressInfo;
     expect(address.address).toBe(LOOPBACK_HOST);
@@ -71,9 +74,10 @@ describe('HTTP sidecar (ADR-013 Decision 7)', () => {
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const wildcardHost = IPV4_WILDCARD_HOST;
 
-    sidecar = await startHttpSidecar(runtime, version, 0, wildcardHost);
+    sidecar = startHttpSidecar(runtime, version, 0, wildcardHost);
+    await sidecar.started;
 
-    expect(sidecar.listening).toBe(true);
+    expect(sidecar.app.server.listening).toBe(true);
     const address = sidecar.app.server.address() as AddressInfo;
     expect(address.address).toBe(wildcardHost);
     const logged = stderr.mock.calls.flat().join(' ');
@@ -82,11 +86,12 @@ describe('HTTP sidecar (ADR-013 Decision 7)', () => {
   });
 
   it('drains cleanly on shutdown — the port is released', async () => {
-    sidecar = await startHttpSidecar(runtime, version, 0);
-    expect(sidecar.listening).toBe(true);
+    sidecar = startHttpSidecar(runtime, version, 0);
+    await sidecar.started;
+    expect(sidecar.app.server.listening).toBe(true);
     const port = (sidecar.app.server.address() as AddressInfo).port;
 
-    await sidecar.app.close();
+    await sidecar.close();
     sidecar = undefined;
 
     await expect(fetch(`http://${LOOPBACK_HOST}:${port}/api/health`)).rejects.toThrow();

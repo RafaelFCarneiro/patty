@@ -5,7 +5,7 @@ import type { Config } from '../../../src/config.js';
 const mocks = vi.hoisted(() => ({
   boot: vi.fn(),
   connectStdio: vi.fn<(...args: unknown[]) => unknown>(),
-  startHttpSidecar: vi.fn(),
+  startHttpSidecar: vi.fn<(...args: unknown[]) => unknown>(),
   startServingRelay: vi.fn(),
 }));
 
@@ -14,6 +14,7 @@ vi.mock('../../../src/diplomat/mcp/stdio.js', () => ({ connectStdio: mocks.conne
 vi.mock('../../../src/composition/http.js', () => ({ startHttpSidecar: mocks.startHttpSidecar }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
 
+const { holdWebPage } = await import('../../../src/composition/web-page.js');
 const { runStdio } = await import('../../../src/composition/stdio.js');
 
 const configWith = (overrides: Partial<Config> = {}): Config =>
@@ -33,7 +34,13 @@ let handlers: Handlers;
 let exit: ReturnType<typeof vi.spyOn>;
 let order: string[];
 let changeLogClose: ReturnType<typeof vi.fn>;
-let runtime: { tag: string; changeLog: { close: ReturnType<typeof vi.fn> } };
+let runtime: {
+  tag: string;
+  changeLog: { close: ReturnType<typeof vi.fn> };
+  resetLocales: ReturnType<typeof vi.fn>;
+  service: ReturnType<typeof vi.fn>;
+};
+let webPage: ReturnType<typeof holdWebPage>;
 const DB = { tag: 'db' };
 
 const deferred = () => {
@@ -49,19 +56,30 @@ const connection = (closing: { server?: Promise<void>; session?: Promise<void> }
   return { server, session };
 };
 
-const sidecar = (listening: boolean, port = 51737) => {
-  const app = {
-    close: vi.fn(() => (order.push('sidecar'), Promise.resolve())),
-    server: { address: () => ({ port }) },
-  };
-  mocks.startHttpSidecar.mockResolvedValue({ listening, app });
-  return app;
+type SidecarOptions = {
+  report: (standing: string) => void;
+  isServiceInstalled: () => Promise<boolean>;
+  onOpen: (origin: string, closing: AbortSignal) => Promise<void>;
+};
+
+const sidecarOptions = (): SidecarOptions => mocks.startHttpSidecar.mock.calls[0]?.[4] as SidecarOptions;
+
+/** The sidecar as `runStdio` sees it: `listening` opens at startup, otherwise it is still waiting for its port. */
+const sidecar = (listening: boolean, port = 51737, started?: Promise<void>) => {
+  const closing = new AbortController();
+  const close = vi.fn(() => (closing.abort(), order.push('sidecar'), Promise.resolve()));
+  const open = (): Promise<void> => sidecarOptions().onOpen(`http://127.0.0.1:${port}`, closing.signal);
+  mocks.startHttpSidecar.mockImplementation(() => ({
+    close,
+    started: started ?? Promise.resolve().then(() => (listening ? open() : undefined)),
+  }));
+  return { close, open };
 };
 
 const booted = (stdio: unknown = undefined) => {
   const issueAndAnnounceSetup = vi.fn(async () => undefined);
   mocks.boot.mockReturnValue(
-    okAsync({ db: DB, runtime, prepared: { auth: { tag: 'auth' }, stdio, issueAndAnnounceSetup } }),
+    okAsync({ db: DB, runtime, webPage, prepared: { auth: { tag: 'auth' }, stdio, issueAndAnnounceSetup } }),
   );
   return issueAndAnnounceSetup;
 };
@@ -76,7 +94,13 @@ beforeEach(() => {
   handlers = {};
   order = [];
   changeLogClose = vi.fn(() => (order.push('change-log'), Promise.resolve()));
-  runtime = { tag: 'runtime', changeLog: { close: changeLogClose } };
+  webPage = holdWebPage('opening');
+  runtime = {
+    tag: 'runtime',
+    changeLog: { close: changeLogClose },
+    resetLocales: vi.fn(() => order.push('reset-locales')),
+    service: vi.fn(async () => ({ installed: false })),
+  };
   mocks.startServingRelay.mockResolvedValue(null);
   vi.spyOn(process, 'once').mockImplementation(((event: string, handler: () => void) => {
     handlers[`process:${event}`] = handler;
@@ -151,11 +175,13 @@ describe('runStdio — startup', () => {
 
     await runStdio(configWith({ PATTY_HTTP: true, PORT: 51737 }));
 
-    expect(mocks.startHttpSidecar).toHaveBeenCalledWith(runtime, expect.any(String), 51737, '127.0.0.1', {
-      auth: { tag: 'auth' },
-      trustProxy: false,
-      hosting: { authRequired: false },
-    });
+    expect(mocks.startHttpSidecar).toHaveBeenCalledWith(
+      runtime,
+      expect.any(String),
+      51737,
+      '127.0.0.1',
+      expect.objectContaining({ auth: { tag: 'auth' }, trustProxy: false, hosting: { authRequired: false } }),
+    );
     expect(announce).toHaveBeenCalledWith('http://127.0.0.1:51737');
   });
 
@@ -202,6 +228,65 @@ describe('runStdio — startup', () => {
     expect(mocks.startServingRelay).not.toHaveBeenCalled();
   });
 
+  it('does everything a startup opening does when the page opens later', async () => {
+    const signIn = vi.fn((..._args: unknown[]) => 'interpreter');
+    const announce = booted({ signIn });
+    connection();
+    const app = sidecar(false, 4242);
+    await runStdio(configWith({ PATTY_HTTP: true }));
+    (mocks.connectStdio.mock.calls[0]?.[2] as { signIn: (profile: string) => unknown }).signIn('work');
+    const linkOrigin = signIn.mock.calls[0]?.[1] as () => string | null;
+    expect(linkOrigin()).toBeNull();
+
+    await app.open();
+
+    expect(mocks.startServingRelay).toHaveBeenCalledExactlyOnceWith(runtime);
+    // After the relay starts, so a change made before it listened is read again.
+    expect(order).toEqual(['reset-locales']);
+    expect(linkOrigin()).toBe('http://127.0.0.1:4242');
+    expect(announce).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:4242');
+  });
+
+  it('gives the sidecar the page holder to report to and the installed service to ask about', async () => {
+    booted(undefined);
+    connection();
+    sidecar(false);
+    runtime.service.mockResolvedValue({ installed: true });
+    await runStdio(configWith({ PATTY_HTTP: true }));
+
+    sidecarOptions().report('port_in_use');
+
+    expect(webPage.read()).toBe('port_in_use');
+    expect(await sidecarOptions().isServiceInstalled()).toBe(true);
+  });
+
+  it('handles a shutdown that arrives during the first attempt', async () => {
+    booted(undefined);
+    connection();
+    const attempt = deferred();
+    const app = sidecar(true, 51737, attempt.promise);
+    const running = runStdio(configWith({ PATTY_HTTP: true }));
+    await vi.waitFor(() => expect(handlers['stdin:end']).toBeDefined());
+
+    handlers['stdin:end']?.();
+
+    expect(app.close).toHaveBeenCalledOnce();
+    attempt.resolve();
+    await running;
+  });
+
+  it('issues no setup code once the shutdown has begun', async () => {
+    const announce = booted(undefined);
+    connection();
+    const app = sidecar(false);
+    await runStdio(configWith({ PATTY_HTTP: true }));
+
+    handlers['stdin:end']?.();
+    await app.open();
+
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it('shuts down on SIGINT, SIGTERM and when stdin ends or closes', async () => {
     booted(undefined);
     connection();
@@ -223,7 +308,7 @@ describe('runStdio — shutdown', () => {
 
     handlers['stdin:end']?.();
 
-    expect(order).toEqual(['server', 'sidecar', 'session']);
+    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session']);
     expect(server.close).toHaveBeenCalledOnce();
     expect(app.close).toHaveBeenCalledOnce();
     expect(session.close).toHaveBeenCalledOnce();
@@ -232,7 +317,7 @@ describe('runStdio — shutdown', () => {
 
     serverClosed.resolve();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(order).toEqual(['server', 'sidecar', 'session', 'relay', 'change-log']);
+    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
   });
 
   it('stops the relay, then closes the change log, and exits only after both have finished', async () => {
@@ -256,7 +341,7 @@ describe('runStdio — shutdown', () => {
 
     logClosed.resolve();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-    expect(order).toEqual(['server', 'sidecar', 'session', 'relay', 'change-log']);
+    expect(order).toEqual(['reset-locales', 'server', 'sidecar', 'session', 'relay', 'change-log']);
   });
 
   it('shuts down once however many of the signals arrive', async () => {
@@ -272,7 +357,7 @@ describe('runStdio — shutdown', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledTimes(1));
   });
 
-  it('closes no sidecar that never bound, and no session when there is none', async () => {
+  it('ends a sidecar still waiting for its port, and closes no session when there is none', async () => {
     booted(undefined);
     const { server } = connection();
     mocks.connectStdio.mockResolvedValue({ server, session: undefined });
@@ -281,7 +366,7 @@ describe('runStdio — shutdown', () => {
 
     handlers['process:SIGINT']?.();
 
-    expect(app.close).not.toHaveBeenCalled();
+    expect(app.close).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 

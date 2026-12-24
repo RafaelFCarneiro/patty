@@ -9,6 +9,7 @@ import {
   ServicePlatform,
   serviceMainPortWaitingMessage,
 } from '../../../src/models/service.js';
+import { WebPageStanding } from '../../../src/models/web-page.js';
 
 const mocks = vi.hoisted(() => ({
   boot: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('../../../src/diplomat/mcp/route.js', () => ({ registerMcpRoute: vi.fn()
 // The service's wait for the main port, shortened: the retry is what is under test, not its interval.
 vi.mock('../../../src/common/time.js', () => ({ sleep: () => new Promise((resume) => setTimeout(resume, 10)) }));
 
+const { holdWebPage } = await import('../../../src/composition/web-page.js');
 const { runHttp, startHttpSidecar } = await import('../../../src/composition/http.js');
 
 const CONFIG = { HOST: '127.0.0.1', PORT: 0, TRUST_PROXY: false } as Config;
@@ -51,8 +53,11 @@ const deferred = () => {
 const booted = (closeLog: () => Promise<void>) => {
   const runtime = { changeLog: { close: vi.fn(closeLog) }, changeBus: { subscribe: vi.fn() } };
   const issueAndAnnounceSetup = vi.fn(async () => undefined);
-  mocks.boot.mockReturnValue(okAsync({ runtime, prepared: { auth: { mode: 'disabled' }, issueAndAnnounceSetup } }));
-  return { runtime, issueAndAnnounceSetup };
+  const webPage = holdWebPage(WebPageStanding.enum.opening);
+  mocks.boot.mockReturnValue(
+    okAsync({ runtime, webPage, prepared: { auth: { mode: 'disabled' }, issueAndAnnounceSetup } }),
+  );
+  return { runtime, issueAndAnnounceSetup, webPage };
 };
 
 beforeEach(() => {
@@ -224,6 +229,19 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 
+  it('reports its page waiting while the main port is held, and open once it has it', async () => {
+    const { webPage } = booted(async () => undefined);
+    const sidecar = await holdPort();
+    await runHttp({ ...SERVICE, PORT: sidecar.port });
+    expect(webPage.read()).toBe(WebPageStanding.enum.port_in_use);
+
+    await sidecar.release();
+
+    await vi.waitFor(() => expect(webPage.read()).toBe(WebPageStanding.enum.open), { timeout: 5000 });
+    handlers.SIGTERM?.();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+
   it('stops waiting for the main port on shutdown, exiting cleanly once', async () => {
     booted(async () => undefined);
     const sidecar = await holdPort();
@@ -310,10 +328,11 @@ describe('runHttp — as the background service (ADR-040 §4)', () => {
     await free.release();
     await runHttp({ ...SERVICE, PORT: free.port });
 
-    const sidecar = await startHttpSidecar(runtime as never, '1.0.0', free.port);
-    expect(sidecar.listening).toBe(false);
+    const sidecar = startHttpSidecar(runtime as never, '1.0.0', free.port);
+    await sidecar.started;
+    expect(sidecar.app.server.listening).toBe(false);
     expect(await isListeningOn(free.port)).toBe(true);
-    await sidecar.app.close();
+    await sidecar.close();
     handlers.SIGTERM?.();
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });

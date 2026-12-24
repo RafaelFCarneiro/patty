@@ -51,12 +51,15 @@ import { TRANSACTION_ENTITY_TAG } from '../models/transaction.js';
 import { TRANSACTION_TAG_ENTITY_TAG } from '../models/transaction-tag.js';
 import type { ChangeEvent } from '../models/tenancy.js';
 import type { ServiceObservation } from '../models/service.js';
+import { WebPageStanding } from '../models/web-page.js';
 
 export type Runtime = Tenancy & {
   publicDeps: Pick<Deps, 'health'>;
   authRunEffects: RunEffects;
   changeBus: ChangeBus<ChangeEvent>;
   changeLog: ChangeLog;
+  /** Drops every cached language: for a relay that starts late, after other processes may have changed one. */
+  resetLocales: () => void;
 };
 
 export type RuntimeConfig = Pick<
@@ -89,9 +92,16 @@ export type RuntimeOptions = {
   clock?: () => Date;
   /** This computer's background service; a runtime built without one reports none installed. */
   service?: () => Promise<ServiceObservation>;
+  /** Where this process's web page stands; a runtime built without one reports it turned off. */
+  webPage?: () => WebPageStanding;
 };
 
 const NO_SERVICE = (): Promise<ServiceObservation> => Promise.resolve({ installed: false });
+
+const NO_WEB_PAGE = (): WebPageStanding => WebPageStanding.enum.turned_off;
+
+/** What status and the hosting check read about this process's surroundings. */
+const reportedBy = ({ service = NO_SERVICE, webPage = NO_WEB_PAGE }: RuntimeOptions) => ({ service, webPage });
 
 const reposFor = (db: Db, userId: string) => ({
   accounts: accountsRepo(db, userId),
@@ -178,11 +188,12 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     instanceKind: instance.kind,
     instanceLocale: instance.locale,
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
-    service: options.service ?? NO_SERVICE,
+    ...reportedBy(options),
     depsFor,
     ...runnersOn(createEngineContext(db, onChangeError), changeBus),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),
     changeBus,
     changeLog,
+    resetLocales: localeResolver.resetAll,
   };
 };

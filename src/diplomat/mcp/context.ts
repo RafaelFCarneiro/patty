@@ -12,7 +12,7 @@ export type McpContext = {
   dashboardGuide: () => Promise<string>;
   as: (extra: unknown) => Scoped;
   /** Instance-wide facts the hosting check reads; no principal is needed to ask. */
-  tenancy: Pick<Tenancy, 'ownerClaimed' | 'service'>;
+  tenancy: Pick<Tenancy, 'ownerClaimed' | 'service' | 'webPage'>;
   hosting: McpHosting;
 };
 
