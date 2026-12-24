@@ -55,8 +55,8 @@ const instructionsOverMemory = async (ctx: AppContext): Promise<string | undefin
   return instructions;
 };
 
-const withNotice = (demo: string): string => `${demo} ${UNTRUSTED_RECORDS_NOTICE}`;
-const STANDARD_INSTRUCTIONS = `${PURPOSE_INSTRUCTIONS} ${UNTRUSTED_RECORDS_NOTICE}`;
+const withNotice = (lead: string): string => `${lead} ${UNTRUSTED_RECORDS_NOTICE}`;
+const STANDARD_INSTRUCTIONS = withNotice(PURPOSE_INSTRUCTIONS);
 
 describe('MCP server instructions', () => {
   it('a demo database sends the demo instructions at initialize, in English by default', async () => {

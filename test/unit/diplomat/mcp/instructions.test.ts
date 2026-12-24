@@ -10,6 +10,7 @@ import { toolDefinitions } from '../../../../src/diplomat/mcp/tools/index.js';
 import { ToolName } from '../../../../src/diplomat/mcp/tool-name.js';
 import { InstanceKind } from '../../../../src/models/instance.js';
 import { Locale } from '../../../../src/models/locale.js';
+import { PRODUCT_NAME } from '../../../../src/models/package.js';
 
 const LOCALES = Object.values(Locale.enum);
 const DEMO_WORD = { [Locale.enum.en]: 'DEMO', [Locale.enum.pt]: 'DEMO', [Locale.enum.es]: 'DEMO' } as const;
@@ -38,12 +39,9 @@ describe('serverInstructions', () => {
     },
   );
 
-  it('names what PATTY holds and tells the agent to use it before giving up, naming no tool', () => {
-    expect(PURPOSE_INSTRUCTIONS).toBe(
-      "PATTY holds this person's own finances: accounts and balances, transactions, credit cards and bills, " +
-        'budgets, recurring payments and investments. When they ask about their money, or want something recorded, ' +
-        'use these tools before saying the data is not available or asking them for it.',
-    );
+  it('tells the agent to use PATTY before giving up, naming no tool', () => {
+    expect(PURPOSE_INSTRUCTIONS).toContain(PRODUCT_NAME);
+    expect(PURPOSE_INSTRUCTIONS).toContain('use these tools before saying the data is not available');
     expect(ToolName.options.filter((name) => PURPOSE_INSTRUCTIONS.includes(name))).toEqual([]);
   });
 

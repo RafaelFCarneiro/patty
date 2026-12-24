@@ -122,7 +122,6 @@ describe('MCP integration > aggregate_spending', () => {
     await transport.close();
   });
 
-  // (a) groupBy: category sums per currency with locale-resolved labels
   it('rejects a year without its month, even beside from', async () => {
     const { error } = (await callToolError(client, {
       name: 'aggregate_spending',
@@ -131,6 +130,7 @@ describe('MCP integration > aggregate_spending', () => {
     expect(error).toEqual(periodErrors.partialPeriod);
   });
 
+  // (a) groupBy: category sums per currency with locale-resolved labels
   it('groups by category with correct sums and labels', async () => {
     const result = (await callTool(client, {
       name: 'aggregate_spending',

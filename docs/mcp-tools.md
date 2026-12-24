@@ -752,7 +752,8 @@ REST mirror: `GET /api/status` returns the same payload (and, over HTTP with aut
 
 ## Untrusted records
 
-The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the description of every tool whose result holds stored record text
+The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the
+description of every tool whose result holds stored record text
 (`search_transactions`, `get_bill`, `list_top_merchants`, `list_tags`, `aggregate_spending`, `find_correlations`,
 `list_recurring`, `list_investment_events`, `import_account_statement`, `import_card_statement`, and every write whose
 result holds a transaction, investment event or recurring rule: `add_account_expense`, `add_account_income`,

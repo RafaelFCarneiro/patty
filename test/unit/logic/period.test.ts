@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
-  isMonthYearPaired,
   assertExclusivePeriodOrRange,
   assertHasPeriodOrRange,
   baselineRange,
   daysBetween,
   hasPeriod,
   hasDateRange,
+  isMonthYearPaired,
   latestDate,
   lookbackFrom,
   periodBounds,
