@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ConfirmationValue, type DeletePreview } from './deletion.js';
-import { LocalizedNamesSchema, type CategoryKind } from './category.js';
+import { LocalizedNamesSchema, NAME_WITH_PARENT, SUB_CATEGORY_REF, type CategoryKind } from './category.js';
 import { IsoDate, PeriodSchema, RangeFrom, RangeTo } from './date.js';
 import { Id } from './id.js';
 import { CurrencyCode, Money } from './money.js';
@@ -173,11 +173,7 @@ export type RawTransactionView = z.infer<typeof RawTransactionViewSchema>;
  */
 export const CategoryFieldsSchema = z.object({
   category: z.string().min(1).optional().describe('Category name'),
-  subCategory: z
-    .string()
-    .min(1)
-    .optional()
-    .describe('Sub-category name, or "Name (Parent)" when two share it (implies its parent category)'),
+  subCategory: z.string().min(1).optional().describe(`${SUB_CATEGORY_REF} (implies its parent category)`),
 });
 export type CategoryFields = z.infer<typeof CategoryFieldsSchema>;
 
@@ -202,7 +198,7 @@ export const CreateTransactionSchema = z.object({
     'Category name; omit to auto-classify. Must match transaction type kind',
   ),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    'Sub-category name, or "Name (Parent)" when two share it (implies its parent — do not set both)',
+    `${SUB_CATEGORY_REF} (implies its parent — do not set both)`,
   ),
   currency: CurrencyCode.optional().describe('Transaction currency; resolved from account/card when omitted'),
   discriminator: z.string().min(1).optional().describe(DISCRIMINATOR_DESCRIPTION),
@@ -239,7 +235,7 @@ export const UpdateTransactionSchema = z.object({
     'New category name (user correction). Do not set with subCategory',
   ),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    'New sub-category name, or "Name (Parent)" when two share it (implies parent; do not set with category)',
+    `New sub-category name, or ${NAME_WITH_PARENT} (implies parent; do not set with category)`,
   ),
   note: z
     .string()
@@ -287,7 +283,7 @@ export const SearchTransactionsSchema = z.object({
   ...CategoryFieldsSchema.shape,
   category: CategoryFieldsSchema.shape.category.describe('Filter by category name'),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    'Filter to transactions with this sub-category: its name, or "Name (Parent)" when two share it',
+    `Filter to transactions with this sub-category: its name, or ${NAME_WITH_PARENT}`,
   ),
   account: z.string().min(1).optional().describe('Filter by account name'),
   text: z.string().optional().describe('Free-text search in description'),

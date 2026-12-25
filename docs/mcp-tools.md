@@ -2,8 +2,8 @@
 
 Contract for the MCP server at `POST /mcp` (streamable HTTP, stateless). All tools share these conventions:
 
-- **Natural inputs**: `account`, `card`, `category`, and `subCategory` take names (case/accent-insensitive, partial match allowed) or ids, wherever they appear (and in the matching REST paths and fields). An id is matched first; a value shaped like a UUID is matched **only** as an id, so an id that no longer exists answers `unknown_*`, never a name that sits inside it. Errors list names, not ids. Resolution failures return structured errors the agent can self-correct from.
-- **Errors**: `{ "error": { "code": "...", ... } }` with `isError: true`. Codes: `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `unknown_sub_category`, `ambiguous_sub_category`, `unknown_card`, `ambiguous_card`, `unknown_transaction`, `unknown_bill`, `unknown_dashboard`, `unknown_budget`, `duplicate_name`, `duplicate_budget`, `not_expense_category`, `in_use`, `category_kind_mismatch`, `validation`, `conflict` (a concurrent write raced this one out — retry), and a delete's `confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`, `record_changed` ([deletes](#deletes-preview-then-confirm)). Ambiguous/unknown errors include `candidates` (names) to retry with. A `validation` error whose fix is another operation also carries `hint: "use <tool>"` (e.g. `use revert_bill_payment`) — the domain names the operation, this edge says which tool performs it; the REST API's same field names the route (`use POST /api/bills/revert`).
+- **Natural inputs**: every argument that names an account, card, category or sub-category (`account`, `card`, `category`, `subCategory`, `name`, `from`, `to`, `cashAccount`, `paymentAccount`) takes a name (case/accent-insensitive, partial match allowed) or an id, also in the matching REST paths and fields. An id is matched first; a value shaped like a UUID is matched **only** as an id, so an id that no longer exists answers `unknown_*`, never a name that sits inside it. Errors list names, not ids. Resolution failures return structured errors the agent can self-correct from.
+- **Errors**: `{ "error": { "code": "...", ... } }` with `isError: true`. Codes: `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `unknown_sub_category`, `ambiguous_sub_category`, `unknown_card`, `ambiguous_card`, `unknown_transaction`, `unknown_bill`, `unknown_dashboard`, `unknown_budget`, `duplicate_name`, `duplicate_budget`, `not_expense_category`, `in_use`, `category_kind_mismatch`, `validation`, `conflict` (a concurrent write raced this one out — retry), and a delete's `confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`, `record_changed` ([deletes](#deletes-preview-then-confirm)). Ambiguous/unknown errors include `candidates` to retry with (names; a sub-category's read `Name (Parent)`). A `validation` error whose fix is another operation also carries `hint: "use <tool>"` (e.g. `use revert_bill_payment`) — the domain names the operation, this edge says which tool performs it; the REST API's same field names the route (`use POST /api/bills/revert`).
 - **Arguments are closed**: every tool's `inputSchema` is `additionalProperties: false`, and an argument the tool does not take is refused, not dropped: the call answers `isError: true` with `Input validation error: Invalid arguments for tool <name>: Unrecognized key: "<key>"`, so a misspelled filter never answers unfiltered and a misspelled field never writes a default. Only the top-level arguments are closed; a nested object (a statement's `items`) keeps its own schema's rule. REST bodies follow the same rule (`422`, `issues: ["Unrecognized key: \"<key>\""]`), and a body that repeats the key its path already names (`PATCH /api/accounts/:name` with `name`) is refused the same way. REST query strings are not closed: an unknown query parameter is still ignored. Prompt arguments are not closed either.
 - **Currency**: BRL, USD, MXN, COP, USDC or BTC; from the account/card when one is linked, else the `currency` field, else USD. Summaries group per currency, never converting.
 - **Dates**: `YYYY-MM-DD`.
@@ -508,7 +508,7 @@ REST mirror: `GET /api/summary?month=6&year=2026&displayCurrency=USD`.
 
 ## update_account
 
-Update a bank account by name. `name` (via `newName`) and `initialBalance` are always editable. `type` is only editable when the account has no transactions/transfers (and cannot be set to `credit`). `currency` is only editable when the account has no transactions/transfers, no recurring rules, no investment events (holdings and the cash around them are pinned to it), and is not a credit card payment account.
+Update a bank account by name or id. `name` (via `newName`) and `initialBalance` are always editable. `type` is only editable when the account has no transactions/transfers (and cannot be set to `credit`). `currency` is only editable when the account has no transactions/transfers, no recurring rules, no investment events (holdings and the cash around them are pinned to it), and is not a credit card payment account.
 
 Input: `name` (required — current account name), optional `newName`, `initialBalance`, `type` (`checking|savings|wallet|investment`), `currency`.
 
@@ -520,7 +520,7 @@ REST mirror: `PATCH /api/accounts/:name`.
 
 ## delete_account
 
-Delete a bank account by name. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted, with or without a confirmation. An unreferenced account is a [delete confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { account, type, currency, initialBalance }`: the opening balance is the money that leaves balances and net worth with it.
+Delete a bank account by name or id. **Block-if-in-use**: if any transactions, transfers, recurring rules, or credit cards (as payment account) reference it, returns `in_use` error with reference counts — nothing is deleted, with or without a confirmation. An unreferenced account is a [delete confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { account, type, currency, initialBalance }`: the opening balance is the money that leaves balances and net worth with it.
 
 Input: `name` (required), `confirmation?`.
 
@@ -566,7 +566,7 @@ Move value between accounts (`from`, `to` names, `amount`, optional `date`, `des
 
 `list_sub_categories`: optional `parentId` filter. Returns `{ id, name, parentId, parentName, kind, kindLabel }`.
 
-**Name resolution**: `subCategory` takes an id or a name, looked up across all parents. When two sub-categories under different parents share a name (e.g. "Outros" under Alimentação and Transporte), `ambiguous_sub_category` lists them as `Outros (Alimentação)` and `Outros (Transporte)`, and that text is accepted back: ask the person which one they mean. The parent in the parentheses is recognised by its name in any language PATTY has for it, ignoring case and accents, and only its sub-categories are considered: a parent that has no such sub-category, or that does not exist, answers `unknown_sub_category`, never another parent's. The candidates of both errors are `Name (Parent)`, the parent in the person's language.
+**Name resolution**: `subCategory` takes an id or a name, looked up across all parents. When two sub-categories under different parents share a name (e.g. "Outros" under Alimentação and Transporte), `ambiguous_sub_category` lists them as `Outros (Alimentação)` and `Outros (Transporte)`, and that text is accepted back: ask the person which one they mean. The parent in the parentheses is recognised by its name in any language PATTY has for it, ignoring case and accents (parentheses that are part of a sub-category's own name still match it), and only its sub-categories are considered: a parent that has no such sub-category, or that does not exist, answers `unknown_sub_category`, never another parent's. The candidates of both errors are `Name (Parent)`, the parent in the person's language.
 
 TransactionView includes `subCategoryId` and `subCategoryName` when a sub-category is linked.
 
@@ -596,7 +596,7 @@ A recurring monthly spending limit on a category or sub-category, in one currenc
 `create_budget`/`update_budget` for a top-level-category target; for a sub-category target, the reported
 parent category name is still the raw, unlocalized one (tracked in #169).
 
-- `create_budget`: exactly one of `category`/`subCategory` (required — resolved by name like every other
+- `create_budget`: exactly one of `category`/`subCategory` (required — resolved by name or id like every other
   category reference), `currency`, `limit` (positive), `period` (optional, defaults to `monthly` — the only
   period for now). A **category** budget rolls up its sub-categories' spend (the envelope behavior): sub-category
   transactions carry the parent's `category_id`. A **sub-category** budget measures only its own spend, and also

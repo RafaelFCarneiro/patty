@@ -188,7 +188,6 @@ const KEY_ESCAPE = 'Escape';
 
 const noValues = () => ({});
 const nameValues = (error) => ({ name: error.name });
-// A delete is sent by id, so the name a refusal shows is the one the page holds, never the error's query.
 const shownValues = (_error, shown) => ({ name: shown });
 function inUseValues(error) {
     const references = error.references && typeof error.references === 'object' ? error.references : {};

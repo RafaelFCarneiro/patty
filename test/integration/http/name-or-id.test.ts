@@ -12,7 +12,7 @@ import { connectInProcess } from '../mcp-in-process.js';
 
 const PRECONDITION_REQUIRED = 428;
 const DATE = '2026-03-10';
-// No record has this id, and both "C6" (an account and a category) sit inside it.
+// No record has this id; "C6" (an account, a category and a sub-category) and "8000" (a card) sit inside it.
 const STALE_ID = '00000000-0000-4000-8000-0000000000c6';
 
 type Row = { id: string; name: string };
@@ -68,6 +68,8 @@ beforeAll(async () => {
   subs.home = await subCategory('Groceries', home.id);
   subs.beach = await subCategory('Groceries', beach.id);
   subs.gym = await subCategory('Gym (monthly)', home.id);
+  await subCategory('C6', home.id);
+  await post('/api/credit-cards', { name: '8000', currency: 'BRL', closingDay: 1, dueDay: 8 });
 });
 
 afterAll(async () => {
@@ -94,7 +96,9 @@ const purchase = (extra: Record<string, unknown>): Record<string, unknown> => ({
   ...extra,
 });
 
-// Every surface that takes a sub-category, over MCP and REST, answering the id of the sub-category it used.
+const addExpenseOverMcp = async (subCategory: string): Promise<string | undefined> =>
+  (await call<{ transaction: Tx }>('add_account_expense', expense({ subCategory }))).transaction.subCategoryId;
+
 const SURFACES: [string, (subCategory: string) => Promise<string | undefined>][] = [
   [
     'add_card_purchase',
@@ -106,12 +110,7 @@ const SURFACES: [string, (subCategory: string) => Promise<string | undefined>][]
     async (name) =>
       (await post('/api/credit-cards/purchases', purchase({ subCategory: name }))).transaction.subCategoryId,
   ],
-  [
-    'add_account_expense',
-    async (name) =>
-      (await call<{ transaction: Tx }>('add_account_expense', expense({ subCategory: name }))).transaction
-        .subCategoryId,
-  ],
+  ['add_account_expense', addExpenseOverMcp],
   [
     'POST /api/accounts/expenses',
     async (name) => (await post('/api/accounts/expenses', expense({ subCategory: name }))).transaction.subCategoryId,
@@ -207,7 +206,7 @@ describe('a sub-category name that two parents share', () => {
     await setLocale('pt');
     try {
       for (const name of ['Groceries (Alimentação)', 'groceries (ALIMENTACAO)', 'Groceries (Food)']) {
-        expect(await SURFACES[2]![1](name)).toBe(subs.food.id);
+        expect(await addExpenseOverMcp(name)).toBe(subs.food.id);
       }
       const { candidates } = await refused('search_transactions', { subCategory: 'nothing-like-it' });
       expect(candidates).toContain('Groceries (Alimentação)');
@@ -221,7 +220,7 @@ describe('a sub-category name that two parents share', () => {
   });
 
   it('takes a name that has parentheses of its own', async () => {
-    expect(await SURFACES[2]![1]('Gym (monthly)')).toBe(subs.gym.id);
+    expect(await addExpenseOverMcp('Gym (monthly)')).toBe(subs.gym.id);
   });
 });
 
@@ -234,8 +233,8 @@ describe('an id wherever a name works', () => {
     expect(byAccount.transaction).toMatchObject({ accountId: account.id, categoryId: home.id });
     const byCard = await post('/api/credit-cards/purchases', purchase({ card: card.id, subCategory: subs.home.id }));
     expect(byCard.transaction.subCategoryId).toBe(subs.home.id);
-    const builtIn = await call<{ transaction: Tx }>('add_account_expense', expense({ category: 'cat-food' }));
-    expect(builtIn.transaction.categoryId).toBe('cat-food');
+    const builtIn = await call<{ transaction: Tx }>('add_account_income', expense({ category: 'cat-extra-income' }));
+    expect(builtIn.transaction.categoryId).toBe('cat-extra-income');
   });
 
   it('takes an import line’s category by id, and refuses a stale one', async () => {
@@ -266,16 +265,31 @@ describe('an id wherever a name works', () => {
     expect(await written()).toBe(before);
   });
 
-  it('refuses a stale card id, and a stale id in the path of a delete or a rename', async () => {
+  it('refuses a stale card id, writing nothing', async () => {
+    const before = await written();
     expect((await refused('add_card_purchase', purchase({ card: STALE_ID }))).code).toBe('unknown_card');
-    for (const kind of ['accounts', 'credit-cards', 'categories', 'sub-categories']) {
+    const res = await rest({
+      method: 'POST',
+      url: '/api/credit-cards/purchases',
+      payload: purchase({ card: STALE_ID }),
+    });
+    expect(res.body.error.code).toBe('unknown_card');
+    expect(await written()).toBe(before);
+  });
+
+  it.each(['accounts', 'credit-cards', 'categories', 'sub-categories'])(
+    'refuses a stale id in the path of a delete (%s)',
+    async (kind) => {
       expect((await restDelete(`/api/${kind}/${STALE_ID}`)).status).toBe(404);
-    }
-    const res = await rest({ method: 'PATCH', url: `/api/accounts/${STALE_ID}`, payload: { newName: 'Stolen' } });
+    },
+  );
+
+  it.each(['accounts', 'credit-cards'])('refuses a stale id in the path of a rename (%s)', async (kind) => {
+    const res = await rest({ method: 'PATCH', url: `/api/${kind}/${STALE_ID}`, payload: { newName: 'Stolen' } });
     expect(res.status).toBe(404);
   });
 
-  it('renames and deletes each of the four kinds by id', async () => {
+  it('renames an account and a card, and deletes each of the four kinds, by id', async () => {
     const other: Row = await post('/api/accounts', {
       name: 'Spare',
       type: 'checking',
@@ -294,6 +308,12 @@ describe('an id wherever a name works', () => {
 
     const renamed = await rest({ method: 'PATCH', url: `/api/accounts/${other.id}`, payload: { newName: 'Spare 2' } });
     expect(renamed.status).toBe(200);
+    const recarded = await rest({
+      method: 'PATCH',
+      url: `/api/credit-cards/${spareCard.id}`,
+      payload: { newName: 'Spare card 2' },
+    });
+    expect([recarded.status, recarded.body.name]).toEqual([200, 'Spare card 2']);
     expect((await restDelete(`/api/accounts/${other.id}`)).body).toEqual({ deleted: true });
     expect((await restDelete(`/api/credit-cards/${spareCard.id}`)).status).toBe(200);
     await callDelete(client, { name: 'delete_sub_category', args: { name: second.id } });

@@ -89,14 +89,14 @@ describe('resolveByName by id', () => {
   const UUID = '0f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2a19';
   const owned = [
     { id: UUID, name: 'Savings' },
-    { id: 'cat-food', name: 'Food' },
+    { id: 'cat-extra-income', name: 'Extra Income' },
     { id: 'x', name: 'C6' },
   ];
 
   it('finds the entity whose id is the query, built-in ids included', () => {
     expect(resolveByName(owned, UUID)).toMatchObject({ kind: 'found', entity: { name: 'Savings' } });
     expect(resolveByName(owned, `  ${UUID}  `)).toMatchObject({ kind: 'found', entity: { name: 'Savings' } });
-    expect(resolveByName(owned, 'cat-food')).toMatchObject({ kind: 'found', entity: { name: 'Food' } });
+    expect(resolveByName(owned, 'cat-extra-income')).toMatchObject({ kind: 'found', entity: { name: 'Extra Income' } });
   });
 
   it.each([
@@ -105,8 +105,7 @@ describe('resolveByName by id', () => {
     ['with spaces around it', '  9f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2ac6 '],
     ['of another version', '9f8b2c6e-1d2a-7f3b-1c6a-7e5d4c3b2ac6'],
   ])('refuses a UUID %s rather than finding the name that sits inside it', (_case, query) => {
-    expect(resolveByName(owned, query)).toMatchObject({ kind: 'none', candidates: ['Savings', 'Food', 'C6'] });
-    // Nor does it go on to the translated names.
+    expect(resolveByName(owned, query)).toMatchObject({ kind: 'none', candidates: ['Savings', 'Extra Income', 'C6'] });
     expect(resolveByNames(owned, query, () => ['c6', 'e'])).toMatchObject({ kind: 'none' });
   });
 

@@ -689,25 +689,26 @@ describe('categories.html with two sub-categories of one name', () => {
   const HOME_GROCERIES: Row = { ...GROCERIES, id: 'sub-home-groceries', parentId: 'u-home', parentName: 'Home' };
 
   // The button of one row, as the shell's delegation hands it to the page's click action.
-  const clickDelete = async (fragment: Fragment, subId: string) => {
-    const row = [...html(fragment, 'expense-tree-list').matchAll(/<button[^>]*data-action="delete-subcategory">/g)]
+  const clickDelete = async (fragment: Fragment, action: 'delete-category' | 'delete-subcategory', id: string) => {
+    const buttons = new RegExp(`<button[^>]*data-action="${action}">`, 'g');
+    const row = [...html(fragment, 'expense-tree-list').matchAll(buttons)]
       .map(([tag]) => Object.fromEntries([...tag.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])))
-      .find((dataset) => dataset.id === subId);
-    await fragment.scope.ACTIONS.click['delete-subcategory']({ dataset: row });
+      .find((dataset) => dataset.id === id);
+    await fragment.scope.ACTIONS.click[action]({ dataset: row });
   };
 
-  it('deletes the one that was clicked, after the preview', async () => {
+  it.each([
+    ['delete-category', 'u-home', '/api/categories/u-home'],
+    ['delete-subcategory', 'sub-home-groceries', '/api/sub-categories/sub-home-groceries'],
+  ] as const)('%s deletes the one that was clicked, after the preview', async (action, id, url) => {
     const fragment = pageWith('en-US', { categories: [FOOD, HOME], subs: [GROCERIES, HOME_GROCERIES] });
     const api = previewingDeletes();
     const { writes, fetch } = recording((url, init) => (init?.method ? api.fetch(url, init) : ok([])));
     fragment.sandbox.fetch = fetch;
 
-    await clickDelete(fragment, 'sub-home-groceries');
+    await clickDelete(fragment, action, id);
 
-    expect(writes.map((write) => write.url)).toEqual([
-      '/api/sub-categories/sub-home-groceries',
-      '/api/sub-categories/sub-home-groceries',
-    ]);
+    expect(writes.map((write) => write.url)).toEqual([url, url]);
     expect(api.violations()).toEqual([]);
   });
 

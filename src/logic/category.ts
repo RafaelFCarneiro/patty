@@ -1,6 +1,6 @@
 import * as R from 'remeda';
 import { localizeCategoryKind } from './localize.js';
-import { firstMatches, fold, idThenNames, overlaps, toResolution } from './resolve.js';
+import { buildLookupRules, findFirstMatches, fold, isNamed, overlaps, toResolution } from './resolve.js';
 import {
   CategoryKind,
   type Category,
@@ -73,25 +73,27 @@ export const buildSynonyms = (rawCategories: readonly Category[]): ((cat: Catego
   ];
 };
 
-// The parents a folded query writes in its closing parentheses, each with the name written before them. Compared by
-// ending, so a parent whose own name has parentheses is still recognised.
+const writeParent = (name: string): string => `(${name.trim()})`;
+
 const findWrittenParents = (categories: readonly Category[], query: string): WrittenParent[] => {
   const namesOf = buildSynonyms(categories);
   return R.flatMap(categories, (category) => {
-    const ending = namesOf(category)
-      .map((name) => `(${fold(name)})`)
-      .find((written) => query.endsWith(written));
-    return ending ? [{ parentId: category.id, name: query.slice(0, -ending.length).trim() }] : [];
+    const ending = R.pipe(
+      namesOf(category),
+      R.map((name) => writeParent(fold(name))),
+      R.find((written) => query.endsWith(written)),
+    );
+    return ending ? [{ parentId: category.id, childName: query.slice(0, -ending.length).trim() }] : [];
   });
 };
 
 const underWrittenParent =
   (parents: readonly WrittenParent[], matches: (name: string, written: string) => boolean) =>
   (sub: SubCategory): boolean =>
-    parents.some((parent) => parent.parentId === sub.parentId && matches(fold(sub.name), parent.name));
+    parents.some((parent) => parent.parentId === sub.parentId && matches(fold(sub.name), parent.childName));
 
-const subNameRules = (categories: readonly Category[], query: string): ((sub: SubCategory) => boolean)[] => {
-  const isExact = (sub: SubCategory): boolean => fold(sub.name) === query;
+const buildSubCategoryRules = (categories: readonly Category[], query: string): ((sub: SubCategory) => boolean)[] => {
+  const isExact = isNamed(query);
   const parents = findWrittenParents(categories, query);
   if (parents.length > 0)
     return [
@@ -99,21 +101,20 @@ const subNameRules = (categories: readonly Category[], query: string): ((sub: Su
       underWrittenParent(parents, (name, written) => name === written),
       underWrittenParent(parents, (name, written) => written !== '' && overlaps(name, written)),
     ];
-  // Parentheses that name no category are never dropped to reach a shorter name.
   const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.includes(query) : overlaps(name, query));
   return [isExact, (sub) => matchesPart(fold(sub.name))];
 };
 
-export const resolveSub = (
+export const resolveSubCategory = (
   subCategories: readonly SubCategory[],
   categories: readonly Category[],
   query: string,
   locale: Locale,
 ): Resolution<SubCategory> => {
-  const matches = firstMatches(subCategories, idThenNames(query, subNameRules(categories, fold(query))));
-  // Every candidate names its parent, and is accepted back as written.
-  return toResolution(matches, query, subCategories, (sub) => {
+  const rules = buildLookupRules(query, buildSubCategoryRules(categories, fold(query)));
+  return toResolution(findFirstMatches(subCategories, rules), query, subCategories, (sub) => {
     const parent = categories.find((c) => c.id === sub.parentId);
-    return `${sub.name} (${localizeCategoryName(sub.parentName, parent?.names, locale)})`;
+    const parentName = localizeCategoryName(sub.parentName, parent?.names, locale) ?? sub.parentName;
+    return `${sub.name.trim()} ${writeParent(parentName)}`;
   });
 };

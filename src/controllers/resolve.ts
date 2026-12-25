@@ -2,7 +2,7 @@ import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../common/errors.js';
 import { okOr } from '../common/result.js';
-import { buildSynonyms, resolveAndSort, resolveSub } from '../logic/category.js';
+import { buildSynonyms, resolveAndSort, resolveSubCategory } from '../logic/category.js';
 import { normalizeMerchant } from '../logic/merchant.js';
 import { decimalsLookup } from '../logic/money.js';
 import { resolveByName, resolveByNames } from '../logic/resolve.js';
@@ -51,7 +51,7 @@ export const resolveSubCategoryRef = (deps: Deps, name: string): ResultAsync<Sub
   ResultAsync.fromSafePromise(
     Promise.all([deps.subCategories.list(), deps.categories.list(), deps.locale()] as const),
   ).andThen(([subCategories, categories, locale]) =>
-    resolutionToResult(resolveSub(subCategories, categories, name, locale), 'sub_category'),
+    resolutionToResult(resolveSubCategory(subCategories, categories, name, locale), 'sub_category'),
   );
 
 export const resolveCardRef = (deps: Deps, name: string): ResultAsync<CreditCard, AppError> =>

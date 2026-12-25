@@ -21,8 +21,7 @@ export const toResolution = <T extends Named>(
   return { kind: 'none', query, candidates: R.map(allCandidates, label) };
 };
 
-/** What the first rule that matches anything finds. */
-export const firstMatches = <T>(entities: readonly T[], rules: readonly ((entity: T) => boolean)[]): T[] =>
+export const findFirstMatches = <T>(entities: readonly T[], rules: readonly ((entity: T) => boolean)[]): T[] =>
   R.pipe(
     rules,
     R.map((rule) => entities.filter(rule)),
@@ -31,22 +30,25 @@ export const firstMatches = <T>(entities: readonly T[], rules: readonly ((entity
 
 export const overlaps = (a: string, b: string): boolean => a.includes(b) || b.includes(a);
 
-// A name can sit inside a UUID, so an id that no longer exists must never go on to name matching.
-export const isIdShaped = (query: string): boolean => UuidShape.safeParse(query.trim()).success;
+export const isNamed =
+  (folded: string) =>
+  (entity: Pick<Named, 'name'>): boolean =>
+    fold(entity.name) === folded;
 
-/** The id rule first, then the name rules, which an id-shaped query never reaches. */
-export const idThenNames = <T extends Named>(
+const isUuidShaped = (query: string): boolean => UuidShape.safeParse(query.trim()).success;
+
+export const buildLookupRules = <T extends Named>(
   query: string,
   nameRules: readonly ((entity: T) => boolean)[],
 ): ((entity: T) => boolean)[] => {
   const hasId = (entity: T): boolean => entity.id === query.trim();
-  return isIdShaped(query) ? [hasId] : [hasId, ...nameRules];
+  return isUuidShaped(query) ? [hasId] : [hasId, ...nameRules];
 };
 
 export const resolveByName = <T extends Named>(entities: readonly T[], query: string): Resolution<T> => {
   const q = fold(query);
-  const rules = idThenNames<T>(query, [(e) => fold(e.name) === q, (e) => overlaps(fold(e.name), q)]);
-  return toResolution(firstMatches(entities, rules), query, entities);
+  const rules = buildLookupRules<T>(query, [isNamed(q), (e) => overlaps(fold(e.name), q)]);
+  return toResolution(findFirstMatches(entities, rules), query, entities);
 };
 
 export const resolveByNames = <T extends Named>(
@@ -55,20 +57,13 @@ export const resolveByNames = <T extends Named>(
   synonyms: (entity: T) => string[],
 ): Resolution<T> => {
   const primary = resolveByName(entities, query);
-  if (primary.kind !== 'none' || isIdShaped(query)) return primary;
+  if (primary.kind !== 'none' || isUuidShaped(query)) return primary;
 
   const q = fold(query);
   const withFolded = R.map(entities, (e) => ({ entity: e, folded: R.map(synonyms(e), fold) }));
-
-  const exactMatches = withFolded.filter(({ folded }) => folded.some((fs) => fs === q)).map(({ entity }) => entity);
-  const exactResult = toResolution(exactMatches, query, entities);
-  if (exactResult.kind !== 'none') return exactResult;
-
-  const partialMatches = withFolded
-    .filter(({ folded }) => folded.some((fs) => overlaps(fs, q)))
-    .map(({ entity }) => entity);
-  const partialResult = toResolution(partialMatches, query, entities);
-  if (partialResult.kind !== 'none') return partialResult;
-
-  return primary;
+  const matches = findFirstMatches(withFolded, [
+    ({ folded }) => folded.includes(q),
+    ({ folded }) => folded.some((fs) => overlaps(fs, q)),
+  ]).map(({ entity }) => entity);
+  return toResolution(matches, query, entities);
 };
