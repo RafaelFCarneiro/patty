@@ -48,21 +48,29 @@ describe('GET /ui/assets/app.js', () => {
 });
 
 describe('GET /ui/assets/dashboards/:file', () => {
-  it.each(['tags', 'dashboards', 'categories', 'comparative', 'projections', 'budget'])(
-    'serves the script of %s with the type and caching of the shell client',
-    async (name) => {
-      const res = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
-      const shell = await inject({ method: 'GET', url: '/ui/assets/app.js' });
-      expect(res.statusCode).toBe(200);
-      expect(res.headers['content-type']).toBe(shell.headers['content-type']);
-      expect(res.headers['cache-control']).toBe(shell.headers['cache-control']);
-      expect(res.body).toContain(`window.PATTY.definePage('${name}'`);
-    },
-  );
+  it.each([
+    'overview',
+    'pending',
+    'accounts',
+    'cards',
+    'tags',
+    'dashboards',
+    'categories',
+    'comparative',
+    'projections',
+    'budget',
+  ])('serves the script of %s with the type and caching of the shell client', async (name) => {
+    const res = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
+    const shell = await inject({ method: 'GET', url: '/ui/assets/app.js' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(shell.headers['content-type']);
+    expect(res.headers['cache-control']).toBe(shell.headers['cache-control']);
+    expect(res.body).toContain(`window.PATTY.definePage('${name}'`);
+  });
 
   it.each([
     'unknown.js',
-    'overview.js',
+    'overview.html',
     'tags.html',
     'tags',
     '..%2Fapp.js',
