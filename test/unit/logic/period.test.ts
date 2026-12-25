@@ -7,6 +7,7 @@ import {
   daysBetween,
   hasPeriod,
   hasDateRange,
+  isMonthYearPaired,
   latestDate,
   lookbackFrom,
   periodBounds,
@@ -129,6 +130,27 @@ describe('assertHasPeriodOrRange', () => {
 
   it('true with from only (null to)', () => {
     expect(assertHasPeriodOrRange({ from: '2026-01-01', to: null })).toBe(true);
+  });
+});
+
+describe('isMonthYearPaired', () => {
+  it.each([
+    ['both', { month: 9, year: 2026 }],
+    ['neither', {}],
+    ['neither, as nulls', { month: null, year: null }],
+    ['a range only', { from: '2026-09-01' }],
+  ])('true with %s', (_, input) => {
+    expect(isMonthYearPaired(input)).toBe(true);
+  });
+
+  it.each([
+    ['month alone', { month: 9 }],
+    ['year alone', { year: 2026 }],
+    ['month beside from', { month: 9, from: '2026-09-01' }],
+    ['year beside from', { year: 2026, from: '2026-09-01' }],
+    ['month with a null year', { month: 9, year: null }],
+  ])('false with %s', (_, input) => {
+    expect(isMonthYearPaired(input)).toBe(false);
   });
 });
 
