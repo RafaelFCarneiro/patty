@@ -325,7 +325,7 @@ describe('projections.html groups what the months hold', () => {
     const { fragment } = await loaded('en-US', plan());
     const body = htmlOf(fragment, 'heatmap-expense-body');
     expect(body).toContain('data-row-key="expense:cat-rent" data-month-key="2026-07"');
-    expect(body).toContain('onclick="projectionsPage.showCellDetails(this)"');
+    expect(body).toContain('data-action="show-details"');
   });
 });
 
@@ -682,10 +682,10 @@ describe('projections.html live update', () => {
     expect(await requestsAfter(['budget'])).toBe(0);
   });
 
-  it('registers the hook with the page object, before anything is loaded', () => {
+  it('registers the hook and its click actions, before anything is loaded', () => {
     const { fragment } = loadPage('projections', 'en-US', apiOfEntries([]));
     expect(typeof fragment.sandbox.onAppDataChanged).toBe('function');
-    expect(Object.keys(fragment.sandbox.projectionsPage).sort()).toEqual(['closeModal', 'showCellDetails']);
+    expect(Object.keys(fragment.scope.ACTIONS.click).sort()).toEqual(['close-details', 'show-details']);
   });
 });
 

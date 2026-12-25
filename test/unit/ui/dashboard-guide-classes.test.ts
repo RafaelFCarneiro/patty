@@ -28,7 +28,9 @@ const HEADER_SHAPE =
   /<header>\s*<div class="header-title-area">\s*<h1><i class="fa-solid fa-[a-z-]+"><\/i>[\s\S]*?<\/h1>\s*<p[^>]*>[\s\S]*?<\/p>\s*<\/div>/;
 // These open on the bare <header>; their spacing comes from their own margins.
 const WITHOUT_WRAPPER = new Set(['overview.html', 'tags.html', 'categories.html', 'dashboards.html']);
-const bundled = readdirSync(fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url)));
+const bundled = readdirSync(fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url))).filter((file) =>
+  file.endsWith('.html'),
+);
 
 const names = (text: string, pattern: RegExp) =>
   new Set([...text.matchAll(pattern)].flatMap((match) => (match[1] ? [match[1]] : [])));

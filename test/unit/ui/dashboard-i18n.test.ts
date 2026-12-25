@@ -1,6 +1,5 @@
 import { validation } from '../../../src/models/error.js';
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { DASHBOARDS, dashboardSource, INLINE_SCRIPT_DASHBOARDS } from './dashboard-sources.js';
 import { EMPTY_PAGE } from './transactions-fixtures.js';
 import { describe, expect, it } from 'vitest';
 import { parsedError, previewingFetch, STATUS } from './api-contract.js';
@@ -36,12 +35,6 @@ const recording = (answer: (url: string, init?: Init) => Promise<unknown>) => {
   };
   return { requested, writes, fetch };
 };
-
-const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
-const dashboardSource = (name: string) => readFileSync(`${DASHBOARDS_DIR}${name}.html`, 'utf-8');
-const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
-  .filter((file) => file.endsWith('.html'))
-  .map((file) => file.replace(/\.html$/, ''));
 
 // What a page's tables hold against what its markup and script ask of them.
 const tableCompleteness = (name: string, extraKeys: string[] = []) => {
@@ -2067,10 +2060,12 @@ describe.each([
   'comparative',
   'projections',
 ])('%s.html keeps its script private', (name) => {
-  it('leaves none of its tables, helpers or state on the window, only its page object', () => {
+  it('leaves none of its tables, helpers or state on the window, only its page object or its actions', () => {
     const { sandbox, scope } = loadFragment(name);
     expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
-    expect(Object.keys(sandbox[`${name}Page`]).length).toBeGreaterThan(0);
+    // A page with a script file has no page object: its controls reach it through its action table.
+    const surface = INLINE_SCRIPT_DASHBOARDS.includes(name) ? sandbox[`${name}Page`] : scope.ACTIONS;
+    expect(Object.keys(surface).length).toBeGreaterThan(0);
     expect(typeof scope.TRANSLATIONS).toBe('object');
   });
 });
