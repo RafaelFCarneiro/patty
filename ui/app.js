@@ -97,7 +97,7 @@
     pt: 'o script da página não carregou',
     es: 'el script de la página no se cargó',
   };
-  var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
+  var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-patty-page="([\w-]+)"/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_HTML_MAX_LENGTH } from '../../../src/models/dashboard.js';
+import { BUILT_IN_PAGE_ISSUE, DASHBOARD_HTML_MAX_LENGTH } from '../../../src/models/dashboard.js';
+import { markupOf } from '../../unit/ui/dashboard-sources.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject, injectDelete } = setupHttpTest();
@@ -91,6 +92,25 @@ describe('POST /api/dashboards', () => {
 
     const stored = await inject({ method: 'GET', url: '/api/dashboards/unrenderable-script' });
     expect(stored.statusCode).toBe(404);
+  });
+
+  it.each([
+    ['downloaded', markupOf('budget')],
+    ['edited', `<section></section>\n<DIV class=x DATA-PATTY-PAGE=budget></DIV>`],
+  ])('refuses the %s copy of a built-in page (422) and does not save it', async (copy, html) => {
+    const name = `copy-${copy}`;
+    const res = await inject({ method: 'POST', url: '/api/dashboards', payload: { name, html } });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: { code: 'validation', issues: [BUILT_IN_PAGE_ISSUE] } });
+
+    const stored = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
+    expect(stored.statusCode).toBe(404);
+  });
+
+  it('saves a dashboard that pages with its own data-page attribute', async () => {
+    const html = '<section data-page="1"><button data-page="2">2</button></section>';
+    const res = await inject({ method: 'POST', url: '/api/dashboards', payload: { name: 'own-paging', html } });
+    expect(res.statusCode).toBe(200);
   });
 
   it('rejects html over the max length (422) and does not save it', async () => {

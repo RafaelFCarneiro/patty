@@ -282,7 +282,7 @@ describe('shell page scripts (ui/app.js)', () => {
   it.each(DASHBOARDS.filter((name) => !INLINE_SCRIPT_DASHBOARDS.includes(name)))(
     '%s names its own script file, which registers the same page',
     (name) => {
-      expect(/^<[a-z]+ data-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
+      expect(/^<[a-z]+ data-patty-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
       expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
     },
   );
