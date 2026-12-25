@@ -18,8 +18,7 @@ import { OWNER_PRINCIPAL } from '../../../src/models/auth/principal.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 
-// Editing and deleting the shared catalog, future openings and the REST routes of the agent's writes: each behavior
-// over its tool and its route. Prices and assets are shared by the instance, so this file has its own database.
+// Prices and assets are shared by the instance, so this file has its own database.
 
 const NOW = new Date('2026-11-21T12:00:00.000Z');
 const TODAY = '2026-11-21';
@@ -135,6 +134,17 @@ describe('update_asset and PATCH /api/assets/:asset', () => {
     expect((await pricesOf(held.id)).map((row) => row.price)).toEqual([10, 12]);
   });
 
+  it.each(['tool', 'route'] as const)('changes the asset class (%s)', async (surface) => {
+    const held = await asset();
+    const patch = { assetClass: 'etf' };
+    if (surface === 'tool') {
+      expect(await ok('update_asset', { asset: held.ref, ...patch })).toMatchObject(patch);
+    } else {
+      expect(await rest('PATCH', `/api/assets/${held.ref}`, patch)).toMatchObject({ status: 200, body: patch });
+    }
+    expect(await assetRow(held.id)).toMatchObject({ assetClass: 'etf', version: 1 });
+  });
+
   it('refuses a symbol and exchange that belong to another asset, on both surfaces', async () => {
     const [first, second] = [await asset(), await asset()];
     const patch = { symbol: second.symbol };
@@ -172,7 +182,6 @@ describe('update_asset and PATCH /api/assets/:asset', () => {
   });
 });
 
-/** The two calls of a delete over one surface; the preview's answer comes back with the confirming call. */
 const deleting = (surface: 'tool' | 'route', tool: string, args: Args, url: string) => {
   const run = async (confirmation?: string) => {
     const extra = confirmation === undefined ? {} : { confirmation };
@@ -364,6 +373,15 @@ describe.each(['tool', 'route'] as const)('deleting a price (%s)', (surface) => 
     expect(await pricesOf(held.id)).toHaveLength(1);
   });
 
+  it('refuses the confirmation once a newer price took the place of the current one', async () => {
+    const held = await asset([[10, D1]]);
+    const run = priceDelete(surface, held.ref, D1);
+    const { body } = await run();
+    await ok('set_asset_prices', { prices: [{ asset: held.symbol, price: 11, asOf: D2 }] });
+    expect((await run(body.confirmation)).body.error.code).toBe('record_changed');
+    expect((await pricesOf(held.id)).map((row) => row.price)).toEqual([10, 11]);
+  });
+
   it('answers deleted: false for a price that is not there, and refuses a bad asOf or asset', async () => {
     const held = await asset([[10, D1]]);
     expect((await priceDelete(surface, held.ref, D2)()).body).toEqual({ deleted: false });
@@ -414,6 +432,44 @@ describe('openings are dated today or earlier', () => {
     expect((await eventsOn(account))[0]).toMatchObject({ date: TODAY });
   });
 
+  it('keeps an opening already saved with a future date: only moving it to today is accepted', async () => {
+    const held = await asset([[10, D1]]);
+    const account = await broker();
+    const [stored] = await ctx.db.select().from(accounts).where(eq(accounts.name, account));
+    const id = `ev-ahead-${held.id}`;
+    await ctx.db.insert(investmentEvents).values({
+      id,
+      userId: OWNER_PRINCIPAL.userId,
+      accountId: stored!.id,
+      assetId: held.id,
+      type: 'opening',
+      date: TOMORROW,
+      quantity: 2,
+      unitCost: 8,
+      idempotencyKey: `key-${id}`,
+    });
+
+    const args = { account, asset: held.symbol, quantity: 2, avgCost: 8, date: TOMORROW };
+    const repeat = await call('open_position', args);
+    expect(repeat.payload.error.code).toBe('validation');
+    expect(repeat.payload.error.issues[0]).toContain(TOMORROW);
+    const noteOnly = await call('update_investment_event', { id, note: 'later' });
+    expect(noteOnly.payload.error.code).toBe('validation');
+    expect(noteOnly.payload.error.issues[0]).toContain(TOMORROW);
+
+    expect((await ok('get_portfolio', { account })).positions).toEqual([]);
+    const restore = ctx.setClock(() => new Date('2026-11-22T12:00:00.000Z'));
+    try {
+      expect(await positionOf(account)).toMatchObject({ quantity: 2 });
+    } finally {
+      restore();
+    }
+
+    await ok('update_investment_event', { id, date: TODAY });
+    expect((await eventsOn(account))[0]).toMatchObject({ date: TODAY });
+    expect(await positionOf(account)).toMatchObject({ quantity: 2 });
+  });
+
   it('accepts a buy dated tomorrow, which counts only from then', async () => {
     const held = await asset();
     const account = await broker();
@@ -425,6 +481,20 @@ describe('openings are dated today or earlier', () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe('a dividend repeated after its asset is renamed', () => {
+  it('replays with the original description, and is recorded again without it', async () => {
+    await ok('register_asset', registration('DIVOLD'));
+    const account = await broker();
+    const dividend = { cashAccount: account, amount: 3, date: TODAY };
+    expect(await ok('record_dividend', { ...dividend, asset: 'DIVOLD' })).toMatchObject({ created: true });
+    await ok('update_asset', { asset: 'DIVOLD', symbol: 'DIVNEW' });
+
+    const original = { ...dividend, asset: 'DIVNEW', description: 'Dividend ZZX:DIVOLD' };
+    expect(await ok('record_dividend', original)).toMatchObject({ created: false });
+    expect(await ok('record_dividend', { ...dividend, asset: 'DIVNEW' })).toMatchObject({ created: true });
   });
 });
 

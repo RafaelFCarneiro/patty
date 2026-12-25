@@ -64,8 +64,7 @@ const seeded = async () => {
   return { id, symbol };
 };
 
-/** Runs `write` once, right after the first call of `read` answers. */
-const racing = <A extends unknown[], T>(read: (...args: A) => Promise<T>, write: () => Promise<unknown>) => {
+const racingOnce = <A extends unknown[], T>(read: (...args: A) => Promise<T>, write: () => Promise<unknown>) => {
   let raced = false;
   return async (...args: A): Promise<T> => {
     const answer = await read(...args);
@@ -116,7 +115,7 @@ describe('a confirmed asset delete that loses to another write', () => {
       ...scoped.deps,
       investments: {
         ...scoped.deps.investments,
-        countByAsset: racing(scoped.deps.investments.countByAsset, addEvent),
+        countByAsset: racingOnce(scoped.deps.investments.countByAsset, addEvent),
       },
     };
     const result = await confirmedDelete(symbol, deps);
@@ -132,7 +131,7 @@ describe('a confirmed asset delete that loses to another write', () => {
         .values({ id: `late-${symbol}`, assetId: id, price: 11, asOf: '2026-11-11T00:00:00.000Z' });
     const deps = {
       ...scoped.deps,
-      assetPrices: { ...scoped.deps.assetPrices, ofAsset: racing(scoped.deps.assetPrices.ofAsset, addPrice) },
+      assetPrices: { ...scoped.deps.assetPrices, ofAsset: racingOnce(scoped.deps.assetPrices.ofAsset, addPrice) },
     };
     const result = await confirmedDelete(symbol, deps);
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'record_changed' });
@@ -148,7 +147,7 @@ describe('a confirmed price delete that loses to a revision', () => {
     const revise = () => ctx.db.update(assetPrices).set({ price: 12, version: 1 }).where(eq(assetPrices.assetId, id));
     const deps = {
       ...scoped.deps,
-      assetPrices: { ...scoped.deps.assetPrices, findAt: racing(scoped.deps.assetPrices.findAt, revise) },
+      assetPrices: { ...scoped.deps.assetPrices, findAt: racingOnce(scoped.deps.assetPrices.findAt, revise) },
     };
     const result = await scoped.runEffects(() =>
       deletePrice(deps, { ...input, confirmation }).map(assetPriceAdapters.outcomeToDb),
@@ -164,7 +163,7 @@ describe('an edit whose symbol is taken after the read', () => {
     const take = () => ctx.db.insert(assets).values(row(`taker-${symbol}`, 'TAKEN'));
     const deps = {
       ...scoped.deps,
-      assets: { ...scoped.deps.assets, findByKey: racing(scoped.deps.assets.findByKey, take) },
+      assets: { ...scoped.deps.assets, findByKey: racingOnce(scoped.deps.assets.findByKey, take) },
     };
     const result = await scoped.runEffects(() =>
       updateRegistered(deps, { asset: symbol, symbol: 'TAKEN' }).map(assetAdapters.outcomeToDb),
@@ -181,7 +180,7 @@ describe('a write that names an asset deleted after it was read answers unknown_
       ...scoped.deps,
       assetPrices: {
         ...scoped.deps.assetPrices,
-        findAt: racing(scoped.deps.assetPrices.findAt, () => deleteNow(symbol)),
+        findAt: racingOnce(scoped.deps.assetPrices.findAt, () => deleteNow(symbol)),
       },
     };
     const result = await scoped.runEffects(() =>
@@ -198,7 +197,7 @@ describe('a write that names an asset deleted after it was read answers unknown_
       ...scoped.deps,
       investments: {
         ...scoped.deps.investments,
-        findByIdempotencyKey: racing(scoped.deps.investments.findByIdempotencyKey, () => deleteNow(symbol)),
+        findByIdempotencyKey: racingOnce(scoped.deps.investments.findByIdempotencyKey, () => deleteNow(symbol)),
       },
     };
     const input = { account: 'Race broker', asset: symbol, quantity: 1, price: 1, date: '2026-11-01' };
@@ -210,7 +209,7 @@ describe('a write that names an asset deleted after it was read answers unknown_
     const { symbol } = await seeded();
     const deps = {
       ...scoped.deps,
-      currencies: { ...scoped.deps.currencies, list: racing(scoped.deps.currencies.list, () => deleteNow(symbol)) },
+      currencies: { ...scoped.deps.currencies, list: racingOnce(scoped.deps.currencies.list, () => deleteNow(symbol)) },
     };
     const input = { cashAccount: 'Race broker', asset: symbol, amount: 1, date: '2026-11-01' };
     const result = await scoped.runEffects(() =>

@@ -22792,9 +22792,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
             },
             "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
             "name": "asset",
             "in": "path"
           }
@@ -23244,9 +23246,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
             },
             "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
             "name": "asset",
             "in": "path"
           }
@@ -23755,18 +23759,22 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
             },
             "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
             "name": "asset",
             "in": "path"
           },
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)"
             },
             "required": true,
+            "description": "The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)",
             "name": "asOf",
             "in": "path"
           }

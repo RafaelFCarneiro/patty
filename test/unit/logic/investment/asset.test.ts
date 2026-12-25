@@ -314,3 +314,29 @@ describe('assetRules.mergeEdit', () => {
     });
   });
 });
+
+describe('assetRules.isKeyFree', () => {
+  const edited = nuAsset();
+
+  it('is free with no holder, or when the holder is the asset itself', () => {
+    expect(assetRules.isKeyFree(null, edited)).toBe(true);
+    expect(assetRules.isKeyFree({ id: edited.id }, edited)).toBe(true);
+  });
+
+  it('is taken when another asset holds it', () => {
+    expect(assetRules.isKeyFree({ id: 'other' }, edited)).toBe(false);
+  });
+});
+
+describe('assetRules.isUnused', () => {
+  it('is unused with no event and no dividend', () => {
+    expect(assetRules.isUnused({ investmentEvents: 0, dividends: 0 })).toBe(true);
+  });
+
+  it.each([
+    { investmentEvents: 1, dividends: 0 },
+    { investmentEvents: 0, dividends: 1 },
+  ])('is used with %o', (references) => {
+    expect(assetRules.isUnused(references)).toBe(false);
+  });
+});

@@ -173,7 +173,8 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
   asset keeps the key it had. The cash account follows the same rule as a trade's (owned, not credit, asset
   currency). A dividend is edited or deleted with the account-transaction tools; moving it to another account
-  re-applies the cash-account rule.
+  re-applies the cash-account rule. The default description holds the asset's label and is part of the key, so to
+  repeat a dividend recorded before the asset was renamed, pass its original `description`.
 - **Surface.** `buy_asset`, `sell_asset`, `record_split` and `record_dividend` each have a REST route
   (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
   `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).
@@ -184,8 +185,11 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   and prices point to the id and follow. The currency never changes, since every saved price and cost is in it.
   `delete_asset` removes an asset and its prices in one transaction, refused while the caller has events or dividends
   on it; one another user uses is kept by the foreign key and answers `conflict`, so no query reads another user's
-  records. `delete_asset_price` removes one price, by asset and `asOf`. All three deletes and edits are shared-data
-  writes with REST routes, the deletes confirmed by their preview.
+  records. `delete_asset_price` removes one price, by asset and `asOf`; older prices are not listed, because only
+  the latest is shown today (period performance, step 3, reads the history), so an older price is deleted by the
+  `asOf` it was posted with. The edit and both deletes are shared-data writes with REST routes; the deletes are
+  confirmed by their preview. Exchange rates have no delete, because one rate is stored per pair and setting it again
+  overwrites it.
 - **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
   on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`
   changes shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and

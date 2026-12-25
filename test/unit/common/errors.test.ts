@@ -162,6 +162,16 @@ describe('formatAppError / httpStatus exhaustiveness', () => {
     },
   );
 
+  it('formatAppError names both reference counts of an in_use asset', () => {
+    const err: AppError = {
+      code: 'in_use',
+      entity: 'asset',
+      name: 'NYSE:NU',
+      references: { investmentEvents: 2, dividends: 1 },
+    };
+    expect(formatAppError(err)).toBe('in_use: asset "NYSE:NU" (investmentEvents: 2, dividends: 1)');
+  });
+
   it('formatAppError produces the same output shape for in_use account (cards field)', () => {
     const err: AppError = {
       code: 'in_use',

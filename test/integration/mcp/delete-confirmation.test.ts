@@ -70,7 +70,6 @@ const at = (path: string, key: string) => (args: Args) => ({
   url: `${path}/${encodeURIComponent(String(args[key]))}`,
 });
 
-/** A registered asset nothing holds, referenced as `ZTX:SYMBOL`. */
 const seedAsset = async (label: string): Promise<string> => {
   const symbol = label.toUpperCase();
   await ok('register_asset', {

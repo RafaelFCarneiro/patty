@@ -48,7 +48,7 @@ export type AssetEntity = z.infer<typeof AssetEntitySchema>;
 export const RegisterAssetSchema = AssetSchema.omit({ id: true });
 export type RegisterAsset = z.infer<typeof RegisterAssetSchema>;
 
-const ASSET_REF_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous';
+export const ASSET_REF_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous';
 
 export const UpdateAssetSchema = AssetSchema.pick({
   symbol: true,
@@ -73,9 +73,12 @@ export const DeleteAssetSchema = z.object({
 });
 export type DeleteAssetInput = z.infer<typeof DeleteAssetSchema>;
 
+export const PRICE_AS_OF_DESCRIPTION =
+  'The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)';
+
 export const DeleteAssetPriceSchema = z.object({
   asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
-  asOf: IsoTimestamp.describe('The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)'),
+  asOf: IsoTimestamp.describe(PRICE_AS_OF_DESCRIPTION),
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteAssetPriceInput = z.infer<typeof DeleteAssetPriceSchema>;

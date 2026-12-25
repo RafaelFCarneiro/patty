@@ -79,22 +79,17 @@ export const listAssets = async (deps: Deps, filter: ListAssetsInput): Promise<A
   );
 };
 
-const storedAsset = (deps: Deps, ref: string): ResultAsync<AssetEntity, AppError> =>
-  safeTry(async function* () {
-    const { id } = yield* resolveAssetRef(deps, ref);
-    return okOr(await deps.assets.findById(id), notFound('asset', ref, []));
-  });
-
 export const updateRegistered = (deps: Deps, input: UpdateAsset): ResultAsync<FlowOutcome<Asset>, AppError> =>
   safeTry(async function* () {
     yield* guard(input.currency === undefined, assetErrors.currencyImmutable);
-    const existing = yield* storedAsset(deps, input.asset);
+    const { id } = yield* resolveAssetRef(deps, input.asset);
+    const existing = yield* okOr(await deps.assets.findById(id), notFound('asset', input.asset, []));
     const edited = assetRules.mergeEdit(existing, input);
     const response = assetRules.fromEntity(edited);
     if (R.isDeepEqual(edited, existing)) return ok({ persist: [], response });
 
     const holder = await deps.assets.findByKey(edited.symbol, edited.exchange);
-    yield* guard(holder === null || holder.id === edited.id, assetErrors.keyTaken(assetRules.label(edited)));
+    yield* guard(assetRules.isKeyFree(holder, edited), assetErrors.keyTaken(assetRules.label(edited)));
     return ok({ persist: [persistence.update({ entity: ASSET_ENTITY_TAG, model: edited })], response });
   });
 
@@ -103,14 +98,15 @@ export const deleteWithPrices = (
   input: DeleteAssetInput,
 ): ResultAsync<FlowOutcome<AssetDeletion>, AppError> =>
   safeTry(async function* () {
-    const asset = yield* storedAsset(deps, input.asset);
+    const { id } = yield* resolveAssetRef(deps, input.asset);
+    const asset = yield* okOr(await deps.assets.findById(id), notFound('asset', input.asset, []));
     const [prices, investmentEvents, dividends] = await Promise.all([
       deps.assetPrices.ofAsset(asset.id),
       deps.investments.countByAsset(asset.id),
       deps.transactions.countByAsset(asset.id),
     ]);
     const references = { investmentEvents, dividends };
-    yield* guard(investmentEvents + dividends === 0, assetErrors.inUse(assetRules.label(asset), references));
+    yield* guard(assetRules.isUnused(references), assetErrors.inUse(assetRules.label(asset), references));
     return previewOrDelete(deps, {
       subject: { target: DeleteTarget.enum.asset, id: asset.id, version: asset.version },
       entity: ASSET_ENTITY_TAG,

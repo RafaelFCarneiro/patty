@@ -44,18 +44,18 @@ const formatCandidates = (e: { code: AppError['code']; query: string; candidates
 
 const CATEGORY_REFERENCES = ['transactions', 'recurring', 'subCategories'] as const;
 
-/** The reference counts an `in_use` message names, per entity and in this order. */
-const REFERENCES_SHOWN = {
+type InUseEntity = ErrorOf<'in_use'>['entity'];
+type ReferencesOf = { [E in InUseEntity]: Extract<ErrorOf<'in_use'>, { entity: E }>['references'] };
+
+const REFERENCES_SHOWN: { [E in InUseEntity]: readonly (keyof ReferencesOf[E] & string)[] } = {
   account: ['transactions', 'recurring', 'cards', 'investmentEvents'],
   category: CATEGORY_REFERENCES,
   sub_category: CATEGORY_REFERENCES,
   asset: ['investmentEvents', 'dividends'],
-} as const satisfies Record<ErrorOf<'in_use'>['entity'], readonly string[]>;
-
-const formatReferences = ({ entity, references }: ErrorOf<'in_use'>): string => {
-  const counts: Readonly<Record<string, number>> = references;
-  return REFERENCES_SHOWN[entity].map((kind) => `${kind}: ${counts[kind]}`).join(', ');
 };
+
+const formatReferences = <E extends InUseEntity>(entity: E, references: ReferencesOf[E]): string =>
+  REFERENCES_SHOWN[entity].map((kind) => `${kind}: ${references[kind]}`).join(', ');
 
 const formatHint = (e: { code: AppError['code']; hint: string }): string => withCode(e.code, e.hint);
 
@@ -84,7 +84,7 @@ const DOMAIN_FORMATTERS = {
   validation: (e) => withCode(e.code, e.issues.join(', ')),
   category_kind_mismatch: formatHint,
   duplicate_name: (e) => withCode(e.code, `${e.entity} "${e.name}"`),
-  in_use: (e) => withCode(e.code, `${e.entity} "${e.name}" (${formatReferences(e)})`),
+  in_use: (e) => withCode(e.code, `${e.entity} "${e.name}" (${formatReferences(e.entity, e.references)})`),
   unknown_transaction: (e) => withCode(e.code, e.id),
   unknown_bill: (e) => withCode(e.code, `${e.card} ${e.year}-${String(e.month).padStart(2, '0')}`),
   not_expense_category: (e) => withCode(e.code, `"${e.category}" is not an expense-eligible category`),

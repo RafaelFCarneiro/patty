@@ -229,10 +229,9 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   read and its apply is the same "world changed" race a stale version reports; `versionedTableApplier` catches
   `isForeignKeyConstraintViolation` (`diplomat/db/sqlite-errors.ts`) and rethrows `VersionConflict` so the flow
   retries. (Rationale: ADR-021.)
-- **FK violation → `VersionConflict`** where the asset a write names can be deleted between the flow's read and its
-  apply: `investmentEventApplier` and `assetPriceApplier` (`insert`, `update`, `delete`) and `transactionApplier`
-  (the `insert` of a row that names an asset, only) use `referenceViolationAsConflict` (`diplomat/db/effects.ts`), so
-  a write that loses to `delete_asset` retries and answers `unknown_asset` instead of a 500.
+- **A write that loses to `delete_asset`** retries and answers `unknown_asset` instead of a 500:
+  `investmentEventApplier` and `assetPriceApplier` use `referenceViolationAsConflict` (`diplomat/db/effects.ts`, FK
+  violation → `VersionConflict`), and `record_dividend` puts a version check of the asset it read first in its batch.
 - **Secondary-`UNIQUE` appliers.** `billApplier` (`diplomat/db/repos/bills.ts`; a bill is created by
   upsert-on-cycle, `UNIQUE(creditCardId, month, year)`), `tagApplier` (`tags.name`), `dashboardApplier`
   (`dashboards.name`), and `budgetApplier` (`UNIQUE(category_id, currency, period)`) are wrapped in

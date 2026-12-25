@@ -27,7 +27,7 @@ import { ownedBy, ownedWhere, type RepoScope } from '../queries/scope.js';
 import { transactions } from '../schema.js';
 import { fullTxSelect } from '../queries/transaction-select.js';
 import { txPredicates } from '../queries/tx-predicates.js';
-import { ownedTableApplier, referenceViolationAsConflict, type EntityApplier, type Tx } from '../effects.js';
+import { ownedTableApplier, type EntityApplier, type Tx } from '../effects.js';
 
 const SearchCountRowSchema = z.object({ count: z.number().int() });
 
@@ -272,14 +272,5 @@ const readBackFor =
   async (tx: Tx, id: string): Promise<RawTransactionView> =>
     expectPresent(await fetchTx(tx, userId, id), rowNotFoundAfterWrite('transactions', 'write'));
 
-const AssetLinkedRowSchema = z.object({ assetId: z.string() });
-
-export const transactionApplier = (userId: string): EntityApplier => {
-  const applier = ownedTableApplier(transactions, userId, { readBack: readBackFor(userId) });
-  const assetLinked = referenceViolationAsConflict(applier);
-  return {
-    ...applier,
-    insert: (tx, model, idempotencyKey) =>
-      (AssetLinkedRowSchema.safeParse(model).success ? assetLinked : applier).insert(tx, model, idempotencyKey),
-  };
-};
+export const transactionApplier = (userId: string): EntityApplier =>
+  ownedTableApplier(transactions, userId, { readBack: readBackFor(userId) });

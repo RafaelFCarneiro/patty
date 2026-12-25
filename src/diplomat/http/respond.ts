@@ -44,6 +44,8 @@ export const parseBody = <Shape extends z.ZodRawShape>(
   reply: FastifyReply,
 ) => parse(schema.strict(), body, reply);
 
+type PathParamKey = 'name' | 'id' | 'asset' | 'asOf';
+
 const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
 
 /**
@@ -52,7 +54,7 @@ const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
  */
 export const parseBodyWithParam = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
-  param: { key: 'name' | 'id' | 'asset'; value: string },
+  param: { key: PathParamKey; value: string },
   body: unknown,
   reply: FastifyReply,
 ) => {
@@ -91,9 +93,6 @@ export const sendUpsert = <T extends { created: boolean }>(reply: FastifyReply, 
     (e) => replyError(reply, e),
   );
 
-type PathParamKey = 'name' | 'id' | 'asset' | 'asOf';
-
-/** A route's `:name` / `:id` / `:asset` / `:asOf` path parameter. */
 export const pathParam = (req: FastifyRequest, key: PathParamKey): string =>
   (req.params as Record<typeof key, string>)[key];
 

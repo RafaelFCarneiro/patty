@@ -276,7 +276,7 @@ installed skills never arrive. PATTY makes everything it offers beyond tools rea
 A dashboard can be built from such a session: `get_dashboard_guide`, `get_api_contract`, `save_dashboard`. The holdings
 have REST reads for it (`/api/portfolio`, `/api/assets`, `/api/investment-events`) and REST writes (`POST
 /api/investment-events/{open,buy,sell,split}`, `POST /api/dividends`, `PATCH` and `DELETE /api/investment-events/:id`,
-`POST`, `PATCH` and `DELETE` on `/api/assets`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`).
+`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`).
 
 **Skills in a Claude account (Desktop, claude.ai, Cowork).** `setup` cannot reach an account's skills. To get the same
 pointers there, add `skills/dashboard-building/SKILL.md` and `skills/patty-tour/SKILL.md` from the package (or the

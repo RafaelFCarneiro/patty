@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import type { Account, AccountEntity, MovementParts } from '../account.js';
-import { AssetClass, AssetPricing, type Asset, type AssetPrice, type PriceStalenessThresholds } from './asset.js';
+import {
+  ASSET_REF_DESCRIPTION,
+  AssetClass,
+  AssetPricing,
+  type Asset,
+  type AssetPrice,
+  type PriceStalenessThresholds,
+} from './asset.js';
 import { type CurrencyRate, type StalenessThresholds } from '../currency-rate.js';
 import { IsoDate } from '../date.js';
 import { UtcTimestamp } from '../timestamp.js';
@@ -68,7 +75,7 @@ const REFERENCE_DATE_DESCRIPTION = 'YYYY-MM-DD; defaults to today';
 
 export const OpenPositionSchema = z.object({
   account: z.string().min(1).describe('Name of the investment account that holds the position'),
-  asset: z.string().min(1).describe('Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous'),
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
   quantity: z.number().positive().describe(QUANTITY_DESCRIPTION),
   avgCost: z
     .number()

@@ -11,6 +11,7 @@ import {
   AssetPricing as AssetPricingEnum,
   EXCHANGE_SEPARATOR,
   type AssetRef,
+  type AssetReferences,
   type AssetView,
   type ListAssetsInput,
   type PricePlan,
@@ -65,22 +66,30 @@ export const label = (asset: Pick<Asset, 'symbol' | 'exchange'>): string =>
 
 const normalizeCode = (code: string): string => code.trim().toUpperCase();
 
-export const normalizeRegistration = (input: RegisterAsset): RegisterAsset => ({
-  ...input,
-  symbol: normalizeCode(input.symbol),
-  exchange: normalizeCode(input.exchange),
-  name: input.name.trim(),
+const normalizeIdentity = <T extends Pick<Asset, 'symbol' | 'exchange' | 'name'>>(fields: T): T => ({
+  ...fields,
+  symbol: normalizeCode(fields.symbol),
+  exchange: normalizeCode(fields.exchange),
+  name: fields.name.trim(),
 });
 
-/** The registered asset with the given fields changed, normalized as a registration is. */
-export const mergeEdit = (existing: AssetEntity, input: UpdateAsset): AssetEntity => ({
-  ...existing,
-  symbol: normalizeCode(input.symbol ?? existing.symbol),
-  exchange: normalizeCode(input.exchange ?? existing.exchange),
-  name: (input.name ?? existing.name).trim(),
-  assetClass: input.assetClass ?? existing.assetClass,
-  pricing: input.pricing ?? existing.pricing,
-});
+export const normalizeRegistration = (input: RegisterAsset): RegisterAsset => normalizeIdentity(input);
+
+export const mergeEdit = (existing: AssetEntity, input: UpdateAsset): AssetEntity =>
+  normalizeIdentity({
+    ...existing,
+    symbol: input.symbol ?? existing.symbol,
+    exchange: input.exchange ?? existing.exchange,
+    name: input.name ?? existing.name,
+    assetClass: input.assetClass ?? existing.assetClass,
+    pricing: input.pricing ?? existing.pricing,
+  });
+
+export const isKeyFree = (holder: Pick<Asset, 'id'> | null, edited: Pick<Asset, 'id'>): boolean =>
+  holder === null || holder.id === edited.id;
+
+export const isUnused = ({ investmentEvents, dividends }: AssetReferences): boolean =>
+  investmentEvents === 0 && dividends === 0;
 
 export const parseRef = (ref: string): AssetRef => {
   const [head = '', ...rest] = ref.split(EXCHANGE_SEPARATOR);
@@ -135,6 +144,13 @@ export const registerResult = (plan: RegisterPlan): RegisterAssetResult => ({
   ...(plan.warnings.length > 0 ? { warnings: plan.warnings } : {}),
 });
 
+const priceView = (asset: Asset, price: AssetPrice): AssetPriceView => ({
+  asset: label(asset),
+  price: price.price,
+  asOf: price.asOf,
+  ...(price.source === null ? {} : { source: price.source }),
+});
+
 export const planPrice = (
   id: string,
   asset: Asset,
@@ -149,7 +165,7 @@ export const planPrice = (
     asOf,
     source: input.source ?? null,
   };
-  return { price, view: { asset: label(asset), price: input.price, asOf, source: input.source } };
+  return { price, view: priceView(asset, price) };
 };
 
 const bulkShape = <E>(): BulkItemShape<
@@ -171,6 +187,8 @@ export const buildBulkResult = <E>(
   outcomes: readonly Result<AssetPriceView, E>[],
 ): AssetPriceBulkItem<E>[] => buildBulkItems(items, outcomes, bulkShape<E>());
 
+const observedAt = (price: Pick<AssetPrice, 'asOf'>): number => timestamp.parse(price.asOf).getTime();
+
 export const latestPrice = <P extends Pick<AssetPrice, 'assetId' | 'asOf'>>(
   prices: readonly P[],
   assetId: string,
@@ -178,7 +196,7 @@ export const latestPrice = <P extends Pick<AssetPrice, 'assetId' | 'asOf'>>(
   R.pipe(
     prices,
     R.filter((price) => price.assetId === assetId),
-    R.firstBy([(price) => timestamp.parse(price.asOf).getTime(), 'desc']),
+    R.firstBy([observedAt, 'desc']),
   );
 
 export const withLatestPrice =
@@ -201,8 +219,7 @@ export const matchesListFilter =
   (view: AssetView): boolean =>
     (assetClass === undefined || view.assetClass === assetClass) && (!staleOnly || needsRefresh(view));
 
-const oldestFirst = <P extends Pick<AssetPrice, 'asOf'>>(prices: readonly P[]): P[] =>
-  R.sortBy(prices, (price) => timestamp.parse(price.asOf).getTime());
+const oldestFirst = <P extends Pick<AssetPrice, 'asOf'>>(prices: readonly P[]): P[] => R.sortBy(prices, observedAt);
 
 export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[]): AssetDeletionPreview => {
   const ordered = oldestFirst(prices);
@@ -214,21 +231,16 @@ export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[
   };
 };
 
-const priceView = (asset: Asset, price: AssetPrice): AssetPriceView => ({
-  asset: label(asset),
-  price: price.price,
-  asOf: price.asOf,
-  ...(price.source === null ? {} : { source: price.source }),
-});
-
 export const priceDeletionPreview = (
   asset: Asset,
   price: AssetPrice,
   prices: readonly AssetPrice[],
 ): AssetPriceDeletionPreview => {
-  const others = R.filter(prices, (other) => other.id !== price.id);
-  const next = latestPrice(others, asset.id);
-  const isCurrent = latestPrice([price, ...others], asset.id)?.id === price.id;
+  const next = latestPrice(
+    R.filter(prices, (other) => other.id !== price.id),
+    asset.id,
+  );
+  const isCurrent = latestPrice(prices, asset.id)?.id === price.id;
   return {
     price: priceView(asset, price),
     isCurrent,
