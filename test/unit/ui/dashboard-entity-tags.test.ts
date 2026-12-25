@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UI_DASHBOARDS_ROOT } from '../../../src/diplomat/db/repos/dashboards.js';
 import { ACCOUNT_ENTITY_TAG } from '../../../src/models/account.js';
@@ -14,6 +14,7 @@ import { USER_SETTINGS_ENTITY_TAG } from '../../../src/models/locale.js';
 import { RECURRING_ENTITY_TAG } from '../../../src/models/recurring.js';
 import { TAG_ENTITY_TAG } from '../../../src/models/tag.js';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
+import { DASHBOARDS, dashboardSource } from './dashboard-sources.js';
 import { DASHBOARD_ENTITY_TAGS } from './entity-tags.js';
 
 /** Dashboards listen for entity tags as plain strings, so a renamed or missing tag silently stops refreshing them. */
@@ -22,7 +23,7 @@ const LISTENER =
 const NAMED_LIST = /\bconst ENTITY_TAGS = \[([^\]]*)\]/;
 
 const tagsOf = (dashboard: string): string[] | null => {
-  const source = readFileSync(`${UI_DASHBOARDS_ROOT}/${dashboard}.html`, 'utf8');
+  const source = dashboardSource(dashboard);
   const listed = (source.match(NAMED_LIST) ?? source.match(LISTENER))?.[1];
   return listed === undefined
     ? null
@@ -103,8 +104,7 @@ describe('bundled dashboards live-update listeners', () => {
   });
 
   it('covers every bundled dashboard', () => {
-    const bundled = readdirSync(UI_DASHBOARDS_ROOT).map((file) => file.replace(/\.html$/, ''));
-    expect(Object.keys(EXPECTED_TAGS).sort()).toEqual(bundled.sort());
+    expect(Object.keys(EXPECTED_TAGS).sort()).toEqual([...DASHBOARDS].sort());
   });
 
   describe('the shell resync list (ALL_ENTITY_TAGS)', () => {

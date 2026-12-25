@@ -234,7 +234,7 @@ Errors: `unknown_transaction`, `validation` (wrong-tool redirect).
 
 ## search_transactions
 
-Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
+Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `month` and `year` go together: one without the other is a `validation` error, even beside `from`/`to`. `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
 
 Use `status: "pending"` to list scheduled/expected transactions (e.g. "what is due today" or "what income is expected this month").
 
@@ -264,7 +264,8 @@ REST mirror: `GET /api/transactions` (same query fields; `month`/`year`/`cursor`
 strings, `includeTotal` is `"true"`/`"false"`).
 
 **Errors:** resolution errors (`unknown_account`, `unknown_category`, …), `validation` (malformed/stale
-cursor, a cursor whose `sort`/`dir` doesn't match the request's, or `month`/`year` combined with `from`/`to`).
+cursor, a cursor whose `sort`/`dir` doesn't match the request's, `month`/`year` combined with `from`/`to`, or `month`
+without `year` or the reverse).
 
 ## aggregate_spending
 
@@ -273,7 +274,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day)
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). `month` and `year` go together, even beside `from`/`to`
 - Filters (all optional): `account` (name), `category` (name), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
@@ -297,7 +298,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
     "excluded": [] } }
 ```
 
-**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, or unknown `displayCurrency`).
+**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month` without `year` or the reverse, or unknown `displayCurrency`).
 
 **Safety:** dynamic query structure comes only from whitelisted enum-keyed SQL fragments; all filter values are parameter-bound; caller text never reaches SQL.
 
@@ -642,8 +643,8 @@ REST mirror: `GET /api/budgets` (`list_budgets`), `GET /api/budgets/status?month
 ## save_dashboard / list_dashboards / delete_dashboard / rename_dashboard
 
 LLM-generated local dashboards over the HTTP API, rendered as **content fragments** in a shared app
-shell. A dashboard is a fragment — `<section>`s, one inline `<script>` and, only if needed, one short `<style>` for
-layout specific to it; no `<!doctype>`/`<html>`/`<head>`/`<body>` — stored by name. The shell at
+shell. A dashboard you save is a fragment — `<section>`s, one inline `<script>` and, only if needed, one short `<style>`
+for layout specific to it; no `<!doctype>`/`<html>`/`<head>`/`<body>` — stored by name. The shell at
 `GET /ui`/`GET /ui/:name` (`ui/shell.html` + `ui/app.css` + `ui/app.js`) provides the document root, the menu,
 Chart.js, the shared classes (`.cards-grid`, `.chart-box`, `.data-table`, …) and `window.PATTY` (formatting in the
 UI language), and injects the fragment into `#content` client-side; `get_dashboard_guide` has the rest. Every dashboard carries a `source: 'inline' | 'file'`:
@@ -662,7 +663,7 @@ sections to real endpoints, and self-check against the hard rules before calling
 - `delete_dashboard`: `name` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { dashboard }`. **Idempotent** — an already-absent name is not an error, returns `{ deleted: false }` (same shape as `delete_tag`). Present and confirmed → deletes it and returns `{ deleted: true }`; `GET /api/dashboards/:name` 404s afterward (`GET /ui/:name` itself still serves the shell either way — see below). Deleting a name that is a bundled (`file`) default and not your own copy answers the shared-default `validation` error instead; deleting your own copy of it brings the default back for you.
 - `rename_dashboard`: `name`, `newName` (both required). Preserves content, identity and `source` — only the name changes. A bundled default cannot be renamed (the shared-default `validation` error). Errors: `unknown_dashboard` if `name` doesn't exist, `duplicate_name` if `newName` is already taken (nothing is renamed either way). On success, `GET /api/dashboards/:newName` serves it immediately; `GET /api/dashboards/:name` (the old name) 404s.
 
-REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` ([preview, then confirm](#deletes-preview-then-confirm): without `confirmation` in the JSON body an existing custom dashboard answers `428` with the preview and nothing is deleted; with it, `200 { deleted: true }`, or a refused confirmation's `422`/`409`; an absent name answers `200 { deleted: false }`; a bundled default that is not your own copy answers the shared-default `422`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot; `save_dashboard` detaches it into a custom, inline dashboard.
+REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` ([preview, then confirm](#deletes-preview-then-confirm): without `confirmation` in the JSON body an existing custom dashboard answers `428` with the preview and nothing is deleted; with it, `200 { deleted: true }`, or a refused confirmation's `422`/`409`; an absent name answers `200 { deleted: false }`; a bundled default that is not your own copy answers the shared-default `422`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot (six keep their script in `ui/dashboards/<name>.js`, which the shell loads itself: `GET /api/dashboards/:name` returns the markup without it, and no MCP tool reads a dashboard's content); `save_dashboard` detaches it into a custom, inline dashboard.
 
 ## set_locale / get_preferences
 
@@ -743,7 +744,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo, webPage }`:
 - `version` — the package version from `package.json` (same value as the `serverInfo.version` reported in the MCP `initialize` handshake). In dev: `0.0.0-development`; in published releases: the semantic-release version.
 - `db` — `"ok"` if the database is reachable, `"error"` otherwise.
 - `locale` — the effective active locale (`en`, `es`, or `pt`).
-- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
+- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). A standard database's `instructions` begin with what PATTY holds and when to use its tools. Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
 - `webPage` — whether this PATTY's web page (the dashboards) is open: `{ "state": "open" }`, or `state` `waiting` or
   `off` with a `message` in plain words.
 
@@ -764,7 +765,8 @@ REST mirror: `GET /api/status` returns the same payload (and, over HTTP with aut
 
 ## Untrusted records
 
-The MCP server `instructions`, and the description of every tool whose result holds stored record text
+The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the
+description of every tool whose result holds stored record text
 (`search_transactions`, `get_bill`, `list_top_merchants`, `list_tags`, `aggregate_spending`, `find_correlations`,
 `list_recurring`, `list_investment_events`, `import_account_statement`, `import_card_statement`, and every write whose
 result holds a transaction, investment event or recurring rule: `add_account_expense`, `add_account_income`,

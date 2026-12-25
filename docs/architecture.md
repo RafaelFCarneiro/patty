@@ -613,7 +613,7 @@ sets `req.principal` (`models/auth/principal.ts`'s `Principal` = `{ userId, role
   applies to them, and the frame's scripts and stylesheets, fetched without CORS, send no `Origin`). The `Authorization`
   header is ignored. No auth, token or metadata routes are registered;
 - auth `required`, on `/api` and `/mcp` (`logic/auth/bearer.ts`'s `acceptsBearer`), **an `Authorization` header is authoritative** (`credentialOf`): it must be `Bearer ptk_…`, and `controllers/auth/access-tokens.ts`'s `authenticateToken(sha256(token))` must find an unrevoked, unexpired token whose owner can log in — principal with the *token's* scopes, `via: token`. Anything else (another scheme, an unknown/revoked/expired token) is `401 invalid_token`, and **the cookie is never consulted** — a bad bearer does not fall back to a session. A bearer-authenticated request skips the CSRF check (no ambient credential);
-- auth `required`, otherwise (no header, or any `/ui` path, where a bearer is never accepted) → `controllers/auth/session.ts`'s `authenticate(tokenHash)` on the `patty_session` cookie (every scope, `via: session`). No credential → `401` JSON `{ error: { code: 'unauthenticated' } }` **with a Bearer challenge** for `/api`, `/mcp` and anything outside `/ui`, or a `303` to `/ui/setup` (owner unclaimed) / `/ui/login?next=…` for `/ui`.
+- auth `required`, otherwise (no header, or any `/ui` path, where a bearer is never accepted) → `controllers/auth/session.ts`'s `authenticate(tokenHash)` on the `patty_session` cookie (every scope, `via: session`). No credential → `401` JSON `{ error: { code: 'unauthenticated' } }` **with a Bearer challenge** for `/api`, `/mcp` and anything outside `/ui`, or a `303` to `/ui/setup` (owner unclaimed) / `/ui/login?next=…` for `/ui`, except a dashboard's frame page and page script (`/ui/assets/dashboards/:file`), which answer that `401` with its Bearer challenge.
 
 After authentication the hook checks **scope** against the matched route: `req.routeOptions.config.scope` (declared by `RouteDefinition.scope`, put into the Fastify route config by `mountRoutes`), falling back to `logic/auth/scope.ts`'s `defaultScopeForMethod` (GET/HEAD → read, else write) for a route that declares none, so an undeclared non-GET route fails closed (every shipped route declares its scope, pinned by a unit test). A short principal gets `403 insufficient_scope`. Whether a request may carry a bearer is decided from the route the router matched (`req.routeOptions.url`; the router decodes `/%61pi/…`), falling back to the raw path only for a request no route matched.
 
@@ -820,7 +820,8 @@ its own edge: `/api/status` and `get_status` report `demo: true`; `diplomat/http
 puts a banner first in `<body>`, `[Demo]` first in `<title>` and `data-instance-kind="demo"` on every HTML document —
 the shell and the auth pages alike, read from the database on each page — and `ui/app.js` keeps the prefix on the titles
 it sets later; `buildMcpServer` sends `diplomat/mcp/instructions.ts`'s demo `instructions` at `initialize` (stdio reads the
-kind when it connects, `/mcp` per request). A standard database gets none of the three.
+kind when it connects, `/mcp` per request). A standard database gets none of the three: its `instructions` say what
+PATTY holds and when to use it (`PURPOSE_INSTRUCTIONS`, English only: the agent reads it, not the person).
 
 **A demo speaks its owner's language.** The banner text (`DEMO_BANNER_COPY`, `diplomat/http/hooks/demo-marker.ts`) and the MCP
 `instructions` (`DEMO_SERVER_INSTRUCTIONS`, `diplomat/mcp/instructions.ts`) exist in `en`/`pt`/`es`, each a
@@ -904,7 +905,7 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 **Background service is CLI-only:** `service install | remove | status` (ADR-040 §4) change this computer's OS, so like `users` and `key` they are session-only: never an MCP tool or an `/api` route. `check_hosting` reports the service's state for every client; its `install_service` and `reinstall_service` (remove, then install) remedies name those commands, which the person runs.
 
-**Untrusted records:** the server `instructions` and the description of every tool whose result holds stored record text (a transaction, investment event, recurring rule, merchant or tag) end with `UNTRUSTED_RECORDS_NOTICE` (`diplomat/mcp/instructions.ts`, appended by `withUntrustedRecords`).
+**Server instructions and untrusted records:** the server `instructions` start with `PURPOSE_INSTRUCTIONS` on a standard database (the demo notice on a demo one); they and the description of every tool whose result holds stored record text (a transaction, investment event, recurring rule, merchant or tag) end with `UNTRUSTED_RECORDS_NOTICE` (`diplomat/mcp/instructions.ts`, appended by `withUntrustedRecords`).
 
 **Scopes:** every tool declares `annotations.readOnlyHint` and needs `patty:read` (read-only) or `patty:write` (`docs/mcp-tools.md` § Scopes per tool). Over HTTP the scopes are the request's principal's; over stdio they are the signed-in credential's (a read-only stdio sign-in is refused a write tool with `insufficient_scope`), and an explicit `PATTY_AUTH=disabled` run is the owner with every scope. Resources and prompts need `patty:read`.
 
@@ -956,9 +957,10 @@ declares its own `<DOMAIN>_TAG` constant(s) for its OpenAPI tag(s) (`credit-card
 `unprocessable` (the one 422 shape), `pathParam`, `isConfirmed` — and the OpenAPI shorthands (`validation422`,
 `notFound404`, `conflict409`, `nameParam`, `idParam`, `confirmQuery`, `CACHE_CONTROL_NO_CACHE`); no handler writes a
 `reply.status(4xx).send({ error })` literal. `context.ts` defines `HttpContext`, built once in
-`routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, `bridge-allowlist.json` and the
-vendored `vendor/` packages) and `GET /ui/frame/:name` (`routes/ui-frame.ts`, an inline dashboard's sandboxed page) —
-browser-facing HTML/asset routes, not `RouteDefinition`s (no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
+`routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, the bundled pages'
+`dashboards/<name>.js`, `bridge-allowlist.json` and the vendored `vendor/` packages) and `GET /ui/frame/:name`
+(`routes/ui-frame.ts`, an inline dashboard's sandboxed page) — browser-facing HTML/asset routes, not `RouteDefinition`s
+(no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
 `registerRoutes` alongside `mountRoutes` (ADR-027 Phase 1; see § Dashboards / `/ui` surface), its live-update stream split
 into open / forward / session-recheck steps. `routes/auth.ts`'s `registerAuthRoutes` (the `/ui/login` and
 `/ui/logout` pages) and `routes/setup.ts`'s `registerSetupRoutes` (`/ui/setup`; its script is one of `registerUiRoutes`' assets) — browser HTML like `routes/ui.ts`, no OpenAPI entry, mounted only when auth is `required` — are called
@@ -1022,7 +1024,8 @@ The MCP surface also includes `server.registerPrompt` templates (`monthly_review
 ## Dashboards / `/ui` surface (ADR-013, ADR-027)
 
 The browser dashboard surface — the app shell, dashboard **content fragments**, the `source: inline|file`
-discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`; customs are DB-
+discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`; `overview`, `pending`,
+`accounts` and `cards` hold an inline script, the others keep theirs in `<name>.js` beside the markup; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
 fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table

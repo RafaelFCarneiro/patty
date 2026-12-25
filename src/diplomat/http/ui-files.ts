@@ -12,6 +12,7 @@ export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 
 export const UI_ROOT = fileURLToPath(new URL('../../../ui', import.meta.url));
 
+export const DASHBOARDS_DIR = `${UI_ROOT}/dashboards`;
 export const DASHBOARD_GUIDE_PATH = `${UI_ROOT}/guides/dashboard-building.md`;
 
 // The files under ui/ are fixed package assets — never rewritten at runtime — so the first read of
