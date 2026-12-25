@@ -870,7 +870,8 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
   (and set `PUBLIC_URL`/`TRUST_PROXY`); Phase 3 documents and supports that deployment.
 - **Guessing from many addresses.** Failures are counted by username and network address together, so a stranger can't
   lock the owner out from their own address, but guesses at one username from many addresses are not capped in total.
-  The same holds for the password re-asks: a stolen session used from many addresses is not capped in total. Someone
+  The same holds for the password re-asks: a stolen session used from many addresses is not capped in total. One IPv6
+  machine can switch between many addresses, each with its own limits. Someone
   who shares the owner's address (the same NAT, or a proxy without `TRUST_PROXY`) can still block it for 15 minutes.
   PATTY supports private networks only until a second login factor exists
   ([ADR-040](adr/040-exposed-deployments.md)).
