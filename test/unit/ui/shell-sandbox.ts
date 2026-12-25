@@ -7,7 +7,7 @@ import { later, makeStubElement } from './fragment-sandbox.js';
 // the elements it watches and, when it plays the event stream, the EventSource.
 export type ShellListener = (event: unknown) => void;
 
-export type ShellOptions = {
+type ShellOptions = {
   respond: (url: string) => Promise<unknown>;
   location?: object;
   history?: object;

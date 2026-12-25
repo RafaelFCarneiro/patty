@@ -147,9 +147,9 @@ const text = window.PATTY.i18n(TRANSLATIONS);
         // The attribute only the built-in pages carry: the server names it when it refuses a copy of one.
         var BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
         var isBuiltInPageIssue = (issue) => String(issue).includes(BUILT_IN_PAGE_ATTRIBUTE);
-        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
         var builtInPageWords = (error) =>
             (error.issues || []).some(isBuiltInPageIssue) ? text.t('error_upload_built_in') : undefined;
+        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
         var REFUSALS = {
             upload: {
                 words: { [CODE.conflict]: () => text.t('toast_conflict'), [CODE.validation]: builtInPageWords },
