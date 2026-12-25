@@ -308,6 +308,21 @@ describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
     expect(calls).toEqual([[control, event]]);
   });
 
+  it('leaves a disabled control alone, even when the event comes from inside it', async () => {
+    const shell = await boot();
+    let listener: Listener | undefined;
+    const control = { dataset: { action: 'go' }, disabled: true };
+    const root = { addEventListener: (_type: string, each: Listener) => void (listener = each), contains: () => true };
+    const calls: unknown[] = [];
+    (shell.sandbox.PATTY as Shared).delegate(root, { click: { go: () => void calls.push('ran') } });
+
+    listener?.({ target: { closest: () => control } });
+    control.disabled = false;
+    listener?.({ target: { closest: () => control } });
+
+    expect(calls).toEqual(['ran']);
+  });
+
   it('keeps one document listener however often a page is visited', async () => {
     const shell = await boot();
     const heard: number[] = [];
