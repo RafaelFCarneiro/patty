@@ -94,9 +94,10 @@ export const BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
 
 export const BUILT_IN_PAGE_ISSUE = `this is a built-in page saved without its script (it carries ${BUILT_IN_PAGE_ATTRIBUTE}): build a new one from the dashboard guide`;
 
-// A comment or a raw-text element is consumed whole, so only the attributes of real start tags are captured.
+// A comment or a raw-text element is consumed whole, so only the attributes of real start tags are captured. A tag
+// left unfinished runs to the end of the text, so a match never fails part way and rescans it.
 export const START_TAG_PATTERN =
-  /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)(?![-\w])((?:[^>"']|"[^"]*"|'[^']*')*)>[\s\S]*?(?:<\/\1\s*>|$)|<[a-z][^\s/>]*((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+  /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)(?![-\w])((?:[^>"']|"[^"]*"|'[^']*')*)>[\s\S]*?(?:<\/\1\s*>|$)|<[a-z][^\s/>]*(?![^\s/>])((?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*)(?:>|$)/gi;
 
 /** What deleting a dashboard removes: the saved dashboard, by name. */
 export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });
