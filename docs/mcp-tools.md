@@ -234,7 +234,7 @@ Errors: `unknown_transaction`, `validation` (wrong-tool redirect).
 
 ## search_transactions
 
-Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
+Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `month` and `year` go together: one without the other is a `validation` error, even beside `from`/`to`. `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
 
 Use `status: "pending"` to list scheduled/expected transactions (e.g. "what is due today" or "what income is expected this month").
 
@@ -264,7 +264,8 @@ REST mirror: `GET /api/transactions` (same query fields; `month`/`year`/`cursor`
 strings, `includeTotal` is `"true"`/`"false"`).
 
 **Errors:** resolution errors (`unknown_account`, `unknown_category`, …), `validation` (malformed/stale
-cursor, a cursor whose `sort`/`dir` doesn't match the request's, or `month`/`year` combined with `from`/`to`).
+cursor, a cursor whose `sort`/`dir` doesn't match the request's, `month`/`year` combined with `from`/`to`, or `month`
+without `year` or the reverse).
 
 ## aggregate_spending
 
@@ -273,7 +274,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day)
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). `month` and `year` go together, even beside `from`/`to`
 - Filters (all optional): `account` (name), `category` (name), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
@@ -297,7 +298,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
     "excluded": [] } }
 ```
 
-**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, or unknown `displayCurrency`).
+**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month` without `year` or the reverse, or unknown `displayCurrency`).
 
 **Safety:** dynamic query structure comes only from whitelisted enum-keyed SQL fragments; all filter values are parameter-bound; caller text never reaches SQL.
 
@@ -743,7 +744,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo }`:
 - `version` — the package version from `package.json` (same value as the `serverInfo.version` reported in the MCP `initialize` handshake). In dev: `0.0.0-development`; in published releases: the semantic-release version.
 - `db` — `"ok"` if the database is reachable, `"error"` otherwise.
 - `locale` — the effective active locale (`en`, `es`, or `pt`).
-- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
+- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). A standard database's `instructions` begin with what PATTY holds and when to use its tools. Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
 
 A convenience for tool-only callers (AI agent / chat user). The MCP protocol already exposes version via the `initialize` handshake `serverInfo` and liveness via `ping` — this tool complements those for callers that can only invoke tools.
 
@@ -751,7 +752,8 @@ REST mirror: `GET /api/status` returns the same payload (and, over HTTP with aut
 
 ## Untrusted records
 
-The MCP server `instructions`, and the description of every tool whose result holds stored record text
+The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the
+description of every tool whose result holds stored record text
 (`search_transactions`, `get_bill`, `list_top_merchants`, `list_tags`, `aggregate_spending`, `find_correlations`,
 `list_recurring`, `list_investment_events`, `import_account_statement`, `import_card_statement`, and every write whose
 result holds a transaction, investment event or recurring rule: `add_account_expense`, `add_account_income`,

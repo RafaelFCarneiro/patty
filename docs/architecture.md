@@ -819,7 +819,8 @@ its own edge: `/api/status` and `get_status` report `demo: true`; `diplomat/http
 puts a banner first in `<body>`, `[Demo]` first in `<title>` and `data-instance-kind="demo"` on every HTML document —
 the shell and the auth pages alike, read from the database on each page — and `ui/app.js` keeps the prefix on the titles
 it sets later; `buildMcpServer` sends `diplomat/mcp/instructions.ts`'s demo `instructions` at `initialize` (stdio reads the
-kind when it connects, `/mcp` per request). A standard database gets none of the three.
+kind when it connects, `/mcp` per request). A standard database gets none of the three: its `instructions` say what
+PATTY holds and when to use it (`PURPOSE_INSTRUCTIONS`, English only: the agent reads it, not the person).
 
 **A demo speaks its owner's language.** The banner text (`DEMO_BANNER_COPY`, `diplomat/http/hooks/demo-marker.ts`) and the MCP
 `instructions` (`DEMO_SERVER_INSTRUCTIONS`, `diplomat/mcp/instructions.ts`) exist in `en`/`pt`/`es`, each a
@@ -903,7 +904,7 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 **Background service is CLI-only:** `service install | remove | status` (ADR-040 §4) change this computer's OS, so like `users` and `key` they are session-only: never an MCP tool or an `/api` route. `check_hosting` reports the service's state for every client; its `install_service` and `reinstall_service` (remove, then install) remedies name those commands, which the person runs.
 
-**Untrusted records:** the server `instructions` and the description of every tool whose result holds stored record text (a transaction, investment event, recurring rule, merchant or tag) end with `UNTRUSTED_RECORDS_NOTICE` (`diplomat/mcp/instructions.ts`, appended by `withUntrustedRecords`).
+**Server instructions and untrusted records:** the server `instructions` start with `PURPOSE_INSTRUCTIONS` on a standard database (the demo notice on a demo one); they and the description of every tool whose result holds stored record text (a transaction, investment event, recurring rule, merchant or tag) end with `UNTRUSTED_RECORDS_NOTICE` (`diplomat/mcp/instructions.ts`, appended by `withUntrustedRecords`).
 
 **Scopes:** every tool declares `annotations.readOnlyHint` and needs `patty:read` (read-only) or `patty:write` (`docs/mcp-tools.md` § Scopes per tool). Over HTTP the scopes are the request's principal's; over stdio they are the signed-in credential's (a read-only stdio sign-in is refused a write tool with `insufficient_scope`), and an explicit `PATTY_AUTH=disabled` run is the owner with every scope. Resources and prompts need `patty:read`.
 
