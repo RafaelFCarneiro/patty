@@ -274,7 +274,8 @@
       root.addEventListener(type, function (event) {
         var control = event.target.closest('[data-action]');
         var handler = control && actions[type][control.dataset.action];
-        if (handler && root.contains(control)) handler(control, event);
+        // A click on an icon inside a disabled button still reaches the root in some browsers.
+        if (handler && !control.disabled && root.contains(control)) handler(control, event);
       });
     });
   }

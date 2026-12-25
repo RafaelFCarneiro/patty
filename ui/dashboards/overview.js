@@ -1,7 +1,7 @@
 /* global Chart, addMultiCurrency, magnitudeOf, primaryCurrencyOf, valueIn -- the shell's: ui/money.js and Chart.js */
 window.PATTY.definePage('overview', function () {
-window.overviewPage = {
-    confirmPendingTransaction: confirmPendingTransaction,
+const ACTIONS = {
+    click: { 'confirm-pending': (button) => confirmPendingTransaction(button.dataset.id, button.dataset.description) },
 };
 
 const TRANSLATIONS = {
@@ -231,14 +231,6 @@ function categoryLabel(categoryName, fallbackKey) {
     return categoryName || text.t(fallbackKey || 'category_none');
 }
 
-// escapeHtml alone is not enough inside onclick="fn('...')": the browser decodes the attribute before the JS
-// parser reads it, so an escaped quote becomes a real quote again. Escaping backslash and quote for the JS layer
-// first, then HTML-escaping the result, survives that double decode.
-function escapeJsAttr(str) {
-    if (!str) return '';
-    return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-}
-
 function pad2(number) {
     return String(number).padStart(2, '0');
 }
@@ -383,16 +375,12 @@ function initCustomSelects() {
         setTimeout(syncSelected, 200);
         setTimeout(syncSelected, 1000);
     });
+}
 
-    // One click listener closes the open dropdowns for every dashboard that builds them.
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
-    }
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach(el => {
+        el.classList.remove('open');
+    });
 }
 
 const monthSelect = document.getElementById('month-select');
@@ -863,7 +851,7 @@ function renderPendingWidget() {
                 <span class="pending-value ${isIncome ? 'income' : ''}">
                     ${isIncome ? '+' : isTransfer ? '' : '-'} ${formatCurrency(t.amount, t.currency)}
                 </span>
-                <button class="btn-action-confirm" onclick="overviewPage.confirmPendingTransaction('${escapeJsAttr(t.id)}', '${escapeJsAttr(t.description)}')">
+                <button class="btn-action-confirm" data-action="confirm-pending" data-id="${escapeHtml(t.id)}" data-description="${escapeHtml(t.description)}">
                     ${escapeHtml(text.t('btn_confirm'))}
                 </button>
             </div>
@@ -985,6 +973,8 @@ function handleAppDataChanged(entities) {
 
 text.translate();
 initCustomSelects();
+window.PATTY.delegate(document.getElementById('pending-items-container'), ACTIONS);
+window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 if (monthSelect) monthSelect.addEventListener('change', handleFilterChange);
 if (yearSelect) yearSelect.addEventListener('change', handleFilterChange);
 loadDashboardData();
