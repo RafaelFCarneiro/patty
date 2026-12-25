@@ -98,7 +98,6 @@
     es: 'el script de la página no se cargó',
   };
   var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
-  var HAS_SCRIPT = /<script[\s>]/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
@@ -407,38 +406,14 @@
     return decodeURIComponent(href.slice(UI_PATH_PREFIX.length));
   }
 
-  // A fragment's <script> tags are inert once injected via innerHTML — replacing each with a
-  // freshly created <script> element is what actually triggers execution once it lands back in
-  // the live document. The fragment's own script runs its init synchronously at this point (it
-  // can't rely on DOMContentLoaded, which only ever fires once for the whole shell page).
-  function executeScripts(container) {
-    container.querySelectorAll('script').forEach(function (oldScript) {
-      // save_dashboard already rejects a src= script server-side (fragments carry zero external
-      // references — the shell owns Chart.js now), but a row saved before that check existed
-      // could still carry one; never execute it client-side either.
-      if (oldScript.hasAttribute('src')) {
-        oldScript.remove();
-        return;
-      }
-      var newScript = document.createElement('script');
-      for (var i = 0; i < oldScript.attributes.length; i++) {
-        var attr = oldScript.attributes[i];
-        newScript.setAttribute(attr.name, attr.value);
-      }
-      newScript.textContent = oldScript.textContent;
-      oldScript.replaceWith(newScript);
-    });
-  }
-
   function renderFragment(container, html) {
-    // The slot is cleared when a load starts (loadDashboard) and again here: a fragment whose own script errors
-    // before it registers gets no live update rather than the previous fragment's.
+    // The slot is cleared when a load starts (loadDashboard) and again here: a page whose start errors before it sets
+    // the hook gets no live update rather than the previous page's.
     window.onAppDataChanged = null;
     clearNode(container);
     var temp = document.createElement('div');
     temp.innerHTML = html;
     while (temp.firstChild) container.appendChild(temp.firstChild);
-    executeScripts(container);
   }
 
   // A script file arrives after the person may have moved on, so it only registers its page (PATTY.definePage) and the
@@ -469,7 +444,7 @@
     return loadPageScript(markupPageName ? markupPageName[1] : dashboard.name).then(function (start) {
       if (ticket !== loadTicket) return;
       renderFragment(container, dashboard.html);
-      // Reported as an inline script's own error would be: the page stays as it is.
+      // Reported and left at that: the page stays as it is.
       try {
         start();
       } catch (err) {
@@ -565,10 +540,7 @@
         if (ticket !== loadTicket) return;
         document.title = demoTitlePrefix() + 'PATTY — ' + dashboard.name;
         if (dashboard.source === FRAMED_SOURCE) return renderFrame(container, dashboard, ticket);
-        if (dashboard.source === BUNDLED_SOURCE && !HAS_SCRIPT.test(dashboard.html)) {
-          return renderPage(container, dashboard, ticket);
-        }
-        renderFragment(container, dashboard.html);
+        return renderPage(container, dashboard, ticket);
       })
       .catch(function (err) {
         if (ticket === loadTicket) setError(container, err.message);
