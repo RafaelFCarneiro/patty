@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from './package.js';
 import { isHttpsPublicOrigin, ListenPort } from './proxy-listener.js';
+import { PORT_RETRY_MS } from './web-page.js';
 
 export const PUBLIC_URL_FLAG = 'public-url';
 export const SERVICE_COMMAND = `${NPX_COMMAND} service`;
@@ -19,8 +20,6 @@ export const SERVICE_ENV_VAR = 'PATTY_SERVICE';
  *  (51738), so a demo can run while the service does. */
 export const DEFAULT_SERVICE_PROXY_PORT = 51739;
 
-/** How long the service waits before trying the main port again while a stdio sidecar holds it. */
-export const SERVICE_MAIN_PORT_RETRY_MS = 5000;
 const MS_PER_SECOND = 1000;
 
 /** How long a stop waits for the process to exit, since launchd and the Task report a stop before it is. */
@@ -222,4 +221,4 @@ export const stillRunningReason = (waitMs: number): string =>
 
 export const serviceMainPortWaitingMessage = (port: number): string =>
   `${LOG_PREFIX} port ${port} is held by another ${PRODUCT_NAME} process; the proxy listener is up, and the main ` +
-  `port is tried again every ${secondsOf(SERVICE_MAIN_PORT_RETRY_MS)}s.`;
+  `port is tried again every ${secondsOf(PORT_RETRY_MS)}s.`;

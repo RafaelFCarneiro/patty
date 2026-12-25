@@ -6,9 +6,11 @@ import { closeDatabase, openDatabase, type Db } from '../diplomat/db/driver.js';
 import { demoNotReady } from '../models/demo/core.js';
 import { isDemoInstance } from '../models/instance.js';
 import type { StartupRefusal } from '../models/startup.js';
-import { prepareAuth } from './auth.js';
+import { httpSurfaceEnabled, prepareAuth } from './auth.js';
 import { createRuntime, type Runtime } from './runtime.js';
 import { serviceObserver } from './service.js';
+import { holdWebPage, type WebPageHolder } from './web-page.js';
+import { WebPageCause } from '../models/web-page.js';
 
 /**
  * What every server start shares, in order: open the database, bootstrap it (version guard, safety copy, migrations,
@@ -21,7 +23,12 @@ const refuseAndClose = <E>(db: Db, refusal: E): Result<never, E> => {
   return err(refusal);
 };
 
-export type Booted = { db: Db; runtime: Runtime; prepared: Awaited<ReturnType<typeof prepareAuth>> };
+export type Booted = {
+  db: Db;
+  runtime: Runtime;
+  prepared: Awaited<ReturnType<typeof prepareAuth>>;
+  webPage: WebPageHolder;
+};
 
 export const boot = (config: Config): ResultAsync<Booted, StartupRefusal> =>
   safeTry(async function* () {
@@ -29,12 +36,13 @@ export const boot = (config: Config): ResultAsync<Booted, StartupRefusal> =>
     if (config.PATTY_DEMO && !databaseExists(config.DB_PATH)) return err(demoNotReady(config.DB_PATH));
     const db = await openDatabase(config);
     yield* bootstrap(db).orElse((refusal) => refuseAndClose(db, refusal));
-    const runtime = createRuntime(db, config, { service: serviceObserver(config) });
+    const webPage = holdWebPage(httpSurfaceEnabled(config) ? WebPageCause.enum.opening : WebPageCause.enum.turned_off);
+    const runtime = createRuntime(db, config, { service: serviceObserver(config), webPage: webPage.read });
     if (config.PATTY_DEMO && !isDemoInstance(await runtime.instanceKind())) {
       closeDatabase(db);
       return err(demoNotReady(config.DB_PATH));
     }
     const prepared = await prepareAuth(config, db, runtime.authRunEffects);
     await runtime.changeLog.prune();
-    return ok({ db, runtime, prepared });
+    return ok({ db, runtime, prepared, webPage });
   });

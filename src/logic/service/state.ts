@@ -62,6 +62,12 @@ export const standingOf = (observation: ServiceObservation): ServiceState => {
   return observation.waiting ? ServiceState.enum.waiting_for_newer : ServiceState.enum.running;
 };
 
+/** The service binds only its manifest's port; an unreadable manifest may name any. */
+export const isInstalledOn = (read: ManifestRead, port: number): boolean =>
+  read.kind === ManifestReadKind.enum.found
+    ? read.manifest.port === port
+    : read.kind === ManifestReadKind.enum.unreadable;
+
 /** The npm check the unit gets: the person's choice, else on, except for the Windows task, which does not restart
  *  after a restart exit, so a self-update would stop it until the next logon. */
 export const updateCheckOf = (platform: ServicePlatform, chosen: ServiceUpdateCheck | undefined): ServiceUpdateCheck =>

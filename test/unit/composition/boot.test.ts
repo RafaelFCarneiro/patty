@@ -1,7 +1,8 @@
-import { errAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 import { describe, expect, it, vi } from 'vitest';
-import type { Config } from '../../../src/config.js';
+import { McpTransport, type Config } from '../../../src/config.js';
 import { databaseErrors } from '../../../src/models/database.js';
+import { WebPageCause } from '../../../src/models/web-page.js';
 
 const DB = { opened: true };
 const mocks = vi.hoisted(() => ({
@@ -16,6 +17,15 @@ vi.mock('../../../src/diplomat/db/driver.js', () => ({
 }));
 vi.mock('../../../src/diplomat/db/bootstrap.js', () => ({ bootstrap: mocks.bootstrap }));
 
+// Only what `boot` itself decides is under test: the runtime and the auth step stand in.
+vi.mock('../../../src/composition/runtime.js', () => ({
+  createRuntime: () => ({ changeLog: { prune: async () => undefined } }),
+}));
+vi.mock('../../../src/composition/auth.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  prepareAuth: async () => ({}),
+}));
+
 const { boot } = await import('../../../src/composition/boot.js');
 
 describe('boot', () => {
@@ -25,5 +35,20 @@ describe('boot', () => {
     const refused = await boot({ PATTY_DEMO: false, DB_PATH: '/data/patty.db' } as Config);
     expect(refused._unsafeUnwrapErr()).toEqual(databaseErrors.ahead('2.0.0'));
     expect(mocks.closeDatabase).toHaveBeenCalledExactlyOnceWith(DB);
+  });
+});
+
+describe('boot — the web page before anything listens', () => {
+  it.each([
+    [{ MCP_TRANSPORT: McpTransport.enum.stdio, PATTY_HTTP: true }, WebPageCause.enum.opening],
+    [{ MCP_TRANSPORT: McpTransport.enum.stdio, PATTY_HTTP: false }, WebPageCause.enum.turned_off],
+    [{ MCP_TRANSPORT: McpTransport.enum.http, PATTY_HTTP: false }, WebPageCause.enum.opening],
+  ])('starts %o as %s', async (config, cause) => {
+    mocks.openDatabase.mockResolvedValue(DB);
+    mocks.bootstrap.mockReturnValue(okAsync(undefined));
+
+    const booted = await boot({ ...config, PATTY_DEMO: false, DB_PATH: '/data/patty.db' } as Config);
+
+    expect(booted._unsafeUnwrap().webPage.read()).toBe(cause);
   });
 });

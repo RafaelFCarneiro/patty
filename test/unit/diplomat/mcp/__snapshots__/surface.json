@@ -3458,7 +3458,7 @@
     {
       "name": "get_status",
       "title": "Get server status",
-      "description": "Returns server name, version, database reachability, and active locale. A convenience for tool-only callers (the AI agent / chat user) — complements the protocol-native initialize serverInfo (version) and ping (liveness), which are not accessible via tools.",
+      "description": "Returns server name, version, database reachability, active locale, and whether the web page is open (call it when the person says the dashboards do not open: it says why). A convenience for tool-only callers (the AI agent / chat user) — complements the protocol-native initialize serverInfo (version) and ping (liveness), which are not accessible via tools.",
       "inputSchema": {
         "type": "object",
         "properties": {},

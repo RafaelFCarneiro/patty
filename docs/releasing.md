@@ -223,7 +223,7 @@ PATTY supports two MCP transports, selected by the `MCP_TRANSPORT` env var (defa
 
 | Value | What starts | Port needed? | REST available? |
 |-------|-------------|--------------|-----------------|
-| `stdio` (default) | Client spawns the process; JSON-RPC over stdin/stdout, **plus** a best-effort Fastify sidecar on `PORT` (on by default) | Optional (non-fatal if taken) | Yes, unless the sidecar didn't bind |
+| `stdio` (default) | Client spawns the process; JSON-RPC over stdin/stdout, **plus** a best-effort Fastify sidecar on `PORT` (on by default) | Optional (non-fatal if taken) | Yes, once the sidecar has bound |
 | `stdio` + `PATTY_HTTP=false` | stdio MCP only, sidecar disabled | **No** | No |
 | `http` | Fastify on `PORT` (default 51737); streamable HTTP MCP + REST | Yes (fatal if taken) | Yes |
 
@@ -245,7 +245,7 @@ MCP_TRANSPORT=http PORT=3007 npx @rfc0/patty@latest
 **Bind-failure behavior differs by mode, by design (ADR-013 Decision 7):**
 
 - **Pure `http` mode:** if the chosen port is already taken, startup fails fast with an actionable message (the port number and the exact `PORT=… patty` command to retry) rather than a raw `EADDRINUSE` stack trace, and the process exits — there's nothing else running to fall back to.
-- **`stdio` sidecar (on by default):** the same conflict is **non-fatal** — this is a resilience fallback, not the normal state. The sidecar logs the same kind of actionable message to stderr and simply doesn't start; the stdio MCP connection keeps working, so the client can diagnose/free the port and you restart once it's free again.
+- **`stdio` sidecar (on by default):** the same conflict is **non-fatal** — this is a resilience fallback, not the normal state. The sidecar logs one line to stderr and keeps trying: the page opens by itself once the port is free, and until then `get_status` says why it is not open. With the background service installed on that port (or its manifest unreadable) it does not wait, since the port is the service's. The stdio MCP connection keeps working.
 
 How this lands in each HTTP-mode client:
 

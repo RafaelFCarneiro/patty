@@ -6,6 +6,7 @@ import {
   formatSetupCode,
   hasCredentials,
   isSetupCodeUsable,
+  isUsableSetupCodeOf,
   isClaimed,
   isUnclaimed,
   normalizeSetupCode,
@@ -116,6 +117,20 @@ describe('isSetupCodeUsable', () => {
     ['a used code', setupCode({ usedAt: NOW.toISOString() })],
   ])('rejects %s', (_label, code) => {
     expect(isSetupCodeUsable(code, NOW)).toBe(false);
+  });
+});
+
+describe('isUsableSetupCodeOf', () => {
+  it('accepts the usable code that hashes to it', () => {
+    expect(isUsableSetupCodeOf(setupCode(), setupCode().codeHash, NOW)).toBe(true);
+  });
+
+  it.each([
+    ['no code is stored', null],
+    ['a newer code replaced it', setupCode({ codeHash: 'another' })],
+    ['it expired', setupCode({ expiresAt: NOW.toISOString() })],
+  ])('rejects it when %s', (_label, current) => {
+    expect(isUsableSetupCodeOf(current, setupCode().codeHash, NOW)).toBe(false);
   });
 });
 

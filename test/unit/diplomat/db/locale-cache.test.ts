@@ -101,4 +101,32 @@ describe('createLocaleResolver', () => {
     expect(portuguese.getLocale).toHaveBeenCalledTimes(2);
     expect(spanish.getLocale).toHaveBeenCalledOnce();
   });
+
+  it('resetAll drops every user’s entry', async () => {
+    const portuguese = makeSettings(Locale.enum.pt);
+    const spanish = makeSettings(Locale.enum.es);
+    const { locale, resetAll } = createLocaleResolver();
+    await locale(USER, portuguese);
+    await locale(OTHER_USER, spanish);
+
+    resetAll();
+    await locale(USER, portuguese);
+    await locale(OTHER_USER, spanish);
+
+    expect(portuguese.getLocale).toHaveBeenCalledTimes(2);
+    expect(spanish.getLocale).toHaveBeenCalledTimes(2);
+  });
+
+  it('resetAll also discards a first read still in flight', async () => {
+    let finishRead: (entity: UserSettingsEntity) => void = () => undefined;
+    const slowRead = new Promise<UserSettingsEntity>((resolve) => (finishRead = resolve));
+    const { locale, resetAll } = createLocaleResolver();
+
+    const inFlight = locale(USER, { getLocale: vi.fn(() => slowRead) });
+    resetAll();
+    finishRead({ locale: Locale.enum.en, localeSource: LocaleSource.enum.default, baseCurrency: null, version: 0 });
+    await inFlight;
+
+    expect(await locale(USER, makeSettings(Locale.enum.pt))).toBe(Locale.enum.pt);
+  });
 });

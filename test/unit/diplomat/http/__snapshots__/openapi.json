@@ -94,6 +94,27 @@
                     "demo": {
                       "type": "boolean",
                       "description": "True when this database is a demo: sample data, not the person's finances"
+                    },
+                    "webPage": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "waiting",
+                            "off"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Why the web page is not open, in plain words; absent when it is"
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "description": "Whether this PATTY's web page (the dashboards) is open"
                     }
                   },
                   "required": [
@@ -101,7 +122,8 @@
                     "version",
                     "db",
                     "locale",
-                    "demo"
+                    "demo",
+                    "webPage"
                   ]
                 }
               }

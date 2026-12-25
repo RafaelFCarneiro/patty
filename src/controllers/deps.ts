@@ -25,6 +25,7 @@ import type {
   ServiceUnitFile,
   UnitPlaces,
 } from '../models/service.js';
+import type { WebPageCause } from '../models/web-page.js';
 import type { AccountsRepo } from '../diplomat/db/repos/accounts.js';
 import type { AssetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
 import type { AssetsRepo } from '../diplomat/db/repos/assets.js';
@@ -139,6 +140,11 @@ export type SetupPage = {
   discard: () => Promise<void>;
 };
 
+export type ProcessSetupPage = SetupPage & {
+  /** Whether a page this process opened still holds a code that works: issuing another would kill it. */
+  hasLiveCode: () => Promise<boolean>;
+};
+
 export type ClientSetupReport = {
   warnings: readonly string[];
   lines: readonly string[];
@@ -225,6 +231,7 @@ export type Tenancy = {
   ownerClaimed: () => Promise<boolean>;
   /** What this computer's background service looks like, beside the database it serves. */
   service: () => Promise<ServiceObservation>;
+  webPage: () => WebPageCause;
   depsFor: (principal: Principal) => Deps;
   runEffectsFor: (principal: Principal) => RunEffects;
   runEffectsSequenceFor: (principal: Principal) => RunEffectsSequence;

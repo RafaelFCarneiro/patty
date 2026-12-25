@@ -20,14 +20,14 @@ export const healthRoute = (publicDeps: HttpContext['publicDeps'], version: stri
   handler: async () => getHealth(publicDeps, version),
 });
 
-const statusRoute = (version: string): RouteDefinition => ({
+const statusRoute = (ctx: HttpContext): RouteDefinition => ({
   method: 'get',
   scope: READ_SCOPE,
   path: '/api/status',
   tags: [SYSTEM_TAG],
   summary: 'Server status',
   responses: { 200: okResponse('Server status', StatusOut) },
-  handler: async (_req, _reply, scope) => getStatus(scope().deps, version),
+  handler: async (_req, _reply, scope) => getStatus(scope().deps, ctx, ctx.version),
 });
 
 const hostingRoute = (ctx: HttpContext): RouteDefinition => ({
@@ -40,9 +40,9 @@ const hostingRoute = (ctx: HttpContext): RouteDefinition => ({
   handler: async () => hostingControllers.check(ctx, ctx.hosting, MAIN_CONNECTION, ctx.version),
 });
 
-/** The one module that needs the context: health is public (no principal), status reports the version. */
+/** The one module that needs the context: health is public (no principal), status reports the process. */
 export const systemRoutes = (ctx: HttpContext): RouteDefinition[] => [
   healthRoute(ctx.publicDeps, ctx.version),
-  statusRoute(ctx.version),
+  statusRoute(ctx),
   hostingRoute(ctx),
 ];

@@ -65,7 +65,7 @@ describe('isReopenDue — at most once a minute (ADR-039 §5)', () => {
 
 describe('openStepOf — open now, already open, or no page for this request', () => {
   const at = new Date('2026-12-11T10:00:00.000Z');
-  const opened = { at, origin: 'http://127.0.0.1:51737', userCode: 'WXYZ-1234' };
+  const opened = { at, origin: 'http://127.0.0.1:51737', userCode: 'WXYZ-1234', codeHash: 'hash' };
   const within = new Date(at.getTime() + SETUP_REOPEN_INTERVAL_MS - 1);
 
   it('opens when nothing was opened yet, or once the minute is up', () => {

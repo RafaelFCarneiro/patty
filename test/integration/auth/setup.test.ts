@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { okAsync } from 'neverthrow';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { issueSetupCode } from '../../../src/controllers/auth/owner.js';
 import { prepareAuth, bindAuthRunEffects } from '../../../src/composition/auth.js';
+import { createSetupPage } from '../../../src/composition/sign-in/setup-page.js';
 import { TERMINAL_SETUP_COMMAND, TERMINAL_SETUP_HINT } from '../../../src/models/auth/message.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
-import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
+import { OWNER_USER_ID, SETUP_CODE_TTL_MS } from '../../../src/models/auth/owner.js';
 import { REQUIRED_AUTH } from '../app-builder.js';
 import {
   authDepsOf,
@@ -16,6 +17,7 @@ import {
   formBody,
   LOOPBACK_HOST,
   LOOPBACK_ORIGIN,
+  movableClock,
   PASSWORD,
   sessionCookieOf,
   useAuthApp,
@@ -371,5 +373,82 @@ describe('prepareAuth — what the stdio channel signs in with (ADR-034)', () =>
     );
     await prepareAuth({ ...REQUIRED_AUTH, PATTY_AUTH: AuthMode.enum.disabled }, ctx.db, ctx.authRunEffects);
     expect(await ctx.db.all(sql`SELECT 1 FROM client_grants`)).toHaveLength(1);
+  });
+});
+
+describe('announcing while a setup page this process opened is still being filled in', () => {
+  const ORIGIN = 'http://127.0.0.1:51737';
+
+  const withOpenedSetupPage = async () => {
+    const ctx = await createApp();
+    const clock = movableClock();
+    const urls: string[] = [];
+    const deps = { ...authDepsOf(ctx), clock: clock.now };
+    const page = createSetupPage({
+      deps,
+      run: bindAuthRunEffects(ctx.authRunEffects),
+      mode: AuthMode.enum.required,
+      launcher: {
+        canOpen: true,
+        open: async (url) => (urls.push(url), true),
+        discard: async () => undefined,
+        removeStale: async () => undefined,
+      },
+    });
+    // The suite's setup file has already loaded the composition root, so it is loaded again around this page.
+    vi.resetModules();
+    vi.doMock('../../../src/composition/sign-in/setup-page.js', () => ({ startSetupPage: async () => page }));
+    const composition = await import('../../../src/composition/auth.js');
+    vi.doUnmock('../../../src/composition/sign-in/setup-page.js');
+    const prepared = await composition.prepareAuth(
+      { ...REQUIRED_AUTH, MCP_TRANSPORT: 'stdio' },
+      ctx.db,
+      ctx.authRunEffects,
+    );
+    await page.open(ORIGIN, 'WXYZ-1234');
+    const codeInTab = new URLSearchParams(new URL(urls[0] as string).hash.slice(1)).get('code') as string;
+    const announced: string[] = [];
+    const announce = () => prepared.issueAndAnnounceSetup(ORIGIN, (message) => announced.push(message));
+    return { ctx, deps, clock, codeInTab, announced, announce };
+  };
+
+  it('issues no new code, so the one in the tab still claims the login', async () => {
+    const { ctx, codeInTab, announced, announce } = await withOpenedSetupPage();
+
+    await announce();
+
+    expect(announced).toEqual([]);
+    const response = await post(ctx, { code: codeInTab, username: USERNAME, password: PASSWORD });
+    expect(response.statusCode).toBe(303);
+  });
+
+  it('issues one again once another process has replaced the code in the tab', async () => {
+    const { ctx, announced, announce } = await withOpenedSetupPage();
+    await bindAuthRunEffects(ctx.authRunEffects)(() => issueSetupCode(authDepsOf(ctx), AuthMode.enum.required));
+
+    await announce();
+
+    expect(announced).toHaveLength(1);
+  });
+
+  it('issues one when the code in the tab cannot be checked, and says so', async () => {
+    const { deps, announced, announce } = await withOpenedSetupPage();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(deps.setupCodes, 'current').mockRejectedValueOnce(new Error('database is locked'));
+
+    await announce();
+
+    expect(announced).toHaveLength(1);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
+  it('issues one again once the code in the tab has expired', async () => {
+    const { clock, announced, announce } = await withOpenedSetupPage();
+
+    clock.advance(SETUP_CODE_TTL_MS);
+    await announce();
+
+    expect(announced).toHaveLength(1);
   });
 });

@@ -18,7 +18,8 @@ npm run dev   # stdio MCP server + HTTP sidecar (REST /api, /ui dashboards)
 | Demo | — | `http://127.0.0.1:51738` |
 
 The sidecar starts with stdio and is a core feature; `PATTY_HTTP=false` turns it off. `MCP_TRANSPORT=http` serves HTTP
-only. A sidecar that cannot bind its port is non-fatal for stdio. `HOST` (default `127.0.0.1`) is the bind address.
+only. A sidecar that cannot bind its port is non-fatal for stdio; a taken port is tried again until it is free (unless
+it is the installed background service's port). `HOST` (default `127.0.0.1`) is the bind address.
 
 ## Database and key
 
@@ -116,7 +117,8 @@ npx @rfc0/patty@latest service remove   # the database and its key stay
   (`TRUST_PROXY=loopback`), whatever `HOST` or `TRUST_PROXY` your shell or service manager has.
   The service owns the main port. A stdio sidecar that holds it when the service starts keeps it: the service opens the
   proxy listener at once and takes the main port when the sidecar lets it go (it tries every 5 seconds). Sidecars
-  started after the service find the port taken and keep their stdio session (ADR-013 Decision 7).
+  started after the service on that port find it taken, leave it to the service and keep their stdio session (ADR-013
+  Decision 7); one on another port keeps trying for its own.
 - **`status`.** Whether it is installed and running (or waiting for a newer version), and the version the running
   service reports about itself (its `/api/health` on the proxy port), next to this one's.
 - **Stopping.** `remove` waits up to 30 seconds for the process to be gone (launchd and Windows report a stop before

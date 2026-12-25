@@ -551,8 +551,9 @@ tags. So a cross-process change reaches the dashboard within about one poll inte
 immediate (a process's own writes also move its relay's `data_version`, costing one read that finds only its own,
 excluded, rows). A row that does not decode is skipped and reported on stderr; rows older than
 `CHANGE_EVENT_RETENTION_MS` (ten minutes) are deleted by the relay, so the table stays a few rows long. A process
-without a sidecar (`PATTY_HTTP=false`, or the port was taken) runs no relay but still appends (in HTTP mode the relay
-runs from boot, even while the main port is still taken); every process prunes
+without a sidecar (`PATTY_HTTP=false`, or the port is still taken) runs no relay but still appends; a sidecar
+that opens late starts its relay then (in HTTP mode the relay runs from boot, even while the main port is still
+taken); every process prunes
 expired rows once at startup, so the log does not grow across sessions. Any gap — a lost append, a relay that started
 after a write, a stream that dropped — is covered by the resync above: the shell refetches everything it shows after a
 reconnect.
