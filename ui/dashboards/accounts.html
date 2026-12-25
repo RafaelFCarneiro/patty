@@ -859,7 +859,7 @@
             border-radius: 3px;
         }
 </style>
-<div class="dashboard-container">
+<div class="dashboard-container" id="accounts-page">
         <!-- Header -->
         <header>
             <div class="header-title-area">
@@ -905,19 +905,19 @@
                 <div class="net-worth-summary" id="net-worth-summary" style="display:none;"></div>
                 <!-- Account Type Pills -->
                 <div class="type-filter-pills" id="type-pills">
-                    <button class="pill-btn" data-filter="all" onclick="accountsPage.selectAccountTypeFilter('all')" data-i18n-title="pill_all" title="All accounts" data-i18n-aria-label="pill_all" aria-label="All accounts">
+                    <button class="pill-btn" data-filter="all" data-action="filter-accounts" data-i18n-title="pill_all" title="All accounts" data-i18n-aria-label="pill_all" aria-label="All accounts">
                         <i class="fa-solid fa-border-all"></i>
                     </button>
-                    <button class="pill-btn active" data-filter="checking" onclick="accountsPage.selectAccountTypeFilter('checking')" data-i18n="type_checking">
+                    <button class="pill-btn active" data-filter="checking" data-action="filter-accounts" data-i18n="type_checking">
                         <i class="fa-solid fa-building-columns"></i> Checking
                     </button>
-                    <button class="pill-btn" data-filter="savings" onclick="accountsPage.selectAccountTypeFilter('savings')" data-i18n="type_savings">
+                    <button class="pill-btn" data-filter="savings" data-action="filter-accounts" data-i18n="type_savings">
                         <i class="fa-solid fa-piggy-bank"></i> Savings
                     </button>
-                    <button class="pill-btn" data-filter="investment" onclick="accountsPage.selectAccountTypeFilter('investment')" data-i18n="type_investment">
+                    <button class="pill-btn" data-filter="investment" data-action="filter-accounts" data-i18n="type_investment">
                         <i class="fa-solid fa-chart-line"></i> Invest.
                     </button>
-                    <button class="pill-btn" data-filter="wallet" onclick="accountsPage.selectAccountTypeFilter('wallet')" data-i18n="type_wallet">
+                    <button class="pill-btn" data-filter="wallet" data-action="filter-accounts" data-i18n="type_wallet">
                         <i class="fa-solid fa-wallet"></i> Wallet
                     </button>
                 </div>
@@ -939,10 +939,10 @@
                         <span id="active-account-title" data-i18n="active_account_statement">Account Statement</span>
                     </div>
                     <div class="panel-actions-group">
-                        <button class="btn-panel-action btn-action-income" onclick="accountsPage.openAddTxModal()" data-i18n="btn_new_tx">
+                        <button class="btn-panel-action btn-action-income" data-action="open-add-tx" data-i18n="btn_new_tx">
                             <i class="fa-solid fa-plus"></i> New Transaction
                         </button>
-                        <button class="btn-panel-action btn-action-transfer" onclick="accountsPage.openAddTransferModal()" data-i18n="btn_new_transfer">
+                        <button class="btn-panel-action btn-action-transfer" data-action="open-add-transfer" data-i18n="btn_new_transfer">
                             <i class="fa-solid fa-right-arrow-left"></i> New Transfer
                         </button>
                     </div>
@@ -952,11 +952,11 @@
                 <div class="filter-bar">
                     <div class="filter-item">
                         <label for="filter-text" data-i18n="filter_search_label">Search</label>
-                        <input type="text" id="filter-text" class="filter-control" placeholder="Type to filter..." data-i18n-placeholder="filter_search_placeholder" oninput="accountsPage.renderTransactionsTable()">
+                        <input type="text" id="filter-text" class="filter-control" placeholder="Type to filter..." data-i18n-placeholder="filter_search_placeholder" data-action="filter-table">
                     </div>
                     <div class="filter-item">
                         <label for="filter-type" data-i18n="filter_type_label">Type</label>
-                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
+                        <select id="filter-type" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" data-action="filter-table">
                             <option value="all" data-i18n="filter_all">All</option>
                             <option value="income" data-i18n="filter_type_income">Income</option>
                             <option value="expense" data-i18n="filter_type_expense">Expenses</option>
@@ -965,7 +965,7 @@
                     </div>
                     <div class="filter-item">
                         <label for="filter-category" data-i18n="filter_category_label">Category</label>
-                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" onchange="accountsPage.renderTransactionsTable()">
+                        <select id="filter-category" class="filter-control select-custom" style="background-image:none; padding-right:0.75rem;" data-action="filter-table">
                             <option value="all" data-i18n="filter_all_categories">All</option>
                             <!-- Dynamic list -->
                         </select>
@@ -977,11 +977,11 @@
                     <table id="txs-table">
                         <thead>
                             <tr>
-                                <th class="sortable" onclick="accountsPage.toggleSort('date')"><span data-i18n="col_date">Date</span> <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
-                                <th class="sortable" onclick="accountsPage.toggleSort('description')"><span data-i18n="col_description">Description</span> <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
-                                <th class="sortable" onclick="accountsPage.toggleSort('category')"><span data-i18n="col_category_destination">Category / Destination</span> <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
+                                <th class="sortable" data-action="sort" data-column="date"><span data-i18n="col_date">Date</span> <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
+                                <th class="sortable" data-action="sort" data-column="description"><span data-i18n="col_description">Description</span> <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
+                                <th class="sortable" data-action="sort" data-column="category"><span data-i18n="col_category_destination">Category / Destination</span> <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
                                 <th style="text-align: center;" data-i18n="col_type">Type</th>
-                                <th class="sortable" onclick="accountsPage.toggleSort('amount')" style="text-align: right;"><span data-i18n="col_amount">Amount</span> <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
+                                <th class="sortable" data-action="sort" data-column="amount" style="text-align: right;"><span data-i18n="col_amount">Amount</span> <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
                                 <th style="text-align: center;" data-i18n="col_actions">Actions</th>
                             </tr>
                         </thead>
@@ -1001,12 +1001,12 @@
     <!-- MODAL: ADD TRANSACTION -->
     <div class="modal-overlay" id="modal-add-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-add-tx')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-add-tx" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-plus"></i>
                 <span data-i18n="btn_new_tx">New Transaction</span>
             </div>
-            <form id="form-add-tx" onsubmit="accountsPage.handleAddTxSubmit(event)">
+            <form id="form-add-tx" data-action="create-tx">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
@@ -1027,10 +1027,10 @@
                         <div class="form-group">
                             <label data-i18n="label_type">Type</label>
                             <div class="segmented-control" id="add-type-control">
-                                <button type="button" class="segmented-btn expense active" onclick="accountsPage.setTransactionType('add', 'expense')" data-i18n="type_expense">
+                                <button type="button" class="segmented-btn expense active" data-action="set-type" data-prefix="add" data-type="expense" data-i18n="type_expense">
                                     <i class="fa-solid fa-arrow-trend-down"></i> Expense
                                 </button>
-                                <button type="button" class="segmented-btn income" onclick="accountsPage.setTransactionType('add', 'income')" data-i18n="type_income">
+                                <button type="button" class="segmented-btn income" data-action="set-type" data-prefix="add" data-type="income" data-i18n="type_income">
                                     <i class="fa-solid fa-arrow-trend-up"></i> Income
                                 </button>
                             </div>
@@ -1069,7 +1069,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-add-tx')" data-i18n="btn_cancel">
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-add-tx" data-i18n="btn_cancel">
                         <i class="fa-solid fa-ban"></i> Cancel
                     </button>
                     <button type="submit" class="btn-action-primary" data-i18n="btn_create_tx">
@@ -1083,12 +1083,12 @@
     <!-- MODAL: ADD TRANSFER -->
     <div class="modal-overlay" id="modal-add-transfer">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-add-transfer')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-add-transfer" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-right-arrow-left"></i>
                 <span data-i18n="btn_new_transfer">New Transfer</span>
             </div>
-            <form id="form-add-transfer" onsubmit="accountsPage.handleAddTransferSubmit(event)">
+            <form id="form-add-transfer" data-action="create-transfer">
                 <div class="form-group">
                     <label for="tf-from-search" data-i18n="label_from">From account</label>
                     <div class="searchable-select-wrapper" id="tf-from-wrapper">
@@ -1126,7 +1126,7 @@
                     <input type="text" id="tf-desc" class="form-control" placeholder="E.g. Monthly savings deposit" data-i18n-placeholder="placeholder_transfer_description">
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-add-transfer')" data-i18n="btn_cancel">
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-add-transfer" data-i18n="btn_cancel">
                         <i class="fa-solid fa-ban"></i> Cancel
                     </button>
                     <button type="submit" class="btn-action-primary" data-i18n="btn_do_transfer">
@@ -1140,12 +1140,12 @@
     <!-- MODAL: EDIT TRANSACTION -->
     <div class="modal-overlay" id="modal-edit-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="accountsPage.closeModal('modal-edit-tx')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-edit-tx" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-pen-to-square"></i>
                 <span data-i18n="modal_edit_title">Edit Transaction</span>
             </div>
-            <form id="form-edit-tx" onsubmit="accountsPage.handleEditTxSubmit(event)">
+            <form id="form-edit-tx" data-action="save-tx">
                 <input type="hidden" id="edit-id">
                 <div class="modal-split-body">
                     <!-- Left Column: fields -->
@@ -1167,10 +1167,10 @@
                         <div class="form-group" id="edit-type-container">
                             <label data-i18n="label_type">Type</label>
                             <div class="segmented-control" id="edit-type-control">
-                                <button type="button" class="segmented-btn expense" onclick="accountsPage.setTransactionType('edit', 'expense')" data-i18n="type_expense">
+                                <button type="button" class="segmented-btn expense" data-action="set-type" data-prefix="edit" data-type="expense" data-i18n="type_expense">
                                     <i class="fa-solid fa-arrow-trend-down"></i> Expense
                                 </button>
-                                <button type="button" class="segmented-btn income" onclick="accountsPage.setTransactionType('edit', 'income')" data-i18n="type_income">
+                                <button type="button" class="segmented-btn income" data-action="set-type" data-prefix="edit" data-type="income" data-i18n="type_income">
                                     <i class="fa-solid fa-arrow-trend-up"></i> Income
                                 </button>
                             </div>
@@ -1212,7 +1212,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="accountsPage.closeModal('modal-edit-tx')" data-i18n="btn_cancel">
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-edit-tx" data-i18n="btn_cancel">
                         <i class="fa-solid fa-ban"></i> Cancel
                     </button>
                     <button type="submit" class="btn-action-primary" data-i18n="btn_save_tx">

@@ -1,18 +1,23 @@
 /* global flatpickr -- the shell's Flatpickr */
 window.PATTY.definePage('accounts', function () {
-window.accountsPage = {
-    selectAccountTypeFilter: selectAccountTypeFilter,
-    openAddTxModal: openAddTxModal,
-    openAddTransferModal: openAddTransferModal,
-    renderTransactionsTable: renderTransactionsTable,
-    toggleSort: toggleSort,
-    closeModal: closeModal,
-    setTransactionType: setTransactionType,
-    openEditTxModal: openEditTxModal,
-    deleteTx: deleteTx,
-    handleAddTxSubmit: handleAddTxSubmit,
-    handleAddTransferSubmit: handleAddTransferSubmit,
-    handleEditTxSubmit: handleEditTxSubmit,
+const ACTIONS = {
+    click: {
+        'filter-accounts': (pill) => selectAccountTypeFilter(pill.dataset.filter),
+        'open-add-tx': () => openAddTxModal(),
+        'open-add-transfer': () => openAddTransferModal(),
+        'sort': (header) => toggleSort(header.dataset.column),
+        'edit-tx': (button) => openEditTxModal(button.dataset.id),
+        'delete-tx': (button) => deleteTx(button.dataset.id),
+        'set-type': (button) => setTransactionType(button.dataset.prefix, button.dataset.type),
+        'close-modal': (button) => closeModal(button.dataset.modal),
+    },
+    input: { 'filter-table': () => renderTransactionsTable() },
+    change: { 'filter-table': () => renderTransactionsTable() },
+    submit: {
+        'create-tx': (_form, event) => handleAddTxSubmit(event),
+        'create-transfer': (_form, event) => handleAddTransferSubmit(event),
+        'save-tx': (_form, event) => handleEditTxSubmit(event),
+    },
 };
 window.onAppDataChanged = handleAppDataChanged;
 
@@ -448,17 +453,6 @@ function closeModal(id) {
 
 function setBusy(busy) {
     [txLoading, accountsLoading].forEach((overlay) => overlay.classList[busy ? 'add' : 'remove']('active'));
-}
-
-// A document listener lives as long as the load that registered it: the first event after the page was replaced
-// removes it, so navigating back and forth never stacks handlers.
-function listenWhileOnScreen(type, handler) {
-    const isActiveFragment = window.PATTY.current();
-    const listener = (event) => {
-        if (!isActiveFragment()) return document.removeEventListener(type, listener);
-        handler(event);
-    };
-    document.addEventListener(type, listener);
 }
 
 function accountViewOf(type) {
@@ -923,14 +917,14 @@ function viewOf(tx) {
 }
 
 const ACTION_BUTTONS = {
-    edit: { css: 'btn-edit-icon', handler: 'openEditTxModal', icon: 'fa-pen-to-square', label: 'action_edit', lockedLabel: 'bill_payment_not_editable' },
-    delete: { css: 'btn-delete-icon', handler: 'deleteTx', icon: 'fa-trash-can', label: 'action_delete', lockedLabel: 'bill_payment_not_deletable' },
+    edit: { css: 'btn-edit-icon', trigger: 'data-action="edit-tx"', icon: 'fa-pen-to-square', label: 'action_edit', lockedLabel: 'bill_payment_not_editable' },
+    delete: { css: 'btn-delete-icon', trigger: 'data-action="delete-tx"', icon: 'fa-trash-can', label: 'action_delete', lockedLabel: 'bill_payment_not_deletable' },
 };
 
 function actionButtonHtml(action, tx) {
     const locked = isBillPayment(tx);
     const label = escapeHtml(text.t(locked ? action.lockedLabel : action.label));
-    return `<button class="action-btn ${action.css}" title="${label}" aria-label="${label}" data-id="${escapeHtml(tx.id)}" onclick="accountsPage.${action.handler}(this.dataset.id)" ${locked ? 'disabled' : ''}>
+    return `<button class="action-btn ${action.css}" title="${label}" aria-label="${label}" data-id="${escapeHtml(tx.id)}" ${action.trigger} ${locked ? 'disabled' : ''}>
         <i class="fa-solid ${action.icon}"></i>
     </button>`;
 }
@@ -1236,7 +1230,7 @@ function populateCustomSelect(select, container, optionsContainer, sync) {
         item.addEventListener('click', (event) => {
             event.stopPropagation();
             select.value = option.value;
-            select.dispatchEvent(new Event('change'));
+            select.dispatchEvent(new Event('change', { bubbles: true }));
             sync();
             container.classList.remove('open');
         });
@@ -1310,7 +1304,9 @@ initSearchableSelect(WRAPPER.transferFrom, handleTransferSourceChange);
 flatpickr(['add-date', 'tf-date', 'edit-date'].map((id) => document.getElementById(id)), datePickerOptions());
 monthSelect.addEventListener('change', loadBalances);
 yearSelect.addEventListener('change', loadBalances);
-listenWhileOnScreen('keydown', handleDocumentKeydown);
-listenWhileOnScreen('click', handleDocumentClick);
+['accounts-page', MODAL.addTx, MODAL.addTransfer, MODAL.editTx]
+    .forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
+window.PATTY.listenWhileOnScreen('keydown', handleDocumentKeydown);
+window.PATTY.listenWhileOnScreen('click', handleDocumentClick);
 fetchInitialData();
 });
