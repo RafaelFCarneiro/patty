@@ -294,19 +294,23 @@ describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
     listenWhileOnScreen(type: string, handler: Listener): void;
   };
 
-  it('listens once per event type and hands the nearest control and the event to its action', async () => {
+  it('listens once per event type and runs the action of the nearest control inside its root', async () => {
     const shell = await boot();
     const listeners: Record<string, Listener[]> = {};
-    const root = { addEventListener: (type: string, each: Listener) => void (listeners[type] ??= []).push(each) };
+    const control = { dataset: { action: 'go' } };
+    const root = {
+      addEventListener: (type: string, each: Listener) => void (listeners[type] ??= []).push(each),
+      contains: (node: unknown) => node === control,
+    };
     const calls: unknown[][] = [];
     const record = (...args: unknown[]) => void calls.push(args);
     (shell.sandbox.PATTY as Shared).delegate(root, { click: { go: record, stop: record }, keydown: { go: record } });
 
-    const control = { dataset: { action: 'go' } };
     const event = { target: { closest: (selector: string) => (selector === '[data-action]' ? control : null) } };
     listeners.click?.forEach((listener) => listener(event));
     listeners.click?.forEach((listener) => listener({ target: { closest: () => null } }));
     listeners.click?.forEach((listener) => listener({ target: { closest: () => ({ dataset: { action: 'gone' } }) } }));
+    listeners.click?.forEach((listener) => listener({ target: { closest: () => ({ dataset: { action: 'go' } }) } }));
 
     expect(Object.fromEntries(Object.entries(listeners).map(([type, each]) => [type, each.length]))).toEqual({
       click: 1,

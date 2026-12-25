@@ -262,7 +262,9 @@ every guide class against `ui/app.css`):
     initial load, default-bill check and bill load).
   - `window.PATTY.delegate(root, { type: { action: handler } })` puts one listener per event type on `root`, an element
     of the page, so it goes away with the page. A control names its handler in `data-action` and the nearest one to the
-    event's target wins; the handler gets `(control, event)` and reads the control's values from its `data-*`.
+    event's target wins, if it is inside `root` (one outside it runs nothing); the handler gets `(control, event)` and
+    reads the control's values from its `data-*`. A page's roots must not be nested in one another, or one event would
+    run a handler in each.
   - `window.PATTY.listenWhileOnScreen(type, handler)` listens on `document` for what no element of the page hears
     (Escape, a click outside a menu); the first event after the page was replaced removes the listener.
   - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that

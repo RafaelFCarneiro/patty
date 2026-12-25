@@ -141,6 +141,13 @@ describe.each(PAGES)('%s controls', (page) => {
     expect(roots.filter((root) => !elements.some(({ id }) => id === root))).toEqual([]);
   });
 
+  it('has none of those inside another, so one event runs one listener', () => {
+    const nested = elements.filter(
+      ({ id = '', within }) => roots.includes(id) && within.some((each) => each !== id && roots.includes(each)),
+    );
+    expect(nested).toEqual([]);
+  });
+
   it('has every control of its markup, and every place it builds controls in, under one of those', () => {
     const controls = elements.filter(({ action, within }) => action !== undefined && !isUnderRoot(within));
     const containers = CONTROL_CONTAINERS[page]!.filter(

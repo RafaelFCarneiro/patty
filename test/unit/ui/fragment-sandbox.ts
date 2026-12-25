@@ -37,6 +37,7 @@ export type StubElement = {
   querySelector: () => StubElement;
   querySelectorAll: () => unknown[];
   closest: () => StubElement;
+  contains: (node: unknown) => boolean;
   getContext: () => Record<string, unknown>;
   setAttribute: () => void;
   getAttribute: () => string | null;
@@ -71,6 +72,7 @@ export const makeStubElement = (): StubElement => {
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
     closest: () => makeStubElement(),
+    contains: () => true,
     getContext: () => ({ clearRect() {}, fillText() {} }),
     setAttribute() {},
     getAttribute: () => null,

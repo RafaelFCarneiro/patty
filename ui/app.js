@@ -274,7 +274,7 @@
       root.addEventListener(type, function (event) {
         var control = event.target.closest('[data-action]');
         var handler = control && actions[type][control.dataset.action];
-        if (handler) handler(control, event);
+        if (handler && root.contains(control)) handler(control, event);
       });
     });
   }
