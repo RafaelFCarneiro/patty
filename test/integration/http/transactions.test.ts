@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { periodErrors } from '../../../src/models/date.js';
 import { transactionErrors } from '../../../src/models/transaction.js';
 import { setupHttpTest } from './setup.js';
 
@@ -1047,6 +1048,12 @@ describe('GET /api/transactions', () => {
     it('rejects an out-of-range month (422)', async () => {
       const res = await inject({ method: 'GET', url: '/api/transactions?month=13&year=2033' });
       expect(res.statusCode).toBe(422);
+    });
+
+    it('rejects a year without its month (422)', async () => {
+      const res = await inject({ method: 'GET', url: '/api/transactions?year=2033' });
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error).toEqual(periodErrors.partialPeriod);
     });
 
     it('rejects month/year combined with from/to (422)', async () => {

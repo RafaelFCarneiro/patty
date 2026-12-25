@@ -82,7 +82,8 @@ const rows = res.body.items;
      arrays — the envelope is specifically the signal that a collection can page.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
      and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (`/api/transactions`
-     rejects both). `to` is **exclusive** (`date >= from AND date < to`), so a hand-built `to` set to the
+     rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive**
+     (`date >= from AND date < to`), so a hand-built `to` set to the
      month's last day silently drops every transaction dated on it. If you genuinely need an arbitrary range, `to` is the day *after* the last day
      you want included (a month is `[YYYY-MM-01, first-of-next-month)`, December → next year's `-01-01`).
 2. **Discover the user's perspective — ask in personal-finance terms, not layout terms.** Different users
@@ -263,8 +264,8 @@ const rows = res.body.items;
 
     Wrap the whole script in an IIFE (`(function () { … })();`) so its tables, state and functions stay private to
     this load of the page, and expose only what the markup or the HTML you generate calls (`onclick`, `onsubmit`,
-    `onchange`, …) on one object named for the page: `window.budgetPage = { toggleRow }`, called as
-    `onclick="budgetPage.toggleRow('…')"`. Then a request that outlives its page still reads its own table, and the
+    `onchange`, …) on one object named for the page: `window.myPage = { toggleRow }`, called as
+    `onclick="myPage.toggleRow('…')"`. Then a request that outlives its page still reads its own table, and the
     next dashboard's script cannot replace it. After an `await`, a request that must not write into the page of a
     load that was replaced takes `const current = window.PATTY.current();` before the `await` and returns unless
     `current()` is still true afterwards.
@@ -279,6 +280,10 @@ const rows = res.body.items;
 fragment (steps 1–5) and call `save_dashboard` again with the same `name` to replace it. Once that save
 succeeds, the previous content is gone — if the user is changing a dashboard they might still want, offer to
 save under a new name instead of overwriting.
+
+The HTML of the bundled `tags`, `dashboards`, `categories`, `comparative`, `projections` and `budget` comes without its
+script. Never save it back as it is: it saves, and does nothing. Write the whole script yourself, reading with
+`PATTY.get`.
 
 **Before regenerating, fetch the current dashboard (`GET /api/dashboards/:name`) and read its
 `patty:dashboard-manifest` comment**: preserve the recorded perspectives/range/currency choices unless

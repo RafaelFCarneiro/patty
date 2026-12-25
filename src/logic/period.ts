@@ -24,6 +24,9 @@ export const hasDateRange = (input: PeriodInput): boolean => isNonNullish(input.
 
 export const assertHasPeriodOrRange = (input: PeriodInput): boolean => hasPeriod(input) || hasDateRange(input);
 
+export const isMonthYearPaired = (input: PeriodInput): boolean =>
+  isNonNullish(input.month) === isNonNullish(input.year);
+
 export const assertExclusivePeriodOrRange = (input: PeriodInput): boolean => !(hasPeriod(input) && hasDateRange(input));
 
 export const baselineRange = (period: Period, baselineMonths: number): DateRange => {

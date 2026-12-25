@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { periodErrors } from '../../../src/models/date.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
@@ -260,6 +261,12 @@ describe('GET /api/aggregate', () => {
   it('rejects missing period (422)', async () => {
     const res = await inject({ method: 'GET', url: '/api/aggregate?groupBy=category' });
     expect(res.statusCode).toBe(422);
+  });
+
+  it('rejects a month without its year, even beside from (422)', async () => {
+    const res = await inject({ method: 'GET', url: '/api/aggregate?groupBy=category&month=6&from=2026-06-01' });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toEqual(periodErrors.partialPeriod);
   });
 
   it('rejects missing groupBy (422)', async () => {
