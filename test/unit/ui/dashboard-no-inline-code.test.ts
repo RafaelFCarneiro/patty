@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARDS, INLINE_SCRIPT_DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
+import { DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
 
 // A bundled dashboard has to work with inline code blocked: its script is a file, and no element it writes, in its
 // markup or in the HTML its script builds, carries code.
@@ -15,7 +15,7 @@ const inlineCodeIn = (source: string) =>
     .filter(([, pattern]) => pattern.test(source))
     .map(([what]) => what);
 
-describe.each(DASHBOARDS.filter((name) => !INLINE_SCRIPT_DASHBOARDS.includes(name)))('%s', (name) => {
+describe.each(DASHBOARDS)('%s', (name) => {
   it('has a script file', () => {
     expect(scriptFileOf(name)).not.toBeNull();
   });

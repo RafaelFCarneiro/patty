@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { DASHBOARDS, INLINE_SCRIPT_DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
+import { DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
 import { later, makeStubElement } from './fragment-sandbox.js';
 
-// How ui/app.js loads a bundled dashboard whose script is a file: the shell runs in node:vm, and the test plays the
+// How ui/app.js loads a bundled dashboard's script file: the shell runs in node:vm, and the test plays the
 // browser's part of each <script> it adds (load, then register; or fail).
 const read = (file: string) => readFileSync(fileURLToPath(new URL(`../../../ui/${file}`, import.meta.url)), 'utf-8');
 
@@ -153,14 +153,6 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.started).toEqual(['tags']);
   });
 
-  it('asks for no script for a bundled page that still carries its own', async () => {
-    const shell = await boot({ dashboards: { overview: '<p>overview markup</p><script>go()</script>' } });
-    await shell.visit('overview');
-
-    expect(shell.scriptsFor('overview')).toHaveLength(0);
-    expect(shell.content.text()).toContain('overview markup');
-  });
-
   it('loads the script its markup names, for a bundled page renamed since', async () => {
     const shell = await boot({ dashboards: { orcamento: markupOf('budget') } });
     await shell.visit('orcamento');
@@ -279,13 +271,10 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.appended[0]?.children.map((child) => child.textContent).join('')).toContain('boom at start');
   });
 
-  it.each(DASHBOARDS.filter((name) => !INLINE_SCRIPT_DASHBOARDS.includes(name)))(
-    '%s names its own script file, which registers the same page',
-    (name) => {
-      expect(/^<[a-z]+ data-patty-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
-      expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
-    },
-  );
+  it.each(DASHBOARDS)('%s names its own script file, which registers the same page', (name) => {
+    expect(/^<[a-z]+ data-patty-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
+    expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
+  });
 });
 
 describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {

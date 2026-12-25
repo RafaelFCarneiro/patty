@@ -3009,7 +3009,7 @@ function closeCustomSelects() {
         text.translate();
         translateWidgets();
         [
-            'cards-page', 'modal-add-tx', 'modal-add-card', 'modal-edit-card', 'modal-reassign',
+            'bill-workspace', 'bill-statement', 'modal-add-tx', 'modal-add-card', 'modal-edit-card', 'modal-reassign',
             'modal-revert-payment', 'modal-pay-bill', 'modal-confirm-tx',
         ].forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
         window.PATTY.listenWhileOnScreen('click', closeCustomSelects);

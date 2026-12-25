@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// A bundled dashboard is its markup (<name>.html) and its script, a file beside it or still inline.
+// A bundled dashboard is its markup (<name>.html) and its script, a file beside it.
 const DASHBOARDS_DIR = fileURLToPath(new URL('../../../ui/dashboards/', import.meta.url));
 
 export const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
@@ -17,11 +17,7 @@ export const scriptFileOf = (name: string): string | null =>
 
 /** The whole page as one document, the script file in a `<script>` element; never silently without its script. */
 export const dashboardSource = (name: string): string => {
-  const markup = markupOf(name);
   const script = scriptFileOf(name);
-  if (script !== null) return `${markup}<script>\n${script}</script>\n`;
-  if (!markup.includes('<script>')) throw new Error(`${name} has no script to read`);
-  return markup;
+  if (script === null) throw new Error(`${name} has no script to read`);
+  return `${markupOf(name)}<script>\n${script}</script>\n`;
 };
-
-export const INLINE_SCRIPT_DASHBOARDS = ['overview', 'pending', 'accounts', 'cards'];

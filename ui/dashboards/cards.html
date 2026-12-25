@@ -1117,7 +1117,7 @@
         }
 </style>
 
-<div class="dashboard-container" id="cards-page">
+<div class="dashboard-container">
         <!-- Header -->
         <header>
             <div class="header-title-area">
@@ -1149,7 +1149,7 @@
         </header>
 
         <!-- Wrapper to keep title and workspace grid close together -->
-        <div style="display: flex; flex-direction: column;">
+        <div id="bill-workspace" style="display: flex; flex-direction: column;">
         <!-- Section Header above top-workspace-grid -->
         <div class="section-title" style="display:flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 0.5rem;">
             <div style="display:flex; align-items: center; gap: 0.5rem;">
@@ -1234,7 +1234,7 @@
         </div>
 
         <!-- Bottom Panel: Transaction list for the bill (Full Width) -->
-        <section class="panel" style="position: relative; width: 100%; box-sizing: border-box; padding: 1.5rem;">
+        <section class="panel" id="bill-statement" style="position: relative; width: 100%; box-sizing: border-box; padding: 1.5rem;">
             <div class="loading-overlay" id="tx-loading">
                 <div class="spinner"></div>
             </div>
