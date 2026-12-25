@@ -243,8 +243,9 @@ describe('a category of the other kind', () => {
   });
 
   it('gives a card refund the category taught most often, even one for expenses only', async () => {
-    for (const category of ['Leisure', 'Leisure', 'Other']) {
-      const bought = await purchase(owner, 'Armazem Boreal', { category: 'Food' });
+    for (const [index, category] of ['Leisure', 'Leisure', 'Other'].entries()) {
+      const bought = await purchase(owner, 'Armazem Boreal', { category: 'Food', amount: 10 + index });
+      expect(bought.created).toBe(true);
       await call(owner, 'update_card_transaction', { id: bought.transaction.id, category });
     }
 
