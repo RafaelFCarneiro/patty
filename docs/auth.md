@@ -281,7 +281,8 @@ Without the code nobody can claim an exposed instance: there is no window in whi
   session. Activity is recorded at most every 5 minutes. Expired sessions are deleted when they are presented, at each login,
   and at startup.
 - **Logout** (the button at the bottom of the sidebar, or `POST /ui/logout`) deletes the session row, so the token is
-  dead immediately — not merely forgotten by the browser.
+  dead immediately — not merely forgotten by the browser. If the session can't be deleted, the cookie is kept and a
+  page (in the browser's language) says you are still signed in, with a button to try again.
 - The `next` parameter that returns you to the page you were on is accepted only if it is a same-origin path under
   `/ui`; anything else lands on `/ui`.
 - A [disabled](#disabling-a-user) user or a deleted session is rejected on the next request.
@@ -616,9 +617,13 @@ script) has no browser to defend.
 
 ## Brute-force protection
 
-Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per submitted username (for a claim, per code): 5 failures per username
-and 20 per IP in any 15 minutes, then `429` — even for the correct password — until the window clears. A successful
-login clears that username's count. Failures are counted for unknown usernames too, so the limiter reveals nothing.
+Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP and
+submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
+15 minutes, then `429` — even for the correct password — until the window clears. No count is per username alone, so
+someone else's wrong guesses never block your own address. A successful login clears your address's count for that
+username. Failures are counted for unknown usernames too, so the limiter reveals nothing. People who share an address
+share its limits, and guesses at one username from many addresses are not capped in total: each address has both
+limits and the password check is slow.
 Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP and 20 failed logins from anyone
 lock everyone out. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
 is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`, which lets an
@@ -861,9 +866,11 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
   an explicit opt-out and not the default.
 - **Eavesdropping.** PATTY serves plain HTTP. Across a network, put a TLS-terminating reverse proxy in front
   (and set `PUBLIC_URL`/`TRUST_PROXY`); Phase 3 documents and supports that deployment.
-- **Username lockout.** Because failures are counted per submitted username, someone who can reach the login page can
-  lock the owner's login out for 15 minutes by spamming wrong passwords (the cost of not revealing which usernames
-  exist). The setup-code and session machinery are unaffected.
+- **Guessing from many addresses.** Failures are counted by username and network address together, so a stranger can't
+  lock the owner out from their own address, but guesses at one username from many addresses are not capped in total.
+  Someone who shares the owner's address (the same NAT, or a proxy without `TRUST_PROXY`) can still block it for 15
+  minutes. PATTY supports private networks only until a second login factor exists
+  ([ADR-040](adr/040-exposed-deployments.md)).
 - **A restarted process forgetting rate-limit state.** The limiter is in memory.
 - **One person reading another's data when you hold the key.** Users are isolated **logically (row by row) inside one encrypted database, not cryptographically**: every owned row carries its user and every read and write goes through that user's scoped dependencies, but there is one database key per instance, and whoever holds the key and the volume (or the `.bak` files beside it) can read every user's data. Admins manage *who can sign in*, not a wall between people and the operator. Some data is shared on purpose: the seeded default categories and bundled dashboards (read-only for everyone) and exchange rates (market data any signed-in user with write scope can refresh).
 - **An invite or a password reset handed to the wrong person.** The link and code are bearer secrets for up to 72 hours; whoever claims first becomes that user. Send them privately, and reissue if in doubt (it also ends every credential the user held).

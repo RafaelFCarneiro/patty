@@ -46,7 +46,7 @@ type Refusal = { status: number; error: string };
 
 type SetupContext = {
   ctx: AuthRoutesContext;
-  /** Claims: per address and per username, like the login page. */
+  /** Claims: per address, and per address and username, like the login page. */
   attempts: AttemptLimiter;
   /** Opening a page by its setup code: an unusable code is a miss, per address, like the connect page's lookups. */
   lookups: RateLimiter;

@@ -685,7 +685,7 @@ supplies argon2id (OWASP first-choice parameters, named constants), the session/
 auth entities' batches once, in `composition/auth.ts`'s `bindAuthRunEffects` (seven entities: user, session, setup code, access token, client grant, invite, instance settings); their appliers are
 `versionedTableApplier`s registered at the composition root — the user and invite ones rethrow a unique-constraint race as a `VersionConflict`, so the engine re-runs the flow and it reports the real answer (`username_taken`, a replaced invite) instead of a 500. The login/logout pages and routes are
 `diplomat/http/routes/auth.ts` (setup: `routes/setup.ts`) (urlencoded body parsing lives only in that route scope, so `/api` keeps refusing it),
-with in-process per-IP/per-username throttling (`diplomat/http/rate-limiter.ts`).
+with in-process throttling per IP, and per IP and username together (`diplomat/http/rate-limiter.ts`).
 
 **CLI entrypoints.** `main.ts` hands any argument — `setup`, `auth`, `login`, `logout`, `users`, `key`, `db`, `demo`, `service` (`wire/in/cli.ts`'s `CliCommand`), `help`/`--help`, or
 anything else — to `diplomat/cli/commands.ts` (loaded lazily, with `composition/cli.ts`, the composition root that builds its `CliIo`), which returns a process exit code; an unknown command prints the usage and exits non-zero and **never

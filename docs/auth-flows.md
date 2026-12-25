@@ -99,7 +99,7 @@ sequenceDiagram
     Hook->>Hook: public route — if the browser declared an Origin, it must be ours (forced-login defence)
     Hook->>Routes: pass
     Routes->>Routes: zod: normalize the username (NFKC, lowercase), password ≥ 12, both passwords equal
-    Routes->>Routes: rate limiter: reserve a strike (per IP and per username)
+    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and username)
     Routes->>Run: runEffects(claimOwner)
     Run->>Ctl: run the flow
     Ctl->>DB: read the owner — still unclaimed? (else setup_unavailable, 409)
@@ -400,7 +400,7 @@ sequenceDiagram
     alt delete committed
         Routes-->>U: 303 → /ui/login + Set-Cookie clearing patty_session (Max-Age=0)
     else delete failed
-        Routes-->>U: error, cookie NOT cleared (never fake a logout)
+        Routes-->>U: "still signed in" page with a retry, error status,<br/>cookie NOT cleared (never fake a logout)
     end
 ```
 
