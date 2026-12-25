@@ -241,6 +241,17 @@ describe('a category of the other kind', () => {
     expect(builtIn.classification.categoryName).toBe('Food');
     expect(taught.classification.categoryName).toBe('Leisure');
   });
+
+  it('gives a card refund the category taught most often, even one for expenses only', async () => {
+    for (const category of ['Leisure', 'Leisure', 'Other']) {
+      const bought = await purchase(owner, 'Armazem Boreal', { category: 'Food' });
+      await call(owner, 'update_card_transaction', { id: bought.transaction.id, category });
+    }
+
+    const refund = await purchase(owner, 'Armazem Boreal', { type: MovementType.enum.income, amount: 4 });
+
+    expect(refund.classification.categoryName).toBe('Leisure');
+  });
 });
 
 describe('a shop keeps one merchant', () => {

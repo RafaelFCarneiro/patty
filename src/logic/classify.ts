@@ -1,10 +1,10 @@
 import * as R from 'remeda';
 import {
   ClassificationMethod,
+  MovementType,
   UNCLASSIFIED,
   type ClassifyOutcome,
   type MerchantMatch,
-  type MovementType,
 } from '../models/transaction.js';
 import { isKindAllowed } from './category.js';
 
@@ -31,10 +31,10 @@ const appliesTo =
   (match: MerchantMatch): boolean =>
     !isLearned(match) || match.merchantKey === merchantKey || hasSeveralWords(match);
 
-const fitsMovement =
+const isIncomeOnlyOnExpense =
   (movementType: MovementType) =>
   ({ categoryKind }: MerchantMatch): boolean =>
-    isKindAllowed(movementType, categoryKind);
+    movementType === MovementType.enum.expense && !isKindAllowed(movementType, categoryKind);
 
 export const pickClassification = (
   movementType: MovementType,
@@ -45,7 +45,7 @@ export const pickClassification = (
     matches,
     R.filter(appliesTo(merchantKey)),
     R.firstBy(
-      [fitsMovement(movementType), 'desc'],
+      [isIncomeOnlyOnExpense(movementType), 'asc'],
       [isLearnedNameOf(merchantKey), 'desc'],
       [(m) => m.merchantKey.length, 'desc'],
       [isLearned, 'desc'],

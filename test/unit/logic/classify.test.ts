@@ -120,7 +120,7 @@ describe('pickClassification', () => {
     expect(out).toMatchObject({ categoryId: 'cat-uber', method: 'rule' });
   });
 
-  it('keeps the learned category on the movement type that can take it', () => {
+  it('keeps an income-only learned category on an income', () => {
     const out = pickClassification(MovementType.enum.income, 'uber', [edge('uber', { weight: 3 }), salary]);
 
     expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
@@ -132,9 +132,19 @@ describe('pickClassification', () => {
     expect(pickClassification(MovementType.enum.expense, 'uber', [salary, both]).categoryId).toBe('cat-uber');
   });
 
-  it('keeps the order when no match has a category the movement can take', () => {
-    const out = pickClassification(MovementType.enum.income, 'uber', [edge('uber', { weight: 3 }), learned('uber')]);
+  it('keeps the order when every match on an expense is income-only', () => {
+    const builtIn = edge('uber', { categoryKind: CategoryKind.enum.income, weight: 3 });
+    const out = pickClassification(MovementType.enum.expense, 'uber', [builtIn, salary]);
 
     expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
+  });
+
+  it('gives a category of both kinds no precedence on an income', () => {
+    const out = pickClassification(MovementType.enum.income, 'uber', [
+      learned('uber', { categoryId: 'cat-both', categoryKind: CategoryKind.enum.both }),
+      learned('uber', { categoryId: 'cat-expense', weight: 2 }),
+    ]);
+
+    expect(out.categoryId).toBe('cat-expense');
   });
 });
