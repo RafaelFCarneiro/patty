@@ -89,7 +89,7 @@ If any generic concept is ambiguous, this file is the source of truth for implem
 | `stdio.ts` | The stdio start: `StdioAuth` for `connectStdio`, the HTTP sidecar (loaded lazily), setup-code announcement, shutdown |
 | `http.ts` | The HTTP surface — `buildHttpApp`, `registerHttpApp`, `startHttpSidecar`, and `runHttp` for `MCP_TRANSPORT=http`; the only place Fastify is imported |
 | `proxy.ts` | The proxy listener: `buildProxyApp` (MCP, its discovery documents and the health probe) and `openProxyListener` |
-| `service.ts` | `serviceDeps` for the `service` commands (this OS's host, the store, the key-file guards) and `serviceObserver` for `check_hosting` |
+| `service.ts` | `serviceDeps` for the `service` commands (this OS's host, the store, the key-file guards), `serviceObserver` for `check_hosting` and `serviceManifestReader` for the stdio sidecar's held-port check |
 | `web-page.ts` | `holdWebPage`: where this process's web page stands, written by whatever serves it and read by status |
 | `service-watch.ts` | The background service's watch: the database and npm checks that hand over to its unit with the restart code |
 | `cli.ts` | The command mode: `defaultCliIo` and the `Shell` (database, auth deps, per-profile sign-in) |
