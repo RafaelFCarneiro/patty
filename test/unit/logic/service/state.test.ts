@@ -134,20 +134,14 @@ describe('isOwnerOnlyMode', () => {
 });
 
 describe('isInstalledOn', () => {
-  const service = (manifest: ReturnType<typeof manifestWith> | null): ServiceObservation => ({
-    installed: true,
-    manifest,
-    running: false,
-    version: undefined,
-    waiting: false,
-  });
+  const found = (port: number) => ({ kind: ManifestReadKind.enum.found, manifest: manifestWith({ port }) });
 
   it.each([
-    ['no service is installed', NO_SERVICE, false],
-    ['the manifest names this port', service(manifestWith({ port: 51737 })), true],
-    ['the manifest names another port', service(manifestWith({ port: 51738 })), false],
-    ['the manifest cannot be read', service(null), true],
-  ])('when %s, answers for port 51737', (_case, observation, expected) => {
-    expect(isInstalledOn(observation, 51737)).toBe(expected);
+    ['no service is installed', { kind: ManifestReadKind.enum.absent }, false],
+    ['the manifest names this port', found(51737), true],
+    ['the manifest names another port', found(51738), false],
+    ['the manifest cannot be read', { kind: ManifestReadKind.enum.unreadable, reason: 'not JSON' }, true],
+  ])('when %s, answers for port 51737', (_case, read, expected) => {
+    expect(isInstalledOn(read, 51737)).toBe(expected);
   });
 });

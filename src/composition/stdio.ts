@@ -10,6 +10,7 @@ import type { StartupRefusal } from '../models/startup.js';
 import { AuthMode } from '../models/auth/mode.js';
 import type { PreparedAuth } from './auth.js';
 import { boot, type Booted } from './boot.js';
+import { serviceManifestReader } from './service.js';
 import type { ChangeRelay } from '@rfc0/effect-runner';
 import { startServingRelay } from './change-log.js';
 import type { HttpSidecar } from './http.js';
@@ -72,7 +73,7 @@ const startSidecar = ({ startHttpSidecar }: HttpModule, world: SidecarWorld): Ht
     trustProxy: config.TRUST_PROXY,
     hosting: hostingSetupOf(config, { servesProxyListener: false }),
     report: booted.webPage.set,
-    isPortLeftToService: async () => isInstalledOn(await booted.runtime.service(), config.PORT),
+    isPortLeftToService: async () => isInstalledOn(await serviceManifestReader(config)(), config.PORT),
     onOpen: onPageOpen(world),
   });
 };

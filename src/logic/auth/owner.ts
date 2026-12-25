@@ -35,6 +35,10 @@ export const shouldIssueSetupCode = (mode: AuthMode, owner: UserEntity | null): 
 export const isSetupCodeUsable = (code: SetupCodeEntity | null, now: Date): code is SetupCodeEntity =>
   code !== null && code.usedAt === null && millis(code.expiresAt) > now.getTime();
 
+/** There is one setup code and issuing replaces it, so a hash that is no longer the stored one claims nothing. */
+export const isUsableSetupCodeOf = (current: SetupCodeEntity | null, codeHash: string, now: Date): boolean =>
+  isSetupCodeUsable(current, now) && current.codeHash === codeHash;
+
 export const claimedOwner = (owner: UserEntity, fields: { username: string; passwordHash: string }): UserEntity => ({
   ...owner,
   ...fields,

@@ -383,8 +383,9 @@ describe('announcing while a setup page this process opened is still being fille
     const ctx = await createApp();
     const clock = movableClock();
     const urls: string[] = [];
+    const deps = { ...authDepsOf(ctx), clock: clock.now };
     const page = createSetupPage({
-      deps: { ...authDepsOf(ctx), clock: clock.now },
+      deps,
       run: bindAuthRunEffects(ctx.authRunEffects),
       mode: AuthMode.enum.required,
       launcher: {
@@ -408,7 +409,7 @@ describe('announcing while a setup page this process opened is still being fille
     const codeInTab = new URLSearchParams(new URL(urls[0] as string).hash.slice(1)).get('code') as string;
     const announced: string[] = [];
     const announce = () => prepared.issueAndAnnounceSetup(ORIGIN, (message) => announced.push(message));
-    return { ctx, clock, codeInTab, announced, announce };
+    return { ctx, deps, clock, codeInTab, announced, announce };
   };
 
   it('issues no new code, so the one in the tab still claims the login', async () => {
@@ -419,6 +420,27 @@ describe('announcing while a setup page this process opened is still being fille
     expect(announced).toEqual([]);
     const response = await post(ctx, { code: codeInTab, username: USERNAME, password: PASSWORD });
     expect(response.statusCode).toBe(303);
+  });
+
+  it('issues one again once another process has replaced the code in the tab', async () => {
+    const { ctx, announced, announce } = await withOpenedSetupPage();
+    await bindAuthRunEffects(ctx.authRunEffects)(() => issueSetupCode(authDepsOf(ctx), AuthMode.enum.required));
+
+    await announce();
+
+    expect(announced).toHaveLength(1);
+  });
+
+  it('issues one when the code in the tab cannot be checked, and says so', async () => {
+    const { deps, announced, announce } = await withOpenedSetupPage();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(deps.setupCodes, 'current').mockRejectedValueOnce(new Error('database is locked'));
+
+    await announce();
+
+    expect(announced).toHaveLength(1);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 
   it('issues one again once the code in the tab has expired', async () => {

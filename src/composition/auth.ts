@@ -145,7 +145,7 @@ const setupAnnouncer =
     setupPage: ProcessSetupPage | null,
   ): PreparedAuth['issueAndAnnounceSetup'] =>
   async (boundOrigin, announce = console.error) => {
-    if (setupPage?.hasLiveCode()) return;
+    if (await setupPage?.hasLiveCode()) return;
     const issued = await run(() => issueSetupCode(deps, config.PATTY_AUTH));
     if (issued.isErr()) throw new Error(`${LOG_PREFIX} could not issue a setup code — ${formatAppError(issued.error)}`);
     const code = issued.value;

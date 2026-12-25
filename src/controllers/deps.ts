@@ -142,7 +142,7 @@ export type SetupPage = {
 
 export type ProcessSetupPage = SetupPage & {
   /** Whether a page this process opened still holds a code that works: issuing another would kill it. */
-  hasLiveCode: () => boolean;
+  hasLiveCode: () => Promise<boolean>;
 };
 
 export type ClientSetupReport = {

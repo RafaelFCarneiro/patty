@@ -34,6 +34,8 @@ import {
   type ServiceError,
   type ServiceManifest,
   type ServiceObservation,
+  ManifestReadKind,
+  type ManifestRead,
 } from '../models/service.js';
 import { keyFileInServiceReason, keyFileSharedReason } from '../diplomat/cli/service-messages.js';
 
@@ -164,6 +166,13 @@ export const serviceDeps = (config: ServiceConfig): Result<ServiceDeps, ServiceE
   isUnder(config.SERVICE_DIRECTORY, config.DB_PATH)
     ? err(serviceErrors.databaseInServiceFolder(config.DB_PATH))
     : servicePlatformOf(process.platform).map((platform) => serviceDepsFor(config, platform));
+
+/** What a stdio sidecar reads before taking the main port: the manifest alone, so nothing is spawned or probed. */
+export const serviceManifestReader = (config: Pick<Config, 'SERVICE_DIRECTORY'>) => (): Promise<ManifestRead> =>
+  servicePlatformOf(process.platform).match(
+    () => serviceStore(config.SERVICE_DIRECTORY).readManifest(),
+    () => Promise.resolve({ kind: ManifestReadKind.enum.absent }),
+  );
 
 /** What `check_hosting` reads about the service. */
 export const serviceObserver = (config: Pick<Config, 'SERVICE_DIRECTORY'>) => (): Promise<ServiceObservation> =>

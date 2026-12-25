@@ -239,8 +239,8 @@ While authentication is `required` **and** the owner has no credentials, startup
 **stderr** (stdout carries the MCP protocol, so it is never used) — once the HTTP server is listening, so the URL it
 names is the one really bound (even with `PORT=0`). A second process whose sidecar cannot bind (another one already
 owns the port) issues and prints nothing, so it cannot replace the code you were shown. It prints none either while a
-setup page it opened itself still holds a working code. Otherwise, if it takes the port over later, it prints a new
-code then, which replaces the old one:
+setup page it opened itself still holds a working code (one it cannot check counts as not working). Otherwise, if it
+takes the port over later, it prints a new code then, which replaces the old one:
 
 ```
 ┌─ patty: first-time setup ─────────────────────────────────────────

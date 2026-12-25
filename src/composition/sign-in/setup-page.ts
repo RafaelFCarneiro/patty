@@ -1,9 +1,10 @@
-import { issueSetupCode } from '../../controllers/auth/owner.js';
+import { isSetupCodeOutstanding, issueSetupCode, setupCodeHashOf } from '../../controllers/auth/owner.js';
 import type { AuthDeps, BrowserLauncher, RunEffects, ProcessSetupPage } from '../../controllers/deps.js';
 import { createSetupLauncher } from '../../diplomat/auth/setup-launcher.js';
-import { canOpenBrowser, isCodeLive, openStepOf, pageUrl } from '../../logic/auth/setup-launch.js';
+import { canOpenBrowser, openStepOf, pageUrl } from '../../logic/auth/setup-launch.js';
 import type { AuthMode } from '../../models/auth/mode.js';
 import { SetupOpenOutcome, type BrowserFacts, type OpenedPage } from '../../models/auth/setup-launch.js';
+import { LOG_PREFIX } from '../../models/package.js';
 import type { AuthConfig } from '../auth.js';
 
 const OUTCOME = SetupOpenOutcome.enum;
@@ -20,6 +21,17 @@ export const browserFactsOf = (
   display: env['DISPLAY'],
   waylandDisplay: env['WAYLAND_DISPLAY'],
 });
+
+/** A code that cannot be checked counts as dead: announcing a new one beats leaving none that works. */
+const holdsUsableCode = async (deps: AuthDeps, opened: OpenedPage | null): Promise<boolean> => {
+  if (opened === null) return false;
+  try {
+    return await isSetupCodeOutstanding(deps, opened.codeHash);
+  } catch (e) {
+    console.error(`${LOG_PREFIX} could not check the setup code of the opened page`, e);
+    return false;
+  }
+};
 
 /**
  * The owner-setup page a stdio process opens while the owner is unclaimed: a fresh setup code each time it
@@ -44,7 +56,7 @@ export const createSetupPage = (world: {
   const openAt = async (origin: string, userCode: string, now: Date): Promise<SetupOpenOutcome> => {
     const code = await freshCode();
     if (code === null || !(await launcher.open(pageUrl(origin, code, userCode)))) return OUTCOME.cannot_open;
-    opened.last = { at: now, origin, userCode };
+    opened.last = { at: now, origin, userCode, codeHash: setupCodeHashOf(deps, code) };
     return OUTCOME.opened;
   };
 
@@ -56,7 +68,7 @@ export const createSetupPage = (world: {
       return step === OUTCOME.opened ? openAt(origin, userCode, now) : step;
     },
     discard: launcher.discard,
-    hasLiveCode: () => isCodeLive(opened.last, deps.clock()),
+    hasLiveCode: () => holdsUsableCode(deps, opened.last),
   };
 };
 

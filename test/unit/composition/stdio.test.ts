@@ -1,8 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { Server, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as httpComposition from '../../../src/composition/http.js';
 import type { SidecarOptions } from '../../../src/composition/http.js';
+import type * as time from '../../../src/common/time.js';
 import type { Config } from '../../../src/config.js';
 import { WebPageCause } from '../../../src/models/web-page.js';
+import { serviceStore } from '../../../src/diplomat/service/store.js';
 import { manifestWith } from '../fixtures/service.js';
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +23,15 @@ vi.mock('../../../src/composition/boot.js', () => ({ boot: mocks.boot }));
 vi.mock('../../../src/diplomat/mcp/stdio.js', () => ({ connectStdio: mocks.connectStdio }));
 vi.mock('../../../src/composition/http.js', () => ({ startHttpSidecar: mocks.startHttpSidecar }));
 vi.mock('../../../src/composition/change-log.js', () => ({ startServingRelay: mocks.startServingRelay }));
+// For the test that runs the real sidecar: no routes of its own, and a short wait between attempts.
+vi.mock('../../../src/diplomat/http/hooks/auth.js', () => ({ registerAuthHook: vi.fn() }));
+vi.mock('../../../src/diplomat/http/hooks/demo-marker.js', () => ({ registerDemoMarkerHook: vi.fn() }));
+vi.mock('../../../src/diplomat/http/routes.js', () => ({ registerRoutes: vi.fn() }));
+vi.mock('../../../src/diplomat/mcp/route.js', () => ({ registerMcpRoute: vi.fn() }));
+vi.mock('../../../src/common/time.js', async (importOriginal) => {
+  const { sleep } = await importOriginal<typeof time>();
+  return { sleep: (_ms: number, signal?: AbortSignal) => sleep(10, signal) };
+});
 
 const { holdWebPage } = await import('../../../src/composition/web-page.js');
 const { runStdio } = await import('../../../src/composition/stdio.js');
@@ -29,6 +45,7 @@ const configWith = (overrides: Partial<Config> = {}): Config =>
     TRUST_PROXY: false,
     PATTY_PROFILE: 'work',
     PATTY_TOKEN: 'ptk_env',
+    SERVICE_DIRECTORY: serviceDirectory,
     ...overrides,
   }) as Config;
 
@@ -45,6 +62,7 @@ let runtime: {
 };
 let webPage: ReturnType<typeof holdWebPage>;
 const DB = { tag: 'db' };
+let serviceDirectory: string;
 
 const deferred = () => {
   let resolve: () => void = () => undefined;
@@ -88,6 +106,7 @@ const relay = () => {
 };
 
 beforeEach(() => {
+  serviceDirectory = mkdtempSync(join(tmpdir(), 'patty-stdio-service-'));
   handlers = {};
   order = [];
   changeLogClose = vi.fn(() => (order.push('change-log'), Promise.resolve()));
@@ -113,6 +132,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   Object.values(mocks).forEach((mock) => mock.mockReset());
+  rmSync(serviceDirectory, { recursive: true, force: true });
 });
 
 describe('runStdio — startup', () => {
@@ -254,19 +274,67 @@ describe('runStdio — startup', () => {
     expect(webPage.read()).toBe(WebPageCause.enum.port_in_use);
   });
 
+  const installedOn = (port: number) => () => serviceStore(serviceDirectory).writeManifest(manifestWith({ port }));
+  const unreadable = async () => writeFileSync(join(serviceDirectory, 'manifest.json'), 'not JSON');
+
   it.each([
-    ['no service', { installed: false }, false],
-    ['a service on this port', { installed: true, manifest: manifestWith({ port: 51737 }) }, true],
-    ['a service on another port', { installed: true, manifest: manifestWith({ port: 51737 }) }, false, 51738],
-    ['a service whose manifest cannot be read', { installed: true, manifest: null }, true],
-  ])('with %s, asks whether the held port is left to it', async (_case, observation, left, port = 51737) => {
+    ['no service', async () => undefined, false],
+    ['a service on this port', installedOn(51737), true],
+    ['a service on another port', installedOn(51739), false],
+    ['a service whose manifest cannot be read', unreadable, true],
+  ])('with %s, answers from the manifest whether the held port is left to it', async (_case, install, left) => {
+    await install();
     booted(undefined);
     connection();
     sidecar(false);
-    runtime.service.mockResolvedValue(observation);
-    await runStdio(configWith({ PATTY_HTTP: true, PORT: port }));
+    await runStdio(configWith({ PATTY_HTTP: true, PORT: 51737 }));
 
     expect(await sidecarOptions().isPortLeftToService()).toBe(left);
+    expect(runtime.service).not.toHaveBeenCalled();
+  });
+
+  it('reads no manifest where the platform has no service', async () => {
+    await unreadable();
+    booted(undefined);
+    connection();
+    sidecar(false);
+    await runStdio(configWith({ PATTY_HTTP: true }));
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('freebsd');
+
+    expect(await sidecarOptions().isPortLeftToService()).toBe(false);
+  });
+
+  it.each([
+    ['never answers', () => new Promise<never>(() => undefined)],
+    ['fails', () => Promise.reject(new Error('systemctl is gone'))],
+  ])('opens the page once the port is free while the full service observation %s', async (_case, observation) => {
+    const holder = new Server();
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+    const release = () => new Promise((resolve) => holder.close(resolve));
+    const { port } = holder.address() as AddressInfo;
+    const announce = booted(undefined);
+    connection();
+    runtime.service.mockImplementation(observation);
+    Object.assign(runtime, { changeBus: { subscribe: vi.fn() } });
+    const real = await vi.importActual<typeof httpComposition>('../../../src/composition/http.js');
+    mocks.startHttpSidecar.mockImplementation((...args) =>
+      real.startHttpSidecar(...(args as Parameters<typeof real.startHttpSidecar>)),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      await runStdio(configWith({ PATTY_HTTP: true, PORT: port }));
+      await vi.waitFor(() => expect(webPage.read()).toBe(WebPageCause.enum.port_in_use));
+      await release();
+      await vi.waitFor(() => expect(announce).toHaveBeenCalledWith(`http://127.0.0.1:${port}`));
+
+      expect(webPage.read()).toBe(WebPageCause.enum.open);
+      expect(runtime.service).not.toHaveBeenCalled();
+    } finally {
+      if (holder.listening) await release();
+      handlers['stdin:end']?.();
+      await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+    }
   });
 
   it('handles a shutdown that arrives during the first attempt', async () => {
