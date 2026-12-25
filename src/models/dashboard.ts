@@ -88,6 +88,16 @@ export type ScriptTag = { attributes: string; body: string };
 
 export const EXTERNAL_SCRIPT_ISSUE = `no external <script src> allowed in a fragment — the shell already loads Chart.js once; ${READ_WITH_PATTY_GET} instead`;
 
+// The attribute a bundled page's markup carries to name its script file. A saved dashboard carrying it is a copy of
+// that page, which would run without the script.
+export const BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
+
+export const BUILT_IN_PAGE_ISSUE = `this is a built-in page saved without its script (it carries ${BUILT_IN_PAGE_ATTRIBUTE}): build a new one from the dashboard guide`;
+
+// A comment or a raw-text element is consumed whole, so only the attributes of real start tags are captured.
+export const START_TAG_PATTERN =
+  /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)(?![-\w])((?:[^>"']|"[^"]*"|'[^']*')*)>[\s\S]*?(?:<\/\1\s*>|$)|<[a-z][^\s/>]*((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+
 /** What deleting a dashboard removes: the saved dashboard, by name. */
 export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });
 export type DashboardDeletionPreview = z.infer<typeof DashboardDeletionPreviewSchema>;

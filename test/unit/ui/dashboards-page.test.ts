@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { sharedDefaultErrors } from '../../../src/models/tenancy.js';
 import { conflict, validation } from '../../../src/models/error.js';
+import { findHtmlValidationIssues } from '../../../src/logic/dashboard.js';
 import { dashboardErrors } from '../../../src/models/dashboard.js';
 import { contract, PATH, STATUS, TEST_CONFIRMATION } from './api-contract.js';
 import { DASHBOARD, DASHBOARD_LIST_ITEM } from './api-examples.js';
+import { markupOf } from './dashboard-sources.js';
 import { LANGUAGES, loadPage, submit, tableOf, messagesOf, fill, type Fragment } from './fragment-sandbox.js';
 
 // ui/dashboards/dashboards.html against the API: what it sends, what it reads, and how it words each refusal.
@@ -93,6 +95,19 @@ describe.each(LANGUAGES)('dashboards.html in %s words every refusal the API send
     const issues = ['no external <script src> allowed in a fragment', 'a fragment is not a full document'];
     const { messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.unprocessable, validation(issues));
     expect(messages).toEqual([issues.join(' ')]);
+  });
+
+  it('an upload of a built-in page saved without its script says so, in the page language', async () => {
+    const issues = findHtmlValidationIssues(markupOf('budget'));
+    const { fragment, messages } = await refused(
+      upload,
+      'POST',
+      PATH.dashboards,
+      STATUS.unprocessable,
+      validation(issues),
+    );
+    expect(issues).toHaveLength(1);
+    expect(messages).toEqual([tableOf(fragment, key).error_upload_built_in]);
   });
 
   it('an upload that met a concurrent update asks to try again', async () => {

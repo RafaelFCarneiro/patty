@@ -7,6 +7,9 @@ import {
   ATTRIBUTE_PATTERN,
   type ScriptTag,
   EXTERNAL_SCRIPT_ISSUE,
+  BUILT_IN_PAGE_ATTRIBUTE,
+  BUILT_IN_PAGE_ISSUE,
+  START_TAG_PATTERN,
   DashboardSource,
   type Dashboard,
 } from '../models/dashboard.js';
@@ -32,6 +35,7 @@ export const findHtmlValidationIssues = (html: string): string[] => [
   ...findExternalScriptIssues(html),
   ...findScriptSyntaxIssues(html),
   ...findFrameApiIssues(html),
+  ...findBuiltInPageIssues(html),
 ];
 
 const isNonEmptyContent = (html: string): boolean => html.trim().length > 0;
@@ -82,6 +86,14 @@ const findScriptSyntaxError = (script: ScriptTag): string | null => {
 
 const findScriptSyntaxIssues = (html: string): string[] =>
   R.pipe(scriptTagsOf(html), R.filter(isCheckableInlineScript), R.map(findScriptSyntaxError), R.filter(R.isNonNull));
+
+const startTagAttributesOf = (match: RegExpMatchArray): string => match[2] ?? match[3] ?? '';
+
+const carriesBuiltInPageAttribute = (match: RegExpMatchArray): boolean =>
+  parseAttributes(startTagAttributesOf(match)).has(BUILT_IN_PAGE_ATTRIBUTE);
+
+const findBuiltInPageIssues = (html: string): string[] =>
+  [...html.matchAll(START_TAG_PATTERN)].some(carriesBuiltInPageAttribute) ? [BUILT_IN_PAGE_ISSUE] : [];
 
 const scriptBodiesOf = (html: string): string[] => scriptTagsOf(html).map(({ body }) => body);
 
