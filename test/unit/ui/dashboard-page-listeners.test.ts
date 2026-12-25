@@ -275,13 +275,27 @@ const elementsOf = (page: string) => {
   return elements;
 };
 
+const recordDocumentListeners = (document: { addEventListener: unknown; removeEventListener: unknown }) => {
+  const listeners: { type: string; listener: (event: unknown) => void }[] = [];
+  document.addEventListener = (type: string, listener: (event: unknown) => void) =>
+    void listeners.push({ type, listener });
+  document.removeEventListener = (type: string, listener: (event: unknown) => void) => {
+    const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
+    if (at !== -1) listeners.splice(at, 1);
+  };
+  return {
+    types: () => listeners.map((entry) => entry.type).sort(),
+    fireAll: () =>
+      [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } })),
+  };
+};
+
 const recordCalls = (fragment: Fragment, name: string) => {
   const calls: unknown[][] = [];
   fragment.scope[name] = (...args: unknown[]) => void calls.push(args);
   return calls;
 };
 
-// Every control written in a page's markup, as "root action data", in document order: what its inline handler said.
 const SORT = (root: string, columns: string[]) => columns.map((column) => `${root} sort column=${column}`);
 const close = (modal: string) => `${modal} close-modal modal=${modal}`;
 const dialog = (modal: string, ...controls: string[]) => [
@@ -331,7 +345,6 @@ const STATIC_CONTROLS: Record<string, string[]> = {
   ],
 };
 
-// What the page leaves on the document, one entry per listener.
 const DOCUMENT_LISTENERS: Record<string, string[]> = {
   overview: ['click'],
   pending: ['click', 'click', 'keydown'],
@@ -352,31 +365,25 @@ describe.each(Object.keys(STATIC_CONTROLS))('%s static controls', (page) => {
 });
 
 describe.each(Object.keys(DOCUMENT_LISTENERS))('%s document listeners', (page) => {
-  it('are the same after the first load and after the fifth visit', () => {
-    const listeners: { type: string; listener: (event: unknown) => void }[] = [];
+  it('are the same after the first load and after the fifth visit, and leave with the page', () => {
+    let listeners!: ReturnType<typeof recordDocumentListeners>;
     const fragment = loadFragment(page, {
-      beforeRun: (document) => {
-        document.addEventListener = (type: string, listener: (event: unknown) => void) =>
-          void listeners.push({ type, listener });
-        document.removeEventListener = (type: string, listener: (event: unknown) => void) => {
-          const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
-          if (at !== -1) listeners.splice(at, 1);
-        };
-      },
+      beforeRun: (document) => void (listeners = recordDocumentListeners(document)),
     });
-    const types = () => listeners.map((entry) => entry.type).sort();
-    expect(types()).toEqual(DOCUMENT_LISTENERS[page]);
+    expect(listeners.types()).toEqual(DOCUMENT_LISTENERS[page]);
 
     [2, 3, 4, 5].forEach(() => fragment.reload());
     // The first event after a page was replaced removes what that visit registered.
-    [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } }));
+    listeners.fireAll();
+    expect(listeners.types()).toEqual(DOCUMENT_LISTENERS[page]);
 
-    expect(types()).toEqual(DOCUMENT_LISTENERS[page]);
+    fragment.supersede();
+    listeners.fireAll();
+    expect(listeners.types()).toEqual([]);
   });
 });
 
-// The accounts and cards fields answer the one event their inline handler did: a text box fires `change` on blur, and
-// a render there swaps the row under the click that took the focus away.
+// A text box fires `change` on blur, and a render there swaps the row under the click that took the focus away.
 describe.each([
   ['accounts', 'filter-text', 'input', 'renderTransactionsTable'],
   ['accounts', 'filter-type', 'change', 'renderTransactionsTable'],
@@ -460,23 +467,18 @@ describe.each(PAGES)('%s controls', (page) => {
       listened.forEach(({ root, type }) => fragment.document.getElementById(root).fireEvent(type, { target })),
     ).not.toThrow();
   });
+});
 
-  it('leaves no extra listener on the document after five visits', () => {
+describe.each(PAGES.filter((page) => !(page in DOCUMENT_LISTENERS)))('%s on the document', (page) => {
+  it('leaves no extra listener after five visits', () => {
     const fragment = loadFragment(page);
-    const listeners: { type: string; listener: (event: unknown) => void }[] = [];
-    fragment.document.addEventListener = (type: string, listener: (event: unknown) => void) =>
-      void listeners.push({ type, listener });
-    fragment.document.removeEventListener = (type: string, listener: (event: unknown) => void) => {
-      const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
-      if (at !== -1) listeners.splice(at, 1);
-    };
+    const listeners = recordDocumentListeners(fragment.document);
     fragment.reload();
-    const oneVisit = listeners.map((entry) => entry.type).sort();
+    const oneVisit = listeners.types();
     [2, 3, 4, 5].forEach(() => fragment.reload());
+    listeners.fireAll();
 
-    [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } }));
-
-    expect(listeners.map((entry) => entry.type).sort()).toEqual(oneVisit);
+    expect(listeners.types()).toEqual(oneVisit);
   });
 });
 

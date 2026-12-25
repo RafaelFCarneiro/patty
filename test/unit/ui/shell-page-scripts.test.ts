@@ -24,7 +24,6 @@ const contentStub = () => {
       child.detach?.();
     },
     text: () => children.map((child) => child.text).join(''),
-    // What the DOM would find in the markup put here: its <script> elements, with their text.
     querySelectorAll: (selector: string) =>
       selector === 'script'
         ? children.flatMap((child) =>

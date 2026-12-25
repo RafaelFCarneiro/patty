@@ -257,12 +257,12 @@ every guide class against `ui/app.css`):
   - `formatDate` renders a `YYYY-MM-DD` day as that calendar day. A date or time component option (`year`,
     `month`, `hour`, …) replaces the default `dateStyle`/`timeStyle`; any other option (`timeZone`, `hour12`, …)
     merges over them.
-  - Every member reads the current locale and base currency when called. A `userSettings` event re-reads
-    `/api/status` and `<html lang>`; if the language changed, the shell **reloads the current dashboard**
-    (`loadDashboard`) instead of forwarding the event, so a fragment reads `window.PATTY.locale` once at render and
-    needs no refresh logic. A base-currency-only change is forwarded to `window.onAppDataChanged` as before. History
-    navigation before the shell is ready is ignored: boot loads whatever the URL names by then, and only the latest
-    dashboard load renders.
+  - Every member reads the current locale and base currency when called. A `userSettings` event re-reads `/api/status`
+    and `<html lang>`; if the language changed, the shell **reloads the current dashboard** (`loadDashboard`) instead of
+    forwarding the event (except in a tab left open during an update, which keeps the page and forwards the event), so a
+    fragment reads `window.PATTY.locale` once at render and needs no refresh logic. A base-currency-only change is
+    forwarded to `window.onAppDataChanged` as before. History navigation before the shell is ready is ignored: boot
+    loads whatever the URL names by then, and only the latest dashboard load renders.
   - `window.PATTY.current()` returns a function that stays true only while the dashboard load that took it is still
     the one on screen (the shell bumps a load counter in `loadDashboard`). After an `await` a fragment checks that
     function before touching the page, which a reload of the same dashboard has replaced (`cards.html` does in its
