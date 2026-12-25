@@ -1303,7 +1303,7 @@ function closeCustomSelects() {
 
 text.translate();
 initCustomSelects();
-['pending-page', 'modal-confirm-tx'].forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
+['pending-grid', 'modal-confirm-tx'].forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
 window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 setup();
 reload();

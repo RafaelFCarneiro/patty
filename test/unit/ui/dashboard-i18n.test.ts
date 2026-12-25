@@ -1,5 +1,5 @@
 import { validation } from '../../../src/models/error.js';
-import { DASHBOARDS, dashboardSource, INLINE_SCRIPT_DASHBOARDS } from './dashboard-sources.js';
+import { DASHBOARDS, dashboardSource } from './dashboard-sources.js';
 import { EMPTY_PAGE } from './transactions-fixtures.js';
 import { describe, expect, it } from 'vitest';
 import { parsedError, previewingFetch, STATUS } from './api-contract.js';
@@ -1784,7 +1784,7 @@ describe('overview.html texts built from data', () => {
     const html = document.getElementById('pending-items-container').innerHTML as string;
     expect(html).toContain(scope.TRANSLATIONS[key].btn_confirm);
     expect(html).toContain(SHORT_DATE_BY_TAG[tag]);
-    expect(html).toContain(`overviewPage.confirmPendingTransaction('${TX_ID}', '${RENT}')`);
+    expect(html).toContain(`data-action="confirm-pending" data-id="${TX_ID}" data-description="${RENT}"`);
   });
 
   it.each(LANGUAGES)('draws the empty chart state in %s', (tag, key) => {
@@ -1843,7 +1843,9 @@ describe('pending.html texts built from data', () => {
     expect(row).toContain(`title="${table.type_expense}"`);
     expect(row).toContain(table.category_none);
     expect(row).toContain(SHORT_DATE_BY_TAG[tag]);
-    expect(row).toContain(`pendingPage.confirmTx('tx-1', 'Item 1', '${PENDING_DAY}', 10)`);
+    expect(row).toContain(
+      `data-action="confirm-tx" data-id="tx-1" data-description="Item 1" data-date="${PENDING_DAY}" data-amount="10"`,
+    );
 
     scope.filteredTransactions = [];
     scope.renderTable();
@@ -2060,12 +2062,10 @@ describe.each([
   'comparative',
   'projections',
 ])('%s.html keeps its script private', (name) => {
-  it('leaves none of its tables, helpers or state on the window, only its page object or its actions', () => {
+  it('leaves none of its tables, helpers or state on the window, only its actions', () => {
     const { sandbox, scope } = loadFragment(name);
     expect(FORMER_PAGE_GLOBALS.filter((key) => key in sandbox)).toEqual([]);
-    // A page with a script file has no page object: its controls reach it through its action table.
-    const surface = INLINE_SCRIPT_DASHBOARDS.includes(name) ? sandbox[`${name}Page`] : scope.ACTIONS;
-    expect(Object.keys(surface).length).toBeGreaterThan(0);
+    expect(Object.keys(scope.ACTIONS).length).toBeGreaterThan(0);
     expect(typeof scope.TRANSLATIONS).toBe('object');
   });
 });

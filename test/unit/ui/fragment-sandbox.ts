@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { CURRENCIES } from '../../../src/diplomat/db/seed/currencies.js';
-import { markupOf, markupPathOf, scriptFileOf, scriptPathOf } from './dashboard-sources.js';
+import { markupOf, scriptFileOf, scriptPathOf } from './dashboard-sources.js';
 
 // Loads a real dashboard fragment's script next to the real ui/money.js in a node:vm sandbox with
 // a permissive DOM stub (every element answers every lookup), the way the other test/unit/ui suites
@@ -258,7 +258,6 @@ export const currencyMetadata = Object.fromEntries(CURRENCIES.map((currency) => 
 
 const SCOPE_ACCESSOR = '__pageScope';
 const SCOPE_VALUE = '__pageScopeValue';
-const IIFE_OPENING = '(function () {';
 const definitionOpening = (page: string) => `window.PATTY.definePage('${page}', function () {`;
 
 export type FragmentSandbox = {
@@ -409,27 +408,23 @@ export const loadFragment = (
   // A page keeps its tables, state and functions inside one function; the test reaches them through a direct eval
   // planted at the end of that scope, so the shipped files stay as they are and a test can still read or set state.
   const scopeOf = (page: string) => {
-    const file = scriptFileOf(page);
-    const script = file ?? markupOf(page).match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
-    const [opening, closing] = file === null ? [IIFE_OPENING, '})();'] : [definitionOpening(page), '});'];
-    const close = script.lastIndexOf(closing);
+    const script = scriptFileOf(page) ?? '';
+    const opening = definitionOpening(page);
+    const close = script.lastIndexOf('});');
     const body = script.replace(/^\/\* global [^\n]*\*\/\n/, '').trimStart();
     if (!body.startsWith(opening) || close === -1) {
-      throw new Error(`${page} does not wrap its script in ${opening} ... ${closing}`);
+      throw new Error(`${page} does not wrap its script in ${opening} ... });`);
     }
     return `${script.slice(0, close)}window.${SCOPE_ACCESSOR} = (source) => eval(source);\n${script.slice(close)}`;
   };
-  const filenameOf = (page: string) => (scriptFileOf(page) === null ? markupPathOf(page) : scriptPathOf(page));
   let evaluate: (source: string) => unknown = () => undefined;
   const run = (page: string) => {
-    vm.runInContext(scopeOf(page), sandbox, { filename: filenameOf(page) });
+    vm.runInContext(scopeOf(page), sandbox, { filename: scriptPathOf(page) });
     const published = sandbox[`${page}Page`];
-    if (scriptFileOf(page) !== null && published !== undefined && published !== scope) {
-      throw new Error(`${page} has a script file and still defines window.${page}Page`);
-    }
+    if (published !== undefined && published !== scope) throw new Error(`${page} defines window.${page}Page`);
     evaluate = sandbox[SCOPE_ACCESSOR] as typeof evaluate;
-    // A page with a script file exposes no page object; its tests reach a function by name through this stand-in.
-    if (scriptFileOf(page) !== null) sandbox[`${page}Page`] = scope;
+    // A page exposes no object; a test reaches a function by name through this stand-in.
+    sandbox[`${page}Page`] = scope;
   };
   const scope = new Proxy({} as Record<string, any>, {
     get: (_target, key: string) => evaluate(key),

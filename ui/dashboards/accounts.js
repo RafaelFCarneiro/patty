@@ -1304,7 +1304,7 @@ initSearchableSelect(WRAPPER.transferFrom, handleTransferSourceChange);
 flatpickr(['add-date', 'tf-date', 'edit-date'].map((id) => document.getElementById(id)), datePickerOptions());
 monthSelect.addEventListener('change', loadBalances);
 yearSelect.addEventListener('change', loadBalances);
-['accounts-page', MODAL.addTx, MODAL.addTransfer, MODAL.editTx]
+['accounts-workspace', MODAL.addTx, MODAL.addTransfer, MODAL.editTx]
     .forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
 window.PATTY.listenWhileOnScreen('keydown', handleDocumentKeydown);
 window.PATTY.listenWhileOnScreen('click', handleDocumentClick);
