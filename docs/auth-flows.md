@@ -275,7 +275,7 @@ flowchart TD
     B -- disabled --> L{"Host loopback?<br/>AND (no Origin<br/>OR loopback Origin)"}
     L -- no --> FL["403 forbidden_origin<br/>DNS-rebound or cross-site page<br/>hint: set PUBLIC_URL"]
     L -- yes --> C["principal = OWNER (every scope)<br/>the Authorization header is ignored"] --> Z[Handler]
-    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css · setup.js<br/>· the two /.well-known/oauth-protected-resource routes}
+    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css · setup.js · the two icons<br/>· the two /.well-known/oauth-protected-resource routes}
     D -- yes --> E{Unsafe method AND<br/>Origin/Referer declared?}
     E -- "yes, not ours" --> F[403 forbidden_origin]
     E -- otherwise --> Z
