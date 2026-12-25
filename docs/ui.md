@@ -13,9 +13,8 @@ is a surrogate identity, internal only (Feature Design 013 Phase 1) — never on
 
 A **fragment** is `<section>`-level markup plus its script, and — only if needed — one short `<style>` for layout
 specific to that dashboard. An agent-saved fragment carries the script inline, running its init once it is in the
-page. The bundled `overview`, `pending`, `accounts` and `cards` hold an inline script too; the other bundled ones keep
-theirs in a file beside the markup (see "A bundled page's script"), and `<name>.html` below names the page, its script
-file included. It is **not** a full HTML page (no `<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and
+page. The bundled ones keep their script in a file beside the markup (see "A bundled page's script"), and
+`<name>.html` below names the page, its script file included. It is **not** a full HTML page (no `<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and
 the one Chart.js `<script>`). Shared shapes use the shell's classes and formatting uses `window.PATTY` (see "The
 fragment's shell API"); `get_dashboard_guide` holds the rules.
 
@@ -71,19 +70,22 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   `#content`; an agent-saved (`inline`) one renders in a sandboxed frame instead (see the next section). Handles menu
   clicks (`history.pushState`, no reload) and direct/refresh navigation to
   `/ui/:name`. A bundled page starts as the next bullet says.
-- **A bundled page's script** (Feature Design 029 §8). `tags`, `dashboards`, `categories`, `comparative`,
-  `projections` and `budget` keep it in `ui/dashboards/<name>.js`, which only registers the page:
-  `window.PATTY.definePage('<name>', function () { … })`. The first element of its markup carries
-  `data-page="<name>"`, which is the script the shell asks for, so a bundled page renamed since still finds it
-  (without it, the row's name). For a `file` dashboard whose fragment has no `<script>`, the shell loads
+- **A bundled page's script** (Feature Design 029 §8). Each keeps it in `ui/dashboards/<name>.js`, which only
+  registers the page: `window.PATTY.definePage('<name>', function () { … })`. The first element of its markup carries
+  `data-patty-page="<name>"`, which is the script the shell asks for, so a bundled page renamed since still finds it
+  (without it, the row's name); `data-page` is free for a dashboard's own use. The shell loads
   `/ui/assets/dashboards/<name>.js` once per shell page, and puts the markup in place and calls the registered
   function only when both have arrived and that load is still the one on screen; every visit calls it again, so a
   script that arrives after the person moved on starts nothing. A script that cannot be loaded, or registers nothing,
   shows the failed-dashboard error and is asked for again on the next visit; an error thrown while the page starts
-  goes to the diagnostic box and leaves the page as it is. `overview`, `pending`, `accounts` and `cards` still carry
-  an inline `<script>`: inert once inserted via `innerHTML`, so `app.js` replaces it with a freshly created element,
-  and it runs its init **synchronously** rather than waiting for `DOMContentLoaded` (which fires once, for the shell
-  page, not per navigation).
+  goes to the diagnostic box and leaves the page as it is. The shell runs no `<script>` found in a fragment: one
+  inserted with `innerHTML` is inert.
+- **A tab left open during an update.** The shell remembers the `version` `/api/status` gave when it loaded. The status
+  call it makes after the event stream reconnects may answer another one, and from then on the next change of page
+  (the menu, Back or Forward, a framed dashboard's `PATTY.navigate`) is a full load of that address, query included,
+  instead of a swap. It never reloads while the person stays, a failed call or a reply without a version changes
+  nothing, and it loads nothing while signing out. A tab opened on a version that did not do this needs one manual
+  reload.
 - **`ui/money.js`** (ADR-026 Phase 1) — shell-provided `window.formatMoney(value, currencyCode, opts?)`, loaded
   before `app.js` so it's ready before the first fragment script runs. ISO fiat (BRL/USD/MXN/COP) formats via
   `Intl.NumberFormat`'s currency style, each in its own market's locale (`pt-BR`, `es-MX`, `es-CO`; `en-US` otherwise); MXN and COP swap their bare `$` for the seed symbols `MX$`/`COL$` so neither reads as USD; a non-ISO code (USDC/BTC) falls back to that currency's own
@@ -116,10 +118,10 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   the language, so the delegation is how a fragment reuses the shared sort/fallback logic without sharing that
   dependency.
 - **`ui/dashboards/*.html`** (ADR-027 Phase 2) — the default dashboard fragments, one file per default (plus its
-  `<name>.js` where the script is a file), git-versioned and read-only at the install location; bootstrap reconciles the
+  `<name>.js`), git-versioned and read-only at the install location; bootstrap reconciles the
   `.html` files into `source: 'file'` rows. So `GET /api/dashboards/:name`, and the Dashboards page's "View code" and
-  "Download", give a bundled page's markup without that script. Saving that markup back is accepted and gives a page
-  with no behaviour; deleting the copy brings the built-in back.
+  "Download", give a bundled page's markup without that script. Saving that markup back is refused (see Management
+  flows); a copy already saved keeps showing as it is, and deleting it brings the built-in back.
   `accounts.html` and `budget.html` render an opt-in converted grand total where the backend already exposes
   one — `accounts.html` reads `get_account_balances`'s `consolidatedNetWorth` (`{ baseCurrency, total,
   excluded }`) as-is, no `displayCurrency` param needed; `budget.html` requests `get_budget_status` with
@@ -264,7 +266,7 @@ every guide class against `ui/app.css`):
     of the page, so it goes away with the page. A control names its handler in `data-action` and the nearest one to the
     event's target wins, if it is inside `root` (one outside it runs nothing); the handler gets `(control, event)` and
     reads the control's values from its `data-*`. A page's roots must not be nested in one another, or one event would
-    run a handler in each.
+    run a handler in each. A disabled control runs nothing.
   - `window.PATTY.listenWhileOnScreen(type, handler)` listens on `document` for what no element of the page hears
     (Escape, a click outside a menu); the first event after the page was replaced removes the listener.
   - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that
@@ -282,7 +284,9 @@ every guide class against `ui/app.css`):
   - `window.PATTY.refusal(res, { words, fallback })` returns a Promise of the text for a refused request. The reply is
     `{ error: { code, … } }` and has no `message`; the text is the page's words for `error.code` (`words` maps
     `window.PATTY.errorCode.<name>` to a function of the error, so the values it fills stay in the page), else the
-    server's issues followed by its hint, else `fallback` (already translated). `window.PATTY.errorCode` names the codes
+    server's issues followed by its hint, else `fallback` (already translated). A word function that answers `undefined`
+    has no words for that error, and the reply is read as if the page had none for the code (`dashboards.html` words
+    only the refusal of a built-in page's copy, and shows the server's reasons for any other invalid upload). `window.PATTY.errorCode` names the codes
     a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
     one), and a code the shell names must be one the API sends.
   - `window.PATTY.deleteAfterPreview(url, { method, body }, approve)` runs a delete in its two steps (ADR-040 §8). It
@@ -301,8 +305,7 @@ every guide class against `ui/app.css`):
 - **A dashboard's script** runs inside one function, so its tables, state and functions stay private to that load. In a
   script file, controls carry `data-action` and `data-*` values (escaped as HTML) and the page's `ACTIONS` table, given
   to `PATTY.delegate`, says what each runs: no `on…=` attribute or `javascript:` URL, in markup or in built HTML
-  (`test/unit/ui/dashboard-no-inline-code.test.ts`). The four pages with an inline script still expose what their
-  handlers call on one object named for the page (`window.cardsPage`, `overviewPage`, `pendingPage`, `accountsPage`).
+  (`test/unit/ui/dashboard-no-inline-code.test.ts`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips
@@ -375,8 +378,7 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   `ui/dashboards/` at startup (the request is matched against that list, never joined into a path); anything else is
   `404`. Headers and caching as `app.js`. It needs a session and answers a `401` with the Bearer challenge without one
   (never a redirect to the sign-in page); the sandboxed frame never loads it, and the proxy listener does not serve it.
-  Known limit: the shell keeps a page's script for the life of the tab, so a tab left open across any upgrade that
-  changes one of these pages needs a reload.
+  The shell keeps a page's script for the life of the tab (see "A tab left open during an update").
 - **`GET /ui/assets/app.css` / `app.js` / `money.js` / `patty-core.js` / `patty.js` / `bridge.js` / `setup.js`** —
   fixed routes reading fixed files (not a general static server), also `no-cache`; `bridge-allowlist.json` is the
   read allowlist and settings the shell fetches (`diplomat/http/bridge-config.ts`).
@@ -422,8 +424,9 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
 - **`save_dashboard` / `POST /api/dashboards`** — an upsert by name. Before persisting, `saveDashboard` runs
   `findHtmlValidationIssues` (`logic/dashboard.ts`, pure) and rejects with `validation` (422) on: empty
   content; a full `<!doctype>`/`<html>` document root (the shell owns that now — inverted from the pre-ADR-027
-  check); an external `<script src>` reference (fragments carry zero external references — for a bundled dashboard
-  the client also drops any `src`-bearing script as defense-in-depth); a script that visibly uses a name the sandbox
+  check); an external `<script src>` reference (fragments carry zero external references); a start tag carrying
+  `data-patty-page`, in any case and with any quoting (a bundled page saved without its script; the words in a text, a
+  comment or a script are not the attribute); a script that visibly uses a name the sandbox
   blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`,
   `window.parent`, `window.top`; `FRAME_API_RULES`): the issue names the call and the hint names the `PATTY` call that
   replaces it, and the refusal is a hint, since the sandbox is the guard; or an inline `<script>` that fails to

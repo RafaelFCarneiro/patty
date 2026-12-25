@@ -1,7 +1,7 @@
 # Feature Design 029: Sandboxed dashboards
 
 **Type:** Feature design · **Design status:** Proposed ·
-**Implementation status:** In progress (step 1 and the first PR of step 2) ·
+**Implementation status:** In progress (steps 1 and 2) ·
 **Date:** 2026-12-18 (second revision: only agent-saved dashboards are framed) · Builds ADR-041 (revises ADR-027).
 Its last step meets ADR-040 §7's last open condition, `dashboards_sandboxed`.
 
@@ -135,7 +135,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
   loads the script by `src` from `/ui/assets/dashboards/<name>.js`, in place of re-creating an inline `<script>`. A file
   only registers its page (`PATTY.definePage`); the shell injects the markup and starts the page when both have arrived
   and that load is still the one on screen, so a script that arrives late never runs on another page. The markup's
-  first element names its script (`data-page`), so a renamed bundled dashboard still loads it.
+  first element names its script (`data-patty-page`), so a renamed bundled dashboard still loads it; `save_dashboard`
+  refuses a fragment carrying that attribute, which would be a built-in page without its script.
 - Inline handlers (in markup and in HTML strings the code builds) become `addEventListener` calls or one delegated
   listener per container with `data-action` attributes.
 - Step 1 already sends `frame-ancestors 'self'; frame-src 'self'` on the shell, so another site cannot embed it and

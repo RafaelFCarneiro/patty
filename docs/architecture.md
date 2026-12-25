@@ -1020,8 +1020,8 @@ The MCP surface also includes `server.registerPrompt` templates (`monthly_review
 ## Dashboards / `/ui` surface (ADR-013, ADR-027)
 
 The browser dashboard surface — the app shell, dashboard **content fragments**, the `source: inline|file`
-discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`; `overview`, `pending`,
-`accounts` and `cards` hold an inline script, the others keep theirs in `<name>.js` beside the markup; customs are DB-
+discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`, each with its script in
+`<name>.js` beside the markup; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
 fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table

@@ -121,8 +121,8 @@ const rows = res.body.items;
    it immediately, with no version history to recover the previous content. Ask before overwriting a
    dashboard the user may still want, or default to a new name.
 4. **Start from the baseline fragment as the structural pattern**, not necessarily its content: the seeded
-   `overview` dashboard, viewable at `GET /ui/overview` when the HTTP sidecar is running, is `<section>`s +
-   one inline `<script>` (no page chrome of its own), with one `Api` object mapping section → endpoint, a
+   `overview` dashboard, viewable at `GET /ui/overview` when the HTTP sidecar is running, is `<section>`s with its
+   script in a separate file (yours is one inline `<script>`, with no page chrome of its own), one `Api` object mapping section → endpoint, a
    per-section loading/empty/error state machine, and per-currency grouping. Reuse that shape; change the
    sections/layout/endpoints to match what the user actually asked for. **One difference:** the bundled
    dashboards run in the app shell and call `/api` directly; yours runs in the frame, so every `fetch('/api/…')` of
@@ -280,9 +280,8 @@ fragment (steps 1–5) and call `save_dashboard` again with the same `name` to r
 succeeds, the previous content is gone — if the user is changing a dashboard they might still want, offer to
 save under a new name instead of overwriting.
 
-The HTML of the bundled `tags`, `dashboards`, `categories`, `comparative`, `projections` and `budget` comes without its
-script. Never save it back as it is: it saves, and does nothing. Write the whole script yourself, reading with
-`PATTY.get`.
+The HTML of a bundled dashboard comes without its script, so saving it back is refused. Build a new fragment with its
+own inline `<script>`, reading with `PATTY.get`.
 
 **Before regenerating, fetch the current dashboard (`GET /api/dashboards/:name`) and read its
 `patty:dashboard-manifest` comment**: preserve the recorded perspectives/range/currency choices unless
@@ -299,14 +298,6 @@ isn't reachable there's no other way to read it. Do not silently rebuild from sc
 current contents back, name the reason (sidecar disabled or not running), and either ask the user to start it
 (see `README.md`'s HTTP-mode section) so you can fetch it, or ask what sections/manifest they currently have
 so nothing gets silently dropped. This fallback works regardless of how PATTY was installed.
-
-If you happen to be working from the PATTY source repository itself (not the published package — you
-have a local `src/`/`ui/` to read) *and* the name is `overview` with no evidence it's been customized since
-the seed, you may additionally treat `ui/dashboards/overview.html` (the file-backed default itself, ADR-027
-Phase 2) as a verified stand-in for "the original" instead of asking: diff your new fragment against that
-source before saving, and confirm the diff is purely additive (existing sections untouched, only the
-requested change applied) — don't just assert it. Treat this as an optional shortcut available only in that
-specific environment, not the general-purpose fallback.
 
 ## Self-check before calling save_dashboard
 
