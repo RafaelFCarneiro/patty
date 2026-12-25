@@ -194,6 +194,9 @@
   var shellIsReady = false;
   var loadTicket = 0;
   var isSigningOut = false;
+  // The version this shell page was loaded with, and whether the server has answered with another one since.
+  var loadedVersion = null;
+  var isOutdated = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
   var activeFrameHost = null;
@@ -238,6 +241,7 @@
     return fetchJson(Api.status)
       .then(function (status) {
         if (status && status.locale) currentLocale = status.locale;
+        if (loadedVersion && status && status.version) isOutdated = status.version !== loadedVersion;
       })
       .catch(function (err) {
         console.error('Could not refresh the locale:', err);
@@ -654,8 +658,12 @@
     });
   }
 
+  // After an update the shell and the page scripts in this tab are the old ones, so the next change of page loads its
+  // address in full. Never while signing out: a page load would cancel the sign-out.
   function navigate(name, push, search) {
-    if (push) window.history.pushState(null, '', UI_PATH_PREFIX + encodeURIComponent(name) + (search || ''));
+    var address = UI_PATH_PREFIX + encodeURIComponent(name) + (search || '');
+    if (isOutdated && !isSigningOut) return push ? window.location.assign(address) : window.location.reload();
+    if (push) window.history.pushState(null, '', address);
     updateActiveMenuLink(name);
     return loadDashboard(name);
   }
@@ -813,6 +821,7 @@
         if (status && status.locale) {
           currentLocale = status.locale;
         }
+        loadedVersion = (status && status.version) || null;
       })
       .catch(function () {
         // Fallback to English silently
