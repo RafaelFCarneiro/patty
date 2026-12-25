@@ -4,7 +4,7 @@ import { SIGN_OUT_TEXT } from '../../../src/diplomat/http/sign-out-page.js';
 import { escapeHtml } from '../../../src/diplomat/http/auth-pages.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { AppContext } from '../app-builder.js';
-import { claimOwner, LOOPBACK_HOST, LOOPBACK_ORIGIN, setCookieOf, useAuthApp } from './helpers.js';
+import { claimOwner, FORM_HEADERS, LOOPBACK_HOST, LOOPBACK_ORIGIN, setCookieOf, useAuthApp } from './helpers.js';
 
 const createApp = useAuthApp();
 
@@ -12,7 +12,8 @@ const signOut = (ctx: AppContext, cookie: string, headers: Record<string, string
   ctx.app.inject({
     method: 'POST',
     url: '/ui/logout',
-    headers: { cookie, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, ...headers },
+    headers: { ...FORM_HEADERS, cookie, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, ...headers },
+    payload: '',
   });
 
 // The delete then changes no row, so the engine gives up after its retries: the sign-out's expected failure.
@@ -68,6 +69,11 @@ describe('POST /ui/logout', () => {
 
     expect(res.statusCode).toBe(303);
     expect(await sessionWorks(ctx, cookie)).toBe(false);
+  });
+
+  it.each([Locale.enum.pt, Locale.enum.es])('translates every word of the failure page into %s', (locale) => {
+    const english = Object.values(SIGN_OUT_TEXT.en);
+    expect(Object.values(SIGN_OUT_TEXT[locale]).filter((text) => english.includes(text))).toEqual([]);
   });
 
   it.each([

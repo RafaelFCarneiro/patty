@@ -4,7 +4,7 @@ export type RateLimiter = {
   isLimited: (key: string) => boolean;
   /** Count one failed attempt. */
   recordFailure: (key: string) => void;
-  /** Forget a key — a successful login clears its address's strikes at that username. */
+  /** Forget a key. */
   reset: (key: string) => void;
   /** Take back the most recent strike — an attempt that turned out not to be a failed guess. */
   forgive: (key: string) => void;
@@ -57,12 +57,10 @@ export const MAX_FAILURES_PER_IP_AND_USERNAME = 5;
 export const MAX_CODE_LOOKUP_FAILURES_PER_IP = 10;
 
 const ipKey = (ip: string): string => `ip:${ip}`;
-// JSON quoting keeps the two parts apart, whatever characters either one holds.
 const pairKey = (ip: string, username: string): string => JSON.stringify([ip, username]);
 
 /** The two limits login and setup share: failures per client IP, and per client IP and submitted username
- *  together (counted whether or not that username exists, so the limiter reveals nothing about it). No count is
- *  per username alone, so nobody can lock another address out of a name. */
+ *  together (counted whether or not that username exists, so the limiter reveals nothing about it). */
 export type AttemptLimiter = {
   isLimited: (ip: string, username: string) => boolean;
   /** Counts a strike. Callers take it BEFORE the (slow, awaited) verification and settle it afterwards, so a

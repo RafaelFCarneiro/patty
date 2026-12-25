@@ -399,7 +399,9 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
   `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
   setup page runs a script, `setup.js` (`script-src 'self'`): it moves the codes from the URL fragment into the form and
-  clears them. The setup page takes its language from `Accept-Language` (`setup-text.ts`), not `window.PATTY`. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
+  clears them. The setup page takes its language from `Accept-Language` (`setup-text.ts`), not `window.PATTY`, and so
+  does `ui/sign-out-failed.html` (`sign-out-page.ts`, no script), which a sign-out that fails answers: still signed in,
+  with a retry. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
   replaces it with the access-tokens link and the logout form (bottom of the sidebar) when auth is `required` and with nothing otherwise — the
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
   every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`.

@@ -3,7 +3,6 @@ import { startsAtSetup } from '../../../controllers/auth/owner.js';
 import { login, logout } from '../../../controllers/auth/session.js';
 import { httpStatus, type AppError } from '../../../common/errors.js';
 import { authErrors } from '../../../models/auth/errors.js';
-import { fromAcceptLanguage } from '../../../logic/locale.js';
 import { AUTH_MESSAGES } from '../../../models/auth/message.js';
 import { DEFAULT_LANDING_PATH } from '../../../models/auth/origin.js';
 import { validation } from '../../../models/error.js';
@@ -11,7 +10,7 @@ import { LoginFormSchema, NextQuerySchema } from '../../../wire/in/auth.js';
 import { renderLoginPage } from '../auth-pages.js';
 import { LOGIN_PATH, LOGOUT_PATH, SEE_OTHER, SETUP_PATH } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
-import { addFormParser, FORM_BODY_LIMIT_BYTES, page } from '../form-pages.js';
+import { addFormParser, FORM_BODY_LIMIT_BYTES, localeOf, page } from '../form-pages.js';
 import { clearedSessionCookie, readCookie, SESSION_COOKIE_NAME, sessionCookie } from '../cookies.js';
 import { createAttemptLimiter } from '../rate-limiter.js';
 import { renderSignOutFailedPage } from '../sign-out-page.js';
@@ -71,8 +70,7 @@ const submitLogout = (ctx: AuthRoutesContext) => async (req: FastifyRequest, rep
   // The cookie is only cleared once the session row is really gone: reporting a logout that did not
   // commit would leave a still-valid token (possibly copied elsewhere) behind a "logged out" screen.
   if (revoked?.isErr()) {
-    const locale = fromAcceptLanguage(req.headers['accept-language']);
-    return page(reply, statusOf(revoked.error), await renderSignOutFailedPage(locale));
+    return page(reply, statusOf(revoked.error), await renderSignOutFailedPage(localeOf(req)));
   }
   return reply.header('set-cookie', clearedSessionCookie(ctx.secureCookie)).redirect(LOGIN_PATH, SEE_OTHER);
 };

@@ -10,7 +10,6 @@ const SIGN_OUT_FAILED_TEMPLATE_PATH = `${UI_ROOT}/sign-out-failed.html`;
 
 type SignOutText = { title: string; heading: string; message: string; retry: string; back: string };
 
-/** Every word of the failed sign-out page, which follows the browser's language. */
 export const SIGN_OUT_TEXT: Readonly<Record<Locale, SignOutText>> = {
   en: {
     title: `${PRODUCT_NAME} — sign out`,

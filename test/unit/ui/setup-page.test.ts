@@ -16,7 +16,6 @@ const visibleText = (html: string) =>
     .replace(/\{\{\w+\}\}/g, ' ')
     .replace(/&[#\w]+;/g, ' ');
 
-// Every word of these pages comes from a table, in each language (CLAUDE.md § Product surface).
 describe.each(['setup.html', 'setup-connect.html', 'setup-done.html', 'sign-out-failed.html'])('%s', (name) => {
   it('holds no text of its own: every word is a placeholder filled from the table', () => {
     expect(visibleText(uiFile(name)).trim()).not.toMatch(LETTER);

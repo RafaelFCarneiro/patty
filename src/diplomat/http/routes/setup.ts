@@ -6,7 +6,6 @@ import { claimFromSetup, findOpenedSetup } from '../../../controllers/auth/first
 import { ownerNeedsSetup } from '../../../controllers/auth/owner.js';
 import { resubmittedConsent } from '../../../logic/auth/grant.js';
 import { setupRefusalOf } from '../../../logic/auth/owner.js';
-import { fromAcceptLanguage } from '../../../logic/locale.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import type { Consent } from '../../../models/auth/grant.js';
 import { SetupRefusal, type ClaimFromSetupInput } from '../../../models/auth/first-login.js';
@@ -25,7 +24,7 @@ import {
 import { LOGIN_PATH, SEE_OTHER, SETUP_PATH } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { sessionCookie } from '../cookies.js';
-import { addFormParser, FORM_BODY_LIMIT_BYTES, page, SCRIPTED_PAGE_HEADERS } from '../form-pages.js';
+import { addFormParser, FORM_BODY_LIMIT_BYTES, localeOf, page, SCRIPTED_PAGE_HEADERS } from '../form-pages.js';
 import {
   createAttemptLimiter,
   createRateLimiter,
@@ -66,8 +65,6 @@ const FIELD_ERROR_KEY: Readonly<Record<string, SetupTextKey>> = {
   password: 'passwordTooShort',
   passwordConfirm: 'passwordsDiffer',
 };
-
-const localeOf = (req: FastifyRequest): Locale => fromAcceptLanguage(req.headers['accept-language']);
 
 const intentOf = (req: FastifyRequest): SetupIntent | undefined => SetupIntentSchema.safeParse(req.body).data?.intent;
 

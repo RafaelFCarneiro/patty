@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FAILURES_PER_IP, MAX_FAILURES_PER_IP_AND_USERNAME } from '../../../src/diplomat/http/rate-limiter.js';
+import { SEE_OTHER } from '../../../src/diplomat/http/auth-paths.js';
+import { httpStatus } from '../../../src/common/errors.js';
+import { authErrors } from '../../../src/models/auth/errors.js';
 import type { AppContext } from '../app-builder.js';
 import {
   claimOwner,
@@ -17,9 +20,8 @@ const createApp = useAuthApp();
 const STRANGER = '203.0.113.7';
 const OWNER = '192.168.0.20';
 const WRONG = 'not the password at all';
-const SIGNED_IN = 303;
-const REFUSED = 401;
-const BLOCKED = 429;
+const REFUSED = httpStatus(authErrors.invalidCredentials);
+const BLOCKED = httpStatus(authErrors.rateLimited);
 
 const logIn = async (ctx: AppContext, from: string, username: string, password: string): Promise<number> =>
   (
@@ -50,13 +52,13 @@ describe('the sign-in limit', () => {
     await guess(ctx, STRANGER, USERNAME, MAX_FAILURES_PER_IP_AND_USERNAME);
 
     expect(await logIn(ctx, STRANGER, USERNAME, PASSWORD)).toBe(BLOCKED);
-    expect(await logIn(ctx, OWNER, USERNAME, PASSWORD)).toBe(SIGNED_IN);
+    expect(await logIn(ctx, OWNER, USERNAME, PASSWORD)).toBe(SEE_OTHER);
   });
 
   it('keeps the guessing address blocked after the owner signs in elsewhere', async () => {
     const ctx = await claimedApp();
     await guess(ctx, STRANGER, USERNAME, MAX_FAILURES_PER_IP_AND_USERNAME);
-    await logIn(ctx, OWNER, USERNAME, PASSWORD);
+    expect(await logIn(ctx, OWNER, USERNAME, PASSWORD)).toBe(SEE_OTHER);
 
     expect(await logIn(ctx, STRANGER, USERNAME, PASSWORD)).toBe(BLOCKED);
   });
@@ -68,7 +70,7 @@ describe('the sign-in limit', () => {
     }
 
     expect(await logIn(ctx, STRANGER, USERNAME, PASSWORD)).toBe(BLOCKED);
-    expect(await logIn(ctx, OWNER, USERNAME, PASSWORD)).toBe(SIGNED_IN);
+    expect(await logIn(ctx, OWNER, USERNAME, PASSWORD)).toBe(SEE_OTHER);
   });
 
   it.each([USERNAME, 'nobody'])('answers the same for guesses at %s, known or not', async (username) => {
