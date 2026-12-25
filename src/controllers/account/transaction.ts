@@ -98,7 +98,7 @@ const planAccountMovement = (
           counterpartyId: dividend?.asset.id,
         },
         categorySelection,
-        candidates: await matchCandidatesFor(deps, input.description, categorySelection),
+        candidates: await matchCandidatesFor(deps, input.description),
       }),
     );
   });

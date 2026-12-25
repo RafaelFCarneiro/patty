@@ -394,13 +394,12 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   function — not a controller-local helper, since it's a plain data transform with no I/O — so the
   `amount`/`date`/`status` overrides on top of it read as the diff they are.
 - **Recurring** (Feature Design 017 adds the merchant). `createRecurring` resolves `merchantKey`: an explicit
-  `merchant` (normalized, stored as-is — no candidate lookup, since the user is naming it directly); otherwise it
-  mirrors a transaction plan's precedence (`logic/recurring.ts`'s `ruleMerchantKey`) — `deps.merchants.matchCandidates(normalizedDescription)` +
-  `pickClassification` first, reusing an already-learned `merchant_category` key so the rule reinforces the same
-  merchant identity a matching transaction would, falling back to the normalized `description` (empty-string
-  guarded) only when nothing matches. Either way the key is emitted via `withMerchant` — a `MERCHANT_ENTITY_TAG`
-  insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions use.
-  `applyDueRecurring` reads every due rule, computes each rule's occurrences
+  `merchant` (normalized, stored as-is — no candidate lookup, since the user is naming it directly); otherwise the
+  same name a transaction gets (`logic/recurring.ts`'s `ruleMerchantKey` → `logic/merchant.ts`'s `nameOf` over
+  `deps.merchants.matchCandidates(normalizedDescription)`): the longest matching built-in brand, else the
+  normalized `description` (empty-string guarded). Either way the key is emitted via `withMerchant` — a
+  `MERCHANT_ENTITY_TAG` insert *prepended* ahead of the rule insert (rule 5, composition), same pattern transactions
+  use. `applyDueRecurring` reads every due rule, computes each rule's occurrences
   (bounded `MAX_RECURRING_OCCURRENCES_PER_RUN = 36`) and `nextDue` in the domain, and emits **one atomic batch** —
   every occurrence (`TRANSACTION_ENTITY_TAG` insert, `refs.merchantKey` copied straight from the rule — the
   `merchants` row already exists from rule creation, so materialization emits no merchant `Persistable` of its
@@ -423,12 +422,16 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   had: an unattached statement's per-item currency override wasn't consulted for it) is gone along with it. An
   unattached statement's per-item `currency` now correctly drives that line's own decimals rounding.
 - **Merchant key is always stored, matched or not** (`logic/transaction.ts`'s `planNewTransaction`, so card
-  purchases and account movements alike): when classification found no merchant, the key is
-  `logic/merchant.ts`'s `keyOf(description)` (the normalized description, absent when nothing is left), so a
-  later category correction (`resolveMerchantCorrection`) has a merchant to attach to. It plays no part in the
-  idempotency key. Card rows stored without one are repaired at startup (`diplomat/db/merchant-repair.ts`), outside
-  the effect runner: it bumps `version`, so an edit in flight conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same
-  transaction.
+  purchases and account movements alike): the key is `logic/merchant.ts`'s `nameOf(description, matches)` (a
+  built-in brand, else the normalized description, absent when nothing is left), whether the category was matched
+  or chosen, so a later category correction (`resolveMerchantCorrection`) has that shop to attach to. The matches
+  are therefore read for every new transaction; with no category chosen, `logic/classify.ts`'s
+  `pickClassification` ranks them: what was learned for that merchant, then the longest key, a learned edge over
+  a built-in one, weight, and the key. On an expense, an income-only category comes last; an income, refunds
+  included, uses the order as is (which edges count: `docs/architecture.md` Invariant 5). The key plays no
+  part in the idempotency key. Merchants PATTY named itself are repaired at startup
+  (`diplomat/db/merchant-repair.ts`), outside the effect runner: it bumps `version`, so an edit in flight
+  conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same transaction.
 - **Plan functions — the decide step** (function-shape series). The flows that build a transaction share their
   decision in `logic/`, so a controller only gathers and persists: `logic/transaction.ts`'s `planNewTransaction`
   (`addAccountExpense`/`addAccountIncome` via `planAccountMovement`, `addCardPurchase` via `planCardPurchase`: status

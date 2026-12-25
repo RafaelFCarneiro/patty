@@ -2,6 +2,7 @@ import { ok, okAsync, safeTry, type ResultAsync } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
 import { guard, okOr } from '../../common/result.js';
+import { isKindAllowed } from '../../logic/category.js';
 import * as persistence from '../../logic/persistence.js';
 import { toIsoDate } from '../../logic/period.js';
 import {
@@ -10,7 +11,6 @@ import {
   entityFromExisting,
   hasCategory,
   hasSubCategory,
-  isCategoryKindAllowed,
   isTransfer,
   resolveEffectiveType,
 } from '../../logic/transaction.js';
@@ -39,7 +39,7 @@ const resolveCategory = (
     const cat = yield* resolveCategoryRef(deps, category);
     if (movementType)
       yield* guard(
-        isCategoryKindAllowed(movementType, cat.kind),
+        isKindAllowed(movementType, cat.kind),
         transactionErrors.categoryKindMismatch(movementType, cat.name, cat.kind),
       );
     return ok({ categoryId: cat.id, categoryName: cat.name });
@@ -54,7 +54,7 @@ const resolveSubCategory = (
     const subCat = yield* resolveSubCategoryRef(deps, subCategory);
     if (movementType)
       yield* guard(
-        isCategoryKindAllowed(movementType, subCat.kind),
+        isKindAllowed(movementType, subCat.kind),
         transactionErrors.categoryKindMismatch(movementType, subCat.name, subCat.kind),
       );
     return ok({ categoryId: subCat.parentId, categoryName: subCat.parentName, subCategoryId: subCat.id });
