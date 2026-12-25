@@ -491,7 +491,7 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
 24. **Holdings (Feature Design 023).**
     - A position (account × asset) is derived from its investment events and never stored (`logic/investment/positions.ts`).
       An event counts toward current holdings from its date; an opening can't be recorded or edited with a date after
-      today.
+      today. "Today" is the date on the computer running PATTY (its time zone).
     - An asset's currency never changes. Deleting an asset removes its prices in the same transaction, and is refused
       while the caller has events or dividends on it.
     - Prices are agent-supplied market data: the backend never fetches them, and a price change never writes a

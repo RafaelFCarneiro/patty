@@ -36,6 +36,7 @@ import {
   ListInvestmentEventsSchema,
   OpenPositionSchema,
   CASH_CURRENCY_NOTE,
+  TODAY_NOTE,
   DIVIDEND_CATEGORY,
   DIVIDEND_DESCRIPTION_DEFAULT,
   RecordDividendSchema,
@@ -63,7 +64,9 @@ const PRICE_SOURCING_NOTE =
   `${T.set_asset_prices}; a price change is never a transaction, so cash-flow reports are untouched. ` +
   `The whole refresh is a workflow: ${workflowCall(PromptName.enum.refresh_quotes)}. `;
 
-const SHARED_ASSETS_NOTE = 'Assets are shared by every user of the instance';
+const SHARED_BY_ALL = 'shared by every user of the instance';
+const SHARED_ASSETS_NOTE = `Assets are ${SHARED_BY_ALL}`;
+const SHARED_PRICES_NOTE = `Assets and their prices are ${SHARED_BY_ALL}`;
 
 const registerAssetTool = defineTool({
   name: T.register_asset,
@@ -113,6 +116,7 @@ const setAssetPricesTool = defineTool({
       'symbol, or EXCHANGE:SYMBOL when one symbol is quoted on two exchanges. Prices are kept as history (the ' +
       'newest `asOf` is the current one); a price for an instant already on file is revised. Partial success: an ' +
       "unknown asset fails only its own item — check each item's status. " +
+      `${SHARED_PRICES_NOTE}. ` +
       PRICE_SOURCING_NOTE,
     inputSchema: SetAssetPricesSchema.shape,
   },
@@ -174,7 +178,8 @@ const deleteAssetPriceTool = defineTool({
         'it is). The preview shows the price and, when it is the current one, which price becomes current, or that ' +
         'the asset is left with no price (`noPrice`, value null, never 0). A price that is not on file deletes ' +
         'nothing ({ deleted: false }). Older prices are not listed: delete one by the `asOf` it was posted with. ' +
-        'Exchange rates have no delete: setting a rate again overwrites it.',
+        'Exchange rates have no delete: setting a rate again overwrites it. ' +
+        `${SHARED_PRICES_NOTE}: deleting the current price changes the value every user sees.`,
     ),
     inputSchema: DeleteAssetPriceSchema.shape,
   },
@@ -198,7 +203,8 @@ const openPositionTool = defineTool({
         'offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market ' +
         'moves (e.g. "Rendimentos" adjustments) BEFORE converting: they are not money and would stay in ' +
         'cash-flow reports. The account remembers its earlier starting balance, which comes back with its last ' +
-        'event. `date` defaults to today and cannot be after it. One opening ' +
+        'event. `date` defaults to today and cannot be after it. ' +
+        `${TODAY_NOTE}. One opening ` +
         `per account and asset (enforced by the database): edit it with ${T.update_investment_event}. Not a ` +
         'transaction — nothing here touches spending summaries. Positions are derived from events, never stored; ' +
         `read them with ${T.get_portfolio}.`,
@@ -236,7 +242,8 @@ const updateInvestmentEventTool = defineTool({
         'ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, ' +
         'cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is ' +
         'refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, ' +
-        'with the date and the shortfall, and so is one that leaves an opening dated after today.',
+        'with the date and the shortfall, and so is one that leaves an opening dated after today. ' +
+        `${TODAY_NOTE}.`,
     ),
     inputSchema: UpdateInvestmentEventSchema.shape,
   },

@@ -229,6 +229,9 @@ describe('an opening is dated today or earlier', () => {
 
   it('refuses tomorrow, naming the date', () => {
     expect(planOn('2026-11-19')._unsafeUnwrapErr()).toEqual(investmentErrors.futureOpening('2026-11-19'));
+    expect(investmentErrors.futureOpening('2026-11-19')).toMatchObject({
+      issues: ['an opening cannot be dated after today on the computer running PATTY: 2026-11-19 is in the future'],
+    });
   });
 });
 

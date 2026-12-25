@@ -149,7 +149,7 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   sell to the fold, so the formula lives once. Holdings follow the same dates: an event counts toward current
   holdings when it is dated through today, so a buy dated tomorrow neither adds units before its cash leaves nor does
   a future sell or split change units early. An opening converts the account's cash at once, so it can't be recorded or
-  edited with a date after today.
+  edited with a date after today. "Today" is the date on the computer running PATTY (its time zone).
 - **Every event write writes its accounts** (create, update, delete): the investment account, and every cash
   account whose balance the write changes (both the old and the new one when an edit moves a trade), each as a
   version bump with no field change. Two concurrent writes on one account, or a trade and a rewrite or deletion of

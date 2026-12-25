@@ -17,6 +17,10 @@ import { ConfirmationValue, type Deletion } from '../deletion.js';
 import { Id } from '../id.js';
 import { CurrencyCode, Money, type DecimalsFor } from '../money.js';
 import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
+import { PRODUCT_NAME } from '../package.js';
+
+const HOST_COMPUTER = `on the computer running ${PRODUCT_NAME}`;
+export const TODAY_NOTE = `"Today" is the date ${HOST_COMPUTER} (its time zone)`;
 
 export const INVESTMENT_EVENT_ENTITY_TAG = 'investment_event';
 
@@ -396,7 +400,7 @@ export const investmentErrors = {
   }),
   futureOpening: (date: string): InvestmentError => ({
     code: 'validation',
-    issues: [`an opening cannot be dated after today: ${date} is in the future`],
+    issues: [`an opening cannot be dated after today ${HOST_COMPUTER}: ${date} is in the future`],
   }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
   precedesOpening: (asset: string, earlier: Precedence): InvestmentError => ({
