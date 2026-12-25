@@ -62,10 +62,11 @@ const LOGOUT_CONTROL =
   '<button type="submit" class="sidebar-more-btn" aria-label="Log out" title="Log out">' +
   '<i class="fa-solid fa-right-from-bracket"></i></button></form>';
 
-const serveUiFile = async (reply: FastifyReply, path: string, contentType: string): Promise<FastifyReply> => {
-  const content = await readCached(path);
-  return reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(contentType).send(content);
-};
+const sendUiContent = (reply: FastifyReply, content: string | Buffer, contentType: string): FastifyReply =>
+  reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(contentType).send(content);
+
+const serveUiFile = async (reply: FastifyReply, path: string, contentType: string): Promise<FastifyReply> =>
+  sendUiContent(reply, await readCached(path), contentType);
 
 const ICON_ROUTES = [
   { route: UI_FAVICON_PATH, file: FAVICON_FILE_PATH, contentType: ICO_CONTENT_TYPE },
@@ -74,12 +75,7 @@ const ICON_ROUTES = [
 
 const registerIconRoutes = (app: FastifyInstance): void => {
   ICON_ROUTES.forEach(({ route, file, contentType }) => {
-    app.get(route, async (_req, reply) =>
-      reply
-        .header('cache-control', CACHE_CONTROL_NO_CACHE)
-        .type(contentType)
-        .send(await readCachedBytes(file)),
-    );
+    app.get(route, async (_req, reply) => sendUiContent(reply, await readCachedBytes(file), contentType));
   });
 };
 

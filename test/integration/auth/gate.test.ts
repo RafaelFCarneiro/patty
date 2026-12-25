@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_ROUTES } from '../../../src/diplomat/http/auth-paths.js';
+import { PUBLIC_ROUTES, UI_FAVICON_PATH, UI_TOUCH_ICON_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { ICO_CONTENT_TYPE, PNG_CONTENT_TYPE } from '../../../src/diplomat/http/ui-files.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { OWNER_PRINCIPAL, PrincipalVia } from '../../../src/models/auth/principal.js';
@@ -104,8 +105,8 @@ describe('auth hook — required mode', () => {
   });
 
   it.each([
-    ['/ui/assets/favicon.ico', 'image/x-icon'],
-    ['/ui/assets/patty-icon-180.png', 'image/png'],
+    [UI_FAVICON_PATH, ICO_CONTENT_TYPE],
+    [UI_TOUCH_ICON_PATH, PNG_CONTENT_TYPE],
   ])('serves %s without a session, which the sign-in pages do not have yet', async (url, type) => {
     const ctx = await createApp();
     const res = await ctx.app.inject({ method: 'GET', url });

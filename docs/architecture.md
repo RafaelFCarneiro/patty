@@ -619,9 +619,9 @@ After authentication the hook checks **scope** against the matched route: `req.r
 The only exemptions are `PUBLIC_ROUTES` (`diplomat/http/auth-paths.ts`), matched on the route's **registered pattern +
 method** (`req.routeOptions.url`), never the raw URL: `GET|HEAD /api/health`, `GET|HEAD|POST /ui/login`,
 `GET|HEAD|POST /ui/setup`, `GET|HEAD|POST /ui/access/invite` (an invited person has no login yet), `GET|HEAD
-/ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), `GET|HEAD
-/ui/assets/favicon.ico` and `/ui/assets/patty-icon-180.png` (the icons those pages name), the files a dashboard frame loads without
-a cookie (`money.js`, `patty-core.js`, `patty.js` and `/ui/assets/vendor/…`, `FRAME_ASSET_ROUTES`), and the two
+/ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), `GET|HEAD /ui/assets/favicon.ico` and
+`/ui/assets/patty-icon-180.png` (the icons those pages name), the files a dashboard frame loads without a cookie
+(`money.js`, `patty-core.js`, `patty.js` and `/ui/assets/vendor/…`, `FRAME_ASSET_ROUTES`), and the two
 Protected Resource Metadata routes. A path with no route is protected. An integration test
 enumerates every route Fastify registers (an `onRoute` listener attached before registration) and asserts each one
 outside the list is rejected without a credential (and, outside `/ui`, with a challenge). Controllers still do not take the principal: the edge turns it into that user's scoped `Deps` (§ Tenancy), so a controller can only ever see the caller's data.
@@ -957,7 +957,7 @@ shared reply and request helpers — `send`, `sendUpsert` (201 created / 200 rep
 (`validation422`, `notFound404`, `conflict409`, `nameParam`, `idParam`, `confirmQuery`, `CACHE_CONTROL_NO_CACHE`); no
 handler writes a `reply.status(4xx).send({ error })` literal. `context.ts` defines `HttpContext`, built once in
 `routes.ts`. `GET /ui`, `GET /ui/:name`, `GET /ui/assets/…` (the shell's scripts, the bundled pages'
-`dashboards/<name>.js`, `bridge-allowlist.json` and the vendored `vendor/` packages) and `GET /ui/frame/:name`
+`dashboards/<name>.js`, `bridge-allowlist.json`, the two icons and the vendored `vendor/` packages) and `GET /ui/frame/:name`
 (`routes/ui-frame.ts`, an inline dashboard's sandboxed page) — browser-facing HTML/asset routes, not `RouteDefinition`s
 (no OpenAPI entry) — are mounted by `routes/ui.ts`'s `registerUiRoutes(app)`, called from
 `registerRoutes` alongside `mountRoutes` (ADR-027 Phase 1; see § Dashboards / `/ui` surface), its live-update stream split

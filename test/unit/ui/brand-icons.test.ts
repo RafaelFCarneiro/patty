@@ -5,7 +5,7 @@ import { UI_FAVICON_PATH, UI_TOUCH_ICON_PATH } from '../../../src/diplomat/http/
 const PAGES = readdirSync('ui')
   .filter((file) => file.endsWith('.html'))
   .map((file) => ({ file, html: readFileSync(`ui/${file}`, 'utf-8') }))
-  .filter(({ html }) => /<head[\s>]/i.test(html));
+  .filter(({ html }) => /<!doctype html/i.test(html));
 
 const ICON_TAGS = [
   `<link rel="icon" href="${UI_FAVICON_PATH}" />`,
@@ -30,5 +30,7 @@ describe('brand icons', () => {
     const shell = readFileSync('ui/shell.html', 'utf-8');
     expect(shell).toContain(`<img src="${UI_TOUCH_ICON_PATH}" alt="PATTY" />`);
     expect(shell).not.toContain('fa-wallet');
+    // Without a fixed size the mark renders at the file's 180 px.
+    expect(readFileSync('ui/app.css', 'utf-8')).toMatch(/\.sidebar-brand img \{\s*width: 40px;\s*height: 40px;/);
   });
 });

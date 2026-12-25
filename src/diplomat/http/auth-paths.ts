@@ -35,7 +35,6 @@ export const LOGIN_PATH = `${UI_ROOT_PATH}/login`;
 export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
 export const UI_FAVICON_PATH = `${UI_ROOT_PATH}/assets/favicon.ico`;
-/** The home-screen icon, and the symbol in the dashboard sidebar. */
 export const UI_TOUCH_ICON_PATH = `${UI_ROOT_PATH}/assets/patty-icon-180.png`;
 /** The setup page's one script: it moves the code from the fragment into the form. */
 export const UI_SETUP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/setup.js`;

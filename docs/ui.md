@@ -393,9 +393,9 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`, except the frame page and a
   bundled page's script, which answer `401` instead. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js`, the two icons and the files a dashboard frame loads
-  (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no cookie;
-  `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js`, the two icons and the files a dashboard
+  frame loads (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no
+  cookie; `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
   `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
   setup page runs a script, `setup.js` (`script-src 'self'`): it moves the codes from the URL fragment into the form and

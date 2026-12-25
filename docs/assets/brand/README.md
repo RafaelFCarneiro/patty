@@ -20,7 +20,7 @@ Todos os arquivos deste pacote derivam da mesma imagem-fonte aprovada
 - Acento: verde-menta ~`#6ee7b7`
 
 ## Uso sugerido
-- UI: `<link rel="icon" href="/favicon.ico">` + apple-touch-icon 180
+- UI: `<link rel="icon" href="/ui/assets/favicon.ico">` + apple-touch-icon `/ui/assets/patty-icon-180.png`
 - GitHub/marketplace: `patty-icon-512.png`
 - Em tamanhos ≤32px a moeda vira ponto de acento — comportamento esperado.
 
