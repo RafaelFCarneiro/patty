@@ -251,7 +251,6 @@ export const priceDeletionPreview = (
 const priceRemoval = (price: AssetPriceEntity) =>
   persistence.remove({ entity: ASSET_PRICE_ENTITY_TAG, id: price.id, version: price.version });
 
-/** The prices go first: they reference the asset. */
 export const removal = (asset: AssetEntity, prices: readonly AssetPriceEntity[]): FlowOutcome<AssetRemovalResult> => ({
   persist: [
     ...prices.map(priceRemoval),

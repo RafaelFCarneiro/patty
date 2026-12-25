@@ -18,11 +18,13 @@ const cash = (overrides = {}) => ({
 
 const INVESTMENTS_CATEGORY = { id: 'cat-investments', name: DIVIDEND_CATEGORY, kind: 'income', names: null };
 
+const NU_VERSION = 3;
+
 const deps = () => {
   const base = investmentDeps({
     accounts: [cash(), cash({ id: 'acc-brl', name: 'Reais', currency: 'BRL' })],
     assets: [
-      { ...nuAsset(), version: 0 },
+      { ...nuAsset(), version: NU_VERSION },
       { ...kncrAsset(), version: 0 },
       { ...nuAsset({ id: 'asset-two', symbol: 'TWO' }), version: 0 },
     ],
@@ -62,7 +64,7 @@ describe('recordDividend', () => {
       op: PersistOp.enum.check,
       entity: ASSET_ENTITY_TAG,
       id: nuAsset().id,
-      version: 0,
+      version: NU_VERSION,
     });
   });
 

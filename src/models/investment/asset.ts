@@ -50,6 +50,8 @@ export type RegisterAsset = z.infer<typeof RegisterAssetSchema>;
 
 export const ASSET_REF_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous';
 
+const UNUSED_ASSET_HINT = 'An unused asset can be deleted and registered again';
+
 export const UpdateAssetSchema = AssetSchema.pick({
   symbol: true,
   exchange: true,
@@ -60,10 +62,7 @@ export const UpdateAssetSchema = AssetSchema.pick({
   .partial()
   .extend({
     asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
-    currency: z
-      .unknown()
-      .optional()
-      .describe('Cannot be changed: any value is refused. An unused asset can be deleted and registered again'),
+    currency: z.unknown().optional().describe(`Cannot be changed: any value is refused. ${UNUSED_ASSET_HINT}`),
   });
 export type UpdateAsset = z.infer<typeof UpdateAssetSchema>;
 
@@ -165,8 +164,7 @@ export type AssetError =
   NotFound<'asset'> | Ambiguous<'asset'> | DuplicateName<'asset'> | InUse<'asset', AssetReferences> | ValidationError;
 
 const CURRENCY_IMMUTABLE_MESSAGE =
-  'currency cannot be changed: every price and cost already saved is in it. An unused asset can be deleted and ' +
-  'registered again';
+  'currency cannot be changed: every price and cost already saved is in it. ' + UNUSED_ASSET_HINT;
 
 export const assetErrors = {
   currencyImmutable: validation([CURRENCY_IMMUTABLE_MESSAGE]) satisfies AssetError,

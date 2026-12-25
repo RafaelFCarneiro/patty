@@ -169,32 +169,36 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 - **Replay and delete race.** A replay of a sell can be falsely refused if an identical sell is deleted during the
   gather; the window is one gather and a retry answers correctly.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
-  `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the
-  transaction's key, so two assets paying the same amount on one day stay two transactions, and an income with no
-  asset keeps the key it had. The cash account follows the same rule as a trade's (owned, not credit, asset
-  currency). A dividend is edited or deleted with the account-transaction tools; moving it to another account
-  re-applies the cash-account rule. The default description holds the asset's label and is part of the key, so to
-  repeat a dividend recorded before the asset was renamed, pass its original `description`.
+  `Dividend EXCHANGE:SYMBOL` and the category to "Investments" (`cat-investments`). The asset enters the transaction's
+  key, so two assets paying the same amount on one day stay two transactions, and an income with no asset keeps the key
+  it had. The cash account follows the same rule as a trade's (owned, not credit, asset currency). A dividend is edited
+  or deleted with the account-transaction tools; moving it to another account re-applies the cash-account rule. The
+  default description holds the asset's label and is part of the key, so to repeat a dividend recorded before the
+  asset's symbol or exchange changed, pass its original `description`.
 - **Surface.** `buy_asset`, `sell_asset`, `record_split` and `record_dividend` each have a REST route
   (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
   `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).
   `open_position`, `register_asset` and `set_asset_prices` have routes as well
   (`POST /api/investment-events/open`, `POST /api/assets`, `POST /api/asset-prices/bulk`). The accounts dashboard
   already listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
-- **Editing and deleting the catalog.** `update_asset` changes the symbol, exchange, name, class and pricing; events
-  and prices point to the id and follow. The currency never changes, since every saved price and cost is in it.
-  `delete_asset` removes an asset and its prices in one transaction, refused while the caller has events or dividends
-  on it; one another user uses is kept by the foreign key and answers `conflict`, so no query reads another user's
-  records. `delete_asset_price` removes one price, by asset and `asOf`; older prices are not listed, because only
-  the latest is shown today (period performance, step 3, reads the history), so an older price is deleted by the
-  `asOf` it was posted with. The edit and both deletes are shared-data writes with REST routes; the deletes are
-  confirmed by their preview. Exchange rates have no delete, because one rate is stored per pair and setting it again
-  overwrites it.
-- **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
-  on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`
-  changes shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and
-  `fees`, `cashAccount`, `ratioFrom` and `ratioTo` are added. `update_investment_event` refuses a field the event's
-  type does not store. Account balances carry `buyLegs` and `sellLegs`.
+- **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to` on
+  `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events` changes
+  shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and `fees`,
+  `cashAccount`, `ratioFrom` and `ratioTo` are added. `update_investment_event` refuses a field the event's type does
+  not store. Account balances carry `buyLegs` and `sellLegs`. An opening already saved with a date after today is not
+  rewritten: it counts from its date, and until then repeating it, or any edit that leaves it future-dated, is refused.
+  Its cash was already converted, so net worth reads lower until that date; moving its date to today fixes it.
+
+### 9. Editing and deleting the catalog
+
+`update_asset` changes the symbol, exchange, name, class and pricing; events and prices point to the id and follow. The
+currency never changes, since every saved price and cost is in it. `delete_asset` removes an asset and its prices in one
+transaction, refused while the caller has events or dividends on it; one another user uses is kept by the foreign key
+and answers `conflict`, so no query reads another user's records. `delete_asset_price` removes one price, by asset and
+`asOf`; older prices are not listed, because only the latest is shown today (period performance, step 3, reads the
+history), so an older price is deleted by the `asOf` it was posted with. The edit and both deletes are shared-data
+writes with REST routes; the deletes are confirmed by their preview. Exchange rates have no delete, because one rate is
+stored per pair and setting it again overwrites it.
 
 ## MCP surface
 
@@ -272,6 +276,8 @@ optional `discriminator`; a dividend is a transaction and uses the existing deri
 2. [x] **Trades and income** (`feat/investment-events`): `buy`/`sell`/`split` with cash legs and the balance rule,
        `record_dividend` (`transactions.asset_id`), realized P&L. Every investment event deletion updates the account;
        the account's last event, whatever its type, restores `cash_before_holdings`.
+   - [x] **Editing and deleting the catalog** (`feat/investment-editing`): §9 (`update_asset`, `delete_asset`,
+       `delete_asset_price`), openings dated today or earlier, and REST routes for the remaining writes.
 3. [ ] **Performance and reconciliation** (`feat/investment-performance`): `get_investment_performance`,
        `reconcile_holdings`, an investments dashboard.
 

@@ -134,7 +134,8 @@ const updateAssetTool = defineTool({
       'Change the symbol, exchange, name, assetClass or pricing of a registered asset, normalized as ' +
       `${T.register_asset} does; only provided fields change. Its events and prices follow. The currency can't ` +
       'change: every price and cost already saved is in it, so sending `currency` is refused (an unused asset can ' +
-      `be deleted and registered again). A symbol and exchange that belong to another asset are refused. ${SHARED_ASSETS_NOTE}.`,
+      'be deleted and registered again). A symbol and exchange that belong to another asset are refused. ' +
+      `${SHARED_ASSETS_NOTE}.`,
     inputSchema: UpdateAssetSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -172,7 +173,8 @@ const deleteAssetPriceTool = defineTool({
       'Delete one saved price, identified by `asset` and `asOf` (any offset; `priceAsOf` of the asset list works as ' +
         'it is). The preview shows the price and, when it is the current one, which price becomes current, or that ' +
         'the asset is left with no price (`noPrice`, value null, never 0). A price that is not on file deletes ' +
-        'nothing ({ deleted: false }). Exchange rates have no delete: setting a rate again overwrites it.',
+        'nothing ({ deleted: false }). Older prices are not listed: delete one by the `asOf` it was posted with. ' +
+        'Exchange rates have no delete: setting a rate again overwrites it.',
     ),
     inputSchema: DeleteAssetPriceSchema.shape,
   },
@@ -346,7 +348,8 @@ const recordDividendTool = defineTool({
       'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
         `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
         `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. ` +
-        'It counts in cash flow and spending summaries. The ' +
+        "It counts in cash flow and spending summaries. The default description holds the asset's symbol and " +
+        'exchange: to repeat a dividend recorded before either changed, pass its original `description`. The ' +
         'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
         '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
         'same day stay apart, a replay returns the stored transaction with created: false.',
