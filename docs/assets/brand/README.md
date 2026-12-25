@@ -23,3 +23,5 @@ Todos os arquivos deste pacote derivam da mesma imagem-fonte aprovada
 - UI: `<link rel="icon" href="/favicon.ico">` + apple-touch-icon 180
 - GitHub/marketplace: `patty-icon-512.png`
 - Em tamanhos ≤32px a moeda vira ponto de acento — comportamento esperado.
+
+`ui/icons/` guarda cópias de `favicon.ico` e `patty-icon-180.png`: o pacote npm leva `ui/`, não `docs/`.

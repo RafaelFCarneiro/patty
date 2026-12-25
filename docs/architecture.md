@@ -619,7 +619,8 @@ After authentication the hook checks **scope** against the matched route: `req.r
 The only exemptions are `PUBLIC_ROUTES` (`diplomat/http/auth-paths.ts`), matched on the route's **registered pattern +
 method** (`req.routeOptions.url`), never the raw URL: `GET|HEAD /api/health`, `GET|HEAD|POST /ui/login`,
 `GET|HEAD|POST /ui/setup`, `GET|HEAD|POST /ui/access/invite` (an invited person has no login yet), `GET|HEAD
-/ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), the files a dashboard frame loads without
+/ui/assets/app.css`, `GET|HEAD /ui/assets/setup.js` (the setup page's script), `GET|HEAD
+/ui/assets/favicon.ico` and `/ui/assets/patty-icon-180.png` (the icons those pages name), the files a dashboard frame loads without
 a cookie (`money.js`, `patty-core.js`, `patty.js` and `/ui/assets/vendor/…`, `FRAME_ASSET_ROUTES`), and the two
 Protected Resource Metadata routes. A path with no route is protected. An integration test
 enumerates every route Fastify registers (an `onRoute` listener attached before registration) and asserts each one

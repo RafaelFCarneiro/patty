@@ -588,6 +588,7 @@ Without a session, in `required` mode, exactly these answer:
 | `GET /api/health` | Liveness plus `db: ok \| error` — nothing else. The container `HEALTHCHECK` uses it. |
 | `GET`/`POST /ui/login`, `GET`/`POST /ui/setup`, `GET`/`POST /ui/access/invite` | They create the session (`/ui/access/invite` is where an invited person claims their invite). |
 | `GET /ui/assets/app.css`, `GET /ui/assets/setup.js` | The one stylesheet those pages use, and the setup page's script (it reads the codes from the URL fragment). |
+| `GET /ui/assets/favicon.ico`, `GET /ui/assets/patty-icon-180.png` | The icons those pages name. |
 | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/mcp` | [Protected Resource Metadata](#protected-resource-metadata) (RFC 9728): a client reads it from the 401 challenge, before it holds any token. Only in `required` mode. |
 
 Everything else — `/api/status`, the rest of `/api`, `/mcp`, `/ui`, `/ui/events`, the other UI assets, and any path

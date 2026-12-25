@@ -10,6 +10,9 @@ export const CSS_CONTENT_TYPE = 'text/css; charset=utf-8';
 export const JS_CONTENT_TYPE = 'text/javascript; charset=utf-8';
 export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 
+export const ICO_CONTENT_TYPE = 'image/x-icon';
+export const PNG_CONTENT_TYPE = 'image/png';
+
 export const UI_ROOT = fileURLToPath(new URL('../../../ui', import.meta.url));
 
 export const DASHBOARDS_DIR = `${UI_ROOT}/dashboards`;

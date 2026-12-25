@@ -103,6 +103,28 @@ describe('auth hook — required mode', () => {
     }
   });
 
+  it.each([
+    ['/ui/assets/favicon.ico', 'image/x-icon'],
+    ['/ui/assets/patty-icon-180.png', 'image/png'],
+  ])('serves %s without a session, which the sign-in pages do not have yet', async (url, type) => {
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(type);
+  });
+
+  it('lets the sign-in pages load images from PATTY only', async () => {
+    const policy =
+      "default-src 'none'; style-src 'self'; img-src 'self'; " +
+      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui/setup' });
+    expect(res.headers['content-security-policy']).toBe(`${policy}; script-src 'self'`);
+    await claimOwner(ctx);
+    const login = await ctx.app.inject({ method: 'GET', url: '/ui/login' });
+    expect(login.headers['content-security-policy']).toBe(policy);
+  });
+
   it('serves a dashboard frame its files without a session, which it has no cookie to send', async () => {
     const ctx = await createApp();
     for (const [url, type] of [

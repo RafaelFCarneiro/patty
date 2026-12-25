@@ -16,7 +16,8 @@ const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 
 // These pages are tiny, self-contained and framed by nobody: lock everything down (no scripts, no
 // third-party loads, no embedding) and never let a proxy or the back button keep a copy.
-const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const PAGE_CSP =
+  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 const PAGE_HEADERS = {
   ...NO_STORE,

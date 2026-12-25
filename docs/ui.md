@@ -380,6 +380,10 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **`GET /ui/assets/app.css` / `app.js` / `money.js` / `patty-core.js` / `patty.js` / `bridge.js` / `setup.js`** —
   fixed routes reading fixed files (not a general static server), also `no-cache`; `bridge-allowlist.json` is the
   read allowlist and settings the shell fetches (`diplomat/http/bridge-config.ts`).
+- **`GET /ui/assets/favicon.ico` / `patty-icon-180.png`** — the PATTY icons, copies in `ui/icons/` of the originals in
+  `docs/assets/brand/`, public and `no-cache`. Every full page under `ui/` names both in its `<head>`
+  (`rel="icon"`, `rel="apple-touch-icon"`), a test holds a new page to it; the sidebar mark is the 180 px one.
+  Dashboard fragments and the sandboxed frame name neither.
 - **`GET /ui/assets/vendor/…`** — the vendored packages at fixed paths (`diplomat/http/vendor-assets.ts`): `chart.js/`,
   `flatpickr/` (with `themes/dark.css` and `l10n/{pt,es}.js`), `fontawesome/css/all.min.css` plus `webfonts/:file`,
   `plus-jakarta-sans/{300,400,500,600,700}.css` plus `files/:file`. Served from `node_modules` with the right content
@@ -389,7 +393,7 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
   one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`, except the frame page and a
   bundled page's script, which answer `401` instead. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js` and the files a dashboard frame loads
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js`, the two icons and the files a dashboard frame loads
   (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no cookie;
   `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
