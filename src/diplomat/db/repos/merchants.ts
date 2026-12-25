@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { type MerchantMatch, ClassificationMethod } from '../../../models/transaction.js';
+import { CategoryKind } from '../../../models/category.js';
 import type { Merchant, MerchantCategoryEdge } from '../../../models/merchant.js';
 import { MerchantTopDbRowSchema, type MerchantTopDbRow } from '../../../wire/db/merchants.js';
 import type { Db } from '../driver.js';
@@ -14,6 +15,7 @@ const MatchRow = z.object({
   merchantKey: z.string(),
   categoryId: z.string(),
   categoryName: z.string(),
+  categoryKind: CategoryKind,
   weight: z.number(),
   origin: z.enum([ClassificationMethod.enum.rule, ClassificationMethod.enum.history]),
 });
@@ -80,7 +82,7 @@ const matchCandidates = async (
   // Keys hold only letters and spaces, so none is a LIKE wildcard.
   const rows = await db.all<Record<string, unknown>>(sql`
     SELECT mc.merchant_key AS "merchantKey", mc.category_id AS "categoryId",
-           c.name AS "categoryName", mc.weight AS weight, mc.origin AS origin
+           c.name AS "categoryName", c.kind AS "categoryKind", mc.weight AS weight, mc.origin AS origin
     FROM merchant_category mc
     JOIN categories c ON c.id = mc.category_id
     WHERE ${visibleTo(userId, 'mc')}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickClassification, weightToConfidence } from '../../../src/logic/classify.js';
-import { ClassificationMethod, type MerchantMatch } from '../../../src/models/transaction.js';
+import { CategoryKind } from '../../../src/models/category.js';
+import { ClassificationMethod, MovementType, type MerchantMatch } from '../../../src/models/transaction.js';
 
 describe('weightToConfidence', () => {
   it('is monotonic and saturating', () => {
@@ -15,6 +16,7 @@ const edge = (merchantKey: string, overrides: Partial<MerchantMatch> = {}): Merc
   merchantKey,
   categoryId: `cat-${merchantKey}`,
   categoryName: merchantKey,
+  categoryKind: CategoryKind.enum.expense,
   weight: 1,
   origin: ClassificationMethod.enum.rule,
   isBrand: false,
@@ -25,11 +27,11 @@ const learned = (merchantKey: string, overrides: Partial<MerchantMatch> = {}): M
 
 describe('pickClassification', () => {
   it('returns none with zero confidence when no match', () => {
-    expect(pickClassification('anything', [])).toEqual({ method: 'none', confidence: 0 });
+    expect(pickClassification(MovementType.enum.expense, 'anything', [])).toEqual({ method: 'none', confidence: 0 });
   });
 
   it('picks the longest key over a heavier or learned shorter one, and reports the given merchant', () => {
-    const out = pickClassification('padaria sol sp', [
+    const out = pickClassification(MovementType.enum.expense, 'padaria sol sp', [
       edge('padaria sol', { weight: 1 }),
       edge('padaria', { weight: 9 }),
       learned('sol sp', { weight: 9 }),
@@ -39,7 +41,7 @@ describe('pickClassification', () => {
   });
 
   it('puts what was learned for this merchant over a longer learned key', () => {
-    const out = pickClassification('uber', [
+    const out = pickClassification(MovementType.enum.expense, 'uber', [
       learned('uber trip', { categoryId: 'cat-old', weight: 9 }),
       learned('uber'),
     ]);
@@ -48,49 +50,91 @@ describe('pickClassification', () => {
   });
 
   it('puts what was learned for this merchant over a longer built-in word', () => {
-    const out = pickClassification('ifood', [edge('restaurante'), learned('ifood')]);
+    const out = pickClassification(MovementType.enum.expense, 'ifood', [edge('restaurante'), learned('ifood')]);
 
     expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
   });
 
   it('gives a built-in key of this merchant no precedence over a longer one', () => {
-    expect(pickClassification('ifood', [edge('ifood'), edge('restaurante')]).categoryId).toBe('cat-restaurante');
+    expect(
+      pickClassification(MovementType.enum.expense, 'ifood', [edge('ifood'), edge('restaurante')]).categoryId,
+    ).toBe('cat-restaurante');
   });
 
   it('breaks a full tie by the key, whatever the order of the matches', () => {
     const matches = [learned('loja sol', { categoryId: 'cat-sol' }), learned('loja mar', { categoryId: 'cat-mar' })];
-    const picked = [matches, [...matches].reverse()].map((m) => pickClassification('loja sol mar', m).categoryId);
+    const picked = [matches, [...matches].reverse()].map(
+      (m) => pickClassification(MovementType.enum.expense, 'loja sol mar', m).categoryId,
+    );
 
     expect(picked).toEqual(['cat-mar', 'cat-mar']);
   });
 
   it('puts a learned edge over a heavier built-in one for the same key', () => {
-    const out = pickClassification('uber', [edge('uber', { weight: 3 }), learned('uber')]);
+    const out = pickClassification(MovementType.enum.expense, 'uber', [edge('uber', { weight: 3 }), learned('uber')]);
 
     expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
     expect(out.confidence).toBeCloseTo(0.6);
   });
 
   it('puts the person’s own edge over a heavier built-in one for a shorter name than the merchant', () => {
-    const out = pickClassification('padaria sol sp', [edge('padaria sol', { weight: 3 }), learned('padaria sol')]);
+    const out = pickClassification(MovementType.enum.expense, 'padaria sol sp', [
+      edge('padaria sol', { weight: 3 }),
+      learned('padaria sol'),
+    ]);
 
     expect(out.categoryId).toBe('cat-learned');
   });
 
   it('breaks a tie between learned edges by weight', () => {
-    const out = pickClassification('uber', [learned('uber'), learned('uber', { categoryId: 'cat-more', weight: 2 })]);
+    const out = pickClassification(MovementType.enum.expense, 'uber', [
+      learned('uber'),
+      learned('uber', { categoryId: 'cat-more', weight: 2 }),
+    ]);
 
     expect(out.categoryId).toBe('cat-more');
   });
 
   it('ignores a learned one-word key that is not this merchant', () => {
-    expect(pickClassification('loja de moveis', [learned('loja')])).toEqual({ method: 'none', confidence: 0 });
-    expect(pickClassification('loja', [learned('loja')]).categoryId).toBe('cat-learned');
+    expect(pickClassification(MovementType.enum.expense, 'loja de moveis', [learned('loja')])).toEqual({
+      method: 'none',
+      confidence: 0,
+    });
+    expect(pickClassification(MovementType.enum.expense, 'loja', [learned('loja')]).categoryId).toBe('cat-learned');
   });
 
   it('applies a learned key of several words to a longer name', () => {
-    const out = pickClassification('padaria sol sp', [edge('padaria', { weight: 3 }), learned('padaria sol')]);
+    const out = pickClassification(MovementType.enum.expense, 'padaria sol sp', [
+      edge('padaria', { weight: 3 }),
+      learned('padaria sol'),
+    ]);
 
     expect(out.categoryId).toBe('cat-learned');
+  });
+
+  const salary = learned('uber', { categoryKind: CategoryKind.enum.income });
+
+  it('puts a category the movement can take over one learned for the merchant that it cannot', () => {
+    const out = pickClassification(MovementType.enum.expense, 'uber', [salary, edge('uber', { weight: 3 })]);
+
+    expect(out).toMatchObject({ categoryId: 'cat-uber', method: 'rule' });
+  });
+
+  it('keeps the learned category on the movement type that can take it', () => {
+    const out = pickClassification(MovementType.enum.income, 'uber', [edge('uber', { weight: 3 }), salary]);
+
+    expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
+  });
+
+  it('counts a category of both kinds as one the movement can take', () => {
+    const both = edge('uber', { categoryKind: CategoryKind.enum.both });
+
+    expect(pickClassification(MovementType.enum.expense, 'uber', [salary, both]).categoryId).toBe('cat-uber');
+  });
+
+  it('keeps the order when no match has a category the movement can take', () => {
+    const out = pickClassification(MovementType.enum.income, 'uber', [edge('uber', { weight: 3 }), learned('uber')]);
+
+    expect(out).toMatchObject({ categoryId: 'cat-learned', method: 'history' });
   });
 });

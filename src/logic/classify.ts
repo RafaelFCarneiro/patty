@@ -1,5 +1,12 @@
 import * as R from 'remeda';
-import { ClassificationMethod, UNCLASSIFIED, type ClassifyOutcome, type MerchantMatch } from '../models/transaction.js';
+import {
+  ClassificationMethod,
+  UNCLASSIFIED,
+  type ClassifyOutcome,
+  type MerchantMatch,
+  type MovementType,
+} from '../models/transaction.js';
+import { isKindAllowed } from './category.js';
 
 export const weightToConfidence = (weight: number): number => Math.min(0.95, 0.5 + 0.1 * Math.max(0, weight));
 
@@ -24,7 +31,13 @@ const appliesTo =
   (match: MerchantMatch): boolean =>
     !isLearned(match) || match.merchantKey === merchantKey || hasSeveralWords(match);
 
+const fitsMovement =
+  (movementType: MovementType) =>
+  ({ categoryKind }: MerchantMatch): boolean =>
+    isKindAllowed(movementType, categoryKind);
+
 export const pickClassification = (
+  movementType: MovementType,
   merchantKey: string | undefined,
   matches: readonly MerchantMatch[],
 ): ClassifyOutcome => {
@@ -32,6 +45,7 @@ export const pickClassification = (
     matches,
     R.filter(appliesTo(merchantKey)),
     R.firstBy(
+      [fitsMovement(movementType), 'desc'],
       [isLearnedNameOf(merchantKey), 'desc'],
       [(m) => m.merchantKey.length, 'desc'],
       [isLearned, 'desc'],

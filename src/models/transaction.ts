@@ -461,6 +461,7 @@ export type MerchantMatch = {
   merchantKey: string;
   categoryId: string;
   categoryName: string;
+  categoryKind: CategoryKind;
   weight: number;
   origin: typeof ClassificationMethod.enum.rule | typeof ClassificationMethod.enum.history;
   isBrand: boolean;

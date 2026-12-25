@@ -6,6 +6,7 @@ import {
   type RecurringRuleView,
   MAX_RECURRING_OCCURRENCES_PER_RUN,
 } from '../../../src/models/recurring.js';
+import { CategoryKind } from '../../../src/models/category.js';
 import { MovementType, type MerchantMatch } from '../../../src/models/transaction.js';
 import { normalizeMerchant } from '../../../src/logic/merchant.js';
 import {
@@ -123,6 +124,7 @@ describe('ruleMerchantKey', () => {
     merchantKey: 'netflix',
     categoryId: 'cat-fun',
     categoryName: 'Fun',
+    categoryKind: CategoryKind.enum.expense,
     weight: 3,
     origin: 'rule',
     isBrand: true,

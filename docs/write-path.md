@@ -426,8 +426,9 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   built-in brand, else the normalized description, absent when nothing is left), whether the category was matched
   or chosen, so a later category correction (`resolveMerchantCorrection`) has that shop to attach to. The matches
   are therefore read for every new transaction; with no category chosen, `logic/classify.ts`'s
-  `pickClassification` ranks them: what was learned for that merchant, then the longest key, a learned edge over
-  a built-in one, weight, and the key (which edges count: `docs/architecture.md` Invariant 5). The key plays no
+  `pickClassification` ranks them: a category kind the movement's type allows, what was learned for that merchant,
+  the longest key, a learned edge over a built-in one, weight, and the key (which edges count:
+  `docs/architecture.md` Invariant 5). The key plays no
   part in the idempotency key. Merchants PATTY named itself are repaired at startup
   (`diplomat/db/merchant-repair.ts`), outside the effect runner: it bumps `version`, so an edit in flight
   conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same transaction.

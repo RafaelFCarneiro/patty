@@ -213,6 +213,36 @@ describe('one correction teaches a shop', () => {
   });
 });
 
+describe('a category of the other kind', () => {
+  it('learned from an income leaves an expense to the built-in rule', async () => {
+    const earn = (amount: number) =>
+      call(owner, 'add_account_income', movement('CABIFY DRIVER PAYOUT', { account: ACCOUNT, amount }));
+    const first = await earn(10);
+    await call(owner, 'update_account_transaction', { id: first.transaction.id, category: 'Salary' });
+
+    const imported = await call(owner, 'import_account_statement', {
+      account: ACCOUNT,
+      items: [movement('CABIFY TRIP', { type: MovementType.enum.expense })],
+    });
+    const next = await earn(11);
+
+    expect(imported.items[0].classification.categoryName).toBe('Transport');
+    expect(next.classification.categoryName).toBe('Salary');
+  });
+
+  it('keeps the shop’s category on a card refund, built in or taught', async () => {
+    const refund = (description: string) => purchase(owner, description, { type: MovementType.enum.income, amount: 4 });
+    const bought = await purchase(owner, 'Quitanda Aurora');
+    await call(owner, 'update_card_transaction', { id: bought.transaction.id, category: 'Leisure' });
+
+    const builtIn = await refund('IFOOD ESTORNO');
+    const taught = await refund('Quitanda Aurora');
+
+    expect(builtIn.classification.categoryName).toBe('Food');
+    expect(taught.classification.categoryName).toBe('Leisure');
+  });
+});
+
 describe('a shop keeps one merchant', () => {
   it.each([
     ['Padaria Estrela', 'padaria estrela'],
