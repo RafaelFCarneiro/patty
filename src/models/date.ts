@@ -18,5 +18,8 @@ export type NullableDateRange = { from: string | null; to: string | null };
 export type PeriodInput = { month?: number | null; year?: number | null; from?: IsoDate | null; to?: IsoDate | null };
 
 export const periodErrors = {
-  partialPeriod: { code: 'validation', issues: ['provide month and year together'] } satisfies ValidationError,
+  partialPeriod: {
+    code: 'validation',
+    issues: ['provide month and year together, or drop both and use from/to'],
+  } satisfies ValidationError,
 };
