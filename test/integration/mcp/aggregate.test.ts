@@ -130,6 +130,14 @@ describe('MCP integration > aggregate_spending', () => {
     expect(error).toEqual(periodErrors.partialPeriod);
   });
 
+  it('rejects month/year combined with from/to', async () => {
+    const { error } = (await callToolError(client, {
+      name: 'aggregate_spending',
+      args: { groupBy: 'category', month, year, from: '2025-01-01', to: '2026-01-01' },
+    })) as { error: unknown };
+    expect(error).toEqual(periodErrors.exclusivePeriodRange);
+  });
+
   // (a) groupBy: category sums per currency with locale-resolved labels
   it('groups by category with correct sums and labels', async () => {
     const result = (await callTool(client, {

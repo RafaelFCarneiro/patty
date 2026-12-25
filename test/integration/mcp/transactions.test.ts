@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CallToolResultSchema, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { toIsoDate } from '../../../src/logic/period.js';
 import { periodErrors } from '../../../src/models/date.js';
-import { transactionErrors } from '../../../src/models/transaction.js';
 import {
   EMPTY_STRING_REJECTION,
   callTool,
@@ -182,7 +181,7 @@ describe('MCP integration > transactions', () => {
         name: 'search_transactions',
         args: { month: 9, year: 2026, to: '2026-10-01', limit: 10 },
       })) as { error: unknown };
-      expect(error).toEqual(transactionErrors.exclusivePeriodRange);
+      expect(error).toEqual(periodErrors.exclusivePeriodRange);
     } finally {
       await transport.close();
     }

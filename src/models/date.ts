@@ -22,4 +22,8 @@ export const periodErrors = {
     code: 'validation',
     issues: ['provide month and year together, or drop both and use from/to'],
   } satisfies ValidationError,
+  exclusivePeriodRange: {
+    code: 'validation',
+    issues: ['provide month/year OR from/to, not both'],
+  } satisfies ValidationError,
 };

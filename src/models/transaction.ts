@@ -430,10 +430,6 @@ export const transactionErrors = {
     code: 'validation',
     issues: ['provide category OR subCategory, not both'],
   } satisfies TransactionError,
-  exclusivePeriodRange: {
-    code: 'validation',
-    issues: ['provide month/year OR from/to, not both'],
-  } satisfies TransactionError,
   invalidCursor: {
     code: 'validation',
     issues: ['cursor is malformed, stale, or does not match the requested sort/dir — start a fresh first page'],

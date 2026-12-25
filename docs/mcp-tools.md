@@ -274,7 +274,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). `month` and `year` go together, even beside `from`/`to`
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). Combining the two is a `validation` error, and `month` and `year` go together, even beside `from`/`to`
 - Filters (all optional): `account` (name), `category` (name), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
@@ -298,7 +298,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
     "excluded": [] } }
 ```
 
-**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month` without `year` or the reverse, or unknown `displayCurrency`).
+**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month`/`year` combined with `from`/`to`, `month` without `year` or the reverse, or unknown `displayCurrency`).
 
 **Safety:** dynamic query structure comes only from whitelisted enum-keyed SQL fragments; all filter values are parameter-bound; caller text never reaches SQL.
 

@@ -269,6 +269,15 @@ describe('GET /api/aggregate', () => {
     expect(res.json().error).toEqual(periodErrors.partialPeriod);
   });
 
+  it('rejects month/year combined with from/to (422)', async () => {
+    const res = await inject({
+      method: 'GET',
+      url: '/api/aggregate?groupBy=category&month=9&year=2026&from=2026-01-01&to=2027-01-01',
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toEqual(periodErrors.exclusivePeriodRange);
+  });
+
   it('rejects missing groupBy (422)', async () => {
     const res = await inject({ method: 'GET', url: '/api/aggregate?month=6&year=2026' });
     expect(res.statusCode).toBe(422);

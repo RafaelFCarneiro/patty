@@ -6,12 +6,7 @@ import { assertExclusivePeriodOrRange, isMonthYearPaired, periodBounds } from '.
 import { addLocalizedLabels, nextCursorAfter, resolveCursorKey } from '../../logic/transaction.js';
 import { periodErrors } from '../../models/date.js';
 import type { Page } from '../../models/page.js';
-import {
-  transactionErrors,
-  type ResolvedSearchRefs,
-  type SearchTransactions,
-  type TransactionView,
-} from '../../models/transaction.js';
+import { type ResolvedSearchRefs, type SearchTransactions, type TransactionView } from '../../models/transaction.js';
 import type { Deps } from '../deps.js';
 import { resolveAccountRef, resolveCategoryRef, resolveSubCategoryRef } from '../resolve.js';
 
@@ -35,7 +30,7 @@ export const searchTransactions = (
 ): ResultAsync<Page<TransactionView>, AppError> =>
   safeTry(async function* () {
     yield* guard(isMonthYearPaired(input), periodErrors.partialPeriod);
-    yield* guard(assertExclusivePeriodOrRange(input), transactionErrors.exclusivePeriodRange);
+    yield* guard(assertExclusivePeriodOrRange(input), periodErrors.exclusivePeriodRange);
     const refs = yield* resolveSearchRefs(deps, input);
 
     const [locale, page, total] = await Promise.all([

@@ -16,6 +16,12 @@ const PARTIAL = [
   ['a year beside from', { year: 2026, from: '2026-09-01' }],
 ] as const;
 
+const COMBINED = [
+  ['from', { month: 9, year: 2026, from: '2026-01-01' }],
+  ['to', { month: 9, year: 2026, to: '2027-01-01' }],
+  ['a whole range', { month: 9, year: 2026, from: '2026-01-01', to: '2027-01-01' }],
+] as const;
+
 const COMPLETE = [
   ['month and year', { month: 9, year: 2026 }, { from: '2026-09-01', to: '2026-10-01' }],
   ['a range only', { from: '2026-09-01' }, { from: '2026-09-01', to: null }],
@@ -42,6 +48,13 @@ describe('aggregateSpending — period', () => {
     const aggregate = vi.fn();
     const result = await aggregateSpending(depsWith(aggregate), inputOf(period));
     expect(result._unsafeUnwrapErr()).toEqual(periodErrors.partialPeriod);
+    expect(aggregate).not.toHaveBeenCalled();
+  });
+
+  it.each(COMBINED)('refuses a month and year beside %s without reading', async (_, period) => {
+    const aggregate = vi.fn();
+    const result = await aggregateSpending(depsWith(aggregate), inputOf(period));
+    expect(result._unsafeUnwrapErr()).toEqual(periodErrors.exclusivePeriodRange);
     expect(aggregate).not.toHaveBeenCalled();
   });
 
