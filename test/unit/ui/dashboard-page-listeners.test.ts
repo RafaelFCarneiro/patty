@@ -1,0 +1,281 @@
+import { describe, expect, it } from 'vitest';
+import { contract, PATH } from './api-contract.js';
+import { BUDGET_STATUS, DASHBOARD_LIST_ITEM, INCOME_TRANSACTION, TRANSACTION } from './api-examples.js';
+import { dashboardSource, markupOf } from './dashboard-sources.js';
+import { loadFragment, makeStubElement, type Fragment } from './fragment-sandbox.js';
+
+// A page with a script file answers its controls through listeners on its own elements: each control names its action
+// in data-action, and the page's ACTIONS table says which function runs, with what.
+type Case = {
+  page: string;
+  root: string;
+  type: string;
+  action: string;
+  data?: Record<string, string>;
+  runs: string;
+  with: (control: unknown, event: unknown) => unknown[];
+};
+
+const control = (action: string, dataset: Record<string, string> = {}) => {
+  const element = makeStubElement();
+  element.dataset = { action, ...dataset };
+  element.closest = () => element;
+  return element;
+};
+
+const itself = (element: unknown) => [element];
+const nothing = () => [];
+const theEvent = (_control: unknown, event: unknown) => [event];
+const data =
+  (...values: unknown[]) =>
+  () =>
+    values;
+
+const ID_AND_NAME = { id: 't1', name: `O'Neil "x"` };
+const NAME = { name: 'Food' };
+
+type Row = [string, string, string, string, Record<string, string>, string, Case['with']];
+
+const ROWS: Row[] = [
+  ['tags', 'tags-panel', 'click', 'toggle-tag-form', {}, 'toggleAddTagForm', nothing],
+  ['tags', 'tags-panel', 'click', 'delete-tag', ID_AND_NAME, 'handleDeleteTag', data('t1', ID_AND_NAME.name)],
+  ['tags', 'tags-panel', 'submit', 'create-tag', {}, 'handleCreateTag', theEvent],
+  ['dashboards', 'modal-view-code', 'click', 'close-code', {}, 'closeModal', data('modal-view-code')],
+  ['dashboards', 'dashboard-panels', 'click', 'view-code', NAME, 'viewDashboardHtml', data('Food')],
+  ['dashboards', 'dashboard-panels', 'click', 'download', NAME, 'downloadDashboard', data('Food')],
+  ['dashboards', 'dashboard-panels', 'click', 'delete-dashboard', NAME, 'deleteDashboard', data('Food')],
+  ['dashboards', 'dashboard-panels', 'change', 'read-file', {}, 'handleFileChange', theEvent],
+  ['dashboards', 'dashboard-panels', 'submit', 'upload', {}, 'handleUploadDashboard', theEvent],
+  ['categories', 'categories-panel', 'click', 'toggle-category-form', {}, 'toggleAddCategoryForm', nothing],
+  ['categories', 'categories-panel', 'click', 'set-kind', { kind: 'both' }, 'setCategoryKind', data('both')],
+  ['categories', 'categories-panel', 'click', 'toggle-node', {}, 'toggleCategoryNode', itself],
+  ['categories', 'categories-panel', 'click', 'add-subcategory', {}, 'toggleAddSubcatForm', (el) => [el, true]],
+  ['categories', 'categories-panel', 'click', 'save-subcategory', {}, 'saveSubcategory', itself],
+  ['categories', 'categories-panel', 'click', 'cancel-subcategory', {}, 'toggleAddSubcatForm', itself],
+  ['categories', 'categories-panel', 'click', 'delete-category', NAME, 'handleDeleteCategory', data('Food')],
+  ['categories', 'categories-panel', 'click', 'delete-subcategory', NAME, 'handleDeleteSubcategory', data('Food')],
+  ['categories', 'categories-panel', 'keydown', 'name-subcategory', {}, 'handleSubcatKeyDown', (el, e) => [e, el]],
+  ['categories', 'categories-panel', 'submit', 'create-category', {}, 'handleCreateCategory', theEvent],
+  ['comparative', 'categories-grid', 'click', 'toggle-category', {}, 'toggleCategory', itself],
+  ['comparative', 'categories-grid', 'keydown', 'toggle-category', {}, 'handleCategoryKey', (el, e) => [e, el]],
+  ['projections', 'heatmap-card', 'click', 'show-details', {}, 'showCellDetails', itself],
+  ['projections', 'modal-cell-details', 'click', 'close-details', {}, 'closeModal', nothing],
+  ['budget', 'budget-filters', 'change', 'filter', {}, 'onFilterChange', nothing],
+  ['budget', 'budget-filters', 'change', 'pick-currency', {}, 'onCurrencyChange', nothing],
+  ['budget', 'budget-categories', 'click', 'toggle-row', { row: 'exp-cat-0' }, 'toggleAccordion', data('exp-cat-0')],
+];
+
+const CASES: Case[] = ROWS.map(([page, root, type, action, dataset, runs, args]) => ({
+  page,
+  root,
+  type,
+  action,
+  data: dataset,
+  runs,
+  with: args,
+}));
+
+const PAGES = [...new Set(CASES.map(({ page }) => page))];
+
+const CONTROL_CONTAINERS: Record<string, string[]> = {
+  tags: ['tags-list'],
+  dashboards: ['dashboard-list'],
+  categories: ['income-tree-list', 'expense-tree-list'],
+  comparative: ['income-categories-list', 'expense-categories-list'],
+  projections: ['heatmap-income-body', 'heatmap-expense-body'],
+  budget: ['income-categories-list', 'expense-categories-list'],
+};
+
+const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'link', 'meta']);
+
+const elementsOf = (page: string) => {
+  const open: { tag: string; id?: string }[] = [];
+  const elements: { id?: string; action?: string; within: string[] }[] = [];
+  const markup = markupOf(page).replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, '');
+  for (const [, closing, tag = '', attributes = ''] of markup.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^>"])*)>/gi)) {
+    if (closing) {
+      open.splice(open.map((each) => each.tag).lastIndexOf(tag));
+      continue;
+    }
+    const id = /\sid="([^"]*)"/.exec(attributes)?.[1];
+    const action = /\sdata-action="([^"]*)"/.exec(attributes)?.[1];
+    const within = [...open.map((each) => each.id), id].filter((each) => each !== undefined);
+    elements.push({ id, action, within });
+    if (!VOID_ELEMENTS.has(tag) && !attributes.endsWith('/')) open.push({ tag, id });
+  }
+  return elements;
+};
+
+const recordCalls = (fragment: Fragment, name: string) => {
+  const calls: unknown[][] = [];
+  fragment.scope[name] = (...args: unknown[]) => void calls.push(args);
+  return calls;
+};
+
+describe.each(CASES)('$page: $type on $action', ({ page, root, type, action, data: dataset, runs, with: args }) => {
+  it(`runs ${runs}, from the listener on #${root}`, () => {
+    const fragment = loadFragment(page);
+    const calls = recordCalls(fragment, runs);
+    const element = control(action, dataset);
+    const event = { target: element };
+
+    fragment.document.getElementById(root).fireEvent(type, event);
+
+    expect(calls).toEqual([args(element, event)]);
+  });
+});
+
+describe.each(PAGES)('%s controls', (page) => {
+  it('name only actions its table has, and the table only actions a control names', () => {
+    const { scope } = loadFragment(page);
+    const named = [...dashboardSource(page).matchAll(/data-action="([\w-]+)"/g)].map((match) => match[1]);
+    const listed = Object.values(scope.ACTIONS as Record<string, object>).flatMap((actions) => Object.keys(actions));
+    expect([...new Set(named)].sort()).toEqual([...new Set(listed)].sort());
+  });
+
+  const elements = elementsOf(page);
+  const roots = [...new Set(CASES.filter((each) => each.page === page).map(({ root }) => root))];
+  const isUnderRoot = (within: string[]) => within.some((id) => roots.includes(id));
+
+  it('delegates on ids its markup has', () => {
+    expect(roots.filter((root) => !elements.some(({ id }) => id === root))).toEqual([]);
+  });
+
+  it('has none of those inside another, so one event runs one listener', () => {
+    const nested = elements.filter(
+      ({ id = '', within }) => roots.includes(id) && within.some((each) => each !== id && roots.includes(each)),
+    );
+    expect(nested).toEqual([]);
+  });
+
+  it('has every control of its markup, and every place it builds controls in, under one of those', () => {
+    const controls = elements.filter(({ action, within }) => action !== undefined && !isUnderRoot(within));
+    const containers = CONTROL_CONTAINERS[page]!.filter(
+      (container) => !isUnderRoot(elements.find(({ id }) => id === container)?.within ?? []),
+    );
+    expect({ controls, containers }).toEqual({ controls: [], containers: [] });
+  });
+
+  it('ignores a click or a key outside every control', () => {
+    const fragment = loadFragment(page);
+    const target = { closest: () => null };
+    const listened = CASES.filter((each) => each.page === page);
+    expect(() =>
+      listened.forEach(({ root, type }) => fragment.document.getElementById(root).fireEvent(type, { target })),
+    ).not.toThrow();
+  });
+
+  it('leaves no extra listener on the document after five visits', () => {
+    const fragment = loadFragment(page);
+    const listeners: { type: string; listener: (event: unknown) => void }[] = [];
+    fragment.document.addEventListener = (type: string, listener: (event: unknown) => void) =>
+      void listeners.push({ type, listener });
+    fragment.document.removeEventListener = (type: string, listener: (event: unknown) => void) => {
+      const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
+      if (at !== -1) listeners.splice(at, 1);
+    };
+    fragment.reload();
+    const oneVisit = listeners.map((entry) => entry.type).sort();
+    [2, 3, 4, 5].forEach(() => fragment.reload());
+
+    [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } }));
+
+    expect(listeners.map((entry) => entry.type).sort()).toEqual(oneVisit);
+  });
+});
+
+describe('budget.html category rows from the keyboard', () => {
+  const press = (key: string) => {
+    const fragment = loadFragment('budget');
+    const toggled = recordCalls(fragment, 'toggleAccordion');
+    let prevented = false;
+    const target = control('toggle-row', { row: 'inc-cat-1' });
+    fragment.document.getElementById('budget-categories').fireEvent('keydown', {
+      target,
+      key,
+      preventDefault: () => (prevented = true),
+    });
+    return { toggled, prevented };
+  };
+
+  it.each(['Enter', ' '])('opens the row on %j without scrolling the page', (key) => {
+    expect(press(key)).toEqual({ toggled: [['inc-cat-1']], prevented: true });
+  });
+
+  it('leaves other keys alone', () => {
+    expect(press('Tab')).toEqual({ toggled: [], prevented: false });
+  });
+});
+
+describe('dashboards.html upload area', () => {
+  it('opens the file chooser on a click', () => {
+    const fragment = loadFragment('dashboards');
+    let chosen = 0;
+    fragment.document.getElementById('dash-file').click = () => void (chosen += 1);
+    const target = control('pick-file');
+
+    fragment.document.getElementById('dashboard-panels').fireEvent('click', { target });
+
+    expect(chosen).toBe(1);
+  });
+});
+
+describe('categories.html kind buttons', () => {
+  it.each(['expense', 'income', 'both'])('carry the %s kind the set-kind action reads', (kind) => {
+    expect(markupOf('categories')).toContain(`id="btn-kind-${kind}" data-kind="${kind}" data-action="set-kind"`);
+  });
+});
+
+describe('the attributes a built control carries', () => {
+  const NAME = `O'Neil "<b>"`;
+  const ESCAPED = 'O&#039;Neil &quot;&lt;b&gt;&quot;';
+
+  const built = async (page: string, load: string, api: ReturnType<typeof contract>, lists: string[]) => {
+    const fragment = loadFragment(page, { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    await fragment.scope[load]();
+    return lists.map((list) => fragment.document.getElementById(list).innerHTML).join('');
+  };
+
+  it('tags: the id and the name of the tag to delete', async () => {
+    const api = contract().serve('GET', PATH.tags, [{ id: 'tag-1', name: NAME }]);
+    const html = await built('tags', 'loadTagsData', api, ['tags-list']);
+    expect(html).toContain(`data-action="delete-tag" data-id="tag-1" data-name="${ESCAPED}"`);
+  });
+
+  it('dashboards: the name on each button of a row', async () => {
+    const api = contract().serve('GET', PATH.dashboards, [{ ...DASHBOARD_LIST_ITEM, name: NAME }]);
+    const html = await built('dashboards', 'loadDashboards', api, ['dashboard-list']);
+    ['view-code', 'download', 'delete-dashboard'].forEach((action) =>
+      expect(html).toContain(`data-action="${action}" data-name="${ESCAPED}"`),
+    );
+  });
+
+  it('budget: the row to open, beside an escaped category name', async () => {
+    const named = { categoryName: NAME };
+    const api = contract()
+      .serve('GET', PATH.budgetStatus, BUDGET_STATUS)
+      .serve('GET', PATH.transactions, {
+        items: [
+          { ...INCOME_TRANSACTION, ...named },
+          { ...TRANSACTION, ...named },
+        ],
+      });
+    const fragment = loadFragment('budget', { locale: 'en-US' });
+    fragment.sandbox.fetch = api.fetch;
+    fragment.document.getElementById('month-select').value = '7';
+    fragment.document.getElementById('year-select').value = '2026';
+    fragment.document.getElementById('currency-select').value = 'USD';
+    fragment.scope.currentDisplayCurrency = 'USD';
+    await fragment.scope.loadDashboardData();
+
+    ['income', 'expense'].forEach((kind) => {
+      const html = fragment.document.getElementById(`${kind}-categories-list`).innerHTML;
+      const row = `${kind.slice(0, 3)}-cat-0`;
+      expect(html).toContain(`id="${row}"`);
+      expect(html).toContain(`data-action="toggle-row" data-row="${row}"`);
+      expect(html).toContain(ESCAPED);
+      expect(html).not.toContain('<b>');
+    });
+  });
+});

@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ChangeBus } from '@rfc0/effect-runner';
 import { SHARED_ENTITY_TAGS, type ChangeEvent } from '../../../models/tenancy.js';
@@ -8,6 +9,7 @@ import {
   UI_BRIDGE_ALLOWLIST_PATH,
   UI_BRIDGE_SCRIPT_PATH,
   UI_CORE_SCRIPT_PATH,
+  UI_DASHBOARD_SCRIPT_PATH,
   UI_FRAME_SCRIPT_PATH,
   UI_MONEY_SCRIPT_PATH,
   UI_ROOT_PATH,
@@ -21,6 +23,7 @@ import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
 import {
   CSS_CONTENT_TYPE,
+  DASHBOARDS_DIR,
   HTML_CONTENT_TYPE,
   JS_CONTENT_TYPE,
   JSON_CONTENT_TYPE,
@@ -36,6 +39,7 @@ const CORE_JS_PATH = `${UI_ROOT}/patty-core.js`;
 const FRAME_JS_PATH = `${UI_ROOT}/patty.js`;
 const BRIDGE_JS_PATH = `${UI_ROOT}/bridge.js`;
 const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
+const SCRIPT_FILE_EXTENSION = '.js';
 
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
 const SSE_SESSION_RECHECK_MS = 30_000;
@@ -54,6 +58,16 @@ const LOGOUT_CONTROL =
 const serveUiFile = async (reply: FastifyReply, path: string, contentType: string): Promise<FastifyReply> => {
   const content = await readCached(path);
   return reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(contentType).send(content);
+};
+
+// The request only picks a name out of this list: it never becomes part of a path.
+const registerDashboardScriptRoute = (app: FastifyInstance): void => {
+  const scripts = readdirSync(DASHBOARDS_DIR).filter((file) => file.endsWith(SCRIPT_FILE_EXTENSION));
+  app.get<{ Params: { file: string } }>(UI_DASHBOARD_SCRIPT_PATH, async (req, reply) => {
+    const script = scripts.find((file) => file === req.params.file);
+    if (script === undefined) return reply.callNotFound();
+    return serveUiFile(reply, `${DASHBOARDS_DIR}/${script}`, JS_CONTENT_TYPE);
+  });
 };
 
 type ChangeSubscribe = ChangeBus<ChangeEvent>['subscribe'];
@@ -173,6 +187,7 @@ export const registerUiRoutes = (
     reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(JSON_CONTENT_TYPE).send(bridgeConfig()),
   );
   registerVendorRoutes(app);
+  registerDashboardScriptRoute(app);
   app.get(UI_SETUP_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, SETUP_JS_PATH, JS_CONTENT_TYPE));
   registerUiEventsRoute(app, subscribeToChanges, options.session);
 };

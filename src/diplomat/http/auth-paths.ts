@@ -41,6 +41,7 @@ export const UI_CORE_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty-core.js`;
 export const UI_FRAME_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/patty.js`;
 export const UI_BRIDGE_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/bridge.js`;
 export const UI_BRIDGE_ALLOWLIST_PATH = `${UI_ROOT_PATH}/assets/bridge-allowlist.json`;
+export const UI_DASHBOARD_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/dashboards/:file`;
 export const UI_FRAME_PREFIX = `${UI_ROOT_PATH}/frame/`;
 export const UI_FRAME_PATH = `${UI_FRAME_PREFIX}:name`;
 
