@@ -19,10 +19,18 @@ import {
   type RegisterAsset,
   type RegisterAssetResult,
   type SetAssetPriceInput,
+  type UpdateAsset,
+  type AssetDeletionPreview,
+  type AssetPriceDeletionPreview,
+  type AssetRemovalResult,
+  ASSET_ENTITY_TAG,
+  ASSET_PRICE_ENTITY_TAG,
 } from '../../models/investment/asset.js';
 import type { BulkItemShape } from '../../models/bulk.js';
 import type { Resolution } from '../../models/resolution.js';
 import * as timestamp from '../timestamp.js';
+import * as persistence from '../persistence.js';
+import type { FlowOutcome } from '@rfc0/effect-runner';
 import { buildBulkItems, toBulkItem as toGenericBulkItem } from '../bulk-item.js';
 import { fold } from '../resolve.js';
 import { isStale } from '../staleness.js';
@@ -62,6 +70,16 @@ export const normalizeRegistration = (input: RegisterAsset): RegisterAsset => ({
   symbol: normalizeCode(input.symbol),
   exchange: normalizeCode(input.exchange),
   name: input.name.trim(),
+});
+
+/** The registered asset with the given fields changed, normalized as a registration is. */
+export const mergeEdit = (existing: AssetEntity, input: UpdateAsset): AssetEntity => ({
+  ...existing,
+  symbol: normalizeCode(input.symbol ?? existing.symbol),
+  exchange: normalizeCode(input.exchange ?? existing.exchange),
+  name: (input.name ?? existing.name).trim(),
+  assetClass: input.assetClass ?? existing.assetClass,
+  pricing: input.pricing ?? existing.pricing,
 });
 
 export const parseRef = (ref: string): AssetRef => {
@@ -182,3 +200,55 @@ export const matchesListFilter =
   ({ assetClass, staleOnly }: ListAssetsInput) =>
   (view: AssetView): boolean =>
     (assetClass === undefined || view.assetClass === assetClass) && (!staleOnly || needsRefresh(view));
+
+const oldestFirst = <P extends Pick<AssetPrice, 'asOf'>>(prices: readonly P[]): P[] =>
+  R.sortBy(prices, (price) => timestamp.parse(price.asOf).getTime());
+
+export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[]): AssetDeletionPreview => {
+  const ordered = oldestFirst(prices);
+  return {
+    asset: fromEntity(asset),
+    prices: ordered.length,
+    firstPriceAsOf: ordered[0]?.asOf ?? null,
+    lastPriceAsOf: ordered.at(-1)?.asOf ?? null,
+  };
+};
+
+const priceView = (asset: Asset, price: AssetPrice): AssetPriceView => ({
+  asset: label(asset),
+  price: price.price,
+  asOf: price.asOf,
+  ...(price.source === null ? {} : { source: price.source }),
+});
+
+export const priceDeletionPreview = (
+  asset: Asset,
+  price: AssetPrice,
+  prices: readonly AssetPrice[],
+): AssetPriceDeletionPreview => {
+  const others = R.filter(prices, (other) => other.id !== price.id);
+  const next = latestPrice(others, asset.id);
+  const isCurrent = latestPrice([price, ...others], asset.id)?.id === price.id;
+  return {
+    price: priceView(asset, price),
+    isCurrent,
+    ...(isCurrent ? { becomesCurrent: next ? priceView(asset, next) : null } : {}),
+  };
+};
+
+const priceRemoval = (price: AssetPriceEntity) =>
+  persistence.remove({ entity: ASSET_PRICE_ENTITY_TAG, id: price.id, version: price.version });
+
+/** The prices go first: they reference the asset. */
+export const removal = (asset: AssetEntity, prices: readonly AssetPriceEntity[]): FlowOutcome<AssetRemovalResult> => ({
+  persist: [
+    ...prices.map(priceRemoval),
+    persistence.remove({ entity: ASSET_ENTITY_TAG, id: asset.id, version: asset.version }),
+  ],
+  response: { deleted: true },
+});
+
+export const singlePriceRemoval = (price: AssetPriceEntity): FlowOutcome<AssetRemovalResult> => ({
+  persist: [priceRemoval(price)],
+  response: { deleted: true },
+});

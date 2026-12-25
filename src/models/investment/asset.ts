@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
-import type { Ambiguous, NotFound, ValidationError } from '../error.js';
+import { ConfirmationValue, type Deletion } from '../deletion.js';
+import {
+  validation,
+  type Ambiguous,
+  type DuplicateName,
+  type InUse,
+  type NotFound,
+  type ValidationError,
+} from '../error.js';
 import { Id } from '../id.js';
 import { CurrencyCode } from '../money.js';
 import { IsoTimestamp, UtcTimestamp } from '../timestamp.js';
@@ -40,6 +48,38 @@ export type AssetEntity = z.infer<typeof AssetEntitySchema>;
 export const RegisterAssetSchema = AssetSchema.omit({ id: true });
 export type RegisterAsset = z.infer<typeof RegisterAssetSchema>;
 
+const ASSET_REF_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous';
+
+export const UpdateAssetSchema = AssetSchema.pick({
+  symbol: true,
+  exchange: true,
+  name: true,
+  assetClass: true,
+  pricing: true,
+})
+  .partial()
+  .extend({
+    asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
+    currency: z
+      .unknown()
+      .optional()
+      .describe('Cannot be changed: any value is refused. An unused asset can be deleted and registered again'),
+  });
+export type UpdateAsset = z.infer<typeof UpdateAssetSchema>;
+
+export const DeleteAssetSchema = z.object({
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteAssetInput = z.infer<typeof DeleteAssetSchema>;
+
+export const DeleteAssetPriceSchema = z.object({
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
+  asOf: IsoTimestamp.describe('The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)'),
+  confirmation: ConfirmationValue.optional(),
+});
+export type DeleteAssetPriceInput = z.infer<typeof DeleteAssetPriceSchema>;
+
 export const AssetPriceSchema = z.object({
   id: Id.describe('Unique asset price identifier'),
   assetId: Id.describe('The asset this price quotes'),
@@ -53,7 +93,7 @@ export const AssetPriceEntitySchema = withPersistenceMeta(AssetPriceSchema);
 export type AssetPriceEntity = z.infer<typeof AssetPriceEntitySchema>;
 
 export const SetAssetPriceSchema = z.object({
-  asset: z.string().min(1).describe('Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous'),
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
   price: z.number().positive().describe('Price of ONE unit in the asset currency, as of `asOf`'),
   asOf: IsoTimestamp.describe('ISO 8601 timestamp this price was observed/sourced'),
   source: z.string().min(1).optional().describe('Free-text provenance, e.g. "B3 close", "yahoo"'),
@@ -91,10 +131,50 @@ export const AssetPriceViewSchema = z.object({
 });
 export type AssetPriceView = z.infer<typeof AssetPriceViewSchema>;
 
+export const AssetDeletionPreviewSchema = z.object({
+  asset: AssetSchema,
+  prices: z.number().int().describe('Saved prices that are deleted with the asset'),
+  firstPriceAsOf: UtcTimestamp.nullable().describe('The oldest of those prices; null with none'),
+  lastPriceAsOf: UtcTimestamp.nullable().describe('The newest of those prices; null with none'),
+});
+export type AssetDeletionPreview = z.infer<typeof AssetDeletionPreviewSchema>;
+
+export const AssetPriceDeletionPreviewSchema = z.object({
+  price: AssetPriceViewSchema,
+  isCurrent: z.boolean().describe('True when this is the newest price of the asset'),
+  becomesCurrent: AssetPriceViewSchema.nullable()
+    .optional()
+    .describe('Present when isCurrent: the price that becomes current, or null when the asset is left with none'),
+});
+export type AssetPriceDeletionPreview = z.infer<typeof AssetPriceDeletionPreviewSchema>;
+
+export const AssetRemovalResultSchema = z.object({ deleted: z.boolean() });
+export type AssetRemovalResult = z.infer<typeof AssetRemovalResultSchema>;
+export type AssetDeletion = Deletion<AssetDeletionPreview, AssetRemovalResult>;
+export type AssetPriceDeletion = Deletion<AssetPriceDeletionPreview, AssetRemovalResult>;
+
 export type AssetPriceBulkItem<E = unknown> =
   { status: 'ok'; price: AssetPriceView } | { status: 'error'; asset: string; error: E };
 
-export type AssetError = NotFound<'asset'> | Ambiguous<'asset'> | ValidationError;
+export type AssetReferences = { investmentEvents: number; dividends: number };
+
+export type AssetError =
+  NotFound<'asset'> | Ambiguous<'asset'> | DuplicateName<'asset'> | InUse<'asset', AssetReferences> | ValidationError;
+
+const CURRENCY_IMMUTABLE_MESSAGE =
+  'currency cannot be changed: every price and cost already saved is in it. An unused asset can be deleted and ' +
+  'registered again';
+
+export const assetErrors = {
+  currencyImmutable: validation([CURRENCY_IMMUTABLE_MESSAGE]) satisfies AssetError,
+  keyTaken: (label: string): AssetError => ({ code: 'duplicate_name', entity: 'asset', name: label }),
+  inUse: (label: string, references: AssetReferences): AssetError => ({
+    code: 'in_use',
+    entity: 'asset',
+    name: label,
+    references,
+  }),
+};
 
 export type AssetRef = { symbol: string; exchange: string | null };
 

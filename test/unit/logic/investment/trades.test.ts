@@ -258,11 +258,19 @@ describe('trades.decideEdit — an edit passes the rules of a new event and leav
     asset: nuAsset(),
     events,
     cash: { ...investmentAccount(), version: 1 },
+    today: '2026-11-18',
   });
 
   it('answers the timeline with the edited event in place of the stored one', () => {
     const timeline = trades.decideEdit(editFacts({ ...stored, quantity: 6 }))._unsafeUnwrap();
     expect(timeline.state.quantity).toBe(16);
+  });
+
+  it('refuses an edit that leaves an opening dated after today, not a buy dated ahead', () => {
+    const moved = { ...OPENING, date: '2026-11-19', version: 2 };
+    const result = trades.decideEdit(editFacts(moved, [moved]));
+    expect(result._unsafeUnwrapErr()).toEqual(investmentErrors.futureOpening('2026-11-19'));
+    expect(trades.decideEdit(editFacts({ ...stored, date: '2026-11-19' })).isOk()).toBe(true);
   });
 
   it('refuses an edit that leaves a later sell short', () => {

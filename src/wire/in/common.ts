@@ -11,6 +11,9 @@ export type NameParam = z.infer<typeof NameParamSchema>;
 export const IdParamSchema = z.object({ id: z.string().min(1) });
 export type IdParam = z.infer<typeof IdParamSchema>;
 
+export const AssetParamSchema = z.object({ asset: z.string().min(1) });
+export const AssetPriceParamSchema = z.object({ asset: z.string().min(1), asOf: z.string().min(1) });
+
 // A query string never carries a real boolean — every boolean query flag parses as this literal
 // "true"/"false" pair, converted by a `.transform()` on the schema that uses it (includeTotal,
 // SearchTransactionsQuerySchema).

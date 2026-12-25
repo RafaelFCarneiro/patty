@@ -16,6 +16,8 @@ export const DeleteTarget = z.enum([
   'dashboard',
   'investment_event',
   'bill_payment',
+  'asset',
+  'asset_price',
 ]);
 export type DeleteTarget = z.infer<typeof DeleteTarget>;
 
@@ -32,6 +34,8 @@ export const PREVIEW_REMEDY = {
   dashboard: Remedy.enum.delete_dashboard,
   investment_event: Remedy.enum.delete_investment_event,
   bill_payment: Remedy.enum.revert_bill_payment,
+  asset: Remedy.enum.delete_asset,
+  asset_price: Remedy.enum.delete_asset_price,
 } as const satisfies Record<DeleteTarget, Remedy>;
 
 const CONFIRMATION_MAX_LENGTH = 1024;

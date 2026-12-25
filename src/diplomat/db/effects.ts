@@ -192,3 +192,6 @@ export const ownedTableApplier = <T extends OwnedTable>(
 ): EntityApplier => applierFor(table, { userId }, config);
 
 export const uniqueViolationAsConflict = raiseConflictWhen(isUniqueConstraintViolation);
+
+/** For a write that names a row another flow may delete between this flow's read and its apply. */
+export const referenceViolationAsConflict = raiseConflictWhen(isForeignKeyConstraintViolation);

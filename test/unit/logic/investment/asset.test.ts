@@ -264,3 +264,53 @@ describe('bulk results', () => {
     ]);
   });
 });
+
+describe('assetRules.priceDeletionPreview', () => {
+  const older = priceOf(nuAsset(), 10, '2026-11-01T00:00:00.000Z', 'older');
+  const newer = priceOf(nuAsset(), 12, '2026-11-02T00:00:00.000Z', 'newer');
+
+  it('names the price that takes the current one’s place', () => {
+    expect(assetRules.priceDeletionPreview(nuAsset(), newer, [older, newer])).toMatchObject({
+      isCurrent: true,
+      becomesCurrent: { price: 10 },
+    });
+  });
+
+  it('says the asset is left with none', () => {
+    expect(assetRules.priceDeletionPreview(nuAsset(), older, [older])).toMatchObject({
+      isCurrent: true,
+      becomesCurrent: null,
+    });
+  });
+
+  it('says nothing takes the place of an older price', () => {
+    const preview = assetRules.priceDeletionPreview(nuAsset(), older, [older, newer]);
+    expect(preview.isCurrent).toBe(false);
+    expect(preview).not.toHaveProperty('becomesCurrent');
+  });
+});
+
+describe('assetRules.deletionPreview', () => {
+  it('counts the prices and dates the first and last, whatever their order', () => {
+    const prices = ['2026-11-03', '2026-11-01', '2026-11-02'].map((day) =>
+      priceOf(nuAsset(), 1, `${day}T00:00:00.000Z`, day),
+    );
+    expect(assetRules.deletionPreview({ ...nuAsset(), version: 0 }, prices)).toEqual({
+      asset: nuAsset(),
+      prices: 3,
+      firstPriceAsOf: '2026-11-01T00:00:00.000Z',
+      lastPriceAsOf: '2026-11-03T00:00:00.000Z',
+    });
+  });
+});
+
+describe('assetRules.mergeEdit', () => {
+  it('changes only the given fields, normalized', () => {
+    const existing = { ...nuAsset(), version: 1 };
+    expect(assetRules.mergeEdit(existing, { asset: 'NU', symbol: ' abc ', name: ' N ' })).toEqual({
+      ...existing,
+      symbol: 'ABC',
+      name: 'N',
+    });
+  });
+});

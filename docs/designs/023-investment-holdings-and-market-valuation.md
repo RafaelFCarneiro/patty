@@ -147,8 +147,9 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   Today's balance counts the legs through today, `projectedAsOf` also those up to that date, and a balance as of a
   past date ignores later legs, the way a pending transaction is dated. The same rule gives the cash of a buy or
   sell to the fold, so the formula lives once. Holdings follow the same dates: an event counts toward current
-  holdings when it is dated through today (an opening always counts, its cash conversion being immediate), so a buy
-  dated tomorrow neither adds units before its cash leaves nor does a future sell or split change units early.
+  holdings when it is dated through today, so a buy dated tomorrow neither adds units before its cash leaves nor does
+  a future sell or split change units early. An opening converts the account's cash at once, so it can't be recorded or
+  edited with a date after today.
 - **Every event write writes its accounts** (create, update, delete): the investment account, and every cash
   account whose balance the write changes (both the old and the new one when an edit moves a trade), each as a
   version bump with no field change. Two concurrent writes on one account, or a trade and a rewrite or deletion of
@@ -165,10 +166,6 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
   counts as post-split. Stored prices are not rewritten; the adjustment is read-time only. A position held through a
   split must record that split in its own account; the asset's splits normalize the quote for every position, so an
   unrecorded split undervalues it.
-- **Future-dated opening.** A future-dated opening without `avgCost`, across a split recorded in another account and
-  dated after today and before the opening, takes its default cost per post-split unit while the portfolio values it
-  per pre-split unit until the split's date, so it shows a spurious gain (a loss for a reverse split) that disappears
-  then.
 - **Replay and delete race.** A replay of a sell can be falsely refused if an identical sell is deleted during the
   gather; the window is one gather and a retry answers correctly.
 - **Dividends.** `record_dividend` is `add_account_income` with `transactions.asset_id`. The description defaults to
@@ -180,12 +177,15 @@ The conversion is **reversible**, and its state belongs to the **account**, not 
 - **Surface.** `buy_asset`, `sell_asset`, `record_split` and `record_dividend` each have a REST route
   (`POST /api/investment-events/{buy,sell,split}`, `POST /api/dividends`). `update_investment_event` and
   `delete_investment_event` accept every type and have routes too (`PATCH` and `DELETE /api/investment-events/:id`).
-  `open_position` stays MCP-only: it is the guided conversion of an account's cash into holdings, an agent-driven
-  workflow whose inputs (`remainingCash`) a dashboard has no way to know. So do `register_asset` and
-  `set_asset_prices`: assets and prices are shared reference data, written by the agent's quote refresh, not by a
-  tenant dashboard (only `GET /api/assets` exists). Assets are a shared catalog (`register_asset` renames
-  idempotently, so there is no update or delete) and prices are append-only history. The accounts dashboard already
-  listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
+  `open_position`, `register_asset` and `set_asset_prices` have routes as well
+  (`POST /api/investment-events/open`, `POST /api/assets`, `POST /api/asset-prices/bulk`). The accounts dashboard
+  already listens to the `account`, `transaction` and `investment_event` tags, which trades and dividends emit.
+- **Editing and deleting the catalog.** `update_asset` changes the symbol, exchange, name, class and pricing; events
+  and prices point to the id and follow. The currency never changes, since every saved price and cost is in it.
+  `delete_asset` removes an asset and its prices in one transaction, refused while the caller has events or dividends
+  on it; one another user uses is kept by the foreign key and answers `conflict`, so no query reads another user's
+  records. `delete_asset_price` removes one price, by asset and `asOf`. All three deletes and edits are shared-data
+  writes with REST routes, the deletes confirmed by their preview.
 - **Compatibility.** Migration 0033 is additive and nullable (`fees`, `cash_account_id`, `ratio_from`, `ratio_to`
   on `investment_events`, `asset_id` on `transactions`): no backfill and no manual step. `list_investment_events`
   changes shape: `avgCost` is the unit price of a buy or sell, `quantity` and `avgCost` are `null` on a split, and
@@ -200,6 +200,8 @@ New tools (each a `defineTool` in a new `diplomat/mcp/tools/investment.ts`, docu
 |---|---|---|
 | `register_asset` | write | symbol, exchange, name, assetClass, currency, pricing → the asset (idempotent on symbol+exchange) |
 | `list_assets` | read | filter by class / `staleOnly` → assets with latest price, `asOf`, `stale` |
+| `update_asset` | write | asset (+ symbol, exchange, name, assetClass, pricing) → the asset; currency refused |
+| `delete_asset` / `delete_asset_price` | write | asset (+ asOf), confirmation → preview, then deleted |
 | `set_asset_prices` | write | `[{ asset, price, asOf, source? }]` → per-item result (bulk, like `set_exchange_rates`) |
 | `open_position` | write | account, asset, quantity, avgCost?, date?, `remainingCash?` → the position (§7) |
 | `buy_asset` / `sell_asset` | write | account, asset, quantity, price, fees?, date, cashAccount?, discriminator? → position + realized P&L |

@@ -136,7 +136,8 @@ const gatherEdit = (
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
     const [accounts, assets] = await Promise.all([deps.accounts.list(), deps.assets.list()]);
-    return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots, accounts, assets });
+    const today = toIsoDate(deps.clock());
+    return ok({ facts: { entity, snapshot, asset, events, cash, today }, cashSnapshots, accounts, assets });
   });
 
 export const updateInvestmentEvent = (

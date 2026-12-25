@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Result } from 'neverthrow';
 import type { z } from 'zod';
 import { httpStatus, STATUS, type AppError } from '../../common/errors.js';
-import { IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { AssetParamSchema, AssetPriceParamSchema, IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
 import { DeleteConfirmationBodySchema } from '../../wire/in/deletion.js';
 import { isDeletePreview } from '../../models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../wire/out/errors.js';
@@ -52,7 +52,7 @@ const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
  */
 export const parseBodyWithParam = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
-  param: { key: 'name' | 'id'; value: string },
+  param: { key: 'name' | 'id' | 'asset'; value: string },
   body: unknown,
   reply: FastifyReply,
 ) => {
@@ -91,8 +91,10 @@ export const sendUpsert = <T extends { created: boolean }>(reply: FastifyReply, 
     (e) => replyError(reply, e),
   );
 
-/** A route's `:name` / `:id` path parameter. */
-export const pathParam = (req: FastifyRequest, key: 'name' | 'id'): string =>
+type PathParamKey = 'name' | 'id' | 'asset' | 'asOf';
+
+/** A route's `:name` / `:id` / `:asset` / `:asOf` path parameter. */
+export const pathParam = (req: FastifyRequest, key: PathParamKey): string =>
   (req.params as Record<typeof key, string>)[key];
 
 /** A delete's answer: the preview is a 428, so a client that expected a plain delete fails loudly, never silently. */
@@ -117,6 +119,8 @@ export const previewResponse = <S extends z.ZodType>(preview: S) =>
   okResponse('Nothing deleted: the preview, and the confirmation that deletes exactly it', preview);
 export const nameParam = NameParamSchema;
 export const idParam = IdParamSchema;
+export const assetParam = AssetParamSchema;
+export const assetPriceParam = AssetPriceParamSchema;
 export const confirmationBody = DeleteConfirmationBodySchema;
 
 // Shared by /ui/:name (routes/dashboard.ts) and /api/openapi.json (routes.ts) — both must never

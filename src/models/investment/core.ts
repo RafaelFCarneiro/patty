@@ -387,6 +387,10 @@ export const investmentErrors = {
     code: 'validation',
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
   }),
+  futureOpening: (date: string): InvestmentError => ({
+    code: 'validation',
+    issues: [`an opening cannot be dated after today: ${date} is in the future`],
+  }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
   precedesOpening: (asset: string, earlier: Precedence): InvestmentError => ({
     code: 'validation',
@@ -594,6 +598,7 @@ export type EditFacts = {
   asset: Asset;
   events: readonly InvestmentEvent[];
   cash: AccountEntity | undefined;
+  today: string;
 };
 
 export type DecidedSettlement = Settlement & { cash?: AccountEntity };

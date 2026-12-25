@@ -209,6 +209,29 @@ describe('opening.plan', () => {
   });
 });
 
+describe('an opening is dated today or earlier', () => {
+  const planOn = (date: string) =>
+    opening.plan({
+      id: 'event-new',
+      today: '2026-11-18',
+      input: { account: 'x', asset: 'NU', quantity: 1, avgCost: 1, date },
+      account: investmentAccount(),
+      asset: nuAsset(),
+      price: undefined,
+      assetEvents: [],
+      decimals: 2,
+      ...NO_ACTIVITY,
+    });
+
+  it('accepts today', () => {
+    expect(planOn('2026-11-18').isOk()).toBe(true);
+  });
+
+  it('refuses tomorrow, naming the date', () => {
+    expect(planOn('2026-11-19')._unsafeUnwrapErr()).toEqual(investmentErrors.futureOpening('2026-11-19'));
+  });
+});
+
 describe('opening rules — the first one violated refuses, in order', () => {
   const facts = (overrides: Partial<OpeningFacts>): OpeningFacts => ({
     id: 'event-new',
