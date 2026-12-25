@@ -14,7 +14,8 @@ is a surrogate identity, internal only (Feature Design 013 Phase 1) — never on
 A **fragment** is `<section>`-level markup plus its script, and — only if needed — one short `<style>` for layout
 specific to that dashboard. An agent-saved fragment carries the script inline, running its init once it is in the
 page. The bundled ones keep their script in a file beside the markup (see "A bundled page's script"), and
-`<name>.html` below names the page, its script file included. It is **not** a full HTML page (no `<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and
+`<name>.html` below names the page, its script file included. It is **not** a full HTML page (no
+`<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and
 the one Chart.js `<script>`). Shared shapes use the shell's classes and formatting uses `window.PATTY` (see "The
 fragment's shell API"); `get_dashboard_guide` holds the rules.
 
@@ -83,9 +84,13 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
 - **A tab left open during an update.** The shell remembers the `version` `/api/status` gave when it loaded. The status
   call it makes after the event stream reconnects may answer another one, and from then on the next change of page
   (the menu, Back or Forward, a framed dashboard's `PATTY.navigate`) is a full load of that address, query included,
-  instead of a swap. It never reloads while the person stays, a failed call or a reply without a version changes
-  nothing, and it loads nothing while signing out. A tab opened on a version that did not do this needs one manual
-  reload.
+  instead of a swap. It never reloads while the person stays: a language change then redraws the menu and reaches the
+  page as an ordinary `userSettings` event. A failed call or a reply without a version changes nothing, and while
+  signing out it never loads a page in full. What it does not catch, each fixed by a manual reload:
+  - a tab opened on a version that did not do this;
+  - a tab whose status call at load failed or gave no version;
+  - a change of page in the few seconds before the stream reconnects and the status call answers, which still swaps;
+  - a source checkout updated without its version string changing.
 - **`ui/money.js`** (ADR-026 Phase 1) — shell-provided `window.formatMoney(value, currencyCode, opts?)`, loaded
   before `app.js` so it's ready before the first fragment script runs. ISO fiat (BRL/USD/MXN/COP) formats via
   `Intl.NumberFormat`'s currency style, each in its own market's locale (`pt-BR`, `es-MX`, `es-CO`; `en-US` otherwise); MXN and COP swap their bare `$` for the seed symbols `MX$`/`COL$` so neither reads as USD; a non-ISO code (USDC/BTC) falls back to that currency's own
@@ -286,9 +291,10 @@ every guide class against `ui/app.css`):
     `window.PATTY.errorCode.<name>` to a function of the error, so the values it fills stay in the page), else the
     server's issues followed by its hint, else `fallback` (already translated). A word function that answers `undefined`
     has no words for that error, and the reply is read as if the page had none for the code (`dashboards.html` words
-    only the refusal of a built-in page's copy, and shows the server's reasons for any other invalid upload). `window.PATTY.errorCode` names the codes
-    a page keys its words by: a page never spells a code (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted
-    one), and a code the shell names must be one the API sends.
+    only the refusal of a built-in page's copy, and shows the server's reasons for any other invalid upload).
+    `window.PATTY.errorCode` names the codes a page keys its words by: a page never spells a code
+    (`test/unit/ui/shell-page-helpers.test.ts` fails on a quoted one), and a code the shell names must be one the API
+    sends.
   - `window.PATTY.deleteAfterPreview(url, { method, body }, approve)` runs a delete in its two steps (ADR-040 §8). It
     sends the request with `body` as JSON (`{}` when none, and without any `confirmation` it carries); a reply other than `428` is returned as it is (a refusal,
     or `{ deleted: false }` for a record already gone). On `428` it calls `approve(preview.wouldDelete)`, which shows
@@ -426,7 +432,8 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
   content; a full `<!doctype>`/`<html>` document root (the shell owns that now — inverted from the pre-ADR-027
   check); an external `<script src>` reference (fragments carry zero external references); a start tag carrying
   `data-patty-page`, in any case and with any quoting (a bundled page saved without its script; the words in a text, a
-  comment or a script are not the attribute); a script that visibly uses a name the sandbox
+  comment or a script are not the attribute; this is a scan for tags, not an HTML parser, and a copy downloaded while
+  the attribute was still `data-page` is accepted); a script that visibly uses a name the sandbox
   blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`,
   `window.parent`, `window.top`; `FRAME_API_RULES`): the issue names the call and the hint names the `PATTY` call that
   replaces it, and the refusal is a hint, since the sandbox is the guard; or an inline `<script>` that fails to

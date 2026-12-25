@@ -136,7 +136,8 @@ sign-out wipe clears them. 64 KB per dashboard (named constant).
   only registers its page (`PATTY.definePage`); the shell injects the markup and starts the page when both have arrived
   and that load is still the one on screen, so a script that arrives late never runs on another page. The markup's
   first element names its script (`data-patty-page`), so a renamed bundled dashboard still loads it; `save_dashboard`
-  refuses a fragment carrying that attribute, which would be a built-in page without its script.
+  refuses a fragment carrying that attribute, which would be a built-in page without its script. The shell runs no
+  `<script>` found in a fragment, and a tab left open across an update loads the next page in full (docs/ui.md).
 - Inline handlers (in markup and in HTML strings the code builds) become `addEventListener` calls or one delegated
   listener per container with `data-action` attributes.
 - Step 1 already sends `frame-ancestors 'self'; frame-src 'self'` on the shell, so another site cannot embed it and

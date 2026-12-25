@@ -120,17 +120,16 @@ const rows = res.body.items;
 3. **Decide the save target.** `save_dashboard(name, html)` is an upsert — reusing an existing name replaces
    it immediately, with no version history to recover the previous content. Ask before overwriting a
    dashboard the user may still want, or default to a new name.
-4. **Start from the baseline fragment as the structural pattern**, not necessarily its content: the seeded
-   `overview` dashboard, viewable at `GET /ui/overview` when the HTTP sidecar is running, is `<section>`s with its
-   script in a separate file (yours is one inline `<script>`, with no page chrome of its own), one `Api` object mapping section → endpoint, a
-   per-section loading/empty/error state machine, and per-currency grouping. Reuse that shape; change the
-   sections/layout/endpoints to match what the user actually asked for. **One difference:** the bundled
-   dashboards run in the app shell and call `/api` directly; yours runs in the frame, so every `fetch('/api/…')` of
-   the pattern becomes `PATTY.get('/api/…', query)`, whose answer is `{ ok, status, body }` instead of a `Response`,
-   and it has no write calls. The fragment's script runs its init immediately at the end of the file (it does **not**
-   wait for `DOMContentLoaded`). If you can't view the seeded fragment (sidecar not running, or you're running from
-   the published package with no local source to read), that's fine — the hard rules and self-check below fully
-   specify a compliant fragment without it.
+4. **Start from the baseline structure**, not necessarily its content. The seeded `overview` dashboard is viewable
+   at `GET /ui/overview` when the HTTP sidecar is running, but its script is a separate file that
+   `GET /api/dashboards/overview` does not return (that answers its markup only), so don't go there for code: this
+   step and the hard rules below are what you build from. The structure is `<section>`s with no page chrome of their
+   own, one inline `<script>`, one object mapping section → endpoint, a per-section loading/empty/error state
+   machine, and per-currency grouping. Change the sections/layout/endpoints to match what the user actually asked
+   for. **One difference:** the bundled dashboards run in the app shell and call `/api` directly; yours runs in the frame, so where they would call
+   `fetch('/api/…')` you call `PATTY.get('/api/…', query)`, whose answer is `{ ok, status, body }` instead of a
+   `Response`, and it has no write calls. The fragment's script runs its init immediately at the end of the file (it
+   does **not** wait for `DOMContentLoaded`).
 
    **Optional: live update.** Call `PATTY.onChange(entities => …)` once, as the very last line of the script (after the
    initial `loadAll()`/equivalent): it runs on every change the person or their assistant makes, and `entities` is an
@@ -189,7 +188,8 @@ const rows = res.body.items;
    A refused read answers `{ ok: false, status, body: { error: { code, … } } }`: read it with
    `window.PATTY.refusal(res, { words, fallback })`,
    which returns the words your page gives that `error.code` (`words` maps `window.PATTY.errorCode.<name>` to a
-   function of the error, built from your own `text.t` / `text.fill`), else the server's `issues` and `hint`, else
+   function of the error, built from your own `text.t` / `text.fill`; a words function that answers `undefined`
+   counts as no words for that code), else the server's `issues` and `hint`, else
    your `fallback`. Never read `error.message` — the API has none — and never send a query parameter the route does
    not take.
 8. **Real-time, not cached.** The fragment is re-read (no-store) every time the shell loads it; freshness
