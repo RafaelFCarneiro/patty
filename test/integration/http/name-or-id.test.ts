@@ -9,8 +9,8 @@ import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { callDelete, callTool, callToolError, searchTransactions } from '../mcp/helpers.js';
 import { connectInProcess } from '../mcp-in-process.js';
+import { confirmDelete } from './setup.js';
 
-const PRECONDITION_REQUIRED = 428;
 const DATE = '2026-03-10';
 // No record has this id; "C6" (an account, a category and a sub-category) and "8000" (a card) sit inside it.
 const STALE_ID = '00000000-0000-4000-8000-0000000000c6';
@@ -30,15 +30,19 @@ const rest = async (opts: InjectOptions) => {
 };
 const post = async (url: string, payload: object) => (await rest({ method: 'POST', url, payload })).body;
 const restDelete = async (url: string) => {
-  const preview = await rest({ method: 'DELETE', url, payload: {} });
-  if (preview.status !== PRECONDITION_REQUIRED) return preview;
-  return rest({ method: 'DELETE', url, payload: { confirmation: preview.body.confirmation } });
+  const res = await confirmDelete((opts) => ctx.app.inject(opts), { method: 'DELETE', url, payload: {} });
+  return { status: res.statusCode, body: res.json() };
 };
 const call = async <T>(name: string, args: Record<string, unknown> = {}) =>
   (await callTool(client, { name, args })) as T;
 const refused = async (name: string, args: Record<string, unknown>) =>
   ((await callToolError(client, { name, args })) as Refusal).error;
 const written = async () => (await searchTransactions(client)).length;
+const stored = async () => ({
+  transactions: await written(),
+  budgets: await call('list_budgets'),
+  subCategories: (await rest({ method: 'GET', url: '/api/sub-categories' })).body,
+});
 const setLocale = (locale: string) => call('set_locale', { locale, source: 'explicit' });
 
 const category = (name: string): Promise<Row> => post('/api/categories', { name, kind: 'expense' });
@@ -152,11 +156,11 @@ describe('a sub-category name that two parents share', () => {
     ['create_budget', () => ({ subCategory: 'Groceries', currency: 'BRL', limit: 10 })],
     ['delete_sub_category', () => ({ name: 'Groceries' })],
   ])('%s refuses the bare name, listing both with their parents, and writes nothing', async (tool, args) => {
-    const before = await written();
+    const before = await stored();
     const error = await refused(tool, args());
     expect(error.code).toBe('ambiguous_sub_category');
     expect([...error.candidates!].sort()).toEqual(AMBIGUOUS);
-    expect(await written()).toBe(before);
+    expect(await stored()).toEqual(before);
   });
 
   const BARE_OVER_REST: [NonNullable<InjectOptions['method']>, string, () => Record<string, unknown> | undefined][] = [
@@ -180,6 +184,22 @@ describe('a sub-category name that two parents share', () => {
       expect([res.status, res.body.error.code]).toEqual([404, 'unknown_sub_category']);
     }
     expect(await written()).toBe(before);
+  });
+
+  it('refuses an update the same way, leaving the sub-category it had, over MCP and REST', async () => {
+    const { transaction } = await call<{ transaction: Tx }>('add_account_expense', expense({ subCategory: 'Bakery' }));
+    const url = `/api/accounts/transactions/${transaction.id}`;
+    const refusals = [
+      ['Groceries', 'ambiguous_sub_category', 409],
+      ['Bakery (Home)', 'unknown_sub_category', 404],
+    ] as const;
+    for (const [subCategory, code, status] of refusals) {
+      expect((await refused('update_account_transaction', { id: transaction.id, subCategory })).code).toBe(code);
+      const res = await rest({ method: 'PATCH', url, payload: { subCategory } });
+      expect([res.status, res.body.error.code]).toEqual([status, code]);
+    }
+    const rows = (await searchTransactions(client)) as Tx[];
+    expect(rows.find((tx) => tx.id === transaction.id)?.subCategoryId).toBe(subs.bakery.id);
   });
 
   it('searches the one the parent names', async () => {

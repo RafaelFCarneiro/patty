@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { NAME_WITH_PARENT } from '../../models/category.js';
 
 // Generic path-param / query shapes shared across many routes' `req.params`/`req.query` reads
 // (diplomat/http/routes.ts) — not owned by any single domain, so they don't belong in one
@@ -10,9 +9,6 @@ export const NameParamSchema = z.object({ name: z.string().min(1) });
 export type NameParam = z.infer<typeof NameParamSchema>;
 
 export const NameOrIdParamSchema = z.object({ name: z.string().min(1).describe('Name or id') });
-export const SubCategoryParamSchema = z.object({
-  name: z.string().min(1).describe(`Name, ${NAME_WITH_PARENT}, or id`),
-});
 
 export const IdParamSchema = z.object({ id: z.string().min(1) });
 export type IdParam = z.infer<typeof IdParamSchema>;

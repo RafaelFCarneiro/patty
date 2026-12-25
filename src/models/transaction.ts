@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ConfirmationValue, type DeletePreview } from './deletion.js';
-import { LocalizedNamesSchema, NAME_WITH_PARENT, SUB_CATEGORY_REF, type CategoryKind } from './category.js';
+import { LocalizedNamesSchema, NAME_WITH_PARENT, SUB_CATEGORY_DESCRIPTION, type CategoryKind } from './category.js';
 import { IsoDate, PeriodSchema, RangeFrom, RangeTo } from './date.js';
 import { Id } from './id.js';
 import { CurrencyCode, Money } from './money.js';
@@ -173,7 +173,7 @@ export type RawTransactionView = z.infer<typeof RawTransactionViewSchema>;
  */
 export const CategoryFieldsSchema = z.object({
   category: z.string().min(1).optional().describe('Category name'),
-  subCategory: z.string().min(1).optional().describe(`${SUB_CATEGORY_REF} (implies its parent category)`),
+  subCategory: z.string().min(1).optional().describe(`${SUB_CATEGORY_DESCRIPTION} (implies its parent category)`),
 });
 export type CategoryFields = z.infer<typeof CategoryFieldsSchema>;
 
@@ -198,7 +198,7 @@ export const CreateTransactionSchema = z.object({
     'Category name; omit to auto-classify. Must match transaction type kind',
   ),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    `${SUB_CATEGORY_REF} (implies its parent — do not set both)`,
+    `${SUB_CATEGORY_DESCRIPTION} (implies its parent — do not set both)`,
   ),
   currency: CurrencyCode.optional().describe('Transaction currency; resolved from account/card when omitted'),
   discriminator: z.string().min(1).optional().describe(DISCRIMINATOR_DESCRIPTION),

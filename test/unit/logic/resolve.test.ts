@@ -79,6 +79,15 @@ describe('resolveByNames (synonym resolution)', () => {
     if (r.kind === 'ambiguous') expect(r.candidates).toEqual(['Itaú Corrente', 'Itaú Poupança']);
   });
 
+  it('takes the exact translated name over another that only holds it', () => {
+    const entities = [
+      { id: 'a', name: 'Health' },
+      { id: 'b', name: 'Pets' },
+    ];
+    const translated = (e: { id: string }) => (e.id === 'a' ? ['Saúde'] : ['Saúde animal']);
+    expect(resolveByNames(entities, 'saude', translated)).toMatchObject({ kind: 'found', entity: { id: 'a' } });
+  });
+
   it('falls through to synonyms only when primary is none', () => {
     const r = resolveByNames(categories, 'Health', synonyms);
     expect(r).toMatchObject({ kind: 'found', entity: { id: 'cat-health' } });

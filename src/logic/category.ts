@@ -73,21 +73,21 @@ export const buildSynonyms = (rawCategories: readonly Category[]): ((cat: Catego
   ];
 };
 
-const writeParent = (name: string): string => `(${name.trim()})`;
+const formatParent = (name: string): string => `(${name.trim()})`;
 
 const findWrittenParents = (categories: readonly Category[], query: string): WrittenParent[] => {
   const namesOf = buildSynonyms(categories);
   return R.flatMap(categories, (category) => {
     const ending = R.pipe(
       namesOf(category),
-      R.map((name) => writeParent(fold(name))),
+      R.map((name) => formatParent(fold(name))),
       R.find((written) => query.endsWith(written)),
     );
     return ending ? [{ parentId: category.id, childName: query.slice(0, -ending.length).trim() }] : [];
   });
 };
 
-const underWrittenParent =
+const matchUnderParent =
   (parents: readonly WrittenParent[], matches: (name: string, written: string) => boolean) =>
   (sub: SubCategory): boolean =>
     parents.some((parent) => parent.parentId === sub.parentId && matches(fold(sub.name), parent.childName));
@@ -98,8 +98,8 @@ const buildSubCategoryRules = (categories: readonly Category[], query: string): 
   if (parents.length > 0)
     return [
       isExact,
-      underWrittenParent(parents, (name, written) => name === written),
-      underWrittenParent(parents, (name, written) => written !== '' && overlaps(name, written)),
+      matchUnderParent(parents, (name, written) => name === written),
+      matchUnderParent(parents, (name, written) => written !== '' && overlaps(name, written)),
     ];
   const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.includes(query) : overlaps(name, query));
   return [isExact, (sub) => matchesPart(fold(sub.name))];
@@ -115,6 +115,6 @@ export const resolveSubCategory = (
   return toResolution(findFirstMatches(subCategories, rules), query, subCategories, (sub) => {
     const parent = categories.find((c) => c.id === sub.parentId);
     const parentName = localizeCategoryName(sub.parentName, parent?.names, locale) ?? sub.parentName;
-    return `${sub.name.trim()} ${writeParent(parentName)}`;
+    return `${sub.name.trim()} ${formatParent(parentName)}`;
   });
 };
