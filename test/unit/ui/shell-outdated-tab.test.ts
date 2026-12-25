@@ -1,15 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { later, makeStubElement } from './fragment-sandbox.js';
+import { bootShell, type ShellListener } from './shell-sandbox.js';
 
 // A tab left open while PATTY was updated holds the old shell and page scripts: once the reconnected stream's status
 // call shows another version, the next change of page is a page load (ui/app.js).
-const read = (file: string) => readFileSync(fileURLToPath(new URL(`../../../ui/${file}`, import.meta.url)), 'utf-8');
-
-type Listener = (event: unknown) => void;
-type FrameServices = { navigate(name: string, query: Record<string, string>): void };
 type Status = { version?: string; locale?: string } | 'failed';
 
 const OLD = '1.0.0';
@@ -23,16 +17,13 @@ class FakeSource {
 
 const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
   let status = first;
-  let onReady: (() => void) | undefined;
   let source: FakeSource | undefined;
-  const windowHandlers: Record<string, Listener> = {};
-  const documentHandlers: Record<string, Listener> = {};
-  const elementHandlers: Record<string, Record<string, Listener>> = {};
+  const elementHandlers: Record<string, Record<string, ShellListener>> = {};
   const elements = new Map<string, ReturnType<typeof makeStubElement>>();
   const element = (id: string) => {
     const stub = elements.get(id) ?? makeStubElement();
     stub.addEventListener = (type: string, listener: unknown) =>
-      void ((elementHandlers[id] ??= {})[type] = listener as Listener);
+      void ((elementHandlers[id] ??= {})[type] = listener as ShellListener);
     return elements.set(id, stub).get(id) as ReturnType<typeof makeStubElement>;
   };
   const loads = { assigned: [] as string[], reloads: 0 };
@@ -52,58 +43,18 @@ const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
     const body = url === '/api/status' ? status : url === '/api/dashboards' ? [] : (dashboard ?? {});
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
   };
-  const sandbox: Record<string, any> = {
-    document: {
-      title: '',
-      getElementById: element,
-      querySelector: () => makeStubElement(),
-      querySelectorAll: () => [],
-      createElement: () => makeStubElement(),
-      addEventListener: (type: string, listener: Listener) => {
-        if (type === 'DOMContentLoaded') onReady = listener as () => void;
-        else documentHandlers[type] = listener;
-      },
-      body: { ...makeStubElement(), getAttribute: () => null },
-      documentElement: { lang: 'en' },
-    },
-    console: { ...console, error() {} },
-    fetch: respond,
-    Intl,
-    Number,
-    Object,
-    Math,
-    Array,
-    Promise,
-    Date,
-    String,
-    JSON,
-    TextEncoder,
-    encodeURIComponent,
-    decodeURIComponent,
-    setTimeout,
-    clearTimeout,
-    URLSearchParams,
-    EventSource: class extends FakeSource {
+  const shell = await bootShell({
+    respond,
+    location,
+    getElementById: element,
+    history: { pushState: (_state: unknown, _title: string, address: string) => void pushed.push(address) },
+    eventSource: class extends FakeSource {
       constructor() {
         super();
         source = this;
       }
     },
-    location,
-    history: { pushState: (_state: unknown, _title: string, address: string) => void pushed.push(address) },
-    addEventListener: (type: string, listener: Listener) => void (windowHandlers[type] = listener),
-  };
-  sandbox.window = sandbox;
-  vm.createContext(sandbox);
-  ['money.js', 'patty-core.js', 'bridge.js'].forEach((file) => vm.runInContext(read(file), sandbox));
-  let frame: FrameServices | undefined;
-  sandbox.PattyBridge.mountFrame = ({ services }: { services: FrameServices }) => {
-    frame = services;
-    return { close() {}, settings() {}, changed() {} };
-  };
-  vm.runInContext(read('app.js'), sandbox);
-  onReady?.();
-  await later(10);
+  });
 
   const reconnect = async (answer: Status) => {
     status = answer;
@@ -118,17 +69,19 @@ const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
   };
   const back = async (name: string) => {
     location.pathname = `/ui/${name}`;
-    windowHandlers.popstate?.({});
+    shell.windowHandlers.popstate?.({});
     await later(5);
   };
   const navigateFromFrame = async (name: string, query: Record<string, string>) => {
-    frame?.navigate(name, query);
+    shell.frame.services?.navigate(name, query);
     await later(5);
   };
-  const signOut = () =>
-    documentHandlers.submit?.({ target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } });
+  const signOut = () => {
+    const event = { target: { classList: { contains: (name: string) => name === 'sidebar-logout' } } };
+    shell.documentListeners.filter(({ type }) => type === 'submit').forEach(({ listener }) => listener(event));
+  };
   const loaded = (name: string) => fetched.some((url) => url.startsWith(`/api/dashboards/${name}?`));
-  return { reconnect, click, back, navigateFromFrame, signOut, loaded, loads, pushed, fetched };
+  return { ...shell, reconnect, click, back, navigateFromFrame, signOut, loaded, loads, pushed, fetched };
 };
 
 describe('a tab left open during an update (ui/app.js)', () => {
@@ -159,13 +112,23 @@ describe('a tab left open during an update (ui/app.js)', () => {
     expect(shell.loads.assigned).toEqual(['/ui/budget?month=3&year=2026']);
   });
 
-  it('never loads anything while the person stays, not even when the language changed with the version', async () => {
-    const shell = await boot();
-    const dashboardReads = () => shell.fetched.filter((url) => url.startsWith('/api/dashboards/first?')).length;
-    await shell.reconnect({ version: NEW, locale: 'pt' });
+  const readsOfTheOpenPage = (fetched: string[]) =>
+    fetched.filter((url) => url.startsWith('/api/dashboards/first?')).length;
 
-    expect(dashboardReads()).toBe(2);
+  it.each([
+    ['outdated', NEW, 1],
+    ['up to date', OLD, 2],
+  ])('after a language change, a tab that is %s asks for its page %i time(s)', async (_case, version, reads) => {
+    const shell = await boot();
+    const heard: string[][] = [];
+    shell.sandbox.onAppDataChanged = (entities: string[]) => void heard.push(entities);
+    await shell.reconnect({ version, locale: 'pt' });
+
+    expect(readsOfTheOpenPage(shell.fetched)).toBe(reads);
     expect(shell.loads).toEqual({ assigned: [], reloads: 0 });
+    // A reloaded page starts over, so only the one left in place hears the event.
+    expect(heard.map((entities) => entities.includes('userSettings'))).toEqual(version === NEW ? [true] : []);
+    expect(shell.frame.changed).toHaveLength(version === NEW ? 1 : 0);
   });
 
   it.each<[string, Status, Status?]>([

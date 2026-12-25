@@ -8,7 +8,7 @@ export const DASHBOARDS = readdirSync(DASHBOARDS_DIR)
   .filter((file) => file.endsWith('.html'))
   .map((file) => file.replace(/\.html$/, ''));
 
-export const markupPathOf = (name: string) => `${DASHBOARDS_DIR}${name}.html`;
+const markupPathOf = (name: string) => `${DASHBOARDS_DIR}${name}.html`;
 export const scriptPathOf = (name: string) => `${DASHBOARDS_DIR}${name}.js`;
 
 export const markupOf = (name: string) => readFileSync(markupPathOf(name), 'utf-8');

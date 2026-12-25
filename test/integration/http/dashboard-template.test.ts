@@ -66,7 +66,6 @@ const fetchTargetsIn = (html: string): string[] =>
 // names one-for-one.
 const staticPrefix = (path: string): string => path.split(/\$\{|\{/)[0] ?? '';
 
-// The whole page: the fragment the API serves and the script file the shell loads for it.
 const pageSource = async (name: string): Promise<string> => {
   const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
   expect(res.statusCode).toBe(200);

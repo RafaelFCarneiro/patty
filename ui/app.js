@@ -194,7 +194,6 @@
   var shellIsReady = false;
   var loadTicket = 0;
   var isSigningOut = false;
-  // The version this shell page was loaded with, and whether the server has answered with another one since.
   var loadedVersion = null;
   var isOutdated = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
@@ -236,12 +235,16 @@
     PattyCore.syncLanguage(htmlLang());
   }
 
+  function noteServerVersion(version) {
+    if (loadedVersion && version) isOutdated = version !== loadedVersion;
+  }
+
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.
   function refreshLocale() {
     return fetchJson(Api.status)
       .then(function (status) {
         if (status && status.locale) currentLocale = status.locale;
-        if (loadedVersion && status && status.version) isOutdated = status.version !== loadedVersion;
+        noteServerVersion(status && status.version);
       })
       .catch(function (err) {
         console.error('Could not refresh the locale:', err);
@@ -448,7 +451,6 @@
     return loadPageScript(markupPageName ? markupPageName[1] : dashboard.name).then(function (start) {
       if (ticket !== loadTicket) return;
       renderFragment(container, dashboard.html);
-      // Reported and left at that: the page stays as it is.
       try {
         start();
       } catch (err) {
@@ -710,13 +712,14 @@
     if (entities.indexOf('userSettings') === -1) return forward();
     // A locale or base-currency change updates the shell before the fragment sees it. A language change reloads
     // the dashboard, so a fragment reads its language once at render and never refreshes in place; a base-currency
-    // change is forwarded as an ordinary event.
+    // change is forwarded as an ordinary event, and so is a language change in an outdated tab.
     settingsRefresh = settingsRefresh.then(function () {
       var languageBefore = currentLocale;
       return refreshSettings()
         .then(function () {
           if (currentLocale === languageBefore) return forward();
           if (menuDashboards) renderMenu(menuDashboards, currentDashboardName());
+          if (isOutdated) return forward();
           return loadDashboard(currentDashboardName());
         })
         .catch(function (err) {
