@@ -1117,7 +1117,7 @@
         }
 </style>
 
-<div class="dashboard-container">
+<div class="dashboard-container" id="cards-page">
         <!-- Header -->
         <header>
             <div class="header-title-area">
@@ -1157,10 +1157,10 @@
                 <span data-i18n="cards_select_prompt">Selecione um Cartão de Crédito</span>
             </div>
             <div style="display:flex; gap: 0.5rem;">
-                <button class="btn-mini-add" id="btn-edit-card" onclick="cardsPage.openEditCardModal()" style="background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); color: #fff; display: none;">
+                <button class="btn-mini-add" id="btn-edit-card" data-action="edit-card" style="background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); color: #fff; display: none;">
                     <i class="fa-solid fa-pen-to-square"></i> <span data-i18n="btn_edit_card">Editar Cartão</span>
                 </button>
-                <button class="btn-mini-add" onclick="cardsPage.openAddCardModal()">
+                <button class="btn-mini-add" data-action="add-card">
                     <i class="fa-solid fa-plus"></i> <span data-i18n="new_card">Novo Cartão</span>
                 </button>
             </div>
@@ -1186,9 +1186,9 @@
                     </div>
                     <!-- Past / Current / Future Tabs (Centered below title) -->
                     <div class="bill-cycle-tabs" id="bill-tabs" style="margin: 0 auto; width: 100%; max-width: 320px; padding: 2px; gap: 2px; display: flex; justify-content: center;">
-                        <button class="bill-tab" id="tab-past" onclick="cardsPage.selectBillType('past')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_past">Passada</button>
-                        <button class="bill-tab active" id="tab-current" onclick="cardsPage.selectBillType('current')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_current">Atual</button>
-                        <button class="bill-tab" id="tab-future" onclick="cardsPage.selectBillType('future')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_future">Futura</button>
+                        <button class="bill-tab" id="tab-past" data-action="select-bill" data-type="past" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_past">Passada</button>
+                        <button class="bill-tab active" id="tab-current" data-action="select-bill" data-type="current" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_current">Atual</button>
+                        <button class="bill-tab" id="tab-future" data-action="select-bill" data-type="future" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; border-radius: 6px; flex: 1;" data-i18n="bill_tab_future">Futura</button>
                     </div>
                 </div>
 
@@ -1222,10 +1222,10 @@
 
                 <!-- Bill Actions -->
                 <div class="compact-bill-actions">
-                    <button class="btn-action-primary" id="btn-pay-bill" onclick="cardsPage.openPayModal()" style="padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
+                    <button class="btn-action-primary" id="btn-pay-bill" data-action="pay-bill" style="padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
                         <i class="fa-solid fa-money-bill-transfer"></i> <span data-i18n="btn_pay_bill">Pagar Fatura</span>
                     </button>
-                    <button class="btn-action-secondary" id="btn-revert-pay" onclick="cardsPage.revertBillPayment()" style="display: none; padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
+                    <button class="btn-action-secondary" id="btn-revert-pay" data-action="revert-payment" style="display: none; padding: 0.45rem 1rem; font-size: 0.8rem; flex: 1;">
                         <i class="fa-solid fa-undo"></i> <span data-i18n="revert_confirm">Reverter</span>
                     </button>
                 </div>
@@ -1248,15 +1248,15 @@
                     <!-- Sort controls inside header -->
                     <div class="sort-controls">
                         <span data-i18n="sort_by">Ordenar:</span>
-                        <span class="sort-link active" onclick="cardsPage.toggleSort('date')" id="sort-link-date" data-i18n="col_date">Data</span>
+                        <span class="sort-link active" data-action="sort" data-column="date" id="sort-link-date" data-i18n="col_date">Data</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="cardsPage.toggleSort('description')" id="sort-link-description" data-i18n="col_desc">Descrição</span>
+                        <span class="sort-link" data-action="sort" data-column="description" id="sort-link-description" data-i18n="col_desc">Descrição</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="cardsPage.toggleSort('category')" id="sort-link-category" data-i18n="col_category">Categoria</span>
+                        <span class="sort-link" data-action="sort" data-column="category" id="sort-link-category" data-i18n="col_category">Categoria</span>
                         <span>•</span>
-                        <span class="sort-link" onclick="cardsPage.toggleSort('amount')" id="sort-link-amount" data-i18n="col_value">Valor</span>
+                        <span class="sort-link" data-action="sort" data-column="amount" id="sort-link-amount" data-i18n="col_value">Valor</span>
                     </div>
-                    <button class="btn-mini-add" onclick="cardsPage.openAddTxModal()">
+                    <button class="btn-mini-add" data-action="add-charge">
                         <i class="fa-solid fa-plus"></i> <span data-i18n="new_charge">Novo Lançamento</span>
                     </button>
                 </div>
@@ -1266,7 +1266,7 @@
             <div class="tx-filter-row" style="margin-bottom: 1.25rem; width: 100%;">
                 <div class="search-box-wrapper" style="position: relative; display: flex; align-items: center; width: 100%;">
                     <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; color: var(--text-muted); font-size: 0.9rem; pointer-events: none;"></i>
-                    <input type="text" id="tx-search-input" data-i18n-placeholder="tx_search_placeholder" placeholder="Buscar por descrição, categoria, tags ou observações..." oninput="cardsPage.handleTxSearch(this.value)" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 0.5rem 1rem 0.5rem 2.5rem; color: var(--text-main); font-size: 0.85rem; width: 100%; box-sizing: border-box; transition: all 0.25s ease; outline: none;" onfocus="this.style.borderColor='var(--accent-primary)'; this.style.background='rgba(255, 255, 255, 0.07)'; this.style.boxShadow='0 0 0 3px rgba(139, 92, 246, 0.15)';" onblur="this.style.borderColor='rgba(255, 255, 255, 0.08)'; this.style.background='rgba(255, 255, 255, 0.04)'; this.style.boxShadow='none';">
+                    <input type="text" id="tx-search-input" data-i18n-placeholder="tx_search_placeholder" placeholder="Buscar por descrição, categoria, tags ou observações..." data-action="search-charges" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 0.5rem 1rem 0.5rem 2.5rem; color: var(--text-main); font-size: 0.85rem; width: 100%; box-sizing: border-box; transition: all 0.25s ease; outline: none;">
                 </div>
             </div>
 
@@ -1284,12 +1284,12 @@
     <!-- MODAL: ADD TRANSACTION -->
     <div class="modal-overlay" id="modal-add-tx">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-add-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-add-tx"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-plus"></i>
                 <span data-i18n="new_charge">Novo Lançamento</span>
             </div>
-            <form id="form-add-tx" onsubmit="cardsPage.handleAddTxSubmit(event)">
+            <form id="form-add-tx" data-action="create-charge">
                 <div id="add-tx-retained" class="form-hint" style="display:none; padding: 0 1rem 0.75rem;" data-i18n="purchase_attempt_kept">The last attempt may already be recorded; submitting again will not duplicate it, and it stays on the {bill} bill.</div>
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
@@ -1336,8 +1336,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" id="btn-new-purchase" class="btn-action-secondary" onclick="cardsPage.startNewPurchase()" style="width:auto; display:none;" data-i18n="btn_new_purchase">New purchase</button>
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-add-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" id="btn-new-purchase" class="btn-action-secondary" data-action="new-purchase" style="width:auto; display:none;" data-i18n="btn_new_purchase">New purchase</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-add-tx" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_add">Adicionar</button>
                 </div>
             </form>
@@ -1346,22 +1346,22 @@
     <!-- MODAL: ADD CREDIT CARD -->
     <div class="modal-overlay" id="modal-add-card">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-add-card')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-add-card"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-credit-card"></i>
                 <span data-i18n="modal_add_card_title">Novo Cartão de Crédito</span>
             </div>
-            <form id="form-add-card" onsubmit="cardsPage.handleAddCardSubmit(event)">
+            <form id="form-add-card" data-action="create-card">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
                             <label for="card-add-name" data-i18n="label_card_name">Nome do Cartão</label>
-                            <input type="text" id="card-add-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="cardsPage.updateCardPreview()" required>
+                            <input type="text" id="card-add-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" data-action="preview-card" required>
                         </div>
                         <div class="form-group">
                             <label for="card-add-limit" data-i18n="label_limit">Limite</label>
-                            <input type="number" step="0.01" min="1" id="card-add-limit" class="form-control" placeholder="0,00" oninput="cardsPage.updateCardPreview()">
+                            <input type="number" step="0.01" min="1" id="card-add-limit" class="form-control" placeholder="0,00" data-action="preview-card">
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
@@ -1376,7 +1376,7 @@
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="card-add-currency" data-i18n="label_currency">Moeda</label>
-                                <select id="card-add-currency" class="form-control select-custom" onchange="cardsPage.updateCardPreview()">
+                                <select id="card-add-currency" class="form-control select-custom" data-action="preview-card">
                                     <!-- Populated from the currency metadata -->
                                 </select>
                             </div>
@@ -1398,7 +1398,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-add-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-add-card" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_create_card">Criar Cartão</button>
                 </div>
             </form>
@@ -1408,22 +1408,22 @@
     <!-- MODAL: EDIT CREDIT CARD -->
     <div class="modal-overlay" id="modal-edit-card">
         <div class="modal-box split-modal">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-edit-card')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-edit-card"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-credit-card"></i>
                 <span data-i18n="modal_edit_card_title">Editar Cartão de Crédito</span>
             </div>
-            <form id="form-edit-card" onsubmit="cardsPage.handleEditCardSubmit(event)">
+            <form id="form-edit-card" data-action="save-card">
                 <div class="modal-split-body">
                     <!-- Left Column: Fields -->
                     <div class="modal-column-left">
                         <div class="form-group">
                             <label for="card-edit-name" data-i18n="label_card_name">Nome do Cartão</label>
-                            <input type="text" id="card-edit-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" oninput="cardsPage.updateCardEditPreview()" required>
+                            <input type="text" id="card-edit-name" class="form-control" data-i18n-placeholder="ph_card_name" placeholder="Ex: Nu Ultravioleta" data-action="preview-card-edit" required>
                         </div>
                         <div class="form-group">
                             <label for="card-edit-limit" data-i18n="label_limit">Limite</label>
-                            <input type="number" step="0.01" min="1" id="card-edit-limit" class="form-control" placeholder="0,00" oninput="cardsPage.updateCardEditPreview()">
+                            <input type="number" step="0.01" min="1" id="card-edit-limit" class="form-control" placeholder="0,00" data-action="preview-card-edit">
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1.8fr; gap:0.75rem; margin-bottom: 1.25rem;">
                             <div class="form-group" style="margin-bottom:0;">
@@ -1460,7 +1460,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-edit-card')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-edit-card" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_save">Salvar</button>
                 </div>
             </form>
@@ -1470,12 +1470,12 @@
     <!-- MODAL: REASSIGN BILL -->
     <div class="modal-overlay" id="modal-reassign">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-reassign')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-reassign"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-calendar-days"></i>
                 <span data-i18n="reassign_title">Mudar Fatura do Lançamento</span>
             </div>
-            <form id="form-reassign" onsubmit="cardsPage.handleReassignSubmit(event)">
+            <form id="form-reassign" data-action="save-bill-link">
                 <input type="hidden" id="reassign-tx-id">
                 <div class="form-group">
                     <label data-i18n="label_description">Lançamento</label>
@@ -1489,7 +1489,7 @@
                     </select>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-reassign')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-reassign" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_save_change">Salvar Alteração</button>
                 </div>
             </form>
@@ -1499,18 +1499,18 @@
     <!-- MODAL: REVERT BILL PAYMENT -->
     <div class="modal-overlay" id="modal-revert-payment">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-revert-payment')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-revert-payment"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-undo"></i>
                 <span data-i18n="revert_modal_title">Reverter Pagamento</span>
             </div>
-            <form id="form-revert-payment" onsubmit="cardsPage.handleRevertSubmit(event)">
+            <form id="form-revert-payment" data-action="revert">
                 <div class="form-group">
                     <label for="revert-payment" data-i18n="revert_payment_label">Pagamento a reverter</label>
                     <select id="revert-payment" class="form-control" required></select>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-revert-payment')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-revert-payment" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="revert_confirm">Reverter</button>
                 </div>
             </form>
@@ -1520,12 +1520,12 @@
     <!-- MODAL: PAY BILL -->
     <div class="modal-overlay" id="modal-pay-bill">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-pay-bill')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-pay-bill"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-money-bill-transfer"></i>
                 <span data-i18n="btn_pay_bill">Pagar Fatura</span>
             </div>
-            <form id="form-pay-bill" onsubmit="cardsPage.handlePaySubmit(event)">
+            <form id="form-pay-bill" data-action="pay">
                 <div class="form-group">
                     <label data-i18n="pay_card_bill_label">Cartão / Fatura</label>
                     <div id="pay-card-name" style="font-weight:600; font-size:1.1rem; color:#fff;">-</div>
@@ -1550,7 +1550,7 @@
                     <input type="date" id="pay-date" class="form-control" required>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-pay-bill')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-pay-bill" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" id="btn-pay-submit" style="width:auto;" data-i18n="pay_confirm">Confirmar Pagamento</button>
                 </div>
             </form>
@@ -1560,12 +1560,12 @@
     <!-- MODAL: CONFIRM TRANSACTION -->
     <div class="modal-overlay" id="modal-confirm-tx">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="cardsPage.closeModal('modal-confirm-tx')"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-confirm-tx"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-check" style="color: var(--income-color);"></i>
                 <span data-i18n="modal_confirm_tx_title">Confirmar Lançamento</span>
             </div>
-            <form id="form-confirm-tx" onsubmit="cardsPage.handleConfirmSubmit(event)">
+            <form id="form-confirm-tx" data-action="confirm">
                 <input type="hidden" id="confirm-tx-id">
                 <div class="form-group">
                     <label data-i18n="label_description">Lançamento</label>
@@ -1580,7 +1580,7 @@
                     <input type="number" id="confirm-tx-amount" step="0.01" min="0.01" class="form-control" required>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="cardsPage.closeModal('modal-confirm-tx')" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-confirm-tx" style="width:auto;" data-i18n="btn_cancel">Cancelar</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_confirm">Confirmar</button>
                 </div>
             </form>
