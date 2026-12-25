@@ -1,3 +1,4 @@
+/* global flatpickr -- the shell's Flatpickr */
 window.PATTY.definePage('cards', function () {
 window.cardsPage = {
     closeModal: closeModal,
@@ -52,7 +53,6 @@ window.cardsPage = {
         var txLoading = document.getElementById('tx-loading');
 
         // Initial setup
-        var today = new Date();
         var now = new Date();
         var params = new URLSearchParams(window.location.search);
         var defaultMonth = parseInt(params.get('month')) || (now.getMonth() + 1);
@@ -778,7 +778,7 @@ window.cardsPage = {
             if (purchaseSession.storageFailed) return purchaseSession.attempts;
             try {
                 return JSON.parse(sessionStorage.getItem(PURCHASE_ATTEMPTS_KEY) || '{}') || {};
-            } catch (e) {
+            } catch {
                 purchaseSession.storageFailed = true;
                 return purchaseSession.attempts;
             }
@@ -788,7 +788,7 @@ window.cardsPage = {
             purchaseSession.attempts = attempts;
             try {
                 sessionStorage.setItem(PURCHASE_ATTEMPTS_KEY, JSON.stringify(attempts));
-            } catch (e) {
+            } catch {
                 purchaseSession.storageFailed = true;
             }
         }
@@ -1692,7 +1692,7 @@ window.cardsPage = {
             if (paySession.storageFailed) return paySession.attempts;
             try {
                 return JSON.parse(sessionStorage.getItem(PAY_ATTEMPTS_KEY) || '{}') || {};
-            } catch (e) {
+            } catch {
                 paySession.storageFailed = true;
                 return paySession.attempts;
             }
@@ -1702,7 +1702,7 @@ window.cardsPage = {
             paySession.attempts = attempts;
             try {
                 sessionStorage.setItem(PAY_ATTEMPTS_KEY, JSON.stringify(attempts));
-            } catch (e) {
+            } catch {
                 paySession.storageFailed = true;
             }
         }
@@ -2026,8 +2026,6 @@ const TRANSLATIONS = {
         label_status: "Status",
         status_pending: "Pending",
         status_confirmed: "Paid / Confirmed",
-        btn_cancel: "Cancel",
-        btn_save: "Save",
         label_origin: "Origin Account",
         label_destination: "Destination Account",
         modal_confirm_tx_title: "Confirm Transaction",
@@ -2329,8 +2327,6 @@ const TRANSLATIONS = {
         label_status: "Status",
         status_pending: "Pendente",
         status_confirmed: "Pago / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Salvar",
         label_origin: "Conta Origem",
         label_destination: "Conta Destino",
         modal_confirm_tx_title: "Confirmar Lançamento",
@@ -2632,8 +2628,6 @@ const TRANSLATIONS = {
         label_status: "Estado",
         status_pending: "Pendiente",
         status_confirmed: "Pagado / Confirmado",
-        btn_cancel: "Cancelar",
-        btn_save: "Guardar",
         label_origin: "Cuenta Origen",
         label_destination: "Cuenta Destino",
         modal_confirm_tx_title: "Confirmar Transacción",

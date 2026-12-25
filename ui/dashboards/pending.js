@@ -1,3 +1,4 @@
+/* global Chart, flatpickr -- the shell's: Chart.js and Flatpickr */
 window.PATTY.definePage('pending', function () {
 window.pendingPage = {
     toggleSort: toggleSort,

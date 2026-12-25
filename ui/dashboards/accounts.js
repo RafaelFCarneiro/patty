@@ -1,3 +1,4 @@
+/* global flatpickr -- the shell's Flatpickr */
 window.PATTY.definePage('accounts', function () {
 window.accountsPage = {
     selectAccountTypeFilter: selectAccountTypeFilter,

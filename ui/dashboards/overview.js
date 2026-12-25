@@ -1,3 +1,4 @@
+/* global Chart, addMultiCurrency, magnitudeOf, primaryCurrencyOf, valueIn -- the shell's: ui/money.js and Chart.js */
 window.PATTY.definePage('overview', function () {
 window.overviewPage = {
     confirmPendingTransaction: confirmPendingTransaction,
