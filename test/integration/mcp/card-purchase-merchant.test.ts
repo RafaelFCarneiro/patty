@@ -27,6 +27,7 @@ const SECOND_USER_ID = 'second-user';
 const CARD = 'Merchant Card';
 const TODAY = toIsoDate(new Date());
 const REFUSAL = 'refused by the test';
+const MORE_THAN_ONE_STATEMENT_BINDS = 33_000;
 
 type Row = {
   id: string;
@@ -178,7 +179,7 @@ describe('startup repair of card purchases without a merchant', () => {
 
   it('repairs more distinct merchants than one statement can bind', async () => {
     const one = (await purchase(owner, 'Seed Row')).transaction.id;
-    const distinct = 33_000;
+    const distinct = MORE_THAN_ONE_STATEMENT_BINDS;
     const letters = (n: number) => [...n.toString(26)].map((c) => String.fromCharCode(97 + parseInt(c, 26))).join('');
     await app.db.run(sql`
       WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${distinct - 1})
@@ -202,6 +203,25 @@ describe('startup repair of card purchases without a merchant', () => {
     );
     expect(left?.n).toBe(0);
     await app.db.run(sql`DELETE FROM transactions WHERE id LIKE 'bulk-%'`);
+  });
+
+  it('repairs more rows of one merchant than one statement can bind', async () => {
+    const one = (await purchase(owner, 'Repeat Row')).transaction.id;
+    await app.db.run(sql`
+      WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${MORE_THAN_ONE_STATEMENT_BINDS - 1})
+      INSERT INTO transactions (id, description, amount, type, status, date, currency, source, idempotency_key,
+        classification_method, confidence, credit_card_id, user_id)
+      SELECT 'repeat-' || i, description, amount, type, status, date, currency, source, 'repeat-' || i,
+        classification_method, confidence, credit_card_id, user_id
+      FROM n, transactions WHERE transactions.id = ${one}`);
+
+    await restart();
+
+    const left = await app.db.get<{ n: number }>(
+      sql`SELECT COUNT(*) AS n FROM transactions WHERE id LIKE 'repeat-%' AND merchant_key IS NULL`,
+    );
+    expect(left?.n).toBe(0);
+    await app.db.run(sql`DELETE FROM transactions WHERE id LIKE 'repeat-%'`);
   });
 
   it('starts when the repair fails, changes nothing, logs no merchant, and repairs at the next start', async () => {

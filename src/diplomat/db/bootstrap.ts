@@ -106,7 +106,7 @@ const seedMerchantRules = async (db: Db): Promise<void> => {
 // ---------------------------------------------------------------------------
 
 /** Idempotent: refuses a database a newer build has migrated, then applies pending migrations (after a safety copy,
- *  if one rewrites existing data), upserts seed data and repairs card rows without a merchant. Safe on every boot.
+ *  if one rewrites existing data), upserts seed data and repairs merchant names. Safe on every boot.
  *  The guard comes first — before the copy, the migrations and the seeding — so an older build writes nothing to a
  *  database it does not understand. All of it runs on one connection that waits for the lock (`BUSY_TIMEOUT_MS`): at
  *  startup nothing else is served, so waiting for another process's write beats failing the start. */
@@ -145,7 +145,7 @@ const bootstrapOn = (db: Db, startup: Db, migrationsFolder: string): ResultAsync
     .andThen(() => repairOrSkip(startup));
 
 const repairOrSkip = (db: Db): ResultAsync<void, never> =>
-  ResultAsync.fromPromise(merchantRepair.repairCardMerchants(db), merchantRepair.logSkipped).orElse(() =>
+  ResultAsync.fromPromise(merchantRepair.repairMerchants(db), merchantRepair.logSkipped).orElse(() =>
     okAsync(undefined),
   );
 
