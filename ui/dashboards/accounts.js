@@ -11,8 +11,8 @@ const ACTIONS = {
         'set-type': (button) => setTransactionType(button.dataset.prefix, button.dataset.type),
         'close-modal': (button) => closeModal(button.dataset.modal),
     },
-    input: { 'filter-table': () => renderTransactionsTable() },
-    change: { 'filter-table': () => renderTransactionsTable() },
+    input: { 'filter-text': () => renderTransactionsTable() },
+    change: { 'filter-select': () => renderTransactionsTable() },
     submit: {
         'create-tx': (_form, event) => handleAddTxSubmit(event),
         'create-transfer': (_form, event) => handleAddTransferSubmit(event),

@@ -116,7 +116,7 @@ const makeStubDocument = (nodes: MarkupNode[] = []) => {
   const elements = new Map<string, StubElement>();
   return {
     getElementById(id: string): StubElement {
-      if (!elements.has(id)) elements.set(id, makeStubElement());
+      if (!elements.has(id)) elements.set(id, Object.assign(makeStubElement(), { id }));
       return elements.get(id) as StubElement;
     },
     createElement: () => makeStubElement(),
@@ -275,6 +275,8 @@ export type FragmentSandbox = {
   replaceWith(other: string): void;
   // The page's own elements, when loaded with `markup: true`: the shell's translate writes its texts into them.
   markupNodes: MarkupNode[];
+  // The id of every element the page handed PATTY.delegate, in every visit, oldest first.
+  delegatedRoots: string[];
   // The messages the page showed through the shell, oldest first.
   toasts: Toast[];
   flatpickrCalls: unknown[][];
@@ -297,7 +299,15 @@ export const loadFragment = (
     sessionStorage,
     locale,
     markup,
-  }: { baseCurrency?: string; sessionStorage?: SessionStorageStub; locale?: string; markup?: boolean } = {},
+    beforeRun,
+  }: {
+    baseCurrency?: string;
+    sessionStorage?: SessionStorageStub;
+    locale?: string;
+    markup?: boolean;
+    // Called with the page's document before its script first runs.
+    beforeRun?: (document: ReturnType<typeof makeStubDocument>) => void;
+  } = {},
 ): FragmentSandbox => {
   const markupNodes = markup ? markupNodesOf(markupOf(name)) : [];
   const document = makeStubDocument(markupNodes);
@@ -352,6 +362,7 @@ export const loadFragment = (
   // stays true while the load that took it is the one on screen — and the shell's own i18n, escapeHtml and toast.
   let loadTicket = 0;
   const toasts: Toast[] = [];
+  const delegatedRoots: string[] = [];
   const helpers = shellHelpers.get(LANGUAGE_BY_TAG[locale ?? ''] ?? 'en') as ShellHelpers;
   sandbox.PATTY = {
     locale: helpers.locale,
@@ -394,7 +405,10 @@ export const loadFragment = (
     },
     // Starts the page at once, as the shell does when its script has arrived for the load on screen.
     definePage: (_name: string, start: () => void) => start(),
-    delegate: helpers.delegate,
+    delegate: (root: { id: string }, actions: Parameters<ShellHelpers['delegate']>[1]) => {
+      delegatedRoots.push(root.id);
+      helpers.delegate(root as never, actions);
+    },
   };
 
   vm.createContext(sandbox);
@@ -434,8 +448,10 @@ export const loadFragment = (
       return true;
     },
   });
+  beforeRun?.(document);
   run(name);
   return {
+    delegatedRoots,
     sandbox,
     scope,
     document,

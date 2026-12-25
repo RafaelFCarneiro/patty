@@ -122,7 +122,7 @@ const TRANSLATIONS = {
         toast_upload_success: '¡Dashboard "{name}" actualizado con éxito!',
         toast_upload_error: "Error al registrar el dashboard en el servidor.",
         toast_conflict: "Los dashboards cambiaron al mismo tiempo. Inténtalo de nuevo.",
-        error_upload_built_in: "Esta es una página incorporada guardada sin su script, así que no funcionaría. Pida a su asistente un dashboard nuevo creado a partir de la guía de dashboards.",
+        error_upload_built_in: "Esta es una página incorporada guardada sin su script, así que no funcionaría. Pide a tu asistente un dashboard nuevo creado a partir de la guía de dashboards.",
         error_default_read_only: "Los dashboards predeterminados no se pueden eliminar; guarda el tuyo con otro nombre.",
         error_unknown_dashboard: 'El dashboard "{name}" ya no existe.',
         toast_upload_network_error: "Error de conexión al subir el dashboard.",
@@ -147,8 +147,7 @@ const text = window.PATTY.i18n(TRANSLATIONS);
         // The attribute only the built-in pages carry: the server names it when it refuses a copy of one.
         var BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
         var isBuiltInPageIssue = (issue) => String(issue).includes(BUILT_IN_PAGE_ATTRIBUTE);
-        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons, and
-        // only the copy of a built-in page has words of its own here.
+        // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
         var builtInPageWords = (error) =>
             (error.issues || []).some(isBuiltInPageIssue) ? text.t('error_upload_built_in') : undefined;
         var REFUSALS = {

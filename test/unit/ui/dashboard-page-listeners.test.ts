@@ -78,8 +78,8 @@ const ROWS: Row[] = [
   ['accounts', 'accounts-workspace', 'click', 'sort', { column: 'amount' }, 'toggleSort', data('amount')],
   ['accounts', 'accounts-workspace', 'click', 'edit-tx', { id: 't1' }, 'openEditTxModal', data('t1')],
   ['accounts', 'accounts-workspace', 'click', 'delete-tx', { id: 't1' }, 'deleteTx', data('t1')],
-  ['accounts', 'accounts-workspace', 'input', 'filter-table', {}, 'renderTransactionsTable', nothing],
-  ['accounts', 'accounts-workspace', 'change', 'filter-table', {}, 'renderTransactionsTable', nothing],
+  ['accounts', 'accounts-workspace', 'input', 'filter-text', {}, 'renderTransactionsTable', nothing],
+  ['accounts', 'accounts-workspace', 'change', 'filter-select', {}, 'renderTransactionsTable', nothing],
   [
     'accounts',
     'modal-add-tx',
@@ -137,7 +137,7 @@ const ROWS: Row[] = [
   ['cards', 'modal-add-tx', 'click', 'close-modal', { modal: 'modal-add-tx' }, 'closeModal', data('modal-add-tx')],
   ['cards', 'modal-add-tx', 'submit', 'create-charge', {}, 'handleAddTxSubmit', theEvent],
   ['cards', 'modal-add-card', 'input', 'preview-card', {}, 'updateCardPreview', nothing],
-  ['cards', 'modal-add-card', 'change', 'preview-card', {}, 'updateCardPreview', nothing],
+  ['cards', 'modal-add-card', 'change', 'preview-card-currency', {}, 'updateCardPreview', nothing],
   [
     'cards',
     'modal-add-card',
@@ -256,7 +256,7 @@ const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'link', 'meta']);
 
 const elementsOf = (page: string) => {
   const open: { tag: string; id?: string }[] = [];
-  const elements: { id?: string; action?: string; within: string[] }[] = [];
+  const elements: { id?: string; action?: string; data: string[]; within: string[] }[] = [];
   const markup = markupOf(page).replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, '');
   for (const [, closing, tag = '', attributes = ''] of markup.matchAll(/<(\/?)([a-z][\w-]*)((?:"[^"]*"|[^>"])*)>/gi)) {
     if (closing) {
@@ -266,7 +266,10 @@ const elementsOf = (page: string) => {
     const id = /\sid="([^"]*)"/.exec(attributes)?.[1];
     const action = /\sdata-action="([^"]*)"/.exec(attributes)?.[1];
     const within = [...open.map((each) => each.id), id].filter((each) => each !== undefined);
-    elements.push({ id, action, within });
+    const data = [...attributes.matchAll(/\sdata-(?!action=|i18n)([\w-]+)="([^"]*)"/g)].map(
+      ([, name, value]) => `${name}=${value}`,
+    );
+    elements.push({ id, action, data, within });
     if (!VOID_ELEMENTS.has(tag) && !attributes.endsWith('/')) open.push({ tag, id });
   }
   return elements;
@@ -277,6 +280,124 @@ const recordCalls = (fragment: Fragment, name: string) => {
   fragment.scope[name] = (...args: unknown[]) => void calls.push(args);
   return calls;
 };
+
+// Every control written in a page's markup, as "root action data", in document order: what its inline handler said.
+const SORT = (root: string, columns: string[]) => columns.map((column) => `${root} sort column=${column}`);
+const close = (modal: string) => `${modal} close-modal modal=${modal}`;
+const dialog = (modal: string, ...controls: string[]) => [
+  close(modal),
+  ...controls.map((control) => `${modal} ${control}`),
+  close(modal),
+];
+
+const STATIC_CONTROLS: Record<string, string[]> = {
+  overview: [],
+  pending: [
+    ...SORT('pending-grid', ['date', 'type', 'description', 'category', 'account', 'amount']),
+    ...dialog('modal-confirm-tx', 'confirm'),
+  ],
+  accounts: [
+    ...['all', 'checking', 'savings', 'investment', 'wallet'].map(
+      (filter) => `accounts-workspace filter-accounts filter=${filter}`,
+    ),
+    ...['open-add-tx', 'open-add-transfer', 'filter-text', 'filter-select', 'filter-select'].map(
+      (action) => `accounts-workspace ${action}`,
+    ),
+    ...SORT('accounts-workspace', ['date', 'description', 'category', 'amount']),
+    ...dialog('modal-add-tx', 'create-tx', 'set-type prefix=add type=expense', 'set-type prefix=add type=income'),
+    ...dialog('modal-add-transfer', 'create-transfer'),
+    ...dialog('modal-edit-tx', 'save-tx', 'set-type prefix=edit type=expense', 'set-type prefix=edit type=income'),
+  ],
+  cards: [
+    ...[
+      'edit-card',
+      'add-card',
+      'select-bill type=past',
+      'select-bill type=current',
+      'select-bill type=future',
+      'pay-bill',
+      'revert-payment',
+    ].map((control) => `bill-workspace ${control}`),
+    ...SORT('bill-statement', ['date', 'description', 'category', 'amount']),
+    'bill-statement add-charge',
+    'bill-statement search-charges',
+    ...dialog('modal-add-tx', 'create-charge', 'new-purchase'),
+    ...dialog('modal-add-card', 'create-card', 'preview-card', 'preview-card', 'preview-card-currency'),
+    ...dialog('modal-edit-card', 'save-card', 'preview-card-edit', 'preview-card-edit'),
+    ...dialog('modal-reassign', 'save-bill-link'),
+    ...dialog('modal-revert-payment', 'revert'),
+    ...dialog('modal-pay-bill', 'pay'),
+    ...dialog('modal-confirm-tx', 'confirm'),
+  ],
+};
+
+// What the page leaves on the document, one entry per listener.
+const DOCUMENT_LISTENERS: Record<string, string[]> = {
+  overview: ['click'],
+  pending: ['click', 'click', 'keydown'],
+  accounts: ['click', 'keydown'],
+  cards: ['click', 'keydown'],
+};
+
+describe.each(Object.keys(STATIC_CONTROLS))('%s static controls', (page) => {
+  it('each keeps its action and its data, under its root', () => {
+    const roots = loadFragment(page).delegatedRoots;
+    const found = elementsOf(page)
+      .filter(({ action }) => action !== undefined)
+      .map(({ action, data, within }) => [within.findLast((id) => roots.includes(id)), action, ...data].join(' '));
+    expect(found).toEqual(STATIC_CONTROLS[page]);
+  });
+});
+
+describe.each(Object.keys(DOCUMENT_LISTENERS))('%s document listeners', (page) => {
+  it('are the same after the first load and after the fifth visit', () => {
+    const listeners: { type: string; listener: (event: unknown) => void }[] = [];
+    const fragment = loadFragment(page, {
+      beforeRun: (document) => {
+        document.addEventListener = (type: string, listener: (event: unknown) => void) =>
+          void listeners.push({ type, listener });
+        document.removeEventListener = (type: string, listener: (event: unknown) => void) => {
+          const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
+          if (at !== -1) listeners.splice(at, 1);
+        };
+      },
+    });
+    const types = () => listeners.map((entry) => entry.type).sort();
+    expect(types()).toEqual(DOCUMENT_LISTENERS[page]);
+
+    [2, 3, 4, 5].forEach(() => fragment.reload());
+    // The first event after a page was replaced removes what that visit registered.
+    [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } }));
+
+    expect(types()).toEqual(DOCUMENT_LISTENERS[page]);
+  });
+});
+
+// The accounts and cards fields answer the one event their inline handler did: a text box fires `change` on blur, and
+// a render there swaps the row under the click that took the focus away.
+describe.each([
+  ['accounts', 'filter-text', 'input', 'renderTransactionsTable'],
+  ['accounts', 'filter-type', 'change', 'renderTransactionsTable'],
+  ['accounts', 'filter-category', 'change', 'renderTransactionsTable'],
+  ['cards', 'card-add-name', 'input', 'updateCardPreview'],
+  ['cards', 'card-add-limit', 'input', 'updateCardPreview'],
+  ['cards', 'card-add-currency', 'change', 'updateCardPreview'],
+  ['cards', 'card-edit-name', 'input', 'updateCardEditPreview'],
+  ['cards', 'card-edit-limit', 'input', 'updateCardEditPreview'],
+] as const)('%s: #%s', (page, id, type, runs) => {
+  it(`runs ${runs} on ${type} and on nothing else`, () => {
+    const fragment = loadFragment(page);
+    const calls = recordCalls(fragment, runs);
+    const { action = '', within } = elementsOf(page).find((each) => each.id === id)!;
+    const root = fragment.document.getElementById(within.findLast((each) => fragment.delegatedRoots.includes(each))!);
+
+    root.fireEvent(type === 'input' ? 'change' : 'input', { target: control(action) });
+    expect(calls).toEqual([]);
+
+    root.fireEvent(type, { target: control(action) });
+    expect(calls).toHaveLength(1);
+  });
+});
 
 describe.each(CASES)('$page: $type on $action', ({ page, root, type, action, data: dataset, runs, with: args }) => {
   it(`runs ${runs}, from the listener on #${root}`, () => {
@@ -300,8 +421,13 @@ describe.each(PAGES)('%s controls', (page) => {
   });
 
   const elements = elementsOf(page);
-  const roots = [...new Set(CASES.filter((each) => each.page === page).map(({ root }) => root))];
+  const roots = loadFragment(page).delegatedRoots;
   const isUnderRoot = (within: string[]) => within.some((id) => roots.includes(id));
+
+  it('delegates on the roots its cases name', () => {
+    const cases = CASES.filter((each) => each.page === page).map(({ root }) => root);
+    expect([...roots].sort()).toEqual([...new Set(cases)].sort());
+  });
 
   it('delegates on ids its markup has', () => {
     expect(roots.filter((root) => !elements.some(({ id }) => id === root))).toEqual([]);
@@ -507,12 +633,16 @@ describe('the values a built row hands its action', () => {
   });
 
   it.each([
-    ['null', null],
-    ['absent', undefined],
-  ])('cards: a charge whose amount is %s still reaches its actions without one', (_case, amount) => {
+    ['null', null, 'confirm-tx', 'confirmTx'],
+    ['absent', undefined, 'confirm-tx', 'confirmTx'],
+    ['null', null, 'move-tx', 'openReassignModal'],
+    ['absent', undefined, 'move-tx', 'openReassignModal'],
+  ] as const)('cards: a charge whose amount is %s still reaches %s without one', (_case, amount, action, runs) => {
     const { fragment, html } = builtRows.cards({ ...HOSTILE_ROW, amount });
+    const calls = clicked(fragment, action, html, runs);
 
-    expect(clicked(fragment, 'move-tx', html, 'openReassignModal')[0]?.[3]).toBe(amount);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[3]).toBe(amount);
   });
 
   it('accounts: the id of the row, escaped, on both its buttons', () => {

@@ -5,7 +5,13 @@ import {
   findHtmlValidationIssues,
   isFramed,
 } from '../../../src/logic/dashboard.js';
-import { BUILT_IN_PAGE_ISSUE, DASHBOARD_HTML_MAX_LENGTH, DashboardSource } from '../../../src/models/dashboard.js';
+import {
+  BUILT_IN_PAGE_ATTRIBUTE,
+  BUILT_IN_PAGE_ISSUE,
+  DASHBOARD_HTML_MAX_LENGTH,
+  DashboardSource,
+} from '../../../src/models/dashboard.js';
+import { DASHBOARDS, markupOf } from '../ui/dashboard-sources.js';
 
 const FRAGMENT_ROOT_ISSUE =
   'content must be a fragment (sections + script) — remove the <!doctype>/<html> root; ' +
@@ -210,6 +216,10 @@ describe('findHtmlValidationIssues on a copy of a built-in page', () => {
     expect(findHtmlValidationIssues(html)).toEqual([]);
   });
 
+  it.each(DASHBOARDS)('refuses the %s page as it is bundled, for that reason alone', (name) => {
+    expect(findHtmlValidationIssues(markupOf(name))).toEqual([BUILT_IN_PAGE_ISSUE]);
+  });
+
   // Linear in the length of the text: a backtracking pattern would run past the test's timeout here.
   it.each(['<a', '<a "', '<a b="', '<style '])('reads a page of unfinished "%s" tags at the size limit', (piece) => {
     const html = piece.repeat(Math.floor(DASHBOARD_HTML_MAX_LENGTH / piece.length));
@@ -217,7 +227,7 @@ describe('findHtmlValidationIssues on a copy of a built-in page', () => {
   });
 
   it('names the attribute in its issue, which the Dashboards page reads, and no tool, route or command', () => {
-    expect(BUILT_IN_PAGE_ISSUE).toContain('data-patty-page');
+    expect(BUILT_IN_PAGE_ISSUE).toContain(BUILT_IN_PAGE_ATTRIBUTE);
     expect(BUILT_IN_PAGE_ISSUE).not.toMatch(/save_dashboard|get_dashboard_guide|\/api\/|npx/);
   });
 });

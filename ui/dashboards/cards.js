@@ -26,7 +26,7 @@ const ACTIONS = {
         'preview-card': () => updateCardPreview(),
         'preview-card-edit': () => updateCardEditPreview(),
     },
-    change: { 'preview-card': () => updateCardPreview() },
+    change: { 'preview-card-currency': () => updateCardPreview() },
     focusin: { 'search-charges': (input) => highlightSearch(input) },
     focusout: { 'search-charges': (input) => restoreSearch(input) },
     submit: {
@@ -537,15 +537,18 @@ const ACTIONS = {
             el.classList.toggle('expanded');
         }
 
-        function chargeData(tx) {
-            const escaped = (value) => window.PATTY.escapeHtml(String(value));
-            return `data-id="${escaped(tx.id)}" data-description="${window.PATTY.escapeHtml(tx.description)}" data-date="${escaped(tx.date)}" data-amount="${escaped(tx.amount)}"`;
+        function rowAttributesHtml(tx) {
+            return `data-id="${window.PATTY.escapeHtml(tx.id)}" data-description="${window.PATTY.escapeHtml(tx.description)}"`;
         }
 
-        // An amount back from its attribute; a charge that came without one still has none.
+        function chargeAttributesHtml(tx) {
+            const amount = window.PATTY.escapeHtml(String(tx.amount));
+            return `${rowAttributesHtml(tx)} data-date="${window.PATTY.escapeHtml(tx.date)}" data-amount="${amount}"`;
+        }
+
         function amountOf(written) {
-            if (written === 'null') return null;
-            return written === 'undefined' ? undefined : Number(written);
+            if (written === String(null)) return null;
+            return written === String(undefined) ? undefined : Number(written);
         }
 
         // Render a single transaction item in the list
@@ -587,14 +590,14 @@ const ACTIONS = {
                 : `
                     <div class="tx-item-actions">
                         ${tx.status === 'pending' ? `
-                        <button class="action-btn btn-confirm-icon" title="${text.t('action_confirm')}" data-action="confirm-tx" ${chargeData(tx)}>
+                        <button class="action-btn btn-confirm-icon" title="${text.t('action_confirm')}" data-action="confirm-tx" ${chargeAttributesHtml(tx)}>
                             <i class="fa-solid fa-check"></i>
                         </button>
                         ` : ''}
-                        <button class="action-btn btn-change-icon" title="${text.t('tx_move_bill')}" data-action="move-tx" ${chargeData(tx)}>
+                        <button class="action-btn btn-change-icon" title="${text.t('tx_move_bill')}" data-action="move-tx" ${chargeAttributesHtml(tx)}>
                             <i class="fa-solid fa-calendar-days"></i>
                         </button>
-                        <button class="action-btn btn-delete-icon" title="${text.t('action_delete')}" data-action="delete-tx" data-id="${window.PATTY.escapeHtml(String(tx.id))}" data-description="${window.PATTY.escapeHtml(tx.description)}">
+                        <button class="action-btn btn-delete-icon" title="${text.t('action_delete')}" data-action="delete-tx" ${rowAttributesHtml(tx)}>
                             <i class="fa-solid fa-trash-can"></i>
                         </button>
                     </div>

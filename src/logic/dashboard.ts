@@ -87,7 +87,8 @@ const findScriptSyntaxError = (script: ScriptTag): string | null => {
 const findScriptSyntaxIssues = (html: string): string[] =>
   R.pipe(scriptTagsOf(html), R.filter(isCheckableInlineScript), R.map(findScriptSyntaxError), R.filter(R.isNonNull));
 
-const startTagAttributesOf = (match: RegExpMatchArray): string => match[2] ?? match[3] ?? '';
+const startTagAttributesOf = (match: RegExpMatchArray): string =>
+  match.groups?.rawTagAttributes ?? match.groups?.attributes ?? '';
 
 const carriesBuiltInPageAttribute = (match: RegExpMatchArray): boolean =>
   parseAttributes(startTagAttributesOf(match)).has(BUILT_IN_PAGE_ATTRIBUTE);

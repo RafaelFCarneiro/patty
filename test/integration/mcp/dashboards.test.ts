@@ -151,16 +151,15 @@ describe('MCP integration > dashboards', () => {
   });
 
   it('save_dashboard accepts a dashboard that pages with its own data-page attribute', async () => {
+    const name = `mcp-dash-paging-${Date.now()}`;
     const { client, transport } = makeClient();
     try {
       await client.connect(transport);
       const html = '<section data-page="1"><button data-page="2">2</button></section>';
-      const saved = (await callTool(client, {
-        name: 'save_dashboard',
-        args: { name: `mcp-dash-paging-${Date.now()}`, html },
-      })) as { source?: string };
+      const saved = (await callTool(client, { name: 'save_dashboard', args: { name, html } })) as { source?: string };
       expect(saved.source).toBe('inline');
     } finally {
+      await callDelete(client, { name: 'delete_dashboard', args: { name } });
       await transport.close();
     }
   });
