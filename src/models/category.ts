@@ -114,8 +114,11 @@ export const DeleteCategoryInputSchema = z.strictObject({
 export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;
 export const DeleteSubCategoryInputSchema = z.strictObject({
   ...DeleteCategoryInputSchema.shape,
-  name: z.string().min(1).describe('Sub-category name'),
+  name: z.string().min(1).describe('Sub-category name, or "Name (Parent)" when two share it'),
 });
+
+/** A parent category a sub-category query writes, with the folded name written before it. */
+export type WrittenParent = { parentId: string; name: string };
 
 /** A category or sub-category, as its delete previews it. */
 export type CategoryNode = { id: string; name: string; kind: CategoryKind };

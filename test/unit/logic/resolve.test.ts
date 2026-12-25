@@ -84,3 +84,33 @@ describe('resolveByNames (synonym resolution)', () => {
     expect(r).toMatchObject({ kind: 'found', entity: { id: 'cat-health' } });
   });
 });
+
+describe('resolveByName by id', () => {
+  const UUID = '0f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2a19';
+  const owned = [
+    { id: UUID, name: 'Savings' },
+    { id: 'cat-food', name: 'Food' },
+    { id: 'x', name: 'C6' },
+  ];
+
+  it('finds the entity whose id is the query, built-in ids included', () => {
+    expect(resolveByName(owned, UUID)).toMatchObject({ kind: 'found', entity: { name: 'Savings' } });
+    expect(resolveByName(owned, `  ${UUID}  `)).toMatchObject({ kind: 'found', entity: { name: 'Savings' } });
+    expect(resolveByName(owned, 'cat-food')).toMatchObject({ kind: 'found', entity: { name: 'Food' } });
+  });
+
+  it.each([
+    ['unknown', '9f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2ac6'],
+    ['in capitals', '9F8B2C6E-1D2A-4F3B-9C6A-7E5D4C3B2AC6'],
+    ['with spaces around it', '  9f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2ac6 '],
+    ['of another version', '9f8b2c6e-1d2a-7f3b-1c6a-7e5d4c3b2ac6'],
+  ])('refuses a UUID %s rather than finding the name that sits inside it', (_case, query) => {
+    expect(resolveByName(owned, query)).toMatchObject({ kind: 'none', candidates: ['Savings', 'Food', 'C6'] });
+    // Nor does it go on to the translated names.
+    expect(resolveByNames(owned, query, () => ['c6', 'e'])).toMatchObject({ kind: 'none' });
+  });
+
+  it('still matches by name a query that only holds a UUID among other words', () => {
+    expect(resolveByName(owned, `c6 ${UUID}`)).toMatchObject({ kind: 'found', entity: { id: 'x' } });
+  });
+});

@@ -36,7 +36,7 @@ import {
   idParam,
   invalidQueryResponse,
   parseConfirmation,
-  nameParam,
+  nameOrIdParam,
   notFound404,
   parseBody,
   parseBodyWithParam,
@@ -115,7 +115,7 @@ const updateAccountRoute: RouteDefinition = {
   path: '/api/accounts/:name',
   tags: [ACCOUNTS_TAG],
   summary: 'Update account',
-  request: { params: nameParam, body: jsonBody(wireInAccounts.UpdateAccountSchema.omit({ name: true })) },
+  request: { params: nameOrIdParam, body: jsonBody(wireInAccounts.UpdateAccountSchema.omit({ name: true })) },
   responses: {
     200: okResponse('Account updated', AccountSchema),
     404: notFound404,
@@ -143,7 +143,7 @@ const deleteAccountRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [ACCOUNTS_TAG],
   summary: withPreviewSummary('Delete account'),
-  request: { params: nameParam, body: jsonBody(confirmationBody) },
+  request: { params: nameOrIdParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Account deleted', DeletedOut),
     428: previewResponse(deletePreviewOut(AccountDeletionPreviewSchema)),

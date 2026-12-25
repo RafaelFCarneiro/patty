@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CategoryKind, type Category } from '../../../src/models/category.js';
+import { CategoryKind, type Category, type SubCategory } from '../../../src/models/category.js';
 import { Locale } from '../../../src/models/locale.js';
 import {
   allNames,
@@ -12,6 +12,7 @@ import {
   resolveDisplayName,
   withKindLabel,
   isKindAllowed,
+  resolveSub,
 } from '../../../src/logic/category.js';
 
 const seeded: Category = {
@@ -197,5 +198,87 @@ describe('isKindAllowed', () => {
 
   it('rejects income category for expense transaction', () => {
     expect(isKindAllowed('expense', 'income')).toBe(false);
+  });
+});
+
+describe('resolveSub', () => {
+  const category = (id: string, name: string, names: Record<string, string> | null = null): Category => ({
+    id,
+    name,
+    kind: 'expense',
+    names,
+  });
+  const categories = [
+    category('food', 'Food', { pt: 'Alimentação', es: 'Alimentación' }),
+    category('home', 'Home'),
+    category('beach', 'Casa (praia)'),
+    category('praia', 'praia'),
+  ];
+  const sub = (id: string, name: string, parentId: string): SubCategory => ({
+    id,
+    name,
+    parentId,
+    parentName: categories.find((c) => c.id === parentId)?.name ?? '',
+    kind: 'expense',
+  });
+  const subs = [
+    sub('g-food', 'Groceries', 'food'),
+    sub('g-home', 'Groceries', 'home'),
+    sub('g-beach', 'Groceries', 'beach'),
+    sub('gym', 'Gym (monthly)', 'home'),
+    sub('bakery', 'Bakery', 'food'),
+    sub('fresh', 'Groceries Fresh', 'food'),
+  ];
+  const resolve = (query: string, locale: 'en' | 'pt' = 'en') => resolveSub(subs, categories, query, locale);
+  const foundId = (query: string, locale: 'en' | 'pt' = 'en') => {
+    const result = resolve(query, locale);
+    return result.kind === 'found' ? result.entity.id : result.kind;
+  };
+  const ALL = [
+    'Groceries (Food)',
+    'Groceries (Home)',
+    'Groceries (Casa (praia))',
+    'Gym (monthly) (Home)',
+    'Bakery (Food)',
+    'Groceries Fresh (Food)',
+  ];
+
+  it.each([
+    ['Bakery', 'bakery'],
+    ['Groceries (Food)', 'g-food'],
+    ['Groceries (Home)', 'g-home'],
+    ['groceries (FOOD)', 'g-food'],
+    ['Groceries (Alimentação)', 'g-food'],
+    ['groceries (alimentacao)', 'g-food'],
+    ['Groceries(Home)', 'g-home'],
+    ['Groceries (Casa (praia))', 'g-beach'],
+    ['Gym (monthly)', 'gym'],
+    ['Gym (monthly) (Home)', 'gym'],
+    ['monthly)', 'gym'],
+    ['Fresh (Food)', 'fresh'],
+    ['Bake', 'bakery'],
+    ['g-home', 'g-home'],
+  ])('finds %s', (query, id) => {
+    expect(foundId(query)).toBe(id);
+  });
+
+  it('lists an ambiguous name with each parent', () => {
+    expect(resolve('Groceries')).toEqual({ kind: 'ambiguous', query: 'Groceries', candidates: ALL.slice(0, 3) });
+  });
+
+  it.each(['en', 'pt'] as const)('lists candidates in %s that are each accepted back as their own', (locale) => {
+    const result = resolve('nothing', locale);
+    const candidates = result.kind === 'none' ? result.candidates : [];
+    expect(candidates.map((candidate) => foundId(candidate, locale))).toEqual(subs.map((s) => s.id));
+  });
+
+  it.each([
+    ['a parent that does not have it', 'Bakery (Home)'],
+    ['a parent that does not exist', 'Groceries (Hoem)'],
+    ['a parent with no sub-categories', 'Bakery (praia)'],
+    ['no name before the parent', '(Food)'],
+    ['an unknown UUID', '9f8b2c6e-1d2a-4f3b-9c6a-7e5d4c3b2a19'],
+  ])('refuses %s as unknown, listing every sub-category', (_case, query) => {
+    expect(resolve(query)).toEqual({ kind: 'none', query, candidates: ALL });
   });
 });

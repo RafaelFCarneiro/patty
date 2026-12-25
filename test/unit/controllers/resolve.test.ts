@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { resolveLegAccounts, resolveTagLinks } from '../../../src/controllers/resolve.js';
+import { resolveLegAccounts, resolveSubCategoryRef, resolveTagLinks } from '../../../src/controllers/resolve.js';
 import type { Deps } from '../../../src/controllers/deps.js';
 import { AccountType, type Account } from '../../../src/models/account.js';
+import { Locale } from '../../../src/models/locale.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { PersistOp } from '@rfc0/effect-runner';
 import { TRANSACTION_TAG_ENTITY_TAG } from '../../../src/models/transaction-tag.js';
@@ -134,5 +135,39 @@ describe('resolveTagLinks — the transaction tag-set Persistable + matched name
     } as unknown as Deps;
 
     expect(await resolveTagLinks(deps, 'tx-1', undefined)).toBeNull();
+  });
+});
+
+describe('resolveSubCategoryRef', () => {
+  const sub = (id: string, parentId: string, parentName: string) => ({
+    id,
+    name: 'Groceries',
+    parentId,
+    parentName,
+    kind: 'expense',
+  });
+  const deps = {
+    subCategories: { list: async () => [sub('s1', 'cat-food', 'Food'), sub('s2', 'home', 'Home')] },
+    categories: {
+      list: async () => [
+        { id: 'cat-food', name: 'Food', kind: 'expense', names: { pt: 'Alimentação' } },
+        { id: 'home', name: 'Home', kind: 'expense', names: null },
+      ],
+    },
+    locale: async () => Locale.enum.pt,
+  } as unknown as Deps;
+
+  it('names each candidate with its parent in the person’s language', async () => {
+    const result = await resolveSubCategoryRef(deps, 'Groceries');
+    expect(result._unsafeUnwrapErr()).toEqual({
+      code: 'ambiguous_sub_category',
+      query: 'Groceries',
+      candidates: ['Groceries (Alimentação)', 'Groceries (Home)'],
+    });
+  });
+
+  it('accepts a candidate back', async () => {
+    const result = await resolveSubCategoryRef(deps, 'Groceries (Alimentação)');
+    expect(result._unsafeUnwrap().id).toBe('s1');
   });
 });

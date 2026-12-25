@@ -1227,7 +1227,6 @@ const MIGRATED_PAGES = [
       'error_category_in_use',
       'error_subcategory_in_use',
       'error_default_read_only',
-      'error_ambiguous_subcategory',
       'error_unknown_category',
       'error_unknown_subcategory',
     ],

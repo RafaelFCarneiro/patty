@@ -5,7 +5,7 @@ import {
   categoryErrors,
   SubCategorySchema,
 } from '../../../src/models/category.js';
-import { ambiguous, notFound, validation } from '../../../src/models/error.js';
+import { notFound, validation } from '../../../src/models/error.js';
 import { SHARED_DEFAULT_READ_ONLY_MESSAGE, sharedDefaultErrors } from '../../../src/models/tenancy.js';
 import { contract, PATH, requestIssues, STATUS, TEST_CONFIRMATION, type Init, type Sent } from './api-contract.js';
 import {
@@ -183,16 +183,20 @@ describe('categories.html answers every action in the page language', () => {
     },
     {
       name: 'delete a category',
-      prepare: (fragment) => ({ run: () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food & Drink') }),
-      request: { method: 'DELETE', url: '/api/categories/Food%20%26%20Drink', body: {} },
+      prepare: (fragment) => ({
+        run: () => fragment.sandbox.categoriesPage.handleDeleteCategory('u-drink', 'Food & Drink'),
+      }),
+      request: { method: 'DELETE', url: '/api/categories/u-drink', body: {} },
       success: 'toast_category_deleted',
       fallback: 'error_delete_category_fallback',
       subject: 'Food & Drink',
     },
     {
       name: 'delete a sub-category',
-      prepare: (fragment) => ({ run: () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries') }),
-      request: { method: 'DELETE', url: '/api/sub-categories/Groceries', body: {} },
+      prepare: (fragment) => ({
+        run: () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries'),
+      }),
+      request: { method: 'DELETE', url: '/api/sub-categories/sub-groceries', body: {} },
       success: 'toast_subcategory_deleted',
       fallback: 'error_delete_subcategory_fallback',
       subject: 'Groceries',
@@ -315,12 +319,12 @@ describe('categories.html answers every action in the page language', () => {
     const { writes, fetch } = recording(api.fetch);
     fragment.sandbox.fetch = fetch;
 
-    await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
-    await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
+    await fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food');
+    await fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries');
 
     expect(writes).toEqual([
-      { method: 'DELETE', url: '/api/categories/Food', body: {} },
-      { method: 'DELETE', url: '/api/sub-categories/Groceries', body: {} },
+      { method: 'DELETE', url: '/api/categories/u-food', body: {} },
+      { method: 'DELETE', url: '/api/sub-categories/sub-groceries', body: {} },
     ]);
     expect(api.violations()).toEqual([]);
     expect(fragment.toasts).toEqual([]);
@@ -332,11 +336,11 @@ describe('categories.html answers every action in the page language', () => {
     const { writes, fetch } = recording((url, init) => (init?.method ? api.fetch(url, init) : ok([])));
     fragment.sandbox.fetch = fetch;
 
-    await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
+    await fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food');
 
     expect(writes).toEqual([
-      { method: 'DELETE', url: '/api/categories/Food', body: {} },
-      { method: 'DELETE', url: '/api/categories/Food', body: { confirmation: TEST_CONFIRMATION } },
+      { method: 'DELETE', url: '/api/categories/u-food', body: {} },
+      { method: 'DELETE', url: '/api/categories/u-food', body: { confirmation: TEST_CONFIRMATION } },
     ]);
     expect(api.violations()).toEqual([]);
     expect(fragment.toasts.map((toast) => toast.kind)).toEqual(['success']);
@@ -349,8 +353,8 @@ describe('categories.html answers every action in the page language', () => {
       fragment.sandbox.confirm = (question: string) => (asked.push(question), false);
       fragment.sandbox.fetch = previewingDeletes().fetch;
 
-      await fragment.sandbox.categoriesPage.handleDeleteCategory('Food');
-      await fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries');
+      await fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food');
+      await fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries');
 
       const table = tableOf(fragment, key);
       expect(asked).toEqual([
@@ -414,7 +418,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it('a category in use, with the references the API counted', async () => {
     const fragment = pageWith(tag);
     const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food'),
       categoryErrors.inUse('category', 'Food', { transactions: 1234, recurring: 2, subCategories: 3, budgets: 1 }),
     )(fragment);
     expect(message).toBe(
@@ -431,7 +435,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it('a sub-category in use', async () => {
     const fragment = pageWith(tag);
     const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
+      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries'),
       categoryErrors.inUse('sub_category', 'Groceries', {
         transactions: 4,
         recurring: 0,
@@ -452,7 +456,7 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it('an in-use answer without references shows the missing counts as a dash, never as 0', async () => {
     const fragment = pageWith(tag);
     const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food'),
       categoryErrors.inUse('category', 'Food', {} as CategoryReferences),
     )(fragment);
     expect(message).not.toContain('{');
@@ -460,8 +464,14 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   });
 
   it.each([
-    ['a category', (fragment: Fragment) => fragment.sandbox.categoriesPage.handleDeleteCategory('Education')],
-    ['a sub-category', (fragment: Fragment) => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries')],
+    [
+      'a category',
+      (fragment: Fragment) => fragment.sandbox.categoriesPage.handleDeleteCategory('cat-education', 'Education'),
+    ],
+    [
+      'a sub-category',
+      (fragment: Fragment) => fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries'),
+    ],
   ])(
     'deleting %s the server calls read-only: the translated sentence, not the server’s English',
     async (_name, run) => {
@@ -475,15 +485,15 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it.each([
     [
       'a category',
-      notFound('category', 'Gone', []),
+      notFound('category', 'u-gone', []),
       'error_unknown_category',
-      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteCategory('Gone'),
+      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteCategory('u-gone', 'Gone'),
     ],
     [
       'a sub-category',
-      notFound('sub_category', 'Gone', []),
+      notFound('sub_category', 'sub-gone', []),
       'error_unknown_subcategory',
-      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteSubcategory('Gone'),
+      (f: Fragment) => f.sandbox.categoriesPage.handleDeleteSubcategory('sub-gone', 'Gone'),
     ],
   ])('deleting %s that no longer exists says so by name', async (_name, error, messageKey, run) => {
     const fragment = pageWith(tag);
@@ -494,34 +504,11 @@ describe.each(LANGUAGES)('categories.html in %s refuses with its own message by 
   it('any validation refusal of a delete reads as the read-only sentence (known limit)', async () => {
     const fragment = pageWith(tag);
     const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteCategory('Food'),
+      () => fragment.sandbox.categoriesPage.handleDeleteCategory('u-food', 'Food'),
       validation(['some other reason']),
       STATUS.unprocessable,
     )(fragment);
     expect(message).toBe(tableOf(fragment, key).error_default_read_only);
-  });
-
-  it('an ambiguous sub-category name, listing the candidates the API names', async () => {
-    const fragment = pageWith(tag);
-    const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Groceries'),
-      ambiguous('sub_category', 'Groceries', ['Groceries', 'Groceries Fresh']),
-    )(fragment);
-    expect(message).toBe(
-      fill(tableOf(fragment, key).error_ambiguous_subcategory ?? '', {
-        name: 'Groceries',
-        candidates: 'Groceries, Groceries Fresh',
-      }),
-    );
-  });
-
-  it('shows the candidates as they are, for the toast to escape once', async () => {
-    const fragment = pageWith(tag);
-    const message = await refusal(
-      () => fragment.sandbox.categoriesPage.handleDeleteSubcategory('Q'),
-      ambiguous('sub_category', 'Q', ['<b>Q&A</b>', 'Q']),
-    )(fragment);
-    expect(message).toContain('<b>Q&A</b>, Q');
   });
 });
 
@@ -688,12 +675,51 @@ describe('categories.html escapes what the API names', () => {
     expect(expenses).toContain(`${escaped} data-action="delete-subcategory"`);
   });
 
-  it('deletes the item by the exact name the data attribute carried', async () => {
+  it('encodes the id it sends in the path', async () => {
     const fragment = pageWith('en-US');
     const { writes, fetch } = recording(listsOf([], []));
     fragment.sandbox.fetch = fetch;
-    await fragment.sandbox.categoriesPage.handleDeleteCategory(TRICKY);
+    await fragment.sandbox.categoriesPage.handleDeleteCategory(TRICKY, 'Food');
     expect(writes[0]?.url).toBe(`/api/categories/${encodeURIComponent(TRICKY)}`);
+  });
+});
+
+describe('categories.html with two sub-categories of one name', () => {
+  const HOME: Row = { ...FOOD, id: 'u-home', name: 'Home' };
+  const HOME_GROCERIES: Row = { ...GROCERIES, id: 'sub-home-groceries', parentId: 'u-home', parentName: 'Home' };
+
+  // The button of one row, as the shell's delegation hands it to the page's click action.
+  const clickDelete = async (fragment: Fragment, subId: string) => {
+    const row = [...html(fragment, 'expense-tree-list').matchAll(/<button[^>]*data-action="delete-subcategory">/g)]
+      .map(([tag]) => Object.fromEntries([...tag.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])))
+      .find((dataset) => dataset.id === subId);
+    await fragment.scope.ACTIONS.click['delete-subcategory']({ dataset: row });
+  };
+
+  it('deletes the one that was clicked, after the preview', async () => {
+    const fragment = pageWith('en-US', { categories: [FOOD, HOME], subs: [GROCERIES, HOME_GROCERIES] });
+    const api = previewingDeletes();
+    const { writes, fetch } = recording((url, init) => (init?.method ? api.fetch(url, init) : ok([])));
+    fragment.sandbox.fetch = fetch;
+
+    await clickDelete(fragment, 'sub-home-groceries');
+
+    expect(writes.map((write) => write.url)).toEqual([
+      '/api/sub-categories/sub-home-groceries',
+      '/api/sub-categories/sub-home-groceries',
+    ]);
+    expect(api.violations()).toEqual([]);
+  });
+
+  it.each(LANGUAGES)('shows the name, never the id, when a delete is refused (%s)', async (tag, key) => {
+    const fragment = pageWith(tag);
+    fragment.sandbox.fetch = refusing(STATUS.notFound, notFound('sub_category', 'sub-groceries', [])).fetch;
+
+    await fragment.sandbox.categoriesPage.handleDeleteSubcategory('sub-groceries', 'Groceries');
+
+    expect(messagesOf(fragment)).toEqual([
+      fill(tableOf(fragment, key).error_unknown_subcategory ?? '', { name: 'Groceries' }),
+    ]);
   });
 });
 
@@ -746,7 +772,7 @@ describe('categories.html inline forms and keys', () => {
     it('is drawn without an id, so the two copies share none', () => {
       const fragment = pageWith('en-US', { categories: [REFUNDS], subs: [] });
       const drawn = html(fragment, 'income-tree-list') + html(fragment, 'expense-tree-list');
-      expect(drawn.match(/data-id="u-refunds"/g)).toHaveLength(2);
+      expect(drawn.match(/tree-node-parent[^"]*" data-id="u-refunds"/g)).toHaveLength(2);
       expect(drawn).not.toMatch(/\sid="/);
     });
 

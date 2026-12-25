@@ -72,7 +72,7 @@ export const CreateBudgetSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Sub-category name to budget — provide exactly one of category/subCategory'),
+    .describe('Sub-category name, or "Name (Parent)" when two share it — provide exactly one of category/subCategory'),
   currency: CurrencyCode.describe('Currency this limit is denominated in and measured against'),
   limit: z.number().positive().describe('Spending limit for the period, full units of currency'),
   period: BudgetPeriod.describe('How often the limit applies'),

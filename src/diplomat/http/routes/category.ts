@@ -18,7 +18,7 @@ import {
   confirmationBody,
   conflict409,
   invalidQueryResponse,
-  nameParam,
+  nameOrIdParam,
   notFound404,
   parseBody,
   parseConfirmation,
@@ -26,6 +26,7 @@ import {
   previewResponse,
   withPreviewSummary,
   send,
+  subCategoryParam,
   sendDeletion,
   validation422,
 } from '../respond.js';
@@ -104,7 +105,7 @@ const deleteCategoryRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [CATEGORIES_TAG],
   summary: withPreviewSummary('Delete category'),
-  request: { params: nameParam, body: jsonBody(confirmationBody) },
+  request: { params: nameOrIdParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Category deleted', DeletedOut),
     428: previewResponse(CategoryDeletionPreviewOut),
@@ -127,7 +128,7 @@ const deleteSubCategoryRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [CATEGORIES_TAG],
   summary: withPreviewSummary('Delete sub-category'),
-  request: { params: nameParam, body: jsonBody(confirmationBody) },
+  request: { params: subCategoryParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Sub-category deleted', DeletedOut),
     428: previewResponse(CategoryDeletionPreviewOut),

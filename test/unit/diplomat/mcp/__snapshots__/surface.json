@@ -36,7 +36,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "Sub-category name (implies its parent — do not set both)",
+            "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)",
             "type": "string",
             "minLength": 1
           },
@@ -131,7 +131,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "Sub-category name (implies its parent — do not set both)",
+            "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)",
             "type": "string",
             "minLength": 1
           },
@@ -337,7 +337,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "New sub-category name (implies parent; do not set with category)",
+            "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)",
             "type": "string",
             "minLength": 1
           },
@@ -779,7 +779,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "Sub-category name (implies its parent — do not set both)",
+            "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)",
             "type": "string",
             "minLength": 1
           },
@@ -1221,7 +1221,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "New sub-category name (implies parent; do not set with category)",
+            "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)",
             "type": "string",
             "minLength": 1
           },
@@ -2195,7 +2195,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "Filter to transactions with this sub-category",
+            "description": "Filter to transactions with this sub-category: its name, or \"Name (Parent)\" when two share it",
             "type": "string",
             "minLength": 1
           },
@@ -2334,7 +2334,7 @@
             "minLength": 1
           },
           "subCategory": {
-            "description": "Sub-category name to budget — provide exactly one of category/subCategory",
+            "description": "Sub-category name, or \"Name (Parent)\" when two share it — provide exactly one of category/subCategory",
             "type": "string",
             "minLength": 1
           },
@@ -2782,7 +2782,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "Sub-category name"
+            "description": "Sub-category name, or \"Name (Parent)\" when two share it"
           },
           "confirmation": {
             "type": "string",
