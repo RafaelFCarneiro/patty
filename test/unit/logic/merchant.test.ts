@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  identityTextOf,
   keyOf,
   nameOf,
   normalizeMerchant,
@@ -87,6 +88,32 @@ describe('normalizeMerchant', () => {
   it('strips accents, digits and symbols', () => {
     expect(normalizeMerchant('Drogaria São Paulo #442')).toBe('drogaria sao paulo');
     expect(normalizeMerchant('NETFLIX.COM')).toBe('netflix com');
+  });
+});
+
+describe('identityTextOf', () => {
+  it.each([
+    ['Pague Menos', 'ue menos'],
+    ['Loja Azul Parcela 2/5', 'loja azul parcela'],
+    ['PARC02/10 LOJA AZUL', 'parc loja azul'],
+    ['Parcela Certa', 'parcela certa'],
+    ['PAG*Loja Azul', 'loja azul'],
+    ['PAG LOJA AZUL', 'loja azul'],
+    ['PagSeguro Loja', 'seguro loja'],
+    ['PIX ENVIADO Padaria São João 123', 'padaria sao joao'],
+    ['Pix Recebido Maria', 'maria'],
+    ['PIX Mercado', 'mercado'],
+    ['COMPRA DEBITO IFOOD *IFD', 'ifood ifd'],
+    ['Compra no Debito Farmacia', 'farmacia'],
+    ['Compra no Credito Posto 3', 'posto'],
+    ['compra credito Livraria', 'livraria'],
+    ['DBT Netflix.com', 'netflix com'],
+    ['CRD Uber-Trip', 'uber trip'],
+    ['TEF Drogaria_Sol #442', 'drogaria sol'],
+    ['Açaí & Café (Ltda.) - 50%', 'acai cafe ltda'],
+    ['*** 123', ''],
+  ])('never changes for %s, or importing an old statement again duplicates it', (description, text) => {
+    expect(identityTextOf(description)).toBe(text);
   });
 });
 

@@ -2,7 +2,7 @@ import {
   MERCHANT_CATEGORY_ENTITY_TAG,
   MERCHANT_ENTITY_TAG,
   type MerchantCategoryEdge,
-  NOISE_PREFIXES,
+  IDENTITY_PREFIXES,
   MERCHANT_LEARNING_WEIGHT_DELTA,
   type SeedMerchantKeys,
 } from '../models/merchant.js';
@@ -11,17 +11,22 @@ import type { Persistable } from '@rfc0/effect-runner';
 import { ClassificationMethod, type MerchantMatch } from '../models/transaction.js';
 import { insert } from './persistence.js';
 
-export const normalizeMerchant = (description: string): string =>
+const foldAccents = (description: string): string =>
   description
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(NOISE_PREFIXES, '')
-    .replace(/[*_#-]/g, ' ')
-    .replace(/\d+/g, ' ')
+    .replace(/[\u0300-\u036f]/g, '');
+
+const keepWords = (text: string): string =>
+  text
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+export const identityTextOf = (description: string): string =>
+  keepWords(foldAccents(description).replace(IDENTITY_PREFIXES, ''));
+
+export const normalizeMerchant = (description: string): string => identityTextOf(description);
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 
