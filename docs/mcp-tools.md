@@ -274,7 +274,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). Combining the two is a `validation` error, and `month` and `year` go together, even beside `from`/`to`
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). Combining the two is a `validation` error, and so is a `month` without its `year` or the reverse
 - Filters (all optional): `account` (name), `category` (name), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
