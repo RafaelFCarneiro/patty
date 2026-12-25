@@ -344,7 +344,7 @@ describe.each(Object.keys(STATIC_CONTROLS))('%s static controls', (page) => {
     const roots = loadFragment(page).delegatedRoots;
     const found = elementsOf(page)
       .filter(({ action }) => action !== undefined)
-      .map(({ action, data, within }) => [within.findLast((id) => roots.includes(id)), action, ...data].join(' '));
+      .map(({ action, data, within }) => [[...within].reverse().find((id) => roots.includes(id)), action, ...data].join(' '));
     expect(found).toEqual(STATIC_CONTROLS[page]);
   });
 });
@@ -389,7 +389,7 @@ describe.each([
     const fragment = loadFragment(page);
     const calls = recordCalls(fragment, runs);
     const { action = '', within } = elementsOf(page).find((each) => each.id === id)!;
-    const root = fragment.document.getElementById(within.findLast((each) => fragment.delegatedRoots.includes(each))!);
+    const root = fragment.document.getElementById([...within].reverse().find((each) => fragment.delegatedRoots.includes(each))!);
 
     root.fireEvent(type === 'input' ? 'change' : 'input', { target: control(action) });
     expect(calls).toEqual([]);
