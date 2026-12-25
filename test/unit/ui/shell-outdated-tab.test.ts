@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { later, makeStubElement } from './fragment-sandbox.js';
 
 // A tab left open while PATTY was updated holds the old shell and page scripts: once the reconnected stream's status
