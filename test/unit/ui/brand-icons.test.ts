@@ -2,10 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UI_FAVICON_PATH, UI_TOUCH_ICON_PATH } from '../../../src/diplomat/http/auth-paths.js';
 
+// Markup another page includes. Any other file under ui/ is a page, however it is written.
+const PARTIALS = ['setup-connect.html'];
+
 const PAGES = readdirSync('ui')
-  .filter((file) => file.endsWith('.html'))
-  .map((file) => ({ file, html: readFileSync(`ui/${file}`, 'utf-8') }))
-  .filter(({ html }) => /<!doctype html/i.test(html));
+  .filter((file) => file.endsWith('.html') && !PARTIALS.includes(file))
+  .map((file) => ({ file, html: readFileSync(`ui/${file}`, 'utf-8').replace(/<!--[\s\S]*?-->/g, '') }));
 
 const ICON_TAGS = [
   `<link rel="icon" href="${UI_FAVICON_PATH}" />`,
@@ -30,7 +32,9 @@ describe('brand icons', () => {
     const shell = readFileSync('ui/shell.html', 'utf-8');
     expect(shell).toContain(`<img src="${UI_TOUCH_ICON_PATH}" alt="PATTY" />`);
     expect(shell).not.toContain('fa-wallet');
-    // Without a fixed size the mark renders at the file's 180 px.
-    expect(readFileSync('ui/app.css', 'utf-8')).toMatch(/\.sidebar-brand img \{\s*width: 40px;\s*height: 40px;/);
+    // Without a fixed size the mark renders at the file's 180 px; its background is square, so it needs the rounding.
+    expect(readFileSync('ui/app.css', 'utf-8')).toMatch(
+      /\.sidebar-brand img \{\s*width: 40px;\s*height: 40px;\s*border-radius: 10px;/,
+    );
   });
 });
