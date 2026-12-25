@@ -276,10 +276,10 @@ optional `discriminator`; a dividend is a transaction and uses the existing deri
 2. [x] **Trades and income** (`feat/investment-events`): `buy`/`sell`/`split` with cash legs and the balance rule,
        `record_dividend` (`transactions.asset_id`), realized P&L. Every investment event deletion updates the account;
        the account's last event, whatever its type, restores `cash_before_holdings`.
-   - [x] **Editing and deleting the catalog** (`feat/investment-editing`): §9 (`update_asset`, `delete_asset`,
-       `delete_asset_price`), openings dated today or earlier, and REST routes for the remaining writes.
 3. [ ] **Performance and reconciliation** (`feat/investment-performance`): `get_investment_performance`,
        `reconcile_holdings`, an investments dashboard.
+- [x] **Editing and deleting the catalog** (`feat/investment-editing`): §9 (`update_asset`, `delete_asset`,
+      `delete_asset_price`), openings dated today or earlier, and REST routes for the remaining writes.
 
 ## Implementation prompt
 
