@@ -841,7 +841,7 @@
         }
 </style>
 
-<div class="dashboard-container">
+<div class="dashboard-container" id="pending-page">
         <!-- Header -->
         <header>
             <div class="header-title-area">
@@ -972,12 +972,12 @@
                     <table id="transactions-table">
                         <thead>
                             <tr>
-                                <th class="sortable" onclick="pendingPage.toggleSort('date')"><span data-i18n="col_date">Date</span> <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
-                                <th class="sortable" onclick="pendingPage.toggleSort('type')" style="text-align: center; width: 70px;"><span data-i18n="col_type">Type</span> <i class="fa-solid fa-sort" id="sort-icon-type"></i></th>
-                                <th class="sortable" onclick="pendingPage.toggleSort('description')"><span data-i18n="col_description">Description</span> <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
-                                <th class="sortable" onclick="pendingPage.toggleSort('category')"><span data-i18n="col_category">Category</span> <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
-                                <th class="sortable" onclick="pendingPage.toggleSort('account')"><span data-i18n="col_account">Account / Card</span> <i class="fa-solid fa-sort" id="sort-icon-account"></i></th>
-                                <th class="sortable" onclick="pendingPage.toggleSort('amount')" style="text-align: right;"><span data-i18n="col_amount">Amount</span> <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
+                                <th class="sortable" data-action="sort" data-column="date"><span data-i18n="col_date">Date</span> <i class="fa-solid fa-sort" id="sort-icon-date"></i></th>
+                                <th class="sortable" data-action="sort" data-column="type" style="text-align: center; width: 70px;"><span data-i18n="col_type">Type</span> <i class="fa-solid fa-sort" id="sort-icon-type"></i></th>
+                                <th class="sortable" data-action="sort" data-column="description"><span data-i18n="col_description">Description</span> <i class="fa-solid fa-sort" id="sort-icon-description"></i></th>
+                                <th class="sortable" data-action="sort" data-column="category"><span data-i18n="col_category">Category</span> <i class="fa-solid fa-sort" id="sort-icon-category"></i></th>
+                                <th class="sortable" data-action="sort" data-column="account"><span data-i18n="col_account">Account / Card</span> <i class="fa-solid fa-sort" id="sort-icon-account"></i></th>
+                                <th class="sortable" data-action="sort" data-column="amount" style="text-align: right;"><span data-i18n="col_amount">Amount</span> <i class="fa-solid fa-sort" id="sort-icon-amount"></i></th>
                                 <th style="text-align: center;" data-i18n="col_actions">Actions</th>
                             </tr>
                         </thead>
@@ -1037,12 +1037,12 @@
     <!-- MODAL: CONFIRM TRANSACTION -->
     <div class="modal-overlay" id="modal-confirm-tx">
         <div class="modal-box">
-            <button class="modal-close-btn" onclick="pendingPage.closeModal('modal-confirm-tx')" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            <button class="modal-close-btn" data-action="close-modal" data-modal="modal-confirm-tx" data-i18n-aria-label="btn_close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <div class="modal-title">
                 <i class="fa-solid fa-circle-check" style="color: var(--income-color);"></i>
                 <span data-i18n="modal_confirm_tx_title">Confirm Entry</span>
             </div>
-            <form id="form-confirm-tx" onsubmit="pendingPage.handleConfirmSubmit(event)">
+            <form id="form-confirm-tx" data-action="confirm">
                 <input type="hidden" id="confirm-tx-id">
                 <input type="hidden" id="confirm-tx-listed-date">
                 <input type="hidden" id="confirm-tx-listed-amount">
@@ -1059,7 +1059,7 @@
                     <input type="number" id="confirm-tx-amount" step="0.01" min="0.01" class="form-control" required>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn-action-secondary" onclick="pendingPage.closeModal('modal-confirm-tx')" style="width:auto;" data-i18n="btn_cancel">Cancel</button>
+                    <button type="button" class="btn-action-secondary" data-action="close-modal" data-modal="modal-confirm-tx" style="width:auto;" data-i18n="btn_cancel">Cancel</button>
                     <button type="submit" class="btn-action-primary" style="width:auto;" data-i18n="btn_confirm">Confirm</button>
                 </div>
             </form>

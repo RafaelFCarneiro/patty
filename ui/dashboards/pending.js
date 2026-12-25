@@ -1,11 +1,16 @@
 /* global Chart, flatpickr -- the shell's: Chart.js and Flatpickr */
 window.PATTY.definePage('pending', function () {
-window.pendingPage = {
-    toggleSort: toggleSort,
-    closeModal: closeModal,
-    confirmTx: confirmTx,
-    handleConfirmSubmit: handleConfirmSubmit,
-    deleteTx: deleteTx,
+const ACTIONS = {
+    click: {
+        'sort': (header) => toggleSort(header.dataset.column),
+        'confirm-tx': (button) => {
+            const { id, description, date, amount } = button.dataset;
+            return confirmTx(id, description, date, Number(amount));
+        },
+        'delete-tx': (button) => deleteTx(button.dataset.id, button.dataset.description),
+        'close-modal': (button) => closeModal(button.dataset.modal),
+    },
+    submit: { 'confirm': (_form, event) => handleConfirmSubmit(event) },
 };
 
 const TRANSLATIONS = {
@@ -375,7 +380,7 @@ function setupMultiselectToggles() {
         });
     });
 
-    document.addEventListener('click', (e) => {
+    window.PATTY.listenWhileOnScreen('click', (e) => {
         document.querySelectorAll('.multiselect-container').forEach(c => {
             if (!c.contains(e.target)) {
                 c.classList.remove('open');
@@ -807,10 +812,10 @@ function renderTableRow(t, todayStr) {
         <td class="amount-cell ${badgeTypeClass}">${escapeHtml(formatCurrency(t.amount, t.currency))}</td>
         <td style="text-align: center;">
             <div class="actions-cell">
-                <button class="action-btn btn-confirm-icon" title="${confirmTitle}" aria-label="${confirmTitle}" onclick="pendingPage.confirmTx('${escapeJsAttr(t.id)}', '${escapeJsAttr(t.description)}', '${escapeJsAttr(t.date)}', ${Number(t.amount)})">
+                <button class="action-btn btn-confirm-icon" title="${confirmTitle}" aria-label="${confirmTitle}" data-action="confirm-tx" data-id="${escapeHtml(t.id)}" data-description="${escapeHtml(t.description)}" data-date="${escapeHtml(t.date)}" data-amount="${Number(t.amount)}">
                     <i class="fa-solid fa-check"></i>
                 </button>
-                <button class="action-btn btn-delete-icon" title="${deleteTitle}" aria-label="${deleteTitle}" onclick="pendingPage.deleteTx('${escapeJsAttr(t.id)}', '${escapeJsAttr(t.description)}')">
+                <button class="action-btn btn-delete-icon" title="${deleteTitle}" aria-label="${deleteTitle}" data-action="delete-tx" data-id="${escapeHtml(t.id)}" data-description="${escapeHtml(t.description)}">
                     <i class="fa-solid fa-trash-can"></i>
                 </button>
             </div>
@@ -1107,14 +1112,6 @@ function renderCharts() {
     }
 }
 
-// escapeHtml alone is not enough inside onclick="fn('...')": the browser decodes the attribute before the JS
-// parser reads it, so an escaped quote becomes a real quote again. Escaping backslash and quote for the JS layer
-// first, then HTML-escaping the result, survives that double decode.
-function escapeJsAttr(str) {
-    if (!str) return '';
-    return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-}
-
 function datePickerOptions() {
     const names = (count, dateOf, opts) =>
         Array.from({ length: count }, (_, i) => window.PATTY.formatDate(dateOf(i), opts));
@@ -1181,7 +1178,7 @@ function setup() {
         }
     });
 
-    document.addEventListener('keydown', (e) => {
+    window.PATTY.listenWhileOnScreen('keydown', (e) => {
         if (e.key === 'Escape') {
             const activeModal = document.querySelector('.modal-overlay.open');
             if (activeModal) {
@@ -1296,20 +1293,18 @@ function initCustomSelects() {
         setTimeout(syncSelected, 200);
         setTimeout(syncSelected, 1000);
     });
+}
 
-    // One click listener closes the open dropdowns for every dashboard that builds them.
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
-    }
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach(el => {
+        el.classList.remove('open');
+    });
 }
 
 text.translate();
 initCustomSelects();
+['pending-page', 'modal-confirm-tx'].forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
+window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 setup();
 reload();
 
