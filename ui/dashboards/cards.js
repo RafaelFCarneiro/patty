@@ -1,28 +1,43 @@
 /* global flatpickr -- the shell's Flatpickr */
 window.PATTY.definePage('cards', function () {
-window.cardsPage = {
-    closeModal: closeModal,
-    confirmTx: confirmTx,
-    deleteTx: deleteTx,
-    handleAddCardSubmit: handleAddCardSubmit,
-    handleAddTxSubmit: handleAddTxSubmit,
-    handleConfirmSubmit: handleConfirmSubmit,
-    handleEditCardSubmit: handleEditCardSubmit,
-    handlePaySubmit: handlePaySubmit,
-    handleReassignSubmit: handleReassignSubmit,
-    handleRevertSubmit: handleRevertSubmit,
-    handleTxSearch: handleTxSearch,
-    openAddCardModal: openAddCardModal,
-    openAddTxModal: openAddTxModal,
-    startNewPurchase: startNewPurchase,
-    openEditCardModal: openEditCardModal,
-    openPayModal: openPayModal,
-    openReassignModal: openReassignModal,
-    revertBillPayment: revertBillPayment,
-    selectBillType: selectBillType,
-    toggleSort: toggleSort,
-    updateCardEditPreview: updateCardEditPreview,
-    updateCardPreview: updateCardPreview,
+const ACTIONS = {
+    click: {
+        'edit-card': () => openEditCardModal(),
+        'add-card': () => openAddCardModal(),
+        'select-bill': (tab) => selectBillType(tab.dataset.type),
+        'pay-bill': () => openPayModal(),
+        'revert-payment': () => revertBillPayment(),
+        'sort': (link) => toggleSort(link.dataset.column),
+        'add-charge': () => openAddTxModal(),
+        'confirm-tx': (button) => {
+            const { id, description, date, amount } = button.dataset;
+            return confirmTx(id, description, date, amountOf(amount));
+        },
+        'move-tx': (button) => {
+            const { id, description, date, amount } = button.dataset;
+            return openReassignModal(id, description, date, amountOf(amount));
+        },
+        'delete-tx': (button) => deleteTx(button.dataset.id, button.dataset.description),
+        'new-purchase': () => startNewPurchase(),
+        'close-modal': (button) => closeModal(button.dataset.modal),
+    },
+    input: {
+        'search-charges': (input) => handleTxSearch(input.value),
+        'preview-card': () => updateCardPreview(),
+        'preview-card-edit': () => updateCardEditPreview(),
+    },
+    change: { 'preview-card': () => updateCardPreview() },
+    focusin: { 'search-charges': (input) => highlightSearch(input) },
+    focusout: { 'search-charges': (input) => restoreSearch(input) },
+    submit: {
+        'create-charge': (_form, event) => handleAddTxSubmit(event),
+        'create-card': (_form, event) => handleAddCardSubmit(event),
+        'save-card': (_form, event) => handleEditCardSubmit(event),
+        'save-bill-link': (_form, event) => handleReassignSubmit(event),
+        'revert': (_form, event) => handleRevertSubmit(event),
+        'pay': (_form, event) => handlePaySubmit(event),
+        'confirm': (_form, event) => handleConfirmSubmit(event),
+    },
 };
 // State
         var creditCards = [];
@@ -70,7 +85,7 @@ window.cardsPage = {
         }
 
         // Close modal on ESC key
-        document.addEventListener('keydown', (e) => {
+        window.PATTY.listenWhileOnScreen('keydown', (e) => {
             if (e.key === 'Escape') {
                 const activeModal = document.querySelector('.modal-overlay.open');
                 if (activeModal) {
@@ -479,6 +494,16 @@ window.cardsPage = {
             updateSortHeaders();
             renderTransactionsTable();
         }
+        function highlightSearch(input) {
+            input.style.borderColor = 'var(--accent-primary)';
+            input.style.background = 'rgba(255, 255, 255, 0.07)';
+            input.style.boxShadow = '0 0 0 3px rgba(139, 92, 246, 0.15)';
+        }
+        function restoreSearch(input) {
+            input.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+            input.style.background = 'rgba(255, 255, 255, 0.04)';
+            input.style.boxShadow = 'none';
+        }
         function handleTxSearch(value) {
             searchTerm = value.trim().toLowerCase();
             renderTransactionsTable();
@@ -510,6 +535,17 @@ window.cardsPage = {
                 return;
             }
             el.classList.toggle('expanded');
+        }
+
+        function chargeData(tx) {
+            const escaped = (value) => window.PATTY.escapeHtml(String(value));
+            return `data-id="${escaped(tx.id)}" data-description="${window.PATTY.escapeHtml(tx.description)}" data-date="${escaped(tx.date)}" data-amount="${escaped(tx.amount)}"`;
+        }
+
+        // An amount back from its attribute; a charge that came without one still has none.
+        function amountOf(written) {
+            if (written === 'null') return null;
+            return written === 'undefined' ? undefined : Number(written);
         }
 
         // Render a single transaction item in the list
@@ -551,14 +587,14 @@ window.cardsPage = {
                 : `
                     <div class="tx-item-actions">
                         ${tx.status === 'pending' ? `
-                        <button class="action-btn btn-confirm-icon" title="${text.t('action_confirm')}" onclick="cardsPage.confirmTx('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
+                        <button class="action-btn btn-confirm-icon" title="${text.t('action_confirm')}" data-action="confirm-tx" ${chargeData(tx)}>
                             <i class="fa-solid fa-check"></i>
                         </button>
                         ` : ''}
-                        <button class="action-btn btn-change-icon" title="${text.t('tx_move_bill')}" onclick="cardsPage.openReassignModal('${tx.id}', '${escapeJsAttr(tx.description)}', '${tx.date}', ${tx.amount})">
+                        <button class="action-btn btn-change-icon" title="${text.t('tx_move_bill')}" data-action="move-tx" ${chargeData(tx)}>
                             <i class="fa-solid fa-calendar-days"></i>
                         </button>
-                        <button class="action-btn btn-delete-icon" title="${text.t('action_delete')}" onclick="cardsPage.deleteTx('${tx.id}', '${escapeJsAttr(tx.description)}')">
+                        <button class="action-btn btn-delete-icon" title="${text.t('action_delete')}" data-action="delete-tx" data-id="${window.PATTY.escapeHtml(String(tx.id))}" data-description="${window.PATTY.escapeHtml(tx.description)}">
                             <i class="fa-solid fa-trash-can"></i>
                         </button>
                     </div>
@@ -1888,18 +1924,6 @@ window.cardsPage = {
             }
         }
 
-        // JS escaping
-        // Escapes a value for safe embedding as a single-quoted JS string literal *inside* an
-        // HTML attribute (e.g. onclick="fn('${escapeJsAttr(value)}')"). JS-escaping backslash+quote
-        // alone is not enough: the outer onclick="..." attribute is double-quoted, and the HTML
-        // parser (which finds the attribute's closing quote before any JS is parsed) doesn't
-        // understand a JS \" escape — a raw '"' still ends the attribute early. HTML-escaping the
-        // JS-escaped result closes that gap too.
-        function escapeJsAttr(str) {
-            if (!str) return '';
-            return window.PATTY.escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-        }
-
         // Event listeners for month/year change
         monthSelect.addEventListener('change', async () => {
             updateTabLabels();
@@ -2920,7 +2944,7 @@ function initCustomSelects() {
                 optDiv.addEventListener('click', (e) => {
                     e.stopPropagation();
                     select.value = opt.value;
-                    select.dispatchEvent(new Event('change'));
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
                     syncSelected();
                     container.classList.remove('open');
                 });
@@ -2963,16 +2987,12 @@ function initCustomSelects() {
         setTimeout(syncSelected, 200);
         setTimeout(syncSelected, 1000);
     });
-    
-    // Global click listener to close options dropdowns when clicking outside
-    if (!window.customSelectGlobalBound) {
-        window.customSelectGlobalBound = true;
-        document.addEventListener('click', () => {
-            document.querySelectorAll('.select-container-custom').forEach(el => {
-                el.classList.remove('open');
-            });
-        });
-    }
+}
+
+function closeCustomSelects() {
+    document.querySelectorAll('.select-container-custom').forEach(el => {
+        el.classList.remove('open');
+    });
 }
 
         
@@ -2988,6 +3008,11 @@ function initCustomSelects() {
         
         text.translate();
         translateWidgets();
+        [
+            'cards-page', 'modal-add-tx', 'modal-add-card', 'modal-edit-card', 'modal-reassign',
+            'modal-revert-payment', 'modal-pay-bill', 'modal-confirm-tx',
+        ].forEach((id) => window.PATTY.delegate(document.getElementById(id), ACTIONS));
+        window.PATTY.listenWhileOnScreen('click', closeCustomSelects);
 
 // ADR-027 Live-update listener
 window.onAppDataChanged = function(entities) {
