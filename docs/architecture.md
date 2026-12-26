@@ -235,7 +235,7 @@ transaction_tags    (transaction_id FK, tag_id FK — composite PK; no owner col
                      through its two parents, which are always the same user's)
 recurring_rules     (id PK, description, amount, type, period, next_due, currency,
                      account_id FK, category_id FK, merchant_key FK, user_id, version — Feature Design 017;
-                     null only when there is nothing to name)
+                     null when there is nothing to name (Invariant 5))
 
 settings            (id PK DEFAULT 'singleton', max_sign_in_duration: 24h|7d|30d DEFAULT 30d — the longest a
                      stdio sign-in may last on this instance, set by an admin; instance_kind: standard|demo DEFAULT

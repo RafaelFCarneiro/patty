@@ -1069,8 +1069,7 @@ describe('GET /api/transactions', () => {
         method: 'POST',
         url: '/api/accounts/expenses',
         payload: {
-          // normalizeMerchant strips digits from the description, so "REST pager 0"/"REST pager 1"
-          // would otherwise derive the SAME idempotency key — discriminator keeps them distinct.
+          // A transaction's idempotency key ignores the digits of its description; the discriminator keeps these apart.
           description: `REST pager ${i}`,
           amount: 1,
           date: '2032-01-15',

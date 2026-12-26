@@ -157,7 +157,7 @@ Input: `card` (name), `confirmation?`. Hard delete: removes the card, its intern
 
 ## create_recurring / list_recurring / apply_due_recurring
 
-`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though at a later start a name equal to the normalized description, or to the [identity text](architecture.md#invariants-violations-are-bugs) of the description, or a built-in word or brand found in either, counts as PATTY's own and may be renamed); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)).
+`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though a name equal to what PATTY makes of the description, or an earlier version made of it, or a built-in word or brand found in it, counts as PATTY's own and may be renamed at a later start); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)).
 
 `list_recurring`: returns all recurring rules with `periodLabel` (localized period).
 
