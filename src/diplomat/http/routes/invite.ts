@@ -43,7 +43,7 @@ const submitClaim =
       });
     }
 
-    // Keyed by the code (hashed in memory), alongside the client address: guessing one invite is limited as a whole.
+    // The code is hashed, so it is never held in memory as typed.
     const key = ctx.deps.secrets.hashSecret(normalizeInviteCode(parsed.data.code));
     if (limiter.isLimited(req.ip, key)) {
       return claimPage(reply, httpStatus(authErrors.rateLimited), { code, error: AUTH_MESSAGES.rateLimited });
