@@ -743,9 +743,11 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "description": "Single account by name or id"
             },
             "required": false,
+            "description": "Single account by name or id",
             "name": "account",
             "in": "query"
           },

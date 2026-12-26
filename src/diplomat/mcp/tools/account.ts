@@ -16,6 +16,7 @@ import {
   updateAccountTransaction,
 } from '../../../controllers/account/transaction.js';
 import { AccountType, DeleteAccountInputSchema } from '../../../models/account.js';
+import { SINGLE_ACCOUNT_DESCRIPTION } from '../../../models/resolution.js';
 import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { DeleteTransactionSchema, TransactionSource } from '../../../models/transaction.js';
 import {
@@ -190,7 +191,7 @@ const getAccountBalancesTool = defineTool({
     title: 'Get account balances',
     description: getAccountBalancesDescription,
     inputSchema: {
-      account: z.string().optional().describe('Single account by name or id'),
+      account: z.string().optional().describe(SINGLE_ACCOUNT_DESCRIPTION),
       type: AccountType.optional(),
       projectedAsOf: z
         .string()

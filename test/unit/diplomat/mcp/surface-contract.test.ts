@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Tenancy } from '../../../../src/controllers/deps.js';
 import { ownerGate } from '../../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../../src/diplomat/mcp/server.js';
+import { ToolName } from '../../../../src/diplomat/mcp/tool-name.js';
 
 const listSurface = async () => {
   const server = buildMcpServer({} as Tenancy, '0.0.0-test', { gate: ownerGate });
@@ -38,8 +39,14 @@ const REFERENCE_PROPERTIES = new Set([
   'from',
   'to',
 ]);
-// `name` creates something everywhere else.
-const TOOL_NAMING_BY_NAME = /^(update|delete)_(account|credit_card|category|sub_category)$/;
+// Elsewhere `name` creates something or has no id form.
+const TOOLS_REFERENCING_BY_NAME = new Set<string>([
+  ToolName.enum.update_account,
+  ToolName.enum.delete_account,
+  ToolName.enum.update_credit_card,
+  ToolName.enum.delete_category,
+  ToolName.enum.delete_sub_category,
+]);
 const NOT_A_REFERENCE = [
   // always rejected: a card's account is not changeable
   'update_card_transaction.account',
@@ -58,7 +65,7 @@ const NOT_A_REFERENCE = [
 type SchemaNode = { description?: string; properties?: Record<string, SchemaNode>; items?: SchemaNode };
 type Property = { tool: string; path: string; name: string; description: string };
 
-const listProperties = (tool: string, node: SchemaNode, prefix: string): Property[] =>
+const listProperties = (tool: string, node: SchemaNode, prefix = tool): Property[] =>
   Object.entries(node.properties ?? {}).flatMap(([name, child]) => {
     const path = `${prefix}.${name}`;
     return [
@@ -68,13 +75,13 @@ const listProperties = (tool: string, node: SchemaNode, prefix: string): Propert
   });
 
 const isReference = ({ tool, name }: Property): boolean =>
-  REFERENCE_PROPERTIES.has(name) || (name === 'name' && TOOL_NAMING_BY_NAME.test(tool));
+  REFERENCE_PROPERTIES.has(name) || (name === 'name' && TOOLS_REFERENCING_BY_NAME.has(tool));
 
 describe('MCP input references', () => {
   it('says that an id works on every input that takes an account, card, category or sub-category', async () => {
     const { tools } = await listSurface();
     const silent = tools
-      .flatMap((tool) => listProperties(tool.name, tool.inputSchema as SchemaNode, tool.name))
+      .flatMap((tool) => listProperties(tool.name, tool.inputSchema as SchemaNode))
       .filter((property) => isReference(property) && !/\bid\b/.test(property.description))
       .map((property) => property.path);
 
