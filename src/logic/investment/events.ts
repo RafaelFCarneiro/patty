@@ -45,6 +45,9 @@ export const isSplit = (event: Pick<InvestmentEvent, 'type'>): boolean => event.
 export const isOpening = (event: Pick<InvestmentEvent, 'type'>): boolean =>
   event.type === InvestmentEventType.enum.opening;
 
+export const isFutureOpening = (event: Pick<InvestmentEvent, 'type' | 'date'>, today: string): boolean =>
+  isOpening(event) && event.date > today;
+
 const TRADE_FIELDS = ['quantity', 'price', 'fees', 'cashAccount', 'date', 'note'] as const;
 
 const STORED_FIELDS = {

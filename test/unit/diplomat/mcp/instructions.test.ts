@@ -94,6 +94,8 @@ const PLAIN_TOOLS = [
   ToolName.enum.create_credit_card,
   ToolName.enum.create_sub_category,
   ToolName.enum.delete_account,
+  ToolName.enum.delete_asset,
+  ToolName.enum.delete_asset_price,
   ToolName.enum.delete_budget,
   ToolName.enum.delete_category,
   ToolName.enum.delete_credit_card,
@@ -128,6 +130,7 @@ const PLAIN_TOOLS = [
   ToolName.enum.set_exchange_rates,
   ToolName.enum.set_locale,
   ToolName.enum.update_account,
+  ToolName.enum.update_asset,
   ToolName.enum.update_budget,
   ToolName.enum.update_credit_card,
 ];

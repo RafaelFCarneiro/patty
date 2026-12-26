@@ -19,6 +19,18 @@ describe('REST route scopes (ADR-033 §3)', () => {
     expect(disagreeing).toEqual([]);
   });
 
+  it.each([
+    'post /api/assets',
+    'patch /api/assets/:asset',
+    'delete /api/assets/:asset',
+    'delete /api/assets/:asset/prices/:asOf',
+    'post /api/asset-prices/bulk',
+    'post /api/investment-events/open',
+  ])('%s needs the write scope', (route) => {
+    const found = definitions.find(({ method, path }) => `${method} ${path}` === route);
+    expect(found?.scope).toBe(WRITE_SCOPE);
+  });
+
   it('no non-GET route is readable with a read-only token', () => {
     const writes = definitions.filter(({ method }) => method !== 'get');
     expect(writes.length).toBeGreaterThan(25);
