@@ -138,7 +138,7 @@ describe('card purchases keep their merchant', () => {
   });
 });
 
-describe('startup repair of card purchases without a merchant', () => {
+describe('startup repair of movements without a merchant', () => {
   it('repairs every user, once, and teaches nothing', async () => {
     const mine = (await purchase(owner, 'Olden Pharmacy')).transaction.id;
     const theirs = (await purchase(second, 'Tindle Books')).transaction.id;

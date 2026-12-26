@@ -29,6 +29,7 @@ const SECOND_USER_ID = 'second-user';
 const CARD = 'Matching Card';
 const ACCOUNT = 'Matching Wallet';
 const TODAY = toIsoDate(new Date());
+const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * DAY_MS));
 const REFUSAL = 'refused by the test';
 
 type Stored = { merchant_key: string | null; version: number; category_id: string | null };
@@ -176,6 +177,15 @@ describe('one correction teaches a shop', () => {
     expect(other.classification.categoryName).toBe('Food');
   });
 
+  it('covers a shop whose name starts like a bank prefix', async () => {
+    const first = await purchase(owner, 'Pagoda Norte');
+    await call(owner, 'update_card_transaction', { id: first.transaction.id, category: 'Travel' });
+
+    const again = await purchase(owner, 'Pagoda Norte', { amount: 11 });
+
+    expect(again.classification).toMatchObject({ categoryName: 'Travel', method: ClassificationMethod.enum.history });
+  });
+
   it('covers every ride of a brand, but not a longer brand', async () => {
     const first = await purchase(owner, 'Uber Trip');
     await call(owner, 'update_card_transaction', { id: first.transaction.id, category: 'Leisure' });
@@ -268,7 +278,6 @@ describe('a shop keeps one merchant', () => {
   });
 
   it('gives a recurring rule and its purchases one merchant, also after the repair', async () => {
-    const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * DAY_MS));
     const rule = await recurring(owner, 'Padaria Rua');
     const ids: string[] = [];
     for (const days of [60, 30, 0]) {
@@ -327,7 +336,7 @@ const seedSavedRows = async (client: Client): Promise<Case[]> => {
     await onAccount('Pague Menos', 'ue menos', 'pague menos'),
     await onAccount('Loja Azul Parcela 2/5', 'loja azul parcela', 'loja azul'),
     await onAccount('Pague Menos Centro', null, 'pague menos centro'),
-    await onAccount('Loja Azul Parcela 3/5', null, 'loja azul'),
+    await onAccount('Loja Verde Parcela 3/5', null, 'loja verde'),
     await onIncome('Freelance Payout', null, 'freelance payout'),
     await onRule('Pague Menos', 'ue menos', 'pague menos'),
     await onRule('Loja Azul Parcela 2/5', 'loja azul parcela', 'loja azul'),
@@ -352,6 +361,7 @@ const seedSavedRows = async (client: Client): Promise<Case[]> => {
   const transfer = await onCard('Padaria Ledger', 'padaria', 'padaria');
   await app.db.run(sql`UPDATE transactions SET type = ${TransactionType.enum.transfer} WHERE id = ${transfer.id}`);
   const all = [...cases, transfer];
+  expect(new Set(all.map(({ table, id }) => `${table}:${id}`)).size).toBe(all.length);
   for (const { table, id, before } of all) {
     if (before) await rememberMerchant(before);
     await rename(table, id, before);
@@ -381,18 +391,17 @@ const categoryTotals = () =>
 
 describe('a new movement or rule', () => {
   it.each([
-    ['Pague Menos', 'pague menos'],
-    ['PAG*Loja Azul', 'loja azul'],
-    ['PAG LOJA AZUL', 'loja azul'],
-    ['Loja Azul Parcela 2/5', 'loja azul'],
-    ['Parcela Certa', 'parcela certa'],
-  ])('names %s as %s on a card, an account and a rule', async (description, name) => {
-    const amount = 100 + description.length;
-
+    ['Pague Menos', 'pague menos', 101],
+    ['PAG*Loja Azul', 'loja azul', 102],
+    ['PAG LOJA AZUL', 'loja azul', 103],
+    ['Loja Azul Parcela 2/5', 'loja azul', 104],
+    ['Parcela Certa', 'parcela certa', 105],
+  ])('names %s as %s on a card, an account and a rule', async (description, name, amount) => {
     const bought = await purchase(owner, description, { amount });
     const paid = await expense(owner, description, { amount });
     const rule = await recurring(owner, description);
 
+    expect([bought.created, paid.created]).toEqual([true, true]);
     expect([
       await merchantOf(bought),
       await merchantOf(paid),
@@ -436,7 +445,6 @@ const countTransactions = async (): Promise<number> =>
   (await app.db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM transactions`))!.n;
 
 describe('a statement imported before the names were repaired', () => {
-  const daysAgo = (days: number) => toIsoDate(new Date(Date.now() - days * DAY_MS));
   const lines = [
     { description: 'Pague Menos', date: TODAY, oldText: 'ue menos', name: 'pague menos' },
     { description: 'Loja Azul Parcela 2/5', date: daysAgo(31), oldText: 'loja azul parcela', name: 'loja azul' },
@@ -469,13 +477,14 @@ describe('a statement imported before the names were repaired', () => {
 
 describe('startup repair of merchant names', () => {
   it('gives the next occurrence of a filled rule its merchant', async () => {
-    const rule = await recurring(owner, 'Pague Menos Assinatura');
+    const description = 'Pague Menos Assinatura';
+    const rule = await recurring(owner, description);
     await rename('recurring_rules', rule, null);
     await restart();
 
     const { applied } = await call(owner, 'apply_due_recurring', {});
 
-    const occurrence = applied.find((item: { rule: string }) => item.rule === 'Pague Menos Assinatura');
+    const occurrence = applied.find((item: { rule: string }) => item.rule === description);
     expect(await merchantOf(occurrence)).toBe('pague menos assinatura');
   });
 

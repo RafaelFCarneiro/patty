@@ -13,7 +13,7 @@ import type { Persistable } from '@rfc0/effect-runner';
 import { ClassificationMethod, type MerchantMatch } from '../models/transaction.js';
 import { insert } from './persistence.js';
 
-const foldAccents = (description: string): string =>
+const foldCaseAndAccents = (description: string): string =>
   description
     .toLowerCase()
     .normalize('NFD')
@@ -26,10 +26,10 @@ const keepWords = (text: string): string =>
     .trim();
 
 export const identityTextOf = (description: string): string =>
-  keepWords(foldAccents(description).replace(IDENTITY_PREFIXES, ''));
+  keepWords(foldCaseAndAccents(description).replace(IDENTITY_PREFIXES, ''));
 
 export const normalizeMerchant = (description: string): string =>
-  keepWords(foldAccents(description).replace(NOISE_PREFIXES, '').replace(INSTALLMENT_MARK, ' '));
+  keepWords(foldCaseAndAccents(description).replace(NOISE_PREFIXES, '').replace(INSTALLMENT_MARK, ' '));
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 
