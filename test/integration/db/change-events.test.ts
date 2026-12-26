@@ -362,6 +362,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
 
   it('reopens after close: the next call opens a fresh connection', async () => {
     await store.append(record(['before']));
+    await store.latestId();
     await store.close();
 
     await store.append(record(['after']));
