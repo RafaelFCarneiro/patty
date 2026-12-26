@@ -136,7 +136,8 @@ const gatherEdit = (
     const events = await deps.investments.list({ accountId: entity.accountId, assetId: entity.assetId });
     const cash = R.find([snapshot, ...cashSnapshots], (account) => account.id === entity.cashAccountId);
     const [accounts, assets] = await Promise.all([deps.accounts.list(), deps.assets.list()]);
-    return ok({ facts: { entity, snapshot, asset, events, cash }, cashSnapshots, accounts, assets });
+    const today = toIsoDate(deps.clock());
+    return ok({ facts: { entity, snapshot, asset, events, cash, today }, cashSnapshots, accounts, assets });
   });
 
 export const updateInvestmentEvent = (
@@ -153,9 +154,9 @@ export const updateInvestmentEvent = (
       investmentEvents.views([entity], accounts, assets)[0],
       investmentErrors.unknownEvent(entity.id),
     );
+    yield* trades.decideEdit(facts);
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response });
 
-    yield* trades.decideEdit(facts);
     const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
     return ok({ persist: [...investmentEvents.accountWrites([snapshot, ...cashSnapshots]), update], response });
   });

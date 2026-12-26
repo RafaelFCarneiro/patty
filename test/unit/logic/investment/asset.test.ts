@@ -1,3 +1,4 @@
+import { PersistOp } from '@rfc0/effect-runner';
 import { err, ok } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { AssetClass, AssetPricing, type AssetPriceEntity } from '../../../../src/models/investment/asset.js';
@@ -262,5 +263,110 @@ describe('bulk results', () => {
       'ok',
       'error',
     ]);
+  });
+});
+
+describe('assetRules.priceDeletionPreview', () => {
+  const older = priceOf(nuAsset(), 10, '2026-11-01T00:00:00.000Z', 'older');
+  const newer = priceOf(nuAsset(), 12, '2026-11-02T00:00:00.000Z', 'newer');
+
+  it('names the price that takes the current one’s place', () => {
+    expect(assetRules.priceDeletionPreview(nuAsset(), newer, [older, newer])).toMatchObject({
+      isCurrent: true,
+      becomesCurrent: { price: 10 },
+    });
+  });
+
+  it('says the asset is left with none', () => {
+    expect(assetRules.priceDeletionPreview(nuAsset(), older, [older])).toMatchObject({
+      isCurrent: true,
+      becomesCurrent: null,
+    });
+  });
+
+  it('says nothing takes the place of an older price', () => {
+    const preview = assetRules.priceDeletionPreview(nuAsset(), older, [older, newer]);
+    expect(preview.isCurrent).toBe(false);
+    expect(preview).not.toHaveProperty('becomesCurrent');
+  });
+});
+
+describe('assetRules.singlePriceRemoval', () => {
+  const stored = (price: number, day: string) => ({
+    ...priceOf(nuAsset(), price, `2026-11-${day}T00:00:00.000Z`, day),
+    version: price,
+  });
+  const prices = [stored(1, '01'), stored(2, '02'), stored(3, '03')];
+  const checked = (target: (typeof prices)[number], all = prices) =>
+    assetRules
+      .singlePriceRemoval(target, all)
+      .persist.filter((p) => p.op === PersistOp.enum.check)
+      .map((p) => ({ id: p.id, version: p.version }));
+
+  it('checks the fallback of the current price, and the current price of any other', () => {
+    expect(checked(prices[2]!)).toEqual([{ id: '02', version: 2 }]);
+    expect(checked(prices[0]!)).toEqual([{ id: '03', version: 3 }]);
+  });
+
+  it('checks nothing for the only price', () => {
+    expect(checked(prices[0]!, [prices[0]!])).toEqual([]);
+  });
+});
+
+describe('assetRules.deletionPreview', () => {
+  it('counts the prices and dates the first and last, whatever their order', () => {
+    const prices = ['2026-11-03', '2026-11-01', '2026-11-02'].map((day) =>
+      priceOf(nuAsset(), 1, `${day}T00:00:00.000Z`, day),
+    );
+    expect(assetRules.deletionPreview({ ...nuAsset(), version: 0 }, prices)).toEqual({
+      asset: nuAsset(),
+      prices: 3,
+      firstPriceAsOf: '2026-11-01T00:00:00.000Z',
+      lastPriceAsOf: '2026-11-03T00:00:00.000Z',
+    });
+  });
+});
+
+describe('assetRules.priceInstants', () => {
+  it('lists every asOf, oldest first', () => {
+    const prices = ['2026-11-03', '2026-11-01'].map((day) => priceOf(nuAsset(), 1, `${day}T00:00:00.000Z`, day));
+    expect(assetRules.priceInstants(prices)).toEqual(['2026-11-01T00:00:00.000Z', '2026-11-03T00:00:00.000Z']);
+  });
+});
+
+describe('assetRules.mergeEdit', () => {
+  it('changes only the given fields, normalized', () => {
+    const existing = { ...nuAsset(), version: 1 };
+    expect(assetRules.mergeEdit(existing, { asset: 'NU', symbol: ' abc ', name: ' N ' })).toEqual({
+      ...existing,
+      symbol: 'ABC',
+      name: 'N',
+    });
+  });
+});
+
+describe('assetRules.isKeyFree', () => {
+  const edited = nuAsset();
+
+  it('is free with no holder, or when the holder is the asset itself', () => {
+    expect(assetRules.isKeyFree(null, edited)).toBe(true);
+    expect(assetRules.isKeyFree({ id: edited.id }, edited)).toBe(true);
+  });
+
+  it('is taken when another asset holds it', () => {
+    expect(assetRules.isKeyFree({ id: 'other' }, edited)).toBe(false);
+  });
+});
+
+describe('assetRules.isUnused', () => {
+  it('is unused with no event and no dividend', () => {
+    expect(assetRules.isUnused({ investmentEvents: 0, dividends: 0 })).toBe(true);
+  });
+
+  it.each([
+    { investmentEvents: 1, dividends: 0 },
+    { investmentEvents: 0, dividends: 1 },
+  ])('is used with %o', (references) => {
+    expect(assetRules.isUnused(references)).toBe(false);
   });
 });

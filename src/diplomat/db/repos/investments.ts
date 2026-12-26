@@ -3,7 +3,12 @@ import * as investmentAdapters from '../../../adapters/investment-events.js';
 import { TRADE_TYPES, type InvestmentEventEntity } from '../../../models/investment/core.js';
 import type { Db } from '../driver.js';
 import { investmentEvents } from '../schema.js';
-import { ownedTableApplier, uniqueViolationAsConflict, type EntityApplier } from '../effects.js';
+import {
+  ownedTableApplier,
+  referenceViolationAsConflict,
+  uniqueViolationAsConflict,
+  type EntityApplier,
+} from '../effects.js';
 import { ownedWhere, type RepoScope } from '../queries/scope.js';
 
 export type InvestmentEventFilter = { accountId?: string; assetId?: string };
@@ -12,6 +17,7 @@ export type InvestmentsRepo = {
   list: (filter?: InvestmentEventFilter) => Promise<InvestmentEventEntity[]>;
   findById: (id: string) => Promise<InvestmentEventEntity | null>;
   findByIdempotencyKey: (key: string) => Promise<InvestmentEventEntity | null>;
+  countByAsset: (assetId: string) => Promise<number>;
   tradesSettlingOn: (cashAccountId: string, asOf: string) => Promise<InvestmentEventEntity[]>;
 };
 
@@ -49,6 +55,9 @@ const findByIdempotencyKey = async (
   return row ? investmentAdapters.dbToEntity(row) : null;
 };
 
+const countByAsset = async ({ db, userId }: RepoScope, assetId: string): Promise<number> =>
+  db.$count(investmentEvents, ownedWhere(investmentEvents.userId, userId, eq(investmentEvents.assetId, assetId)));
+
 const tradesSettlingOn = async (
   { db, userId }: RepoScope,
   cashAccountId: string,
@@ -77,9 +86,12 @@ export const investmentsRepo = (db: Db, userId: string): InvestmentsRepo => {
     list: (filter) => list(scope, filter),
     findById: (id) => findById(scope, id),
     findByIdempotencyKey: (key) => findByIdempotencyKey(scope, key),
+    countByAsset: (assetId) => countByAsset(scope, assetId),
     tradesSettlingOn: (cashAccountId, asOf) => tradesSettlingOn(scope, cashAccountId, asOf),
   };
 };
 
 export const investmentEventApplier = (userId: string): EntityApplier =>
-  uniqueViolationAsConflict(ownedTableApplier(investmentEvents, userId, { readBack: async (_tx, id) => id }));
+  uniqueViolationAsConflict(
+    referenceViolationAsConflict(ownedTableApplier(investmentEvents, userId, { readBack: async (_tx, id) => id })),
+  );
