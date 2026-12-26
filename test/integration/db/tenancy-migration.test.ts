@@ -223,7 +223,7 @@ describe('migration 0021 — tenancy data', () => {
     const beforeWithoutOwner = Object.fromEntries(
       Object.entries(before).map(([table, rows]) => [table, rows.map(({ user_id: _u, ...rest }) => rest)]),
     );
-    // The startup repair, not the migration, names the card row and renames the one a built-in word had named.
+    // The startup repair, not the migration, names the card row and the rule, and renames a built-in word's name.
     const repaired: Record<string, Record<string, unknown>> = {
       'tx-1': { merchant_key: 'groceries at mercado', version: 2 },
       'tx-2': { merchant_key: 'vet visit', version: 1 },
@@ -238,7 +238,9 @@ describe('migration 0021 — tenancy data', () => {
     expect(after['bills']).toEqual(beforeWithoutOwner['bills']?.map(({ payment_transaction_id: _p, ...rest }) => rest));
     expect(after['tags']).toEqual(beforeWithoutOwner['tags']);
     expect(after['budgets']).toEqual(beforeWithoutOwner['budgets']);
-    expect(after['recurring_rules']).toEqual(beforeWithoutOwner['recurring_rules']);
+    expect(after['recurring_rules']).toEqual(
+      beforeWithoutOwner['recurring_rules']?.map((row) => ({ ...row, merchant_key: 'rent', version: 1 })),
+    );
     expect(after['categories']).toEqual(beforeWithoutOwner['categories']);
     expect(after['merchants']).toEqual(
       expect.arrayContaining([

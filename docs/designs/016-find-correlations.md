@@ -166,9 +166,8 @@ result shape, tool registration, `docs/mcp-tools.md`, `docs/architecture.md`, PL
 `recurring_candidates` mode: repo per-merchant series query + `logic/`'s pure `detectRecurringCadence`; the
 rule-exclusion; result shaped for `create_recurring`; docs. **Feature Design 017 (done)** gave `recurring_rules`
 its own `merchant_key`, so exclusion here is an exact `merchant_key` match against existing rules, not the
-loose category+amount approximation originally anticipated — a rule created before 017 (`merchant_key = null`)
-still won't match and so can slip back into the suggestions until re-saved, but every rule created after 017
-excludes exactly.
+loose category+amount approximation originally anticipated. A rule without a merchant is named at startup
+(Design 017, item 4).
 
 **As built:** unlike the other three modes, this one has **no reference period at all** — `month`/`year` moved
 from required to optional on `FindCorrelationsSchema` (a rolling `lookbackMonths` window ending today instead),

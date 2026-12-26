@@ -91,7 +91,7 @@ These rules are shared by every transaction-creating tool below (`add_card_purch
 
 ## Merchant and category
 
-Every movement keeps a **merchant**: the longest built-in brand its normalized description holds as whole words (`uber`, `uber eats`, `netflix`), else the normalized description itself (none when nothing is left of it). The name is the same whether the category was matched or chosen. It is set when the movement is recorded and kept if the description is edited later; a recurring occurrence carries its rule's.
+Every movement keeps a **merchant**: the longest built-in brand its normalized description holds as whole words (`uber`, `uber eats`, `netflix`), else the normalized description itself (none when nothing is left of it). Normalizing drops case, accents, digits, symbols, a leading bank prefix (`PIX ENVIADO`, `COMPRA DEBITO`, …; `PAG` only when `*` or a space follows it) and an installment mark (`parcela` or `parc` with its number, as in `Parcela 2/5`), so installments share one merchant. The name is the same whether the category was matched or chosen. It is set when the movement is recorded and kept if the description is edited later; a recurring occurrence carries its rule's. At each start, an account or card movement or a recurring rule without a merchant is named from its description, and a name PATTY chose itself is brought up to date; transfers have none.
 
 A new movement or statement line without a category is classified by the merchant rules whose key its description holds as whole words. A built-in generic word (`padaria`) only suggests a category. A correction teaches the transaction's merchant, and once is enough to beat a built-in rule for it: a learned one-word name applies only to that merchant, while a longer one also applies to longer descriptions that hold it. Among the rules that apply, one learned for this very merchant wins, then the longest key, then a learned one over a built-in one, then the most often taught, then the key itself. On an expense, an income-only category comes last, whatever that order says; an income, refunds included, uses the order as is. Two categories taught equally often for one name are not ordered, so changing a category already taught can take more than one correction. With no rule that applies, the movement is unclassified (`needs_review` on an import).
 
@@ -157,7 +157,7 @@ Input: `card` (name), `confirmation?`. Hard delete: removes the card, its intern
 
 ## create_recurring / list_recurring / apply_due_recurring
 
-`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though at a later start a name equal to the normalized description, or a built-in word or brand found in it, counts as PATTY's own and may be renamed); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)). A rule created before this field existed has no merchant until re-saved (there is no `update_recurring` today).
+`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though at a later start a name equal to the normalized description, or to the [identity text](architecture.md#invariants-violations-are-bugs) of the description, or a built-in word or brand found in either, counts as PATTY's own and may be renamed); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)).
 
 `list_recurring`: returns all recurring rules with `periodLabel` (localized period).
 
@@ -451,8 +451,7 @@ calendar month length without also accepting a weekly or quarterly pattern) and 
 occurrence within 10% of the series average) — both fixed tolerances, not caller params. A merchant with fewer
 than `minOccurrences` qualifying transactions, an irregular gap, or amount drift beyond tolerance is not a
 candidate. **Excludes any merchant that already backs a recurring rule** — an exact `merchant_key` match against
-`recurring_rules.merchant_key`; a rule created before that migration (`merchant_key: null`)
-doesn't match and so can still surface here until it's re-saved. `category` is the merchant's most recent
+`recurring_rules.merchant_key`. `category` is the merchant's most recent
 occurrence's category (a merchant's category is stable in practice).
 
 **Output:**

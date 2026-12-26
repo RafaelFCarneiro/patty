@@ -3,6 +3,8 @@ import {
   MERCHANT_ENTITY_TAG,
   type MerchantCategoryEdge,
   IDENTITY_PREFIXES,
+  INSTALLMENT_MARK,
+  NOISE_PREFIXES,
   MERCHANT_LEARNING_WEIGHT_DELTA,
   type SeedMerchantKeys,
 } from '../models/merchant.js';
@@ -26,7 +28,8 @@ const keepWords = (text: string): string =>
 export const identityTextOf = (description: string): string =>
   keepWords(foldAccents(description).replace(IDENTITY_PREFIXES, ''));
 
-export const normalizeMerchant = (description: string): string => identityTextOf(description);
+export const normalizeMerchant = (description: string): string =>
+  keepWords(foldAccents(description).replace(NOISE_PREFIXES, '').replace(INSTALLMENT_MARK, ' '));
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 
@@ -50,8 +53,8 @@ export const nameOf = (
 const containsWords = (normalizedDescription: string, normalizedKey: string): boolean =>
   ` ${normalizedDescription} `.includes(` ${normalizedKey} `);
 
-const isAutoNamed = (key: string, normalizedDescription: string, builtInKeys: ReadonlySet<string>): boolean =>
-  key === normalizedDescription || (builtInKeys.has(key) && normalizedDescription.includes(key));
+const isAutoNamed = (key: string, texts: readonly string[], builtInKeys: ReadonlySet<string>): boolean =>
+  texts.some((text) => key === text || (builtInKeys.has(key) && text.includes(key)));
 
 const brandsIn = (normalizedDescription: string, brandKeys: ReadonlySet<string>) =>
   R.pipe(
@@ -66,7 +69,8 @@ export const repairedName = (
   { builtInKeys, brandKeys }: SeedMerchantKeys,
 ): string | undefined => {
   const normalized = normalizeMerchant(description);
-  if (stored !== null && !isAutoNamed(stored, normalized, builtInKeys)) return undefined;
+  const texts = [normalized, identityTextOf(description)];
+  if (stored !== null && !isAutoNamed(stored, texts, builtInKeys)) return undefined;
   const name = pickName(normalized, brandsIn(normalized, brandKeys));
   return name === stored ? undefined : name;
 };

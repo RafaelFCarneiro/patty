@@ -135,7 +135,15 @@ describe('migration 0018 — the owner row (ADR-033 §7)', () => {
     expect(await ownerRows(legacy)).toEqual([
       { id: OWNER_USER_ID, username: null, password_hash: null, role: 'admin', version: 0 },
     ]);
-    expect(await domainDump(legacy)).toEqual(beforeDump);
+    // The startup repair, not the migration, names the movement.
+    const name = 'groceries plaintext marker f c e';
+    const after = await domainDump(legacy);
+    expect(after).toEqual({
+      ...beforeDump,
+      merchants: expect.arrayContaining([...beforeDump['merchants']!, { key: name }]),
+      transactions: beforeDump['transactions']!.map((row) => ({ ...row, merchant_key: name, version: 2 })),
+    });
+    expect(after['merchants']).toHaveLength(beforeDump['merchants']!.length + 1);
     expect([await balanceOf(legacy, 'acc-1'), await balanceOf(legacy, 'acc-2')]).toEqual(beforeBalances);
     expect(beforeBalances).toEqual([957.5, 250.5]);
     expect(await legacy.all(sql`SELECT * FROM sessions`)).toEqual([]);

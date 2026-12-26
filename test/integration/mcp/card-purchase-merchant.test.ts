@@ -271,7 +271,7 @@ describe('startup repair of card purchases without a merchant', () => {
     expect(before.map((row) => row.merchant_key)).toEqual([null, 'harbor cafe', null]);
   });
 
-  it('leaves an account movement without a merchant as it is', async () => {
+  it('names an account movement without a merchant from its description', async () => {
     await call(owner, 'create_account', { name: 'Merchant Wallet', type: 'wallet', currency: 'BRL' });
     const movement = await call(owner, 'add_account_expense', {
       account: 'Merchant Wallet',
@@ -284,7 +284,11 @@ describe('startup repair of card purchases without a merchant', () => {
 
     await restart();
 
-    expect(await rowOf(movement.transaction.id)).toEqual(before);
+    expect(await rowOf(movement.transaction.id)).toEqual({
+      ...before,
+      merchant_key: 'corner stall',
+      version: before.version + 1,
+    });
   });
 
   it('makes an edit in flight conflict and retry, keeping both the edit and the repaired merchant', async () => {

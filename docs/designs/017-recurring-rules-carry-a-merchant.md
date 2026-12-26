@@ -47,6 +47,8 @@ Add `merchant_key` to `recurring_rules` and thread it onto materialized occurren
    can't be faithfully reproduced in a SQL migration, so existing rows are left `null` rather than
    mis-derived. They gain a merchant when re-saved. *(There is no `update_recurring` today — noted; a future one
    would let existing rules acquire a merchant without delete+recreate. Track as an issue if it bites.)*
+   *Amended:* the startup merchant repair runs in TS, so it names a rule without a merchant from its description
+   (`docs/architecture.md` § Startup order).
 
 ## Options / decisions
 
@@ -72,7 +74,7 @@ Add `merchant_key` to `recurring_rules` and thread it onto materialized occurren
   `description`; description that normalizes to empty → `merchant_key` null, no FK violation.
 - `apply_due_recurring` → materialized occurrence carries the rule's `merchant_key`; it shows up in a merchant
   concentration query; idempotent re-run unaffected.
-- Existing (pre-migration) rule → `merchant_key` null, still materializes fine.
+- Existing (pre-migration) rule → `merchant_key` null until the next start names it; materializes fine either way.
 
 ## Implementation prompt
 

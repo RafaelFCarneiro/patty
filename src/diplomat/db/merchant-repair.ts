@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { inArray, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as R from 'remeda';
 import * as merchant from '../../logic/merchant.js';
@@ -49,12 +49,7 @@ const findTransactionRepairs = async (db: Reader): Promise<Repair[]> => {
       merchantKey: transactions.merchantKey,
     })
     .from(transactions)
-    .where(
-      and(
-        ne(transactions.type, TransactionType.enum.transfer),
-        or(isNotNull(transactions.merchantKey), isNotNull(transactions.creditCardId)),
-      ),
-    );
+    .where(ne(transactions.type, TransactionType.enum.transfer));
   return repairsOf(TRANSACTION_ENTITY_TAG, rows);
 };
 
@@ -66,8 +61,7 @@ const findRuleRepairs = async (db: Reader): Promise<Repair[]> => {
       description: recurringRules.description,
       merchantKey: recurringRules.merchantKey,
     })
-    .from(recurringRules)
-    .where(isNotNull(recurringRules.merchantKey));
+    .from(recurringRules);
   return repairsOf(RECURRING_ENTITY_TAG, rows);
 };
 
@@ -108,8 +102,8 @@ const announceRepairs = async (tx: Tx, repairs: readonly Repair[]): Promise<void
   }
 };
 
-/** Renames the merchants PATTY chose by itself, every user's. SQL cannot reproduce the normalization, so no
- *  migration. */
+/** Names the movements and rules without a merchant and renames the merchants PATTY chose by itself, every user's.
+ *  SQL cannot reproduce the normalization, so no migration. */
 export const repairMerchants = async (db: Db): Promise<void> => {
   // A transaction takes the write lock at once: only open one when there is something to write.
   if ((await findRepairs(db)).length === 0) return;

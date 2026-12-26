@@ -53,6 +53,8 @@ describe('repairedName', () => {
     ['a built-in word found in it', 'padaria', 'Padaria Sol 3', 'padaria sol'],
     ['a built-in key found inside a longer word', 'cine', 'MEDICINE SHOP', 'medicine shop'],
     ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
+    ['a name cut short inside a longer word', 'ue menos', 'Pague Menos', 'pague menos'],
+    ['a name holding an installment mark', 'loja azul parcela', 'Loja Azul Parcela 2/5', 'loja azul'],
   ])('renames %s', (_, stored, description, name) => {
     expect(repairedName(stored, description, seedKeys)).toBe(name);
   });
@@ -83,6 +85,41 @@ describe('normalizeMerchant', () => {
     expect(normalizeMerchant('PAG*UberTrip 99-SP')).toBe('ubertrip sp');
     expect(normalizeMerchant('COMPRA DEBITO IFOOD *IFD')).toBe('ifood ifd');
     expect(normalizeMerchant('PIX ENVIADO Padaria São João 123')).toBe('padaria sao joao');
+  });
+
+  it.each([
+    ['Pague Menos', 'pague menos'],
+    ['PagSeguro Loja', 'pagseguro loja'],
+    ['PAG*Loja Azul', 'loja azul'],
+    ['PAG LOJA AZUL', 'loja azul'],
+  ])('takes pag off %s only when an asterisk or a space follows it', (description, name) => {
+    expect(normalizeMerchant(description)).toBe(name);
+  });
+
+  it.each([
+    'Loja Azul Parcela 2/5',
+    'Loja Azul Parcela 2',
+    'Loja Azul Parcela 2 de 10',
+    'Loja Azul Parc 02 de 10',
+    'Loja Azul PARC02/10',
+    'Loja Azul PARC. 02/10',
+    'PARC 02/10 LOJA AZUL',
+    'PAG*Loja Azul parc 2 / 5',
+  ])('takes the installment mark off %s', (description) => {
+    expect(normalizeMerchant(description)).toBe('loja azul');
+  });
+
+  it.each([
+    ['Parcela Certa', 'parcela certa'],
+    ['Parcelamento 2', 'parcelamento'],
+    ['Marc 2', 'marc'],
+    ['Parcela 3 de Maio', 'de maio'],
+  ])('keeps the words of %s', (description, name) => {
+    expect(normalizeMerchant(description)).toBe(name);
+  });
+
+  it('leaves nothing of an installment mark alone', () => {
+    expect(keyOf('Parcela 2/5')).toBeUndefined();
   });
 
   it('strips accents, digits and symbols', () => {

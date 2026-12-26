@@ -56,7 +56,7 @@ engine wiring, appliers, outcomes, and the per-flow notes.
   transfers sharing source/date/description/amount but different destinations collide), `billPeriodKey` (a card
   purchase's resolved `month-year` bill cycle; unset for a movement/transfer — an explicit `billMonth`/`billYear`
   override can target a different cycle than an otherwise-identical purchase, so it must be part of the identity
-  too), `type`, `currency`, `date`, `normalizeMerchant`-normalized description, and the amount rounded to the
+  too), `type`, `currency`, `date`, the description's identity text (`identityTextOf`), and the amount rounded to the
   currency's own `decimals` via `roundToDecimals` (never a raw `.toFixed`, which truncates rather than rounds at
   a float boundary like `1.005`) — plus the caller's optional `discriminator`. The canonical form is
   `JSON.stringify` of the ordered field
@@ -429,7 +429,7 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   `pickClassification` ranks them: what was learned for that merchant, then the longest key, a learned edge over
   a built-in one, weight, and the key. On an expense, an income-only category comes last; an income, refunds
   included, uses the order as is (which edges count: `docs/architecture.md` Invariant 5). The key plays no
-  part in the idempotency key. Merchants PATTY named itself are repaired at startup
+  part in the idempotency key. Missing merchants are filled and the ones PATTY named itself are repaired at startup
   (`diplomat/db/merchant-repair.ts`), outside the effect runner: it bumps `version`, so an edit in flight
   conflicts and retries, and it teaches nothing. It appends its own `change_events` rows in the same transaction.
 - **Plan functions — the decide step** (function-shape series). The flows that build a transaction share their
