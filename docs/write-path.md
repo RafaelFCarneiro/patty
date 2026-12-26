@@ -185,12 +185,10 @@ exception: their `asOf`s are bound unshown, so a swap refuses and a revision doe
 commit only the record's own row is in the conflict set (its check, and the version-guarded remove of the same row),
 with one exception: deleting one asset price also checks the latest of the asset's other prices (its fallback when
 it is the current one, else the current price), since the preview's `isCurrent` and `becomesCurrent` rest on that
-row. Deleting one asset price also checks the latest of the asset's other prices (its fallback when it is the
-current one, else the current price), since the preview's `isCurrent` and `becomesCurrent` rest on that row. A
-preview reads its parts one after another, so under concurrent writes its counts can briefly disagree with each
-other; the confirm call reads them again and refuses on any difference, so it never removes more than the person
-saw. The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session never
-verifies.
+row. A preview reads its parts one after another, so under concurrent writes its counts can briefly disagree with
+each other; the confirm call reads them again and refuses on any difference, so it never removes more than the
+person saw. The confirmation names no caller: its MAC does, so a value replayed by another token, grant or session
+never verifies.
 The edges render the preview as a normal MCP result and as REST `428 Precondition Required`.
 
 ### Scoped appliers (ADR-033 §5)
