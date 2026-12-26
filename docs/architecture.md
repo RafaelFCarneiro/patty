@@ -336,10 +336,14 @@ runner as `null` (instance bookkeeping no dashboard hears). `/ui/events` forward
 stream's session user. **It spans processes (ADR-036):** `composition/change-log.ts`'s `createChangeLog` builds it
 (called by `composition/runtime.ts`) with the package's `createRelayedChangeBus` — `publish` delivers to this process's
 subscribers first, then queues an append the write never waits for — over PATTY's `ChangeLogStore`,
-`diplomat/db/change-events.ts`'s `changeLogStore`: the `change_events` table on one sibling connection with no lock wait
-(`NEVER_BLOCK_IN_SQLITE_MS`, `CHANGE_EVENT_APPEND_BACKOFF_MS`; [ADR-036 §2](adr/036-cross-process-live-update.md)),
-whose `changeToken` is `PRAGMA data_version` (per connection, and libsql replaces a client's connection after each
-transaction, so the engine's handle cannot hold the reading). A process that serves a dashboard also runs the package's
+`diplomat/db/change-events.ts`'s `changeLogStore`, over the `change_events` table. It appends and prunes through the
+handle's write runner (`createTransactionRunner`, the engine's: queued behind this process's writes, its connection
+replaced after a busy failure); a busy append retries after `CHANGE_EVENT_APPEND_BACKOFF_MS`, each time a new
+transaction, and once the pauses are spent the row is lost
+([ADR-036 §2](adr/036-cross-process-live-update.md)). It reads on one sibling connection of its own with no lock wait
+(`NEVER_BLOCK_IN_SQLITE_MS`) that never writes, and its `changeToken` is that connection's `PRAGMA data_version` (per
+connection, and libsql replaces a client's connection after each transaction, so the engine's handle cannot hold the
+reading); the process's own appends move it too. A process that serves a dashboard also runs the package's
 `startChangeRelay` (`startServingRelay`, with PATTY's `CHANGE_*` values from `models/change-events.ts`): when the token
 moved it reads the other origins' rows past its cursor and publishes them on the *local* bus alone, prunes rows past
 retention, and reports a row that does not decode. Every process (relay or not) also prunes once in
