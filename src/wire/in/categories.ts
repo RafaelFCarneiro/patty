@@ -12,7 +12,7 @@ export const CreateSubCategorySchema = modelCategory.CreateSubCategorySchema.omi
 export type CreateSubCategory = z.infer<typeof CreateSubCategorySchema>;
 
 export const SubCategoryParamSchema = z.object({
-  name: z.string().min(1).describe(`Name, ${modelCategory.NAME_WITH_PARENT}, or id`),
+  name: z.string().min(1).describe(`Name, ${modelCategory.NAME_WITH_PARENT_OR_ID}`),
 });
 
 export const SubCategoriesQuerySchema = z.object({ parentId: z.string().optional() });

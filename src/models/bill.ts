@@ -5,6 +5,7 @@ import { Id } from './id.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import { validationWithRemedy, type ValidationError } from './error.js';
 import { Remedy } from './remedy.js';
+import { CARD_REF_DESCRIPTION } from './resolution.js';
 import type { LabelMap } from './locale.js';
 import { Money, type CurrencyCode } from './money.js';
 import type { CreditCard } from './credit-card.js';
@@ -78,7 +79,7 @@ export type BillEntity = {
 };
 
 export const BillQuerySchema = z.object({
-  card: z.string().min(1).describe('Credit card name'),
+  card: z.string().min(1).describe(CARD_REF_DESCRIPTION),
   month: BillSchema.shape.month,
   year: BillSchema.shape.year,
 });
@@ -104,7 +105,7 @@ export type RevertBillPaymentResult = SettledBill | DeletePreview<BillPaymentRem
 
 export const PayBillSchema = BillQuerySchema.extend({
   amount: Money.optional().describe('Amount to pay now (defaults to what remains on the bill)'),
-  account: z.string().min(1).optional().describe('Paying account name (overrides card default)'),
+  account: z.string().min(1).optional().describe('Paying account name or id (overrides card default)'),
   paymentDate: IsoDate.optional().describe('Date the payment occurred (defaults to today); must not be in the future'),
   discriminator: z
     .string()

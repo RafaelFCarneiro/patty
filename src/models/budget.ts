@@ -67,7 +67,7 @@ export const CreateBudgetSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Category name to budget — provide exactly one of category/subCategory'),
+    .describe('Category name or id to budget — provide exactly one of category/subCategory'),
   subCategory: z
     .string()
     .min(1)

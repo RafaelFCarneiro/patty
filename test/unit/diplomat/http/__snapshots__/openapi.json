@@ -2356,12 +2356,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -2401,7 +2401,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name, e.g. \"Nubank\""
+                    "description": "Account name or id, e.g. \"Nubank\""
                   }
                 },
                 "required": [
@@ -3193,12 +3193,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -3238,7 +3238,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name, e.g. \"Nubank\""
+                    "description": "Account name or id, e.g. \"Nubank\""
                   }
                 },
                 "required": [
@@ -4006,7 +4006,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements"
+                    "description": "Account name or id — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements"
                   },
                   "items": {
                     "type": "array",
@@ -4048,7 +4048,7 @@
                         "category": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                          "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                         },
                         "currency": {
                           "type": "string",
@@ -4913,12 +4913,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New category name (user correction). Do not set with subCategory"
+                    "description": "New category name or id (user correction). Do not set with subCategory"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)"
+                    "description": "New sub-category name, \"Name (Parent)\" when two share it, or id (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -4936,7 +4936,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New account name"
+                    "description": "New account name or id"
                   }
                 },
                 "additionalProperties": false
@@ -8052,12 +8052,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -8097,7 +8097,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name — joins the cycle bill"
+                    "description": "Credit card name or id — joins the cycle bill"
                   },
                   "billMonth": {
                     "type": "integer",
@@ -8879,7 +8879,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name — every item in this statement is a purchase on this one card"
+                    "description": "Credit card name or id — every item in this statement is a purchase on this one card"
                   },
                   "items": {
                     "type": "array",
@@ -8921,7 +8921,7 @@
                         "category": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                          "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                         },
                         "currency": {
                           "type": "string",
@@ -9879,7 +9879,7 @@
                   "paymentAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Default paying account name for bill payment"
+                    "description": "Default paying account name or id for bill payment"
                   }
                 },
                 "required": [
@@ -10339,7 +10339,7 @@
                   "paymentAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New default paying account name for bill payment"
+                    "description": "New default paying account name or id for bill payment"
                   }
                 },
                 "additionalProperties": false
@@ -11192,10 +11192,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Credit card name"
+              "description": "Credit card name or id"
             },
             "required": true,
-            "description": "Credit card name",
+            "description": "Credit card name or id",
             "name": "card",
             "in": "query"
           },
@@ -11873,7 +11873,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name"
+                    "description": "Credit card name or id"
                   },
                   "month": {
                     "type": "integer",
@@ -11896,7 +11896,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Paying account name (overrides card default)"
+                    "description": "Paying account name or id (overrides card default)"
                   },
                   "paymentDate": {
                     "type": "string",
@@ -12363,7 +12363,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name"
+                    "description": "Credit card name or id"
                   },
                   "month": {
                     "type": "integer",
@@ -12979,12 +12979,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New category name (user correction). Do not set with subCategory"
+                    "description": "New category name or id (user correction). Do not set with subCategory"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)"
+                    "description": "New sub-category name, \"Name (Parent)\" when two share it, or id (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -15140,12 +15140,12 @@
                   "from": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Source account name"
+                    "description": "Source account name or id"
                   },
                   "to": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Destination account name"
+                    "description": "Destination account name or id"
                   },
                   "amount": {
                     "type": "number",
@@ -16020,11 +16020,11 @@
                   },
                   "account": {
                     "type": "string",
-                    "description": "Account name (resolved by name match)"
+                    "description": "Account name or id"
                   },
                   "category": {
                     "type": "string",
-                    "description": "Category name (resolved by name match)"
+                    "description": "Category name or id"
                   },
                   "currency": {
                     "type": "string",
@@ -17532,10 +17532,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by category name"
+              "description": "Filter by category name or id"
             },
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name or id",
             "name": "category",
             "in": "query"
           },
@@ -17543,10 +17543,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter to transactions with this sub-category: its name, or \"Name (Parent)\" when two share it"
+              "description": "Filter to transactions with this sub-category: its name, \"Name (Parent)\" when two share it, or id"
             },
             "required": false,
-            "description": "Filter to transactions with this sub-category: its name, or \"Name (Parent)\" when two share it",
+            "description": "Filter to transactions with this sub-category: its name, \"Name (Parent)\" when two share it, or id",
             "name": "subCategory",
             "in": "query"
           },
@@ -17554,10 +17554,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by account name"
+              "description": "Filter by account name or id"
             },
             "required": false,
-            "description": "Filter by account name",
+            "description": "Filter by account name or id",
             "name": "account",
             "in": "query"
           },
@@ -20012,10 +20012,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by account name"
+              "description": "Filter by account name or id"
             },
             "required": false,
-            "description": "Filter by account name",
+            "description": "Filter by account name or id",
             "name": "account",
             "in": "query"
           },
@@ -20023,10 +20023,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by category name"
+              "description": "Filter by category name or id"
             },
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name or id",
             "name": "category",
             "in": "query"
           },
@@ -21383,10 +21383,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Only this investment account (by name); omit for every account"
+              "description": "Only this investment account (name or id); omit for every account"
             },
             "required": false,
-            "description": "Only this investment account (by name); omit for every account",
+            "description": "Only this investment account (name or id); omit for every account",
             "name": "account",
             "in": "query"
           }
@@ -22321,10 +22321,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Only events of this investment account (by name)"
+              "description": "Only events of this investment account (name or id)"
             },
             "required": false,
-            "description": "Only events of this investment account (by name)",
+            "description": "Only events of this investment account (name or id)",
             "name": "account",
             "in": "query"
           },
@@ -22758,7 +22758,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -22789,7 +22789,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
                   },
                   "discriminator": {
                     "type": "string",
@@ -23408,7 +23408,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -23439,7 +23439,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
                   },
                   "discriminator": {
                     "type": "string",
@@ -24068,7 +24068,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -24704,7 +24704,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account the dividend was paid into (its currency must equal the asset currency)"
+                    "description": "Name or id of the account the dividend was paid into (its currency must equal the asset currency)"
                   },
                   "asset": {
                     "type": "string",
@@ -25532,7 +25532,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)"
                   },
                   "ratioFrom": {
                     "type": "integer",

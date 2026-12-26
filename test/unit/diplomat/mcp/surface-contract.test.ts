@@ -26,3 +26,58 @@ describe('MCP surface contract', () => {
     await expect(JSON.stringify(await listSurface(), null, 2)).toMatchFileSnapshot('__snapshots__/surface.json');
   });
 });
+
+// An agent reads only the descriptions, and the id is its way out where two names cannot be told apart.
+const REFERENCE_PROPERTIES = new Set([
+  'account',
+  'card',
+  'category',
+  'subCategory',
+  'paymentAccount',
+  'cashAccount',
+  'from',
+  'to',
+]);
+// `name` creates something everywhere else.
+const TOOL_NAMING_BY_NAME = /^(update|delete)_(account|credit_card|category|sub_category)$/;
+const NOT_A_REFERENCE = [
+  // always rejected: a card's account is not changeable
+  'update_card_transaction.account',
+  // currency codes
+  'set_exchange_rate.from',
+  'set_exchange_rate.to',
+  'set_exchange_rates.rates.from',
+  'set_exchange_rates.rates.to',
+  // date ranges
+  'search_transactions.from',
+  'search_transactions.to',
+  'aggregate_spending.from',
+  'aggregate_spending.to',
+];
+
+type SchemaNode = { description?: string; properties?: Record<string, SchemaNode>; items?: SchemaNode };
+type Property = { tool: string; path: string; name: string; description: string };
+
+const listProperties = (tool: string, node: SchemaNode, prefix: string): Property[] =>
+  Object.entries(node.properties ?? {}).flatMap(([name, child]) => {
+    const path = `${prefix}.${name}`;
+    return [
+      { tool, path, name, description: child.description ?? '' },
+      ...listProperties(tool, child.items ?? child, path),
+    ];
+  });
+
+const isReference = ({ tool, name }: Property): boolean =>
+  REFERENCE_PROPERTIES.has(name) || (name === 'name' && TOOL_NAMING_BY_NAME.test(tool));
+
+describe('MCP input references', () => {
+  it('says that an id works on every input that takes an account, card, category or sub-category', async () => {
+    const { tools } = await listSurface();
+    const silent = tools
+      .flatMap((tool) => listProperties(tool.name, tool.inputSchema as SchemaNode, tool.name))
+      .filter((property) => isReference(property) && !/\bid\b/.test(property.description))
+      .map((property) => property.path);
+
+    expect(silent.sort()).toEqual([...NOT_A_REFERENCE].sort());
+  });
+});
