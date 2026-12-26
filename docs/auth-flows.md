@@ -670,7 +670,7 @@ sequenceDiagram
     P->>I: GET /ui/access/invite?code=ABCD-... (public)
     I-->>P: form with the code prefilled - Referrer-Policy strict-origin, CSP, no-store
     P->>I: POST /ui/access/invite {code, password}
-    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address and per code
+    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address, and per address and code
     I->>Run: runEffects(claimInvite)
     Run->>Ctl: run the flow
     Ctl->>DB: invite by sha256 of the normalized code - unused and unexpired? user unclaimed and not disabled?
