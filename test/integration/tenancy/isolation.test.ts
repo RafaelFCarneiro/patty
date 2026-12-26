@@ -105,7 +105,10 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
   },
   list_credit_cards: { args: () => ({}), expected: scoped(['ZZ-B Visa']) },
   update_credit_card: { args: (a) => ({ name: a.card.name, closingDay: 5 }), expected: notFound('unknown_card') },
-  delete_credit_card: { args: (a) => ({ card: a.card.name }), expected: notFound('unknown_card') },
+  delete_credit_card: [
+    { args: (a) => ({ card: a.card.name }), expected: notFound('unknown_card') },
+    { args: (a) => ({ card: a.card.id }), expected: notFound('unknown_card') },
+  ],
   get_bill: {
     args: (a) => ({ card: a.card.name, month: a.bill.month, year: a.bill.year }),
     expected: notFound('unknown_card'),
@@ -205,6 +208,7 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     { args: (a) => ({ category: a.category.name }), expected: notFound('unknown_category') },
   ],
   create_transfer: [
+    { args: (a, b) => ({ from: a.acc1.id, to: b.acc1.name, amount: 1 }), expected: notFound('unknown_account') },
     { args: (a, b) => ({ from: a.acc1.name, to: b.acc1.name, amount: 1 }), expected: notFound('unknown_account') },
     { args: (a, b) => ({ from: b.acc1.name, to: a.acc2.name, amount: 1 }), expected: notFound('unknown_account') },
   ],
@@ -239,8 +243,12 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     { args: () => ({}), expected: scoped(['ZZ-B Vet'], ['ZZ-A']) },
     { args: (a) => ({ parentId: a.category.id }), expected: scoped([], ['ZZ-A']) },
   ],
-  delete_category: { args: (a) => ({ name: a.category.name }), expected: notFound('unknown_category') },
+  delete_category: [
+    { args: (a) => ({ name: a.category.name }), expected: notFound('unknown_category') },
+    { args: (a) => ({ name: a.category.id }), expected: notFound('unknown_category') },
+  ],
   delete_sub_category: [
+    { args: (a) => ({ name: a.subCategory.id }), expected: notFound('unknown_sub_category') },
     { args: (a) => ({ name: a.subCategory.name }), expected: notFound('unknown_sub_category') },
     { args: (a) => ({ name: a.subUnderDefault.name }), expected: notFound('unknown_sub_category') },
   ],

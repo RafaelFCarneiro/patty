@@ -7,8 +7,8 @@ const ACTIONS = {
         'add-subcategory': (button) => toggleAddSubcatForm(button, true),
         'save-subcategory': (button) => saveSubcategory(button),
         'cancel-subcategory': (button) => toggleAddSubcatForm(button),
-        'delete-category': (button) => handleDeleteCategory(button.dataset.name),
-        'delete-subcategory': (button) => handleDeleteSubcategory(button.dataset.name),
+        'delete-category': (button) => handleDeleteCategory(button.dataset.id, button.dataset.name),
+        'delete-subcategory': (button) => handleDeleteSubcategory(button.dataset.id, button.dataset.name),
     },
     keydown: { 'name-subcategory': (input, event) => handleSubcatKeyDown(event, input) },
     submit: { 'create-category': (_form, event) => handleCreateCategory(event) },
@@ -50,7 +50,6 @@ const TRANSLATIONS = {
         error_delete_category_fallback: "The server did not delete the category.",
         error_delete_subcategory_fallback: "The server did not delete the sub-category.",
         error_default_read_only: "Default categories can't be deleted; create your own instead.",
-        error_ambiguous_subcategory: 'Several sub-categories match "{name}" ({candidates}), so the server cannot tell which one to delete.',
         error_unknown_category: 'Category "{name}" no longer exists.',
         error_unknown_subcategory: 'Sub-category "{name}" no longer exists.',
         error_duplicate_category: 'A category named "{name}" already exists.',
@@ -94,7 +93,6 @@ const TRANSLATIONS = {
         error_delete_category_fallback: "O servidor não excluiu a categoria.",
         error_delete_subcategory_fallback: "O servidor não excluiu a subcategoria.",
         error_default_read_only: "As categorias padrão não podem ser excluídas; crie a sua própria.",
-        error_ambiguous_subcategory: 'Várias subcategorias correspondem a "{name}" ({candidates}); o servidor não sabe qual excluir.',
         error_unknown_category: 'A categoria "{name}" não existe mais.',
         error_unknown_subcategory: 'A subcategoria "{name}" não existe mais.',
         error_duplicate_category: 'Já existe uma categoria chamada "{name}".',
@@ -138,7 +136,6 @@ const TRANSLATIONS = {
         error_delete_category_fallback: "El servidor no eliminó la categoría.",
         error_delete_subcategory_fallback: "El servidor no eliminó la subcategoría.",
         error_default_read_only: "Las categorías predeterminadas no se pueden eliminar; crea la tuya.",
-        error_ambiguous_subcategory: 'Varias subcategorías coinciden con "{name}" ({candidates}); el servidor no sabe cuál eliminar.',
         error_unknown_category: 'La categoría "{name}" ya no existe.',
         error_unknown_subcategory: 'La subcategoría "{name}" ya no existe.',
         error_duplicate_category: 'Ya existe una categoría llamada "{name}".',
@@ -156,8 +153,8 @@ const { escapeHtml } = window.PATTY;
 const Api = {
     categories: '/api/categories',
     subCategories: '/api/sub-categories',
-    category: (name) => `/api/categories/${encodeURIComponent(name)}`,
-    subCategory: (name) => `/api/sub-categories/${encodeURIComponent(name)}`,
+    category: (id) => `/api/categories/${encodeURIComponent(id)}`,
+    subCategory: (id) => `/api/sub-categories/${encodeURIComponent(id)}`,
 };
 const ENTITY_TAGS = ['category'];
 const KIND = { expense: 'expense', income: 'income', both: 'both' };
@@ -189,14 +186,9 @@ const NOTHING = () => {};
 const KEY_ENTER = 'Enter';
 const KEY_ESCAPE = 'Escape';
 
-// The toast escapes what it shows, so the names go in as they are.
-function namesOf(candidates) {
-    return Array.isArray(candidates) ? candidates.filter((name) => typeof name === 'string').join(', ') : '';
-}
-
 const noValues = () => ({});
 const nameValues = (error) => ({ name: error.name });
-const lookupValues = (error) => ({ name: error.query, candidates: namesOf(error.candidates) });
+const shownValues = (_error, shown) => ({ name: shown });
 function inUseValues(error) {
     const references = error.references && typeof error.references === 'object' ? error.references : {};
     return {
@@ -226,7 +218,7 @@ const WRITES = {
         refusals: {
             [CODE.inUse]: ['error_category_in_use', inUseValues],
             [CODE.validation]: ['error_default_read_only', noValues],
-            [CODE.unknownCategory]: ['error_unknown_category', lookupValues],
+            [CODE.unknownCategory]: ['error_unknown_category', shownValues],
         },
     },
     deleteSubCategory: {
@@ -235,8 +227,7 @@ const WRITES = {
         refusals: {
             [CODE.inUse]: ['error_subcategory_in_use', inUseValues],
             [CODE.validation]: ['error_default_read_only', noValues],
-            [CODE.ambiguousSubCategory]: ['error_ambiguous_subcategory', lookupValues],
-            [CODE.unknownSubCategory]: ['error_unknown_subcategory', lookupValues],
+            [CODE.unknownSubCategory]: ['error_unknown_subcategory', shownValues],
         },
     },
 };
@@ -360,7 +351,7 @@ function subcategoryRowHtml(sub) {
     return `
         <div class="tree-node-child">
             <span>${escapeHtml(sub.name)}</span>
-            <button type="button" class="btn-node-action delete-node" title="${title}" aria-label="${title}" data-name="${escapeHtml(sub.name)}" data-action="delete-subcategory">
+            <button type="button" class="btn-node-action delete-node" title="${title}" aria-label="${title}" data-id="${escapeHtml(sub.id)}" data-name="${escapeHtml(sub.name)}" data-action="delete-subcategory">
                 <i class="fa-regular fa-trash-can"></i>
             </button>
         </div>`;
@@ -372,7 +363,7 @@ function categoryActionsHtml(c) {
     const addTitle = escapeHtml(text.t('title_add_subcategory'));
     const deleteTitle = escapeHtml(text.t('title_delete_category'));
     const deleteButton = isDefaultCategory(c) ? '' : `
-            <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-name="${escapeHtml(c.name)}" data-action="delete-category">
+            <button type="button" class="btn-node-action delete-node" title="${deleteTitle}" aria-label="${deleteTitle}" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="delete-category">
                 <i class="fa-regular fa-trash-can"></i>
             </button>`;
     return `
@@ -427,9 +418,12 @@ function handleSubcatKeyDown(e, input) {
     else if (e.key === KEY_ESCAPE) toggleAddSubcatForm(input);
 }
 
-function refusalMessage(res, write) {
+function refusalMessage(res, write, name) {
     const words = Object.fromEntries(
-        Object.entries(write.refusals).map(([code, [key, values]]) => [code, (error) => text.fill(key, values(error))]),
+        Object.entries(write.refusals).map(([code, [key, values]]) => [
+            code,
+            (error) => text.fill(key, values(error, name)),
+        ]),
     );
     return window.PATTY.refusal(res, { words, fallback: text.t(write.fallback) });
 }
@@ -439,11 +433,11 @@ const requestOf = ({ url, method, body, approve }) => {
     return fetch(url, body === undefined ? { method } : { method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 };
 
-async function sendWrite({ write, url, method, body, approve }) {
+async function sendWrite({ write, url, method, body, approve, name }) {
     try {
         const res = await requestOf({ url, method, body, approve });
         if (res === null) return { done: false, declined: true };
-        return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write) };
+        return res.ok ? { done: true } : { done: false, message: await refusalMessage(res, write, name) };
     } catch (err) {
         console.error('Write failed', err);
         return { done: false, message: text.t(write.fallback) };
@@ -454,7 +448,7 @@ async function runWrite({ write, url, method, body, approve, name, afterSuccess 
     const isActiveFragment = window.PATTY.current();
     setBusy(true);
     try {
-        const outcome = await sendWrite({ write, url, method, body, approve });
+        const outcome = await sendWrite({ write, url, method, body, approve, name });
         if (outcome.declined) return;
         if (!outcome.done) return window.PATTY.toast(outcome.message, TOAST_ERROR);
         window.PATTY.toast(text.fill(write.success, { name }), TOAST_SUCCESS);
@@ -510,15 +504,15 @@ async function deleteNode({ confirmKey, write, url, name }) {
     await runWrite({ write, url, method: METHOD.delete, approve, name });
 }
 
-function handleDeleteCategory(name) {
-    return deleteNode({ confirmKey: 'confirm_delete_category', write: WRITES.deleteCategory, url: Api.category(name), name });
+function handleDeleteCategory(id, name) {
+    return deleteNode({ confirmKey: 'confirm_delete_category', write: WRITES.deleteCategory, url: Api.category(id), name });
 }
 
-function handleDeleteSubcategory(name) {
+function handleDeleteSubcategory(id, name) {
     return deleteNode({
         confirmKey: 'confirm_delete_subcategory',
         write: WRITES.deleteSubCategory,
-        url: Api.subCategory(name),
+        url: Api.subCategory(id),
         name,
     });
 }

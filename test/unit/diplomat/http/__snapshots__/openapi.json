@@ -1433,9 +1433,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -1865,9 +1867,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -2357,7 +2361,7 @@
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -3194,7 +3198,7 @@
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -4914,7 +4918,7 @@
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name (implies parent; do not set with category)"
+                    "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -7119,9 +7123,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -7563,9 +7569,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name, \"Name (Parent)\" when two share it, or id"
             },
             "required": true,
+            "description": "Name, \"Name (Parent)\" when two share it, or id",
             "name": "name",
             "in": "path"
           }
@@ -8049,7 +8057,7 @@
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, or \"Name (Parent)\" when two share it (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -10278,9 +10286,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -10729,9 +10739,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -12972,7 +12984,7 @@
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name (implies parent; do not set with category)"
+                    "description": "New sub-category name, or \"Name (Parent)\" when two share it (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -17531,10 +17543,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter to transactions with this sub-category"
+              "description": "Filter to transactions with this sub-category: its name, or \"Name (Parent)\" when two share it"
             },
             "required": false,
-            "description": "Filter to transactions with this sub-category",
+            "description": "Filter to transactions with this sub-category: its name, or \"Name (Parent)\" when two share it",
             "name": "subCategory",
             "in": "query"
           },

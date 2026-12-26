@@ -327,7 +327,15 @@ without a principal throws (HTTP `ScopeOf`, MCP `McpContext.as`) — fail closed
 
 **Resolvers** (`controllers/resolve.ts`) resolve only within the scoped deps, so another user's id or name is *not found* —
 never *forbidden* — and the candidates an ambiguous/not-found error lists are the caller's own rows plus the shared
-defaults. **Classification** reads the shared `rule` edges plus the caller's own `history` edges, each ranked on its own
+defaults.
+
+Accounts, cards, categories and sub-categories take an id or a name (`logic/resolve.ts`): the exact id first, then the
+name (exact, then partial; a category also by its translated names). A UUID-shaped query stops at the id, so a stale id
+never reaches the name that sits inside it. A sub-category is also accepted as `Name (Parent)`, the form its
+`ambiguous_sub_category`/`unknown_sub_category` candidates take (`logic/category.ts`'s `resolveSubCategory`);
+parentheses that name no parent are never dropped to reach a shorter name. Assets keep their own rule.
+
+**Classification** reads the shared `rule` edges plus the caller's own `history` edges, each ranked on its own
 (Invariant 5); a correction writes a `history` edge for the caller.
 
 **The change bus** is a `ChangeBus<ChangeEvent>` (`@rfc0/effect-runner` ≥ 0.6, generic over the event), carrying

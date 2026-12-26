@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const NameParamSchema = z.object({ name: z.string().min(1) });
 export type NameParam = z.infer<typeof NameParamSchema>;
 
+export const NameOrIdParamSchema = z.object({ name: z.string().min(1).describe('Name or id') });
+
 export const IdParamSchema = z.object({ id: z.string().min(1) });
 export type IdParam = z.infer<typeof IdParamSchema>;
 

@@ -107,6 +107,9 @@ export const CategoryDeletionPreviewSchema = z.object({
 });
 export type CategoryDeletionPreview = z.infer<typeof CategoryDeletionPreviewSchema>;
 
+export const NAME_WITH_PARENT = '"Name (Parent)" when two share it';
+export const SUB_CATEGORY_DESCRIPTION = `Sub-category name, or ${NAME_WITH_PARENT}`;
+
 export const DeleteCategoryInputSchema = z.strictObject({
   name: z.string().min(1).describe('Category name'),
   confirmation: ConfirmationValue.optional(),
@@ -114,8 +117,10 @@ export const DeleteCategoryInputSchema = z.strictObject({
 export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;
 export const DeleteSubCategoryInputSchema = z.strictObject({
   ...DeleteCategoryInputSchema.shape,
-  name: z.string().min(1).describe('Sub-category name'),
+  name: z.string().min(1).describe(SUB_CATEGORY_DESCRIPTION),
 });
+
+export type WrittenParent = { parentId: string; childName: string };
 
 /** A category or sub-category, as its delete previews it. */
 export type CategoryNode = { id: string; name: string; kind: CategoryKind };

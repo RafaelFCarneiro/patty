@@ -1,8 +1,16 @@
-import { purry } from 'remeda';
+import * as R from 'remeda';
 import { localizeCategoryKind } from './localize.js';
-import { fold } from './resolve.js';
-import { CategoryKind, type Category, type CategoryReferences, type HasKind } from '../models/category.js';
+import { buildLookupRules, findFirstMatches, fold, isNamed, overlaps, toResolution } from './resolve.js';
+import {
+  CategoryKind,
+  type Category,
+  type CategoryReferences,
+  type HasKind,
+  type SubCategory,
+  type WrittenParent,
+} from '../models/category.js';
 import type { Locale } from '../models/locale.js';
+import type { Resolution } from '../models/resolution.js';
 import type { MovementType } from '../models/transaction.js';
 
 const _withKindLabel = <T extends HasKind>(item: T, locale: Locale): T => ({
@@ -13,7 +21,7 @@ const _withKindLabel = <T extends HasKind>(item: T, locale: Locale): T => ({
 export function withKindLabel<T extends HasKind>(item: T, locale: Locale): T;
 export function withKindLabel(locale: Locale): <T extends HasKind>(item: T) => T;
 export function withKindLabel(...args: readonly unknown[]) {
-  return purry(_withKindLabel, args);
+  return R.purry(_withKindLabel, args);
 }
 
 export const isKindAllowed = (txType: MovementType, categoryKind: CategoryKind): boolean =>
@@ -63,4 +71,52 @@ export const buildSynonyms = (rawCategories: readonly Category[]): ((cat: Catego
     ...(canonicalById.has(cat.id) ? [canonicalById.get(cat.id)!] : []),
     ...Object.values(cat.names ?? {}),
   ];
+};
+
+const formatParent = (name: string): string => `(${name.trim()})`;
+
+const findWrittenParents = (categories: readonly Category[], query: string): WrittenParent[] => {
+  const namesOf = buildSynonyms(categories);
+  const written = R.flatMap(categories, (category) =>
+    R.pipe(
+      namesOf(category),
+      R.map((name) => formatParent(fold(name))),
+      R.filter((ending) => query.endsWith(ending)),
+      R.map((ending) => ({ parentId: category.id, childName: query.slice(0, -ending.length).trim() })),
+    ),
+  );
+  const longest = R.firstBy(written, (parent) => parent.childName.length);
+  return written.filter((parent) => parent.childName.length === longest?.childName.length);
+};
+
+const matchUnderParent =
+  (parents: readonly WrittenParent[], matches: (name: string, written: string) => boolean) =>
+  (sub: SubCategory): boolean =>
+    parents.some((parent) => parent.parentId === sub.parentId && matches(fold(sub.name), parent.childName));
+
+const buildSubCategoryRules = (categories: readonly Category[], query: string): ((sub: SubCategory) => boolean)[] => {
+  const isExact = isNamed(query);
+  const parents = findWrittenParents(categories, query);
+  if (parents.length > 0)
+    return [
+      isExact,
+      matchUnderParent(parents, (name, written) => name === written),
+      matchUnderParent(parents, (name, written) => written !== '' && overlaps(name, written)),
+    ];
+  const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.endsWith(query) : overlaps(name, query));
+  return [isExact, (sub) => matchesPart(fold(sub.name))];
+};
+
+export const resolveSubCategory = (
+  subCategories: readonly SubCategory[],
+  categories: readonly Category[],
+  query: string,
+  locale: Locale,
+): Resolution<SubCategory> => {
+  const rules = buildLookupRules(query, buildSubCategoryRules(categories, fold(query)));
+  return toResolution(findFirstMatches(subCategories, rules), query, subCategories, (sub) => {
+    const parent = categories.find((c) => c.id === sub.parentId);
+    const parentName = localizeCategoryName(sub.parentName, parent?.names, locale) ?? sub.parentName;
+    return `${sub.name.trim()} ${formatParent(parentName)}`;
+  });
 };
