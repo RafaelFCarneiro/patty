@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { type MerchantMatch, ClassificationMethod } from '../../../models/transaction.js';
+import { CategoryKind } from '../../../models/category.js';
 import type { Merchant, MerchantCategoryEdge } from '../../../models/merchant.js';
 import { MerchantTopDbRowSchema, type MerchantTopDbRow } from '../../../wire/db/merchants.js';
 import type { Db } from '../driver.js';
@@ -8,11 +9,13 @@ import { merchantCategory, merchants } from '../schema.js';
 import { ownedBy, ownedWhere, visibleTo, type RepoScope } from '../queries/scope.js';
 import { txPredicates } from '../queries/tx-predicates.js';
 import type { EntityApplier } from '../effects.js';
+import { BRAND_KEYS } from '../seed/merchant-rules.js';
 
 const MatchRow = z.object({
   merchantKey: z.string(),
   categoryId: z.string(),
   categoryName: z.string(),
+  categoryKind: CategoryKind,
   weight: z.number(),
   origin: z.enum([ClassificationMethod.enum.rule, ClassificationMethod.enum.history]),
 });
@@ -64,7 +67,7 @@ const MERCHANTS_TOP_SELECT = (userId: string, limit: number) => sql`
 `;
 
 export type MerchantsRepo = {
-  /** Find merchant→category candidates whose key appears in the normalized description. */
+  /** Every merchant→category edge whose key appears as whole words in the normalized description, unranked. */
   matchCandidates: (normalizedDescription: string) => Promise<MerchantMatch[]>;
   /** The `limit` most-transacted merchants (effective, non-transfer), each with its dominant
    *  category — backs `patty://merchants/top`. */
@@ -76,23 +79,20 @@ const matchCandidates = async (
   { db, userId }: RepoScope,
   normalizedDescription: string,
 ): ReturnType<MerchantsRepo['matchCandidates']> => {
-  // Shared `rule` edges plus this user's `history` edges; the same (merchant, category) may have one of each,
-  // so weights are summed.
+  // Keys hold only letters and spaces, so none is a LIKE wildcard.
   const rows = await db.all<Record<string, unknown>>(sql`
     SELECT mc.merchant_key AS "merchantKey", mc.category_id AS "categoryId",
-           c.name AS "categoryName", SUM(mc.weight) AS weight,
-           CASE WHEN SUM(mc.origin = ${ClassificationMethod.enum.rule}) > 0
-                THEN ${ClassificationMethod.enum.rule} ELSE ${ClassificationMethod.enum.history} END AS origin
+           c.name AS "categoryName", c.kind AS "categoryKind", mc.weight AS weight, mc.origin AS origin
     FROM merchant_category mc
     JOIN categories c ON c.id = mc.category_id
     WHERE ${visibleTo(userId, 'mc')}
       AND ${visibleTo(userId, 'c')}
-      AND ${normalizedDescription} LIKE '%' || mc.merchant_key || '%'
-    GROUP BY mc.merchant_key, mc.category_id
-    ORDER BY weight DESC, length(mc.merchant_key) DESC
-    LIMIT 5
+      AND ' ' || ${normalizedDescription} || ' ' LIKE '% ' || mc.merchant_key || ' %'
   `);
-  return rows.map((r) => MatchRow.parse(r));
+  return rows.map((r) => {
+    const match = MatchRow.parse(r);
+    return { ...match, isBrand: BRAND_KEYS.has(match.merchantKey) };
+  });
 };
 
 const top = async ({ db, userId }: RepoScope, limit: number): ReturnType<MerchantsRepo['top']> => {

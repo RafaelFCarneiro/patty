@@ -4,9 +4,11 @@ import {
   type MerchantCategoryEdge,
   NOISE_PREFIXES,
   MERCHANT_LEARNING_WEIGHT_DELTA,
+  type SeedMerchantKeys,
 } from '../models/merchant.js';
+import * as R from 'remeda';
 import type { Persistable } from '@rfc0/effect-runner';
-import { ClassificationMethod } from '../models/transaction.js';
+import { ClassificationMethod, type MerchantMatch } from '../models/transaction.js';
 import { insert } from './persistence.js';
 
 export const normalizeMerchant = (description: string): string =>
@@ -22,6 +24,47 @@ export const normalizeMerchant = (description: string): string =>
     .trim();
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
+
+const pickName = (
+  normalizedDescription: string,
+  matches: readonly Pick<MerchantMatch, 'merchantKey' | 'isBrand'>[],
+): string | undefined => {
+  const brand = R.pipe(
+    matches,
+    R.filter(({ isBrand }) => isBrand),
+    R.firstBy([({ merchantKey }) => merchantKey.length, 'desc'], ({ merchantKey }) => merchantKey),
+  );
+  return brand?.merchantKey ?? (normalizedDescription || undefined);
+};
+
+export const nameOf = (
+  description: string,
+  matches: readonly Pick<MerchantMatch, 'merchantKey' | 'isBrand'>[],
+): string | undefined => pickName(normalizeMerchant(description), matches);
+
+const containsWords = (normalizedDescription: string, normalizedKey: string): boolean =>
+  ` ${normalizedDescription} `.includes(` ${normalizedKey} `);
+
+const isAutoNamed = (key: string, normalizedDescription: string, builtInKeys: ReadonlySet<string>): boolean =>
+  key === normalizedDescription || (builtInKeys.has(key) && normalizedDescription.includes(key));
+
+const brandsIn = (normalizedDescription: string, brandKeys: ReadonlySet<string>) =>
+  R.pipe(
+    [...brandKeys],
+    R.filter((key) => containsWords(normalizedDescription, key)),
+    R.map((merchantKey) => ({ merchantKey, isBrand: true })),
+  );
+
+export const repairedName = (
+  stored: string | null,
+  description: string,
+  { builtInKeys, brandKeys }: SeedMerchantKeys,
+): string | undefined => {
+  const normalized = normalizeMerchant(description);
+  if (stored !== null && !isAutoNamed(stored, normalized, builtInKeys)) return undefined;
+  const name = pickName(normalized, brandsIn(normalized, brandKeys));
+  return name === stored ? undefined : name;
+};
 
 export const resolveMerchantCorrection = (
   existing: { merchant?: string; categoryId?: string },

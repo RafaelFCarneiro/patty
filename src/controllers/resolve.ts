@@ -13,7 +13,7 @@ import type { Category, SubCategory } from '../models/category.js';
 import type { CreditCard } from '../models/credit-card.js';
 import { ambiguous, notFound } from '../models/error.js';
 import type { CurrencyCode } from '../models/money.js';
-import type { CategorySelection, MerchantMatch, TransactionView } from '../models/transaction.js';
+import type { MerchantMatch, TransactionView } from '../models/transaction.js';
 import type { Deps } from './deps.js';
 import type { Named, Resolution } from '../models/resolution.js';
 import type { TagLinksResolution } from '../models/tag.js';
@@ -60,12 +60,8 @@ export const resolveCardRef = (deps: Deps, name: string): ResultAsync<CreditCard
 export const resolveDecimals = async (deps: Deps, currency: CurrencyCode): Promise<number> =>
   decimalsLookup(await deps.currencies.list())(currency);
 
-export const matchCandidatesFor = async (
-  deps: Deps,
-  description: string,
-  categorySelection: CategorySelection | null,
-): Promise<MerchantMatch[]> =>
-  categorySelection ? [] : deps.merchants.matchCandidates(normalizeMerchant(description));
+export const matchCandidatesFor = (deps: Deps, description: string): Promise<MerchantMatch[]> =>
+  deps.merchants.matchCandidates(normalizeMerchant(description));
 
 export const resolveLegAccounts = (
   deps: Deps,

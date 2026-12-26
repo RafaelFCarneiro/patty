@@ -38,7 +38,6 @@ import {
 import type { PersistOutcome } from '@rfc0/effect-runner';
 import { outcomeFor } from './persistence.js';
 import type { CurrencyCode } from '../models/money.js';
-import { CategoryKind } from '../models/category.js';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { localizeCategoryName } from './category.js';
@@ -58,9 +57,6 @@ export const hasSubCategory = (input: CategoryFields): input is CategoryFields &
 
 export const assertExclusiveCategorySubCategory = (input: CategoryFields): boolean =>
   !(hasCategory(input) && hasSubCategory(input));
-
-export const isCategoryKindAllowed = (txType: MovementType, categoryKind: CategoryKind): boolean =>
-  categoryKind === CategoryKind.enum.both || categoryKind === txType;
 
 const isValidCursorValue: Record<TransactionSortField, (value: string | number) => boolean> = {
   [TransactionSortField.enum.date]: (value) => typeof value === 'string' && IsoDate.safeParse(value).success,
@@ -179,15 +175,21 @@ export const mergePatch = (
   };
 };
 
-const classifyNew = (selection: CategorySelection | null, candidates: readonly MerchantMatch[]): ClassifyOutcome =>
+const classifyNew = (
+  type: MovementType,
+  selection: CategorySelection | null,
+  merchantKey: string | undefined,
+  candidates: readonly MerchantMatch[],
+): ClassifyOutcome =>
   selection
     ? userClassification({ id: selection.categoryId, name: selection.categoryName })
-    : pickClassification(candidates);
+    : pickClassification(type, merchantKey, candidates);
 
 export const planNewTransaction = (facts: NewTransactionFacts): NewTransactionPlan => {
   const { input, type, currency, funding } = facts;
   const date = input.date ?? facts.today;
-  const classification = classifyNew(facts.categorySelection, facts.candidates);
+  const merchantKey = merchant.nameOf(input.description, facts.candidates);
+  const classification = classifyNew(type, facts.categorySelection, merchantKey, facts.candidates);
   const entity: TransactionEntity = {
     id: facts.id,
     description: input.description,
@@ -204,7 +206,7 @@ export const planNewTransaction = (facts: NewTransactionFacts): NewTransactionPl
       ...funding.refs,
       categoryId: classification.categoryId,
       subCategoryId: facts.categorySelection?.subCategoryId,
-      merchantKey: classification.merchantKey ?? merchant.keyOf(input.description),
+      merchantKey,
     },
   };
   const idempotencyKey = deriveIdempotencyKey(

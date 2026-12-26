@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { Locale } from '../../../src/models/locale.js';
 import { CURSOR_VERSION, encodeCursor, SortDirection } from '../../../src/models/page.js';
+import { CategoryKind } from '../../../src/models/category.js';
 import {
   ClassificationMethod,
   TRANSACTION_ENTITY_TAG,
@@ -23,7 +24,6 @@ import {
   entityFromExisting,
   hasCategory,
   hasSubCategory,
-  isCategoryKindAllowed,
   isTransfer,
   mergePatch,
   needsReview,
@@ -517,26 +517,6 @@ describe('buildTransactionView (ADR-021 rule 6)', () => {
   });
 });
 
-describe('isCategoryKindAllowed', () => {
-  it('allows both-kind categories for any transaction type', () => {
-    expect(isCategoryKindAllowed('expense', 'both')).toBe(true);
-    expect(isCategoryKindAllowed('income', 'both')).toBe(true);
-  });
-
-  it('allows matching kind', () => {
-    expect(isCategoryKindAllowed('expense', 'expense')).toBe(true);
-    expect(isCategoryKindAllowed('income', 'income')).toBe(true);
-  });
-
-  it('rejects expense category for income transaction', () => {
-    expect(isCategoryKindAllowed('income', 'expense')).toBe(false);
-  });
-
-  it('rejects income category for expense transaction', () => {
-    expect(isCategoryKindAllowed('expense', 'income')).toBe(false);
-  });
-});
-
 describe('assertExclusiveCategorySubCategory', () => {
   it('passes when only category is provided', () => {
     expect(assertExclusiveCategorySubCategory({ category: 'C' })).toBe(true);
@@ -756,8 +736,10 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     merchantKey: 'uber',
     categoryId: 'cat-transport',
     categoryName: 'Transport',
+    categoryKind: CategoryKind.enum.expense,
     weight: 3,
     origin: ClassificationMethod.enum.rule,
+    isBrand: true,
   };
   const facts = (overrides: Partial<Parameters<typeof planNewTransaction>[0]> = {}) => ({
     id: 'tx-new',
@@ -788,8 +770,17 @@ describe('planNewTransaction — decides a new transaction from gathered values'
     expect(entity.refs).toMatchObject({
       categoryId: 'cat-food',
       subCategoryId: 'sub-1',
-      merchantKey: normalizeMerchant('Uber Trip 99'),
+      merchantKey: 'uber',
     });
+  });
+
+  it('takes the category of a generic word and keeps the shop name', () => {
+    const generic: MerchantMatch = { ...match, merchantKey: 'trip', isBrand: false };
+
+    const { entity, classification } = planNewTransaction(facts({ candidates: [generic] }));
+
+    expect(classification).toMatchObject({ categoryId: 'cat-transport', merchantKey: 'uber trip' });
+    expect(entity.refs.merchantKey).toBe('uber trip');
   });
 
   it('classifies by the best merchant candidate and reuses its learned merchant key', () => {

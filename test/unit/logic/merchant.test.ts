@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   keyOf,
+  nameOf,
   normalizeMerchant,
+  repairedName,
   resolveMerchantCorrection,
   withMerchant,
   withMerchantLearning,
@@ -13,6 +15,56 @@ import {
 } from '../../../src/models/merchant.js';
 import { PersistOp, type Persistable } from '@rfc0/effect-runner';
 import { TRANSACTION_ENTITY_TAG } from '../../../src/models/transaction.js';
+
+describe('nameOf', () => {
+  const brand = (merchantKey: string) => ({ merchantKey, isBrand: true });
+  const generic = { merchantKey: 'padaria', isBrand: false };
+
+  it('is the longest matching brand', () => {
+    expect(nameOf('Uber Eats 12', [brand('uber'), brand('uber eats')])).toBe('uber eats');
+  });
+
+  it('breaks a tie between brands of one length the same way in any order', () => {
+    expect([nameOf('x', [brand('uber'), brand('didi')]), nameOf('x', [brand('didi'), brand('uber')])]).toEqual([
+      'didi',
+      'didi',
+    ]);
+  });
+
+  it('is the description own words when only generic words match', () => {
+    expect(nameOf('Padaria Sol 3', [generic])).toBe('padaria sol');
+  });
+
+  it('is absent when nothing is left to name', () => {
+    expect(nameOf('123', [])).toBeUndefined();
+  });
+});
+
+describe('repairedName', () => {
+  const seedKeys = {
+    builtInKeys: new Set(['amazon', 'cine', 'padaria', 'uber']),
+    brandKeys: new Set(['amazon', 'uber']),
+  };
+
+  it.each([
+    ['a missing one', null, 'Uber Trip', 'uber'],
+    ['the description itself', 'uber trip', 'Uber Trip', 'uber'],
+    ['a built-in word found in it', 'padaria', 'Padaria Sol 3', 'padaria sol'],
+    ['a built-in key found inside a longer word', 'cine', 'MEDICINE SHOP', 'medicine shop'],
+    ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
+  ])('renames %s', (_, stored, description, name) => {
+    expect(repairedName(stored, description, seedKeys)).toBe(name);
+  });
+
+  it.each([
+    ['a name a person gave', 'landlord llc', 'Aluguel'],
+    ['a built-in key the description no longer holds', 'uber', 'Padaria Sol'],
+    ['a name that would not change', 'uber', 'Uber Trip'],
+    ['a description with nothing to name', null, '123'],
+  ])('keeps %s', (_, stored, description) => {
+    expect(repairedName(stored, description, seedKeys)).toBeUndefined();
+  });
+});
 
 describe('keyOf', () => {
   it('is the normalized text, so installments share one merchant', () => {

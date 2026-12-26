@@ -1,8 +1,9 @@
 import { purry } from 'remeda';
 import { localizeCategoryKind } from './localize.js';
 import { fold } from './resolve.js';
-import type { Category, CategoryReferences, HasKind } from '../models/category.js';
+import { CategoryKind, type Category, type CategoryReferences, type HasKind } from '../models/category.js';
 import type { Locale } from '../models/locale.js';
+import type { MovementType } from '../models/transaction.js';
 
 const _withKindLabel = <T extends HasKind>(item: T, locale: Locale): T => ({
   ...item,
@@ -14,6 +15,9 @@ export function withKindLabel(locale: Locale): <T extends HasKind>(item: T) => T
 export function withKindLabel(...args: readonly unknown[]) {
   return purry(_withKindLabel, args);
 }
+
+export const isKindAllowed = (txType: MovementType, categoryKind: CategoryKind): boolean =>
+  categoryKind === CategoryKind.enum.both || categoryKind === txType;
 
 export const resolveDisplayName = (cat: Category, locale: string): Category => ({
   ...cat,

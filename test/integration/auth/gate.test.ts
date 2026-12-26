@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_ROUTES } from '../../../src/diplomat/http/auth-paths.js';
+import { PUBLIC_ROUTES, UI_FAVICON_PATH, UI_TOUCH_ICON_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { ICO_CONTENT_TYPE, PNG_CONTENT_TYPE } from '../../../src/diplomat/http/ui-files.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { OWNER_PRINCIPAL, PrincipalVia } from '../../../src/models/auth/principal.js';
@@ -101,6 +102,28 @@ describe('auth hook — required mode', () => {
     ]) {
       expect((await ctx.app.inject({ method: 'GET', url: protectedPath })).statusCode, protectedPath).not.toBe(200);
     }
+  });
+
+  it.each([
+    [UI_FAVICON_PATH, ICO_CONTENT_TYPE],
+    [UI_TOUCH_ICON_PATH, PNG_CONTENT_TYPE],
+  ])('serves %s without a session, which the sign-in pages do not have yet', async (url, type) => {
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(type);
+  });
+
+  it('lets the sign-in pages load images from PATTY only', async () => {
+    const policy =
+      "default-src 'none'; style-src 'self'; img-src 'self'; " +
+      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui/setup' });
+    expect(res.headers['content-security-policy']).toBe(`${policy}; script-src 'self'`);
+    await claimOwner(ctx);
+    const login = await ctx.app.inject({ method: 'GET', url: '/ui/login' });
+    expect(login.headers['content-security-policy']).toBe(policy);
   });
 
   it('serves a dashboard frame its files without a session, which it has no cookie to send', async () => {

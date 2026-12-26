@@ -4,7 +4,7 @@ export type RateLimiter = {
   isLimited: (key: string) => boolean;
   /** Count one failed attempt. */
   recordFailure: (key: string) => void;
-  /** Forget a key — a successful login clears its username's strikes. */
+  /** Forget a key. */
   reset: (key: string) => void;
   /** Take back the most recent strike — an attempt that turned out not to be a failed guess. */
   forgive: (key: string) => void;
@@ -52,21 +52,21 @@ export const createRateLimiter = (options: {
 const MINUTE_MS = 60_000;
 export const LOGIN_ATTEMPT_WINDOW_MS = 15 * MINUTE_MS;
 export const MAX_FAILURES_PER_IP = 20;
-export const MAX_FAILURES_PER_USERNAME = 5;
+export const MAX_FAILURES_PER_IP_AND_USERNAME = 5;
 /** Failed `/ui/connect` code lookups (unknown, expired or already-answered codes) per client IP in that window. */
 export const MAX_CODE_LOOKUP_FAILURES_PER_IP = 10;
 
 const ipKey = (ip: string): string => `ip:${ip}`;
-const usernameKey = (username: string): string => `username:${username}`;
+const pairKey = (ip: string, username: string): string => JSON.stringify([ip, username]);
 
-/** The two limiters login and setup share semantics for: failures per client IP and per submitted
- *  username (counted whether or not that username exists, so the limiter reveals nothing about it). */
+/** The two limits login and setup share: failures per client IP, and per client IP and submitted username
+ *  together (counted whether or not that username exists, so the limiter reveals nothing about it). */
 export type AttemptLimiter = {
   isLimited: (ip: string, username: string) => boolean;
   /** Counts a strike. Callers take it BEFORE the (slow, awaited) verification and settle it afterwards, so a
    *  burst of concurrent attempts is counted as it arrives instead of all passing `isLimited` together. */
   recordFailure: (ip: string, username: string) => void;
-  /** The attempt succeeded: its username's strikes are cleared and its own IP strike is taken back. */
+  /** The attempt succeeded: this IP's strikes at this username are cleared and its own IP strike is taken back. */
   recordSuccess: (ip: string, username: string) => void;
   /** The attempt was not a failed guess (e.g. a conflict): take its strike back. */
   forgive: (ip: string, username: string) => void;
@@ -77,24 +77,24 @@ export type AttemptLimiter = {
 
 export const createAttemptLimiter = (now: () => number = Date.now): AttemptLimiter => {
   const perIp = createRateLimiter({ windowMs: LOGIN_ATTEMPT_WINDOW_MS, maxFailures: MAX_FAILURES_PER_IP, now });
-  const perUsername = createRateLimiter({
+  const perIpAndUsername = createRateLimiter({
     windowMs: LOGIN_ATTEMPT_WINDOW_MS,
-    maxFailures: MAX_FAILURES_PER_USERNAME,
+    maxFailures: MAX_FAILURES_PER_IP_AND_USERNAME,
     now,
   });
   const limiter: AttemptLimiter = {
-    isLimited: (ip, username) => perIp.isLimited(ipKey(ip)) || perUsername.isLimited(usernameKey(username)),
+    isLimited: (ip, username) => perIp.isLimited(ipKey(ip)) || perIpAndUsername.isLimited(pairKey(ip, username)),
     recordFailure: (ip, username) => {
       perIp.recordFailure(ipKey(ip));
-      perUsername.recordFailure(usernameKey(username));
+      perIpAndUsername.recordFailure(pairKey(ip, username));
     },
     recordSuccess: (ip, username) => {
-      perUsername.reset(usernameKey(username));
+      perIpAndUsername.reset(pairKey(ip, username));
       perIp.forgive(ipKey(ip));
     },
     forgive: (ip, username) => {
       perIp.forgive(ipKey(ip));
-      perUsername.forgive(usernameKey(username));
+      perIpAndUsername.forgive(pairKey(ip, username));
     },
     attempt: async (ip, username, run) => {
       limiter.recordFailure(ip, username);

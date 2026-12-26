@@ -10,6 +10,8 @@ import {
   PUBLIC_ROUTES,
   SETUP_PATH,
   UI_APP_CSS_PATH,
+  UI_FAVICON_PATH,
+  UI_TOUCH_ICON_PATH,
   UI_BRIDGE_ALLOWLIST_PATH,
   UI_BRIDGE_SCRIPT_PATH,
   UI_CORE_SCRIPT_PATH,
@@ -30,7 +32,7 @@ import {
   createAttemptLimiter,
   createRateLimiter,
   MAX_FAILURES_PER_IP,
-  MAX_FAILURES_PER_USERNAME,
+  MAX_FAILURES_PER_IP_AND_USERNAME,
   LOGIN_ATTEMPT_WINDOW_MS,
 } from '../../../../src/diplomat/http/rate-limiter.js';
 
@@ -44,6 +46,8 @@ describe('PUBLIC_ROUTES (ADR-033 §6)', () => {
         SETUP_PATH,
         UI_APP_CSS_PATH,
         UI_SETUP_SCRIPT_PATH,
+        UI_FAVICON_PATH,
+        UI_TOUCH_ICON_PATH,
         UI_MONEY_SCRIPT_PATH,
         UI_CORE_SCRIPT_PATH,
         UI_FRAME_SCRIPT_PATH,
@@ -181,25 +185,52 @@ describe('createRateLimiter', () => {
 });
 
 describe('createAttemptLimiter', () => {
-  it('limits per username regardless of IP, and per IP regardless of username', () => {
+  it('limits a username only for the IP that guessed at it, and an IP regardless of username', () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME; attempt += 1)
-      limiter.recordFailure(`10.0.0.${attempt}`, 'rafael');
-    expect(limiter.isLimited('10.9.9.9', 'rafael')).toBe(true);
-    expect(limiter.isLimited('10.9.9.9', 'someone-else')).toBe(false);
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1)
+      limiter.recordFailure('10.0.0.1', 'rafael');
+    expect(limiter.isLimited('10.0.0.1', 'rafael')).toBe(true);
+    expect(limiter.isLimited('10.9.9.9', 'rafael')).toBe(false);
+    expect(limiter.isLimited('10.0.0.1', 'someone-else')).toBe(false);
 
     for (let attempt = 0; attempt < MAX_FAILURES_PER_IP; attempt += 1)
       limiter.recordFailure('192.168.0.1', `user-${attempt}`);
     expect(limiter.isLimited('192.168.0.1', 'fresh-name')).toBe(true);
   });
 
-  it('clears a username on success but keeps counting the IP', () => {
+  it.each([
+    [
+      ['1.1.1.1:a', 'b'],
+      ['1.1.1.1', 'a:b'],
+    ],
+    [
+      ['1.1.1.1', ' rafael'],
+      ['1.1.1.1 ', 'rafael'],
+    ],
+    [
+      ['1.1.1.1","x', 'y'],
+      ['1.1.1.1', 'x","y'],
+    ],
+  ] satisfies [[string, string], [string, string]][])(
+    'keeps apart two pairs whose text could run together: %j and %j',
+    (guessed, other) => {
+      const limiter = createAttemptLimiter(() => 0);
+      for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1) limiter.recordFailure(...guessed);
+      expect(limiter.isLimited(...guessed)).toBe(true);
+      expect(limiter.isLimited(...other)).toBe(false);
+    },
+  );
+
+  it('clears an IP’s strikes at a username on success, and nobody else’s', () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME; attempt += 1) limiter.recordFailure('1.1.1.1', 'rafael');
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1)
+      limiter.recordFailure('1.1.1.1', 'rafael');
+    limiter.recordSuccess('2.2.2.2', 'rafael');
+    expect(limiter.isLimited('1.1.1.1', 'rafael')).toBe(true);
     limiter.recordSuccess('1.1.1.1', 'rafael');
-    expect(limiter.isLimited('2.2.2.2', 'rafael')).toBe(false);
+    expect(limiter.isLimited('1.1.1.1', 'rafael')).toBe(false);
   });
 
   it('takes back the IP strike of a successful attempt, so reserving up front costs honest users nothing', () => {
@@ -215,7 +246,7 @@ describe('createAttemptLimiter', () => {
   it('forgives an attempt that was not a failed guess', () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1) {
       limiter.recordFailure('1.1.1.1', 'rafael');
       limiter.forgive('1.1.1.1', 'rafael');
     }
@@ -225,7 +256,7 @@ describe('createAttemptLimiter', () => {
   it('takes the reserved strike back when the attempt throws, and rethrows', async () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME * 2; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME * 2; attempt += 1) {
       await expect(
         limiter.attempt('1.1.1.1', 'rafael', async () => {
           throw new Error('backend down');
@@ -238,7 +269,7 @@ describe('createAttemptLimiter', () => {
   it('keeps the reserved strike when the attempt returns, until the caller settles it', async () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1) {
       expect(await limiter.attempt('1.1.1.1', 'rafael', async () => 'invalid')).toBe('invalid');
     }
     expect(limiter.isLimited('1.1.1.1', 'rafael')).toBe(true);
@@ -247,7 +278,8 @@ describe('createAttemptLimiter', () => {
   it('recovers after the window', () => {
     const clock = { value: 0 };
     const limiter = createAttemptLimiter(() => clock.value);
-    for (let attempt = 0; attempt < MAX_FAILURES_PER_USERNAME; attempt += 1) limiter.recordFailure('1.1.1.1', 'rafael');
+    for (let attempt = 0; attempt < MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1)
+      limiter.recordFailure('1.1.1.1', 'rafael');
     clock.value = LOGIN_ATTEMPT_WINDOW_MS + 1;
     expect(limiter.isLimited('1.1.1.1', 'rafael')).toBe(false);
   });

@@ -11,6 +11,7 @@ import {
   resolveAndSort,
   resolveDisplayName,
   withKindLabel,
+  isKindAllowed,
 } from '../../../src/logic/category.js';
 
 const seeded: Category = {
@@ -176,5 +177,25 @@ describe('isCategoryUnreferenced', () => {
     expect(isCategoryUnreferenced({ transactions: 1, recurring: 0, subCategories: 0, budgets: 0 })).toBe(false);
     expect(isCategoryUnreferenced({ transactions: 0, recurring: 1, subCategories: 0, budgets: 0 })).toBe(false);
     expect(isCategoryUnreferenced({ transactions: 0, recurring: 0, subCategories: 1, budgets: 0 })).toBe(false);
+  });
+});
+
+describe('isKindAllowed', () => {
+  it('allows both-kind categories for any transaction type', () => {
+    expect(isKindAllowed('expense', 'both')).toBe(true);
+    expect(isKindAllowed('income', 'both')).toBe(true);
+  });
+
+  it('allows matching kind', () => {
+    expect(isKindAllowed('expense', 'expense')).toBe(true);
+    expect(isKindAllowed('income', 'income')).toBe(true);
+  });
+
+  it('rejects expense category for income transaction', () => {
+    expect(isKindAllowed('income', 'expense')).toBe(false);
+  });
+
+  it('rejects income category for expense transaction', () => {
+    expect(isKindAllowed('expense', 'income')).toBe(false);
   });
 });

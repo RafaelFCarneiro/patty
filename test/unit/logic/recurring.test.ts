@@ -6,6 +6,7 @@ import {
   type RecurringRuleView,
   MAX_RECURRING_OCCURRENCES_PER_RUN,
 } from '../../../src/models/recurring.js';
+import { CategoryKind } from '../../../src/models/category.js';
 import { MovementType, type MerchantMatch } from '../../../src/models/transaction.js';
 import { normalizeMerchant } from '../../../src/logic/merchant.js';
 import {
@@ -123,8 +124,10 @@ describe('ruleMerchantKey', () => {
     merchantKey: 'netflix',
     categoryId: 'cat-fun',
     categoryName: 'Fun',
+    categoryKind: CategoryKind.enum.expense,
     weight: 3,
     origin: 'rule',
+    isBrand: true,
   };
 
   it('stores an explicit merchant normalized, ignoring any learned candidate', () => {
@@ -134,6 +137,12 @@ describe('ruleMerchantKey', () => {
 
   it('an explicit merchant that normalizes to nothing stores nothing', () => {
     expect(ruleMerchantKey({ description: 'Streaming', merchant: '***' }, [learned])).toBeUndefined();
+  });
+
+  it('names the rule from its description when the match is a generic word', () => {
+    const generic: MerchantMatch = { ...learned, merchantKey: 'padaria', isBrand: false };
+
+    expect(ruleMerchantKey({ description: 'Padaria Sol' }, [generic])).toBe('padaria sol');
   });
 
   it('reuses the learned merchant key over a fresh normalize', () => {

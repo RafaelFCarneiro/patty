@@ -70,6 +70,8 @@ translation **catalog** (a slug-keyed map in `logic/`) was the wrong tool: it cr
 7. **Classification logic is untouched.** Rules reference slugs and the matching algorithm is unchanged; only
    the seed *data* spans en/pt/es. Display localization never touches rules.
 
+*Amendment to items 6-7:* keys now match whole words and ranking lives in `logic/` (`docs/architecture.md` Invariant 5).
+
 ## Scope / out of scope
 
 - **In:** seed isolation under `diplomat/db/seed/` (ADR-008); English-canonical seed (English slug IDs + English
