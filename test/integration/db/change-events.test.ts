@@ -225,7 +225,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       }, 5);
       await work().catch(() => undefined);
       clearInterval(timer);
-      return lag.worst;
+      return Math.max(lag.worst, Date.now() - lag.last - 5);
     };
 
     it('gives up on a lock never released after the backoff, far below the database’s own timeout', async () => {
@@ -254,14 +254,13 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
 
     it('leaves no lock and a committed row after an append that waited for another connection’s lock', async () => {
       await warmUp();
-      const holder = await openSibling(db, BUSY_TIMEOUT_MS);
-      const held = await holdWriteLock(holder);
+      const appends: Promise<void>[] = [];
 
-      const appending = store.append(record(['waited it out']));
-      await pause(CHANGE_EVENT_APPEND_BACKOFF_MS[0]! + CHANGE_EVENT_APPEND_BACKOFF_MS[1]!);
-      await held.release();
-      closeDatabase(holder);
-      await appending;
+      await holdingTheWriteLock(async () => {
+        appends.push(store.append(record(['waited it out'])));
+        await pause(CHANGE_EVENT_APPEND_BACKOFF_MS[0]! + CHANGE_EVENT_APPEND_BACKOFF_MS[1]!);
+      });
+      await Promise.all(appends);
 
       await expectCommittedAndUnlocked(['waited it out']);
     });
