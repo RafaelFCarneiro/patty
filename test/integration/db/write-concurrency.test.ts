@@ -15,6 +15,7 @@ import {
   openDatabase,
 } from '../../../src/diplomat/db/driver.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+import { MAX_LOOP_LAG_MS } from '../../unit/fixtures/write-lock.js';
 import { conflict } from '../../../src/models/error.js';
 import {
   CHILD_TIMEOUT_MS,
@@ -30,7 +31,6 @@ import { buildApp, type AppContext } from '../app-builder.js';
  */
 
 const TICK_MS = 5;
-const MAX_LOOP_LAG_MS = 500;
 const FREEZE_REVEALING_HOLD_MS = 2 * MAX_LOOP_LAG_MS;
 const WRITES = 10;
 const PAIRS = 5;

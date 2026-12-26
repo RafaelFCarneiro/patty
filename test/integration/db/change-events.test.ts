@@ -23,7 +23,7 @@ import {
 } from '../../../src/diplomat/db/driver.js';
 import { isSqliteBusy } from '../../../src/diplomat/db/sqlite-errors.js';
 import type { ChangeEvent } from '../../../src/models/tenancy.js';
-import { holdWriteLock } from '../../unit/fixtures/write-lock.js';
+import { holdWriteLock, MAX_LOOP_LAG_MS } from '../../unit/fixtures/write-lock.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 const BUMP_SETTINGS_VERSION = sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`;
@@ -248,7 +248,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       await holdingTheWriteLock(async () => {
         const worst = await loopLagDuring(() => store.append(record(['blocked'])));
 
-        expect(worst).toBeLessThan(40);
+        expect(worst).toBeLessThan(MAX_LOOP_LAG_MS);
       });
     });
 
