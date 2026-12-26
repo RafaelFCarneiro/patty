@@ -55,10 +55,11 @@ Measured against a second process holding the write lock, a 250 ms wait cost abo
 once and the append retries after short asynchronous pauses (`CHANGE_EVENT_APPEND_BACKOFF_MS`), during which the loop
 is free and the lock holder, another transaction of this process or a short write of another, finishes.
 
-*Amended:* change rows are appended and pruned through the write runner
-([ADR-038](038-no-lock-wait-inside-sqlite.md) §1 and §5), not on the store's own connection: a busy statement stays
-unfinished on its connection, so a retry there was never committed and kept the write lock. Each retry is a new
-transaction, the pause outside it. The store's own connection now only reads.
+*Amended:* this supersedes the paragraph above on two points. Appends and prunes go through the write runner
+([ADR-038](038-no-lock-wait-inside-sqlite.md) §1 and §5), not the store's connection, which only reads: a statement
+that failed busy stays unfinished on its connection, so a retry there was never committed and kept the write lock. And
+an append queues behind this process's writes rather than retrying while they finish. The startup merchant repair
+still announces inside its own transaction (`src/diplomat/db/merchant-repair.ts`).
 
 Every process appends, whether or not it serves a dashboard: it cannot know whether another process does.
 
@@ -141,8 +142,8 @@ that finds only its own (excluded) rows.
        (login on 401, reconnect otherwise) and resyncs after a reconnect (§4).
 2. [x] `feat/cross-process-live-update` (#251): the table and migration, the SQLite `ChangeLogStore`, the wiring over
        `@rfc0/effect-runner` 0.6's relayed bus and relay, retention, tests across two runtimes on one database, docs. One adjustment to §3: `PRAGMA data_version` is per connection and
-       libsql replaces a client's connection after every transaction, so the relay reads on a
-       sibling connection of its own (`diplomat/db/driver.ts`'s `openSibling`), which never runs a transaction (appends
-       go through the write runner, see §2); the
+       libsql replaces a client's connection after every transaction, so the relay (and the appender) read and write on a
+       sibling connection of their own (`diplomat/db/driver.ts`'s `openSibling`), which never runs a transaction; the
        first tick always reads past the cursor, so a commit between reading the newest id and the first version
        reading is never absorbed into a baseline.
+       *Amended:* the sibling now only reads; appends and prunes go through the write runner (§2).

@@ -15,8 +15,8 @@ import {
 import { changeEvents } from './schema.js';
 import { isSqliteBusy } from './sqlite-errors.js';
 
-/** The change log's own connection, which only reads: no lock wait, and one stable identity (`data_version` is per
- *  connection). Never write or run a transaction on it: its rows are written through the write runner. */
+/** The change log's own connection: no lock wait, and one stable identity (`data_version` is per connection). It only
+ *  reads, outside any transaction. */
 const openChangeLog = (db: Db): Promise<Db> => openSibling(db, NEVER_BLOCK_IN_SQLITE_MS);
 
 export const insertRow = async (
@@ -34,20 +34,19 @@ export const insertRow = async (
 /** Pauses between append attempts while the database is busy; the loop stays free meanwhile (ADR-036 §2). */
 export const CHANGE_EVENT_APPEND_BACKOFF_MS: readonly number[] = [5, 10, 20, 40, 80];
 
-/** Appends one row; while the database is busy, retries after each pause (outside the transaction, so the write
- *  queue is free meanwhile), then fails. */
+/** Appends one row; while the database is busy, retries after each pause, then fails. */
 export const append = async (
-  db: Db,
+  mainDb: Db,
   record: NewChangeLogRecord<ChangeEvent>,
   pauses: readonly number[] = CHANGE_EVENT_APPEND_BACKOFF_MS,
 ): Promise<void> => {
   try {
-    await createTransactionRunner(db).runInTransaction((tx) => insertRow(tx, record));
+    await createTransactionRunner(mainDb).runInTransaction((tx) => insertRow(tx, record));
   } catch (cause) {
     const [next, ...rest] = pauses;
     if (next === undefined || !isSqliteBusy(cause)) throw cause;
     await sleep(next);
-    await append(db, record, rest);
+    await append(mainDb, record, rest);
   }
 };
 
@@ -75,8 +74,8 @@ export const readAfter = async (
 };
 
 /** Deletes rows created before the instant (ISO-8601, so text order is time order). */
-export const pruneBefore = (db: Db, isoInstant: string): Promise<void> =>
-  createTransactionRunner(db).runInTransaction(async (tx) => {
+const pruneBefore = (mainDb: Db, isoInstant: string): Promise<void> =>
+  createTransactionRunner(mainDb).runInTransaction(async (tx) => {
     await tx.delete(changeEvents).where(lt(changeEvents.createdAt, isoInstant));
   });
 

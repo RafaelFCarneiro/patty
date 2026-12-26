@@ -31,7 +31,6 @@ import { buildApp, type AppContext } from '../app-builder.js';
 
 const TICK_MS = 5;
 const MAX_LOOP_LAG_MS = 500;
-/** Longer than the lag bound: a build that waits inside SQLite for this holder freezes the loop past the bound. */
 const FREEZE_REVEALING_HOLD_MS = 2 * MAX_LOOP_LAG_MS;
 const WRITES = 10;
 const PAIRS = 5;

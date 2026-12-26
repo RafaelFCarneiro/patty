@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootstrap } from '../../../src/diplomat/db/bootstrap.js';
 import {
+  append,
   CHANGE_EVENT_APPEND_BACKOFF_MS,
   changeLogStore,
   readAfter,
@@ -20,9 +21,20 @@ import {
   openSibling,
   type Db,
 } from '../../../src/diplomat/db/driver.js';
+import { isSqliteBusy } from '../../../src/diplomat/db/sqlite-errors.js';
 import type { ChangeEvent } from '../../../src/models/tenancy.js';
 import { holdWriteLock } from '../../unit/fixtures/write-lock.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+
+const BUMP_SETTINGS_VERSION = sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`;
+const WARM_UP = 'warm up the connection';
+const EVERY_ROW = 100;
+const CONCURRENT_WRITES = 10;
+/** Keeps each write's transaction open while the previous write's append tries for the lock. */
+const WRITE_STAYS_OPEN_MS = 2;
+const LONG_RETRY_PAUSE_MS = 1000;
+/** Ample for a prune that does not queue to open its connection and meet the lock. */
+const PRUNE_WINDOW_MS = 100;
 
 let tmpDir: string;
 let db: Db;
@@ -51,6 +63,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await store.close();
+  closeDatabase(db);
   vi.restoreAllMocks();
   rmSync(tmpDir, { recursive: true, force: true });
 });
@@ -145,7 +158,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
 
     await store.append(record(['own write']));
     const afterAppend = await store.changeToken!();
-    await db.run(sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`);
+    await db.run(BUMP_SETTINGS_VERSION);
 
     expect(afterAppend).not.toBe(baseline);
     expect(await store.changeToken!()).not.toBe(afterAppend);
@@ -157,7 +170,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     const baseline = await store.changeToken!();
 
     await db.transaction(async (tx) => {
-      await tx.run(sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`);
+      await tx.run(BUMP_SETTINGS_VERSION);
     });
     const afterFirst = (await store.changeToken!()) as number;
     await db.transaction(async () => undefined);
@@ -167,7 +180,6 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     expect(await store.changeToken!()).toBe(afterFirst);
   });
 
-  // What another process would find: each helper reads or locks from a connection of its own.
   const fromAnotherConnection = async <T>(work: (other: Db) => Promise<T>): Promise<T> => {
     const other = await openSibling(db, NEVER_BLOCK_IN_SQLITE_MS);
     try {
@@ -177,13 +189,20 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     }
   };
   const committedEntities = () =>
-    fromAnotherConnection(async (other) => entitiesOf(await readAfter(other, 0, 'none', 100)));
+    fromAnotherConnection(async (other) => entitiesOf(await readAfter(other, 0, 'none', EVERY_ROW)));
   const takeTheWriteLock = () => fromAnotherConnection(async (other) => (await holdWriteLock(other)).release());
   const writeAsTheEngine = (work: () => Promise<unknown> = async () => undefined) =>
     createTransactionRunner(db).runInTransaction(async (tx) => {
-      await tx.run(sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`);
+      await tx.run(BUMP_SETTINGS_VERSION);
       await work();
     });
+  const warmUp = () => store.append(record([WARM_UP]));
+  /** The rows another connection sees after the warm-up one, with the write lock free for it and for this process. */
+  const expectCommittedAndUnlocked = async (names: readonly string[]) => {
+    expect.soft(await committedEntities()).toEqual([WARM_UP, ...names]);
+    await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
+    await expect.soft(writeAsTheEngine()).resolves.toBeUndefined();
+  };
 
   describe('under real write contention', () => {
     // Another connection holds the write lock, as a long write of another process would.
@@ -212,7 +231,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     };
 
     it('gives up on a lock never released after the backoff, far below the database’s own timeout', async () => {
-      await store.append(record(['warm up the connection']));
+      await warmUp();
       const backoff = CHANGE_EVENT_APPEND_BACKOFF_MS.reduce((total, ms) => total + ms, 0);
 
       await holdingTheWriteLock(async () => {
@@ -226,7 +245,7 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     });
 
     it('never blocks the event loop while it waits for a lock', async () => {
-      await store.append(record(['warm up the connection']));
+      await warmUp();
 
       await holdingTheWriteLock(async () => {
         const worst = await loopLagDuring(() => store.append(record(['blocked'])));
@@ -235,24 +254,8 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       });
     });
 
-    it('lands the append when the lock is released during the backoff', async () => {
-      await store.append(record(['warm up the connection']));
-      const releaseAfterMs = CHANGE_EVENT_APPEND_BACKOFF_MS[0]! + CHANGE_EVENT_APPEND_BACKOFF_MS[1]!;
-      const holder = await openSibling(db, BUSY_TIMEOUT_MS);
-      const held = await holdWriteLock(holder);
-      const released = pause(releaseAfterMs).then(async () => {
-        await held.release();
-        closeDatabase(holder);
-      });
-
-      await store.append(record(['waited it out']));
-      await released;
-
-      expect(entitiesOf(await store.readAfter(0, 'none', 10))).toEqual(['warm up the connection', 'waited it out']);
-    });
-
     it('leaves no lock and a committed row after an append that waited for another connection’s lock', async () => {
-      await store.append(record(['warm up the connection']));
+      await warmUp();
       const holder = await openSibling(db, BUSY_TIMEOUT_MS);
       const held = await holdWriteLock(holder);
 
@@ -262,26 +265,22 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       closeDatabase(holder);
       await appending;
 
-      expect.soft(await committedEntities()).toEqual(['warm up the connection', 'waited it out']);
-      await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
-      await expect.soft(writeAsTheEngine()).resolves.toBeUndefined();
+      await expectCommittedAndUnlocked(['waited it out']);
     });
 
     it('leaves no lock after a prune that found the database busy, and the next append lands', async () => {
-      await store.append(record(['warm up the connection']));
+      await warmUp();
       await holdingTheWriteLock(async () => {
         await expect(store.pruneBefore('2026-11-14T11:00:00.000Z')).rejects.toThrow();
       });
 
       await store.append(record(['after the prune']));
 
-      expect.soft(await committedEntities()).toEqual(['warm up the connection', 'after the prune']);
-      await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
-      await expect.soft(writeAsTheEngine()).resolves.toBeUndefined();
+      await expectCommittedAndUnlocked(['after the prune']);
     });
 
     it('leaves no lock after an append that was busy until its last retry', async () => {
-      await store.append(record(['warm up the connection']));
+      await warmUp();
       await holdingTheWriteLock(async () => {
         await expect(store.append(record(['lost']))).rejects.toThrow();
       });
@@ -289,33 +288,59 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
 
       await store.append(record(['after the failure']));
 
-      expect.soft(await committedEntities()).toEqual(['warm up the connection', 'after the failure']);
-      await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
-      await expect.soft(writeAsTheEngine()).resolves.toBeUndefined();
+      await expectCommittedAndUnlocked(['after the failure']);
+    });
+
+    it('prunes behind this process’s own open write instead of finding the database busy', async () => {
+      await store.append(record(['old'], 'p', '2026-11-14T11:00:00.000Z'));
+      const prunes: Promise<PromiseSettledResult<void>[]>[] = [];
+
+      await writeAsTheEngine(async () => {
+        const pruning = Promise.allSettled([store.pruneBefore('2026-11-14T12:00:00.000Z')]);
+        prunes.push(pruning);
+        await Promise.race([pruning, pause(PRUNE_WINDOW_MS)]);
+      });
+
+      expect((await Promise.all(prunes)).flat()).toEqual([{ status: 'fulfilled', value: undefined }]);
+      expect(await committedEntities()).toEqual([]);
+    });
+
+    it('frees the write queue while an append pauses before its retry', async () => {
+      await holdingTheWriteLock(async () => {
+        const settled: string[] = [];
+        const appending = append(db, record(['blocked']), [LONG_RETRY_PAUSE_MS]).catch(() => settled.push('append'));
+        const queued = writeAsTheEngine().catch((cause: unknown) => {
+          settled.push(isSqliteBusy(cause) ? 'queued write, busy' : 'queued write, other error');
+        });
+        const halfThePause = pause(LONG_RETRY_PAUSE_MS / 2).then(() => settled.push('half the pause'));
+
+        await Promise.all([appending, queued, halfThePause]);
+
+        expect(settled).toEqual(['queued write, busy', 'half the pause', 'append']);
+      });
     });
 
     it('commits every row appended during ten concurrent writes', async () => {
-      await store.append(record(['warm up the connection']));
-      const names = Array.from({ length: 10 }, (_, index) => `during-${index}`);
+      await warmUp();
+      const names = Array.from({ length: CONCURRENT_WRITES }, (_, index) => `during-${index}`);
       // Each append starts while a write holds the lock, as one write’s announcement meets the next write.
       const appends: Promise<PromiseSettledResult<void>[]>[] = [];
       const writeAndAnnounce = (name: string) =>
         writeAsTheEngine(async () => {
           appends.push(Promise.allSettled([store.append(record([name]))]));
-          await pause(2);
+          await pause(WRITE_STAYS_OPEN_MS);
         });
 
       const writes = await Promise.allSettled(names.map(writeAndAnnounce));
       const announced = (await Promise.all(appends)).flat();
 
       expect.soft([...writes, ...announced].filter(({ status }) => status === 'rejected')).toEqual([]);
-      expect.soft(await committedEntities()).toEqual(['warm up the connection', ...names]);
-      await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
+      await expectCommittedAndUnlocked(names);
     });
 
     it('lands the append while this process’s own transaction is open (a blocking wait never could)', async () => {
       const ownTransaction = db.transaction(async (tx) => {
-        await tx.run(sql`UPDATE settings SET version = version + 1 WHERE id = 'singleton'`);
+        await tx.run(BUMP_SETTINGS_VERSION);
         await pause(15);
       });
       await pause(1);
@@ -336,16 +361,6 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
 
       expect(before).toBe(NEVER_BLOCK_IN_SQLITE_MS);
       expect(await busyTimeout()).toBe(NEVER_BLOCK_IN_SQLITE_MS);
-    });
-
-    it('recovers once the lock is released: the next append lands, the failed one left no row', async () => {
-      await holdingTheWriteLock(async () => {
-        await expect(store.append(record(['lost']))).rejects.toThrow();
-      });
-
-      await store.append(record(['after']));
-
-      expect(entitiesOf(await store.readAfter(0, 'none', 10))).toEqual(['after']);
     });
   });
 
