@@ -30,7 +30,6 @@ const BUMP_SETTINGS_VERSION = sql`UPDATE settings SET version = version + 1 WHER
 const WARM_UP = 'warm up the connection';
 const EVERY_ROW = 100;
 const CONCURRENT_WRITES = 10;
-/** Keeps each write's transaction open while the previous write's append tries for the lock. */
 const WRITE_STAYS_OPEN_MS = 2;
 const LONG_RETRY_PAUSE_MS = 1000;
 /** Ample for a prune that does not queue to open its connection and meet the lock. */
@@ -197,7 +196,6 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
       await work();
     });
   const warmUp = () => store.append(record([WARM_UP]));
-  /** The rows another connection sees after the warm-up one, with the write lock free for it and for this process. */
   const expectCommittedAndUnlocked = async (names: readonly string[]) => {
     expect.soft(await committedEntities()).toEqual([WARM_UP, ...names]);
     await expect.soft(takeTheWriteLock()).resolves.toBeUndefined();
@@ -323,7 +321,6 @@ describe('changeLogStore — the SQLite ChangeLogStore', () => {
     it('commits every row appended during ten concurrent writes', async () => {
       await warmUp();
       const names = Array.from({ length: CONCURRENT_WRITES }, (_, index) => `during-${index}`);
-      // Each append starts while a write holds the lock, as one write’s announcement meets the next write.
       const appends: Promise<PromiseSettledResult<void>[]>[] = [];
       const writeAndAnnounce = (name: string) =>
         writeAsTheEngine(async () => {
