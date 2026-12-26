@@ -154,9 +154,9 @@ export const updateInvestmentEvent = (
       investmentEvents.views([entity], accounts, assets)[0],
       investmentErrors.unknownEvent(entity.id),
     );
+    yield* trades.decideEdit(facts);
     if (R.isDeepEqual(entity, existing)) return ok({ persist: [], response });
 
-    yield* trades.decideEdit(facts);
     const update = persistence.update({ entity: INVESTMENT_EVENT_ENTITY_TAG, model: entity });
     return ok({ persist: [...investmentEvents.accountWrites([snapshot, ...cashSnapshots]), update], response });
   });

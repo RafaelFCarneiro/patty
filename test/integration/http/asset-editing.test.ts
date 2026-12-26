@@ -456,6 +456,9 @@ describe('openings are dated today or earlier', () => {
     const noteOnly = await call('update_investment_event', { id, note: 'later' });
     expect(noteOnly.payload.error.code).toBe('validation');
     expect(noteOnly.payload.error.issues[0]).toContain(TOMORROW);
+    const unchanged = await call('update_investment_event', { id, date: TOMORROW });
+    expect(unchanged.payload.error?.code).toBe('validation');
+    expect(unchanged.payload.error.issues[0]).toContain(TOMORROW);
 
     expect((await ok('get_portfolio', { account })).positions).toEqual([]);
     const restore = ctx.setClock(() => new Date('2026-11-22T12:00:00.000Z'));
