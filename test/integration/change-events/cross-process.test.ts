@@ -6,8 +6,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LOOPBACK_HOST } from '../../../src/common/net.js';
 import { startChangeRelay, type ChangeRelay, type ChangeRelayOptions } from '@rfc0/effect-runner';
-import { append, openChangeLog } from '../../../src/diplomat/db/change-events.js';
-import { closeDatabase } from '../../../src/diplomat/db/driver.js';
+import { append } from '../../../src/diplomat/db/change-events.js';
 import { CHANGE_RELAY_BATCH_LIMIT } from '../../../src/models/change-events.js';
 import { ACCOUNT_ENTITY_TAG } from '../../../src/models/account.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
@@ -238,12 +237,10 @@ describe('a relayed settings change', () => {
 
 describe('retention', () => {
   it('deletes rows older than the retention and keeps the newer ones', async () => {
-    const log = await openChangeLog(b.db);
     const event = { userId: OWNER_USER_ID, entities: [BUDGET_ENTITY_TAG] };
     const origin = 'retention-test';
-    await append(log, { event, origin, createdAt: '2000-01-01T00:00:00.000Z' });
-    await append(log, { event, origin, createdAt: new Date().toISOString() });
-    closeDatabase(log);
+    await append(b.db, { event, origin, createdAt: '2000-01-01T00:00:00.000Z' });
+    await append(b.db, { event, origin, createdAt: new Date().toISOString() });
 
     await withExtraRelay({ pruneEveryMs: PRUNE_EVERY_MS }, async () => {
       await vi.waitFor(async () => {

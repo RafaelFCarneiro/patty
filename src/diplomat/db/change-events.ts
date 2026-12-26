@@ -4,13 +4,20 @@ import { sleep } from '../../common/time.js';
 import * as changeEventAdapters from '../../adapters/change-events.js';
 import type { ChangeEvent } from '../../models/tenancy.js';
 import { DataVersionRowSchema, LatestIdRowSchema } from '../../wire/db/change-events.js';
-import { closeDatabase, NEVER_BLOCK_IN_SQLITE_MS, openSibling, type Db, type Tx } from './driver.js';
+import {
+  closeDatabase,
+  createTransactionRunner,
+  NEVER_BLOCK_IN_SQLITE_MS,
+  openSibling,
+  type Db,
+  type Tx,
+} from './driver.js';
 import { changeEvents } from './schema.js';
 import { isSqliteBusy } from './sqlite-errors.js';
 
-/** The change log's own connection: no lock wait, and one stable identity (`data_version` is per connection).
- *  Never run a transaction on it. */
-export const openChangeLog = (db: Db): Promise<Db> => openSibling(db, NEVER_BLOCK_IN_SQLITE_MS);
+/** The change log's own connection: no lock wait, and one stable identity (`data_version` is per connection). It only
+ *  reads, outside any transaction. */
+const openChangeLog = (db: Db): Promise<Db> => openSibling(db, NEVER_BLOCK_IN_SQLITE_MS);
 
 export const insertRow = async (
   log: Db | Tx,
@@ -29,17 +36,17 @@ export const CHANGE_EVENT_APPEND_BACKOFF_MS: readonly number[] = [5, 10, 20, 40,
 
 /** Appends one row; while the database is busy, retries after each pause, then fails. */
 export const append = async (
-  log: Db,
+  mainDb: Db,
   record: NewChangeLogRecord<ChangeEvent>,
   pauses: readonly number[] = CHANGE_EVENT_APPEND_BACKOFF_MS,
 ): Promise<void> => {
   try {
-    await insertRow(log, record);
+    await createTransactionRunner(mainDb).runInTransaction((tx) => insertRow(tx, record));
   } catch (cause) {
     const [next, ...rest] = pauses;
     if (next === undefined || !isSqliteBusy(cause)) throw cause;
     await sleep(next);
-    await append(log, record, rest);
+    await append(mainDb, record, rest);
   }
 };
 
@@ -67,9 +74,10 @@ export const readAfter = async (
 };
 
 /** Deletes rows created before the instant (ISO-8601, so text order is time order). */
-export const pruneBefore = async (log: Db, isoInstant: string): Promise<void> => {
-  await log.delete(changeEvents).where(lt(changeEvents.createdAt, isoInstant));
-};
+const pruneBefore = (mainDb: Db, isoInstant: string): Promise<void> =>
+  createTransactionRunner(mainDb).runInTransaction(async (tx) => {
+    await tx.delete(changeEvents).where(lt(changeEvents.createdAt, isoInstant));
+  });
 
 /** SQLite's `data_version` on this connection: it changes only when another connection committed. */
 export const dataVersion = async (log: Db): Promise<number> => {
@@ -81,8 +89,9 @@ export type SqliteChangeLog = ChangeLogStore<ChangeEvent> & { close: () => Promi
 
 /**
  * The package's `ChangeLogStore` over `change_events`. It meets the package's id contract: AUTOINCREMENT never reuses
- * an id, and with one writer at a time rows become readable in id order. It runs on one lazily opened sibling
- * connection; `close` releases it.
+ * an id, and with one writer at a time rows become readable in id order. It writes through the handle's write runner
+ * and reads on one lazily opened sibling connection, which `close` releases; the write connection is the handle's,
+ * released by `closeDatabase`.
  */
 export const changeLogStore = (db: Db): SqliteChangeLog => {
   const link = { opened: undefined as Promise<Db> | undefined };
@@ -92,10 +101,10 @@ export const changeLogStore = (db: Db): SqliteChangeLog => {
       throw cause;
     }));
   return {
-    append: async (record) => append(await connection(), record),
+    append: (record) => append(db, record),
     latestId: async () => latestId(await connection()),
     readAfter: async (afterId, excludeOrigin, limit) => readAfter(await connection(), afterId, excludeOrigin, limit),
-    pruneBefore: async (isoInstant) => pruneBefore(await connection(), isoInstant),
+    pruneBefore: (isoInstant) => pruneBefore(db, isoInstant),
     changeToken: async () => dataVersion(await connection()),
     close: async () => {
       const opened = link.opened;

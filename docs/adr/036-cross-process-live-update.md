@@ -55,6 +55,12 @@ Measured against a second process holding the write lock, a 250 ms wait cost abo
 once and the append retries after short asynchronous pauses (`CHANGE_EVENT_APPEND_BACKOFF_MS`), during which the loop
 is free and the lock holder, another transaction of this process or a short write of another, finishes.
 
+*Amended:* this supersedes the paragraph above on two points. Appends and prunes go through the write runner
+([ADR-038](038-no-lock-wait-inside-sqlite.md) §1 and §5), not the store's connection, which only reads: a statement
+that failed busy stays unfinished on its connection, so a retry there was never committed and kept the write lock. And
+an append queues behind this process's writes rather than retrying while they finish. The startup merchant repair
+still announces inside its own transaction (`src/diplomat/db/merchant-repair.ts`).
+
 Every process appends, whether or not it serves a dashboard: it cannot know whether another process does.
 
 `@rfc0/effect-runner` does not change for this decision; its 0.6.0 release later took the generic mechanics (§2 and §3)
@@ -83,7 +89,7 @@ flowchart LR
   W[engine publish] --> B[createRelayedChangeBus]
   B --> L[local subscribers]
   B -->|queued append| S[(change_events<br/>SQLite ChangeLogStore)]
-  S -->|PRAGMA data_version<br/>on its own connection| R[startChangeRelay<br/>only where a listener serves the dashboard]
+  S -->|PRAGMA data_version<br/>on its read connection| R[startChangeRelay<br/>only where a listener serves the dashboard]
   R -->|publishLocal, other origins only| L2["/ui/events subscribers"]
 ```
 
@@ -140,3 +146,4 @@ that finds only its own (excluded) rows.
        sibling connection of their own (`diplomat/db/driver.ts`'s `openSibling`), which never runs a transaction; the
        first tick always reads past the cursor, so a commit between reading the newest id and the first version
        reading is never absorbed into a baseline.
+       *Amended:* the sibling now only reads; appends and prunes go through the write runner (§2).

@@ -15,6 +15,7 @@ import {
   openDatabase,
 } from '../../../src/diplomat/db/driver.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+import { MAX_LOOP_LAG_MS } from '../../unit/fixtures/write-lock.js';
 import { conflict } from '../../../src/models/error.js';
 import {
   CHILD_TIMEOUT_MS,
@@ -30,7 +31,7 @@ import { buildApp, type AppContext } from '../app-builder.js';
  */
 
 const TICK_MS = 5;
-const MAX_LOOP_LAG_MS = 100;
+const FREEZE_REVEALING_HOLD_MS = 2 * MAX_LOOP_LAG_MS;
 const WRITES = 10;
 const PAIRS = 5;
 const MIN_SCHEDULE_FRACTION = 0.9;
@@ -89,7 +90,7 @@ describe('a write while another process holds the lock', () => {
   it(
     'lands once the holder lets go, with the event loop free meanwhile',
     async () => {
-      await holdLockFor(HOLD_MS, async () => {
+      await holdLockFor(FREEZE_REVEALING_HOLD_MS, async () => {
         const lag = watchLoopLag();
         const startedAt = performance.now();
 
@@ -97,7 +98,7 @@ describe('a write while another process holds the lock', () => {
         const worstLag = lag.stop();
 
         expect(result.isOk()).toBe(true);
-        expect(performance.now() - startedAt).toBeGreaterThanOrEqual(HOLD_MS / 2);
+        expect(performance.now() - startedAt).toBeGreaterThanOrEqual(FREEZE_REVEALING_HOLD_MS / 2);
         expect(worstLag).toBeLessThan(MAX_LOOP_LAG_MS);
       });
 

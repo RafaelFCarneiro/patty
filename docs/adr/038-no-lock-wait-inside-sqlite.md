@@ -61,6 +61,9 @@ without freezing either process.
    another process's write is harmless, and failing at once would turn a momentary write by a running process into a
    failed start. The change-event store and the file lock keep their own no-wait connections.
 
+   *Amended:* the change-event store's connection only reads; its appends and prunes are written through the write
+   runner, so they queue with this process's writes and get decision 5's replacement after a busy failure.
+
 5. **Writes run on a connection of their own, replaced after a busy failure.** libSQL 0.18 leaves a statement that
    failed with `SQLITE_BUSY` unfinished on its pooled connection until the garbage collector finalizes it (#321), and every
    later `COMMIT` on that connection fails with "SQL statements in progress": a write that waited out another
