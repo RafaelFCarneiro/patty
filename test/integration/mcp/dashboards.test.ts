@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_PAGE_ISSUE } from '../../../src/models/dashboard.js';
+import { markupOf } from '../../unit/ui/dashboard-sources.js';
 import { callTool, callToolError, makeClient, mcpUrl, callDelete } from './helpers.js';
 
 type ValidationErrorPayload = { error: { code: string; issues: string[] } };
@@ -125,6 +127,39 @@ describe('MCP integration > dashboards', () => {
         true,
       );
     } finally {
+      await transport.close();
+    }
+  });
+
+  it.each([
+    ['downloaded', markupOf('budget')],
+    ['edited', `<section></section>\n<DIV class=x DATA-PATTY-PAGE='budget'></DIV>`],
+  ])('save_dashboard refuses the %s copy of a built-in page', async (copy, html) => {
+    const name = `mcp-dash-copy-${copy}-${Date.now()}`;
+    const { client, transport } = makeClient();
+    try {
+      await client.connect(transport);
+      const { error } = (await callToolError(client, {
+        name: 'save_dashboard',
+        args: { name, html },
+      })) as ValidationErrorPayload;
+      expect(error).toMatchObject({ code: 'validation', issues: [BUILT_IN_PAGE_ISSUE] });
+      expect(await fetchStoredDashboardStatus(name)).toBe(404);
+    } finally {
+      await transport.close();
+    }
+  });
+
+  it('save_dashboard accepts a dashboard that pages with its own data-page attribute', async () => {
+    const name = `mcp-dash-paging-${Date.now()}`;
+    const { client, transport } = makeClient();
+    try {
+      await client.connect(transport);
+      const html = '<section data-page="1"><button data-page="2">2</button></section>';
+      const saved = (await callTool(client, { name: 'save_dashboard', args: { name, html } })) as { source?: string };
+      expect(saved.source).toBe('inline');
+    } finally {
+      await callDelete(client, { name: 'delete_dashboard', args: { name } });
       await transport.close();
     }
   });

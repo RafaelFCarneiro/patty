@@ -308,6 +308,13 @@ describe('PATTY.refusal', () => {
     expect(answers).toEqual([FALLBACK, FALLBACK, FALLBACK, FALLBACK]);
   });
 
+  it('goes on as if the page had no words for a code whose words answer undefined', async () => {
+    const { refusal, errorCode } = await bootShellHelpers('en');
+    const words = { [errorCode.validation as string]: () => undefined as unknown as string };
+    const body = reply({ error: { code: 'validation', issues: ['bad date'] } });
+    expect(await refusal(body, { words, fallback: FALLBACK })).toBe('bad date');
+  });
+
   it('does not take an inherited name for a code the page has words for', async () => {
     const { refusal } = await bootShellHelpers('en');
     const body = reply({ error: { code: 'toString', issues: ['reason'] } });

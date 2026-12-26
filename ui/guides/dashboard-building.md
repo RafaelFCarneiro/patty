@@ -13,13 +13,13 @@ styling and `PATTY.get(...)` calls; every number, name, or row the user sees com
 after the fragment loads, every time it loads.
 
 `save_dashboard` rejects content that can't render as a fragment at all (empty content, a full `<!doctype>`/`<html>`
-document root still present, an external `<script src>` reference, or a `<script>` syntax error) and a script that
-visibly uses a name the frame blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`,
-`localStorage`, `document.cookie`, `parent`, `top`): the message names the `PATTY` call that replaces it. That check is
-a hint, not the guard — the sandbox and the frame's content security policy stop those calls whatever the code hides
-them behind, and a saved dashboard that tries shows a "needs updating" banner in the app. It does **not** check for
-embedded data. Following this checklist is what keeps the dashboard data-less; the save endpoint won't catch a
-violation for you.
+document root still present, an external `<script src>` reference, a `<script>` syntax error, or a copy of a built-in
+page (a tag carrying `data-patty-page`)) and a script that visibly uses a name the frame blocks (`fetch`,
+`XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`, `parent`, `top`): the
+message names the `PATTY` call that replaces it. That check is a hint, not the guard — the sandbox and the frame's
+content security policy stop those calls whatever the code hides them behind, and a saved dashboard that tries shows a
+"needs updating" banner in the app. It does **not** check for embedded data. Following this checklist is what keeps the
+dashboard data-less; the save endpoint won't catch a violation for you.
 
 ## The client: `PATTY` in the frame
 
@@ -114,24 +114,22 @@ const rows = res.body.items;
 
    Also ask, when relevant: time range (current month vs last N months), which accounts/cards matter, and
    whether they think per-currency (BRL/USD) or mostly one.
-   Map each chosen perspective to one real endpoint from the contract you just read. If nothing in the
-   contract covers a perspective, say so — either drop it or add a clearly labeled "coming soon" placeholder
-   (see the baseline template's Installment projections section). Never invent an endpoint or fabricate a
-   number to fill a gap.
+   Map each chosen perspective to one real endpoint from the contract you just read. If nothing in the contract covers a
+   perspective, say so — either drop it or add a clearly labeled "coming soon" placeholder. Never invent an endpoint or
+   fabricate a number to fill a gap.
 3. **Decide the save target.** `save_dashboard(name, html)` is an upsert — reusing an existing name replaces
    it immediately, with no version history to recover the previous content. Ask before overwriting a
    dashboard the user may still want, or default to a new name.
-4. **Start from the baseline fragment as the structural pattern**, not necessarily its content: the seeded
-   `overview` dashboard, viewable at `GET /ui/overview` when the HTTP sidecar is running, is `<section>`s +
-   one inline `<script>` (no page chrome of its own), with one `Api` object mapping section → endpoint, a
-   per-section loading/empty/error state machine, and per-currency grouping. Reuse that shape; change the
-   sections/layout/endpoints to match what the user actually asked for. **One difference:** the bundled
-   dashboards run in the app shell and call `/api` directly; yours runs in the frame, so every `fetch('/api/…')` of
-   the pattern becomes `PATTY.get('/api/…', query)`, whose answer is `{ ok, status, body }` instead of a `Response`,
-   and it has no write calls. The fragment's script runs its init immediately at the end of the file (it does **not**
-   wait for `DOMContentLoaded`). If you can't view the seeded fragment (sidecar not running, or you're running from
-   the published package with no local source to read), that's fine — the hard rules and self-check below fully
-   specify a compliant fragment without it.
+4. **Start from the baseline structure**, not necessarily its content. The seeded `overview` dashboard is viewable at
+   `GET /ui/overview` when the HTTP sidecar is running, but its script is a separate file that
+   `GET /api/dashboards/overview` does not return (that answers its markup only), so don't go there for code: this step and
+   the hard rules below are what you build from. The structure is `<section>`s with no page chrome of their own, one
+   inline `<script>`, one object mapping section → endpoint, a per-section loading/empty/error state machine, and
+   per-currency grouping. Change the sections/layout/endpoints to match what the user actually asked for. **One
+   difference:** the bundled dashboards run in the app shell and call `/api` directly; yours runs in the frame, so where
+   they would call `fetch('/api/…')` you call `PATTY.get('/api/…', query)`, whose answer is `{ ok, status, body }`
+   instead of a `Response`, and it has no write calls. The fragment's script runs its init immediately at the end of the
+   file (it does **not** wait for `DOMContentLoaded`).
 
    **Optional: live update.** Call `PATTY.onChange(entities => …)` once, as the very last line of the script (after the
    initial `loadAll()`/equivalent): it runs on every change the person or their assistant makes, and `entities` is an
@@ -157,10 +155,10 @@ const rows = res.body.items;
    context ("user tracks X separately") does not go in the manifest — keep it in conversation instead.
    (`get_preferences` returns only `{ locale, localeSource }` today, no dashboard-view state; the manifest
    is where per-dashboard view choices live.)
-6. **Save it**: call `save_dashboard(name, html)`. If it's rejected (`validation`, 422), the message names
-   the render-ability problem (empty content, a full `<!doctype>`/`<html>` root still present, an external
-   `<script src>` reference, or a script syntax error) — fix it and resave; the previously stored dashboard
-   is untouched by a rejected save.
+6. **Save it**: call `save_dashboard(name, html)`. If it's rejected (`validation`, 422), the message names the
+   render-ability problem (empty content, a full `<!doctype>`/`<html>` root still present, an external `<script src>`
+   reference, a script syntax error, or a copy of a built-in page (a tag carrying `data-patty-page`)) — fix it and
+   resave; the previously stored dashboard is untouched by a rejected save.
 7. **Hand back the URL**: `/ui/<name>` on whatever host/port the user's PATTY HTTP sidecar is running on
    (see the "Manual config and HTTP mode" section of the project's `README.md` — shipped with this package
    — if unsure which). Tell them to open it in a browser.
@@ -186,11 +184,12 @@ const rows = res.body.items;
    `accountName`, …) instead of hardcoding English vocabulary or deriving labels from raw enum values.
 7. **Every read-driven section has its own loading, empty, and error state.** A slow or failing endpoint
    degrades that one section — it never blanks or crashes the whole page. Use `aria-live` regions for
-   dynamic containers and `role="alert"` on error messages, as the baseline fragment does.
+   dynamic containers and `role="alert"` on error messages.
    A refused read answers `{ ok: false, status, body: { error: { code, … } } }`: read it with
    `window.PATTY.refusal(res, { words, fallback })`,
    which returns the words your page gives that `error.code` (`words` maps `window.PATTY.errorCode.<name>` to a
-   function of the error, built from your own `text.t` / `text.fill`), else the server's `issues` and `hint`, else
+   function of the error, built from your own `text.t` / `text.fill`; a words function that answers `undefined`
+   counts as no words for that code), else the server's `issues` and `hint`, else
    your `fallback`. Never read `error.message` — the API has none — and never send a query parameter the route does
    not take.
 8. **Real-time, not cached.** The fragment is re-read (no-store) every time the shell loads it; freshness
@@ -281,9 +280,8 @@ fragment (steps 1–5) and call `save_dashboard` again with the same `name` to r
 succeeds, the previous content is gone — if the user is changing a dashboard they might still want, offer to
 save under a new name instead of overwriting.
 
-The HTML of the bundled `tags`, `dashboards`, `categories`, `comparative`, `projections` and `budget` comes without its
-script. Never save it back as it is: it saves, and does nothing. Write the whole script yourself, reading with
-`PATTY.get`.
+The HTML of a bundled dashboard comes without its script, so saving it back is refused. Build a new fragment with its
+own inline `<script>`, reading with `PATTY.get`.
 
 **Before regenerating, fetch the current dashboard (`GET /api/dashboards/:name`) and read its
 `patty:dashboard-manifest` comment**: preserve the recorded perspectives/range/currency choices unless
@@ -300,14 +298,6 @@ isn't reachable there's no other way to read it. Do not silently rebuild from sc
 current contents back, name the reason (sidecar disabled or not running), and either ask the user to start it
 (see `README.md`'s HTTP-mode section) so you can fetch it, or ask what sections/manifest they currently have
 so nothing gets silently dropped. This fallback works regardless of how PATTY was installed.
-
-If you happen to be working from the PATTY source repository itself (not the published package — you
-have a local `src/`/`ui/` to read) *and* the name is `overview` with no evidence it's been customized since
-the seed, you may additionally treat `ui/dashboards/overview.html` (the file-backed default itself, ADR-027
-Phase 2) as a verified stand-in for "the original" instead of asking: diff your new fragment against that
-source before saving, and confirm the diff is purely additive (existing sections untouched, only the
-requested change applied) — don't just assert it. Treat this as an optional shortcut available only in that
-specific environment, not the general-purpose fallback.
 
 ## Self-check before calling save_dashboard
 

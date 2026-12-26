@@ -754,16 +754,14 @@ describe('accounts.html texts built from data', () => {
     expect(body).toContain(`amount-cell income">+ ${money(6, 'USD')}`);
     expect(body).toContain('amount-cell expense">—<');
     expect(body.match(/disabled/g)).toHaveLength(2);
-    expect(body).toContain('onclick="accountsPage.openEditTxModal(this.dataset.id)"');
-    expect(body).toContain('onclick="accountsPage.deleteTx(this.dataset.id)"');
-    expect(body).toContain('data-id="e1"');
+    expect(body).toContain('data-id="e1" data-action="edit-tx"');
+    expect(body).toContain('data-id="e1" data-action="delete-tx"');
   });
 
   it('filters by text, type and category, and reports an empty result', () => {
     const fragment = pageWith('en-US');
     fragment.scope.transactions = TRANSACTIONS;
-    const rows = () =>
-      (html(fragment, 'table-body').match(/data-id="(\w+)" onclick="accountsPage.openEditTxModal/g) ?? []).length;
+    const rows = () => (html(fragment, 'table-body').match(/data-id="(\w+)" data-action="edit-tx"/g) ?? []).length;
 
     inputs(fragment, { 'filter-type': 'transfer' });
     fragment.sandbox.accountsPage.renderTransactionsTable();
@@ -1297,24 +1295,9 @@ describe('accounts.html drops the answers that arrive out of order or late', () 
 });
 
 describe('accounts.html keeps its script private', () => {
-  it('registers no global for its custom selects, only its page object and the live-update hook', () => {
+  it('registers no global for its custom selects, only the live-update hook', () => {
     const { sandbox } = loadFragment('accounts');
     expect('customSelectGlobalBound' in sandbox).toBe(false);
-    expect(Object.keys(sandbox.accountsPage).sort()).toEqual(
-      [
-        'closeModal',
-        'deleteTx',
-        'handleAddTransferSubmit',
-        'handleAddTxSubmit',
-        'handleEditTxSubmit',
-        'renderTransactionsTable',
-        'openAddTransferModal',
-        'openAddTxModal',
-        'openEditTxModal',
-        'selectAccountTypeFilter',
-        'setTransactionType',
-        'toggleSort',
-      ].sort(),
-    );
+    expect(typeof sandbox.onAppDataChanged).toBe('function');
   });
 });

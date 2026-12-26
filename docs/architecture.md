@@ -1022,8 +1022,8 @@ The MCP surface also includes `server.registerPrompt` templates (`monthly_review
 ## Dashboards / `/ui` surface (ADR-013, ADR-027)
 
 The browser dashboard surface — the app shell, dashboard **content fragments**, the `source: inline|file`
-discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`; `overview`, `pending`,
-`accounts` and `cards` hold an inline script, the others keep theirs in `<name>.js` beside the markup; customs are DB-
+discriminator (default dashboards are git-versioned `.html` files under `ui/dashboards/`, each with its script in
+`<name>.js` beside the markup; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
 fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table
@@ -1192,7 +1192,7 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
 - ADR-036: live update across processes — the database is the transport: a `change_events` table, `@rfc0/effect-runner` 0.6's relayed `ChangeBus` and polling relay over PATTY's SQLite `ChangeLogStore` (steps 1 and 2 — dashboard tag lists, stream recovery and resync; the table, the store, the wiring, retention — implemented)
 - ADR-038: no lock wait inside SQLite — `timeout: 0` on every connection, one write at a time per process (`serializeTransactions`) on a write connection of its own, asynchronous backoff across processes (`contentionBackoffMs`); only the startup writes wait; revises ADR-024 §2
 - ADR-039: the first login can be created in the browser — while the owner is unclaimed a stdio process opens `/ui/setup` itself, the setup code only in a private launcher file and the page's fragment, and one submit claims the owner and approves that process's sign-in; revises ADR-034 §5 (the terminal stays the fallback)
-- ADR-040 (accepted): exposed deployments — a loopback-only proxy listener serving MCP only, opened only once an owner exists (§1–2, built); closed tool arguments and REST bodies (§3, built); a background service that runs on `npx @rfc0/patty@latest` and restarts itself when it falls behind (§4, built); `check_hosting` (§5, built); `TRUST_PROXY=loopback`, the proxy listener's default (§6, built); no writes through the proxy listener (§7, built) until its three conditions hold: dashboards sandboxed (ADR-041, step 1 built; open until step 3: bundled scripts out of the page, the shell's CSP, the proxy's refusal of scripted saves), deletes bound to a preview (§8, built: invariant 25) and records marked untrusted in the instructions (§9, built)
+- ADR-040 (accepted): exposed deployments — a loopback-only proxy listener serving MCP only, opened only once an owner exists (§1–2, built); closed tool arguments and REST bodies (§3, built); a background service that runs on `npx @rfc0/patty@latest` and restarts itself when it falls behind (§4, built); `check_hosting` (§5, built); `TRUST_PROXY=loopback`, the proxy listener's default (§6, built); no writes through the proxy listener (§7, built) until its three conditions hold: dashboards sandboxed (ADR-041, step 1 built; open until step 3: the shell's CSP, the proxy's refusal of scripted saves), deletes bound to a preview (§8, built: invariant 25) and records marked untrusted in the instructions (§9, built)
 - ADR-041 (proposed; step 1 built: vendored assets, `GET /ui/frame/:name`, the read-only bridge and `PATTY` client,
   `save_dashboard`'s blocked-name refusal): dashboards run sandboxed — an opaque-origin frame with its own CSP, a
   versioned `postMessage` contract (reads only, no write bridge; only `inline` dashboards are framed, bundled ones stay

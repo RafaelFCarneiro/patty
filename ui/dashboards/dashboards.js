@@ -40,6 +40,7 @@ const TRANSLATIONS = {
         toast_upload_success: 'Dashboard "{name}" updated successfully!',
         toast_upload_error: "Error registering the dashboard on the server.",
         toast_conflict: "The dashboards changed at the same time. Try again.",
+        error_upload_built_in: "This is a built-in page saved without its script, so it would not work. Ask your assistant for a new dashboard built from the dashboard guide.",
         error_default_read_only: "Default dashboards can't be deleted; save your own under another name.",
         error_unknown_dashboard: 'The dashboard "{name}" no longer exists.',
         toast_upload_network_error: "Connection error uploading the dashboard.",
@@ -80,6 +81,7 @@ const TRANSLATIONS = {
         toast_upload_success: 'Dashboard "{name}" atualizado com sucesso!',
         toast_upload_error: "Erro ao registrar o dashboard no servidor.",
         toast_conflict: "Os dashboards foram alterados ao mesmo tempo. Tente novamente.",
+        error_upload_built_in: "Esta é uma página nativa salva sem o seu script, então não funcionaria. Peça ao seu assistente um novo dashboard feito a partir do guia de dashboards.",
         error_default_read_only: "Os dashboards padrão não podem ser excluídos; salve o seu com outro nome.",
         error_unknown_dashboard: 'O dashboard "{name}" não existe mais.',
         toast_upload_network_error: "Erro de conexão ao enviar o dashboard.",
@@ -120,6 +122,7 @@ const TRANSLATIONS = {
         toast_upload_success: '¡Dashboard "{name}" actualizado con éxito!',
         toast_upload_error: "Error al registrar el dashboard en el servidor.",
         toast_conflict: "Los dashboards cambiaron al mismo tiempo. Inténtalo de nuevo.",
+        error_upload_built_in: "Esta es una página incorporada guardada sin su script, así que no funcionaría. Pide a tu asistente un dashboard nuevo creado a partir de la guía de dashboards.",
         error_default_read_only: "Los dashboards predeterminados no se pueden eliminar; guarda el tuyo con otro nombre.",
         error_unknown_dashboard: 'El dashboard "{name}" ya no existe.',
         toast_upload_network_error: "Error de conexión al subir el dashboard.",
@@ -141,9 +144,17 @@ const text = window.PATTY.i18n(TRANSLATIONS);
         var unknownDashboardWords = {
             [CODE.unknownDashboard]: (error) => text.fill('error_unknown_dashboard', { name: error.query })
         };
+        // The attribute only the built-in pages carry: the server names it when it refuses a copy of one.
+        var BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
+        var isBuiltInPageIssue = (issue) => String(issue).includes(BUILT_IN_PAGE_ATTRIBUTE);
+        var builtInPageWords = (error) =>
+            (error.issues || []).some(isBuiltInPageIssue) ? text.t('error_upload_built_in') : undefined;
         // A validation refusal of a delete can only be a default; one of an upload carries the server's reasons.
         var REFUSALS = {
-            upload: { words: { [CODE.conflict]: () => text.t('toast_conflict') }, fallback: 'toast_upload_error' },
+            upload: {
+                words: { [CODE.conflict]: () => text.t('toast_conflict'), [CODE.validation]: builtInPageWords },
+                fallback: 'toast_upload_error'
+            },
             remove: {
                 words: {
                     [CODE.conflict]: () => text.t('toast_conflict'),

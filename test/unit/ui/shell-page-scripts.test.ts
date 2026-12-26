@@ -1,22 +1,18 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { DASHBOARDS, INLINE_SCRIPT_DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
+import { DASHBOARDS, markupOf, scriptFileOf } from './dashboard-sources.js';
 import { later, makeStubElement } from './fragment-sandbox.js';
+import { bootShell, type ShellListener as Listener } from './shell-sandbox.js';
 
-// How ui/app.js loads a bundled dashboard whose script is a file: the shell runs in node:vm, and the test plays the
+// How ui/app.js loads a bundled dashboard's script file: the shell runs in node:vm, and the test plays the
 // browser's part of each <script> it adds (load, then register; or fail).
-const read = (file: string) => readFileSync(fileURLToPath(new URL(`../../../ui/${file}`, import.meta.url)), 'utf-8');
-
 type ScriptElement = { src: string; onload?: () => void; onerror?: () => void; removed: boolean };
 type Patty = {
   definePage(name: string, start: () => void): void;
 };
-type Listener = (event: unknown) => void;
 
 const contentStub = () => {
   const children: { text: string }[] = [];
+  const ran: string[] = [];
   return {
     ...makeStubElement(),
     get firstChild() {
@@ -28,6 +24,19 @@ const contentStub = () => {
       child.detach?.();
     },
     text: () => children.map((child) => child.text).join(''),
+    querySelectorAll: (selector: string) =>
+      selector === 'script'
+        ? children.flatMap((child) =>
+            [...child.text.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => ({
+              textContent: code,
+              attributes: [],
+              hasAttribute: () => false,
+              remove() {},
+              replaceWith: (script: { textContent: string }) => void ran.push(script.textContent),
+            })),
+          )
+        : [],
+    ran: () => ran,
   };
 };
 
@@ -49,44 +58,19 @@ const parserStub = () => {
 type StubAppended = { children: { textContent: string }[] };
 
 const boot = async ({ dashboards = {}, locale }: { dashboards?: Record<string, string>; locale?: string } = {}) => {
-  let onReady: (() => void) | undefined;
-  const windowHandlers: Record<string, Listener> = {};
   const scripts: ScriptElement[] = [];
-  const documentListeners: { type: string; listener: Listener }[] = [];
   const content = contentStub();
   const appended: StubAppended[] = [];
   const location = { pathname: '/ui/nothing', search: '' };
-  const document = {
-    title: '',
-    getElementById: (id: string) =>
-      id === 'content' ? content : id === 'shell-diagnostic-error' ? null : makeStubElement(),
-    querySelector: () => makeStubElement(),
-    querySelectorAll: () => [],
-    createElement: (tag: string) => {
-      if (tag === 'div') return parserStub();
-      if (tag !== 'script') return makeStubElement();
-      const script: ScriptElement & { remove(): void } = {
-        src: '',
-        removed: false,
-        remove: () => void (script.removed = true),
-      };
-      return script;
-    },
-    documentElement: { lang: 'en' },
-    head: { appendChild: (script: ScriptElement) => void scripts.push(script) },
-    body: {
-      ...makeStubElement(),
-      getAttribute: () => null,
-      appendChild: (el: StubAppended) => void appended.push(el),
-    },
-    addEventListener: (type: string, listener: Listener) => {
-      if (type === 'DOMContentLoaded') onReady = listener as () => void;
-      else documentListeners.push({ type, listener });
-    },
-    removeEventListener: (type: string, listener: Listener) => {
-      const at = documentListeners.findIndex((entry) => entry.type === type && entry.listener === listener);
-      if (at !== -1) documentListeners.splice(at, 1);
-    },
+  const createElement = (tag: string) => {
+    if (tag === 'div') return parserStub();
+    if (tag !== 'script') return makeStubElement();
+    const script: ScriptElement & { remove(): void } = {
+      src: '',
+      removed: false,
+      remove: () => void (script.removed = true),
+    };
+    return script;
   };
   const respond = (url: string) => {
     const name = /^\/api\/dashboards\/([\w-]+)/.exec(url)?.[1];
@@ -94,33 +78,14 @@ const boot = async ({ dashboards = {}, locale }: { dashboards?: Record<string, s
     const body = url.startsWith('/api/status') ? { locale } : name ? { name, source: 'file', html } : [];
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
   };
-  const sandbox: Record<string, unknown> = {
-    document,
-    console: { ...console, error() {} },
-    fetch: respond,
-    Intl,
-    Number,
-    Object,
-    Math,
-    Array,
-    Promise,
-    Date,
-    String,
-    JSON,
-    encodeURIComponent,
-    decodeURIComponent,
-    setTimeout,
-    clearTimeout,
-    URLSearchParams,
+  const { sandbox, windowHandlers, documentListeners } = await bootShell({
+    respond,
     location,
-    history: { pushState() {} },
-    addEventListener: (type: string, listener: Listener) => void (windowHandlers[type] = listener),
-  };
-  sandbox.window = sandbox;
-  vm.createContext(sandbox);
-  ['money.js', 'patty-core.js', 'bridge.js', 'app.js'].forEach((file) => vm.runInContext(read(file), sandbox));
-  onReady?.();
-  await later(10);
+    createElement,
+    getElementById: (id) => (id === 'content' ? content : id === 'shell-diagnostic-error' ? null : makeStubElement()),
+    head: { appendChild: (script: ScriptElement) => void scripts.push(script) },
+    body: { appendChild: (el: StubAppended) => void appended.push(el) },
+  });
   const started: string[] = [];
   const patty = sandbox.PATTY as Patty;
   const visit = async (name: string) => {
@@ -138,7 +103,7 @@ const boot = async ({ dashboards = {}, locale }: { dashboards?: Record<string, s
   const scriptsFor = (name: string) => scripts.filter((each) => each.src === `/ui/assets/dashboards/${name}.js`);
   // The first load of the shell is the default dashboard.
   await visit('nothing');
-  return { sandbox, content, started, visit, arrive, scriptsFor, appended, documentListeners };
+  return { sandbox, content, started, visit, arrive, scriptsFor, scripts, appended, documentListeners };
 };
 
 describe('shell page scripts (ui/app.js)', () => {
@@ -153,12 +118,15 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.started).toEqual(['tags']);
   });
 
-  it('asks for no script for a bundled page that still carries its own', async () => {
-    const shell = await boot({ dashboards: { overview: '<p>overview markup</p><script>go()</script>' } });
-    await shell.visit('overview');
+  it('runs no script written in a bundled dashboard’s markup, only the file it asks for', async () => {
+    const shell = await boot({ dashboards: { tags: '<p>tags markup</p><script>window.inlineRan = true;</script>' } });
+    await shell.visit('tags');
+    await shell.arrive('tags');
 
-    expect(shell.scriptsFor('overview')).toHaveLength(0);
-    expect(shell.content.text()).toContain('overview markup');
+    expect(shell.started).toEqual(['tags']);
+    expect(shell.scriptsFor('tags')).toHaveLength(1);
+    expect(shell.scripts.filter((script) => !script.src)).toEqual([]);
+    expect(shell.content.ran()).toEqual([]);
   });
 
   it('loads the script its markup names, for a bundled page renamed since', async () => {
@@ -279,13 +247,10 @@ describe('shell page scripts (ui/app.js)', () => {
     expect(shell.appended[0]?.children.map((child) => child.textContent).join('')).toContain('boom at start');
   });
 
-  it.each(DASHBOARDS.filter((name) => !INLINE_SCRIPT_DASHBOARDS.includes(name)))(
-    '%s names its own script file, which registers the same page',
-    (name) => {
-      expect(/^<[a-z]+ data-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
-      expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
-    },
-  );
+  it.each(DASHBOARDS)('%s names its own script file, which registers the same page', (name) => {
+    expect(/^<[a-z]+ data-patty-page="([\w-]+)"/.exec(markupOf(name))?.[1]).toBe(name);
+    expect(/window\.PATTY\.definePage\('([\w-]+)'/.exec(scriptFileOf(name) ?? '')?.[1]).toBe(name);
+  });
 });
 
 describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
@@ -317,6 +282,21 @@ describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
       keydown: 1,
     });
     expect(calls).toEqual([[control, event]]);
+  });
+
+  it('leaves a disabled control alone, even when the event comes from inside it', async () => {
+    const shell = await boot();
+    let listener: Listener | undefined;
+    const control = { dataset: { action: 'go' }, disabled: true };
+    const root = { addEventListener: (_type: string, each: Listener) => void (listener = each), contains: () => true };
+    const calls: unknown[] = [];
+    (shell.sandbox.PATTY as Shared).delegate(root, { click: { go: () => void calls.push('ran') } });
+
+    listener?.({ target: { closest: () => control } });
+    control.disabled = false;
+    listener?.({ target: { closest: () => control } });
+
+    expect(calls).toEqual(['ran']);
   });
 
   it('keeps one document listener however often a page is visited', async () => {

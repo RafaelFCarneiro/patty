@@ -66,12 +66,10 @@ const fetchTargetsIn = (html: string): string[] =>
 // names one-for-one.
 const staticPrefix = (path: string): string => path.split(/\$\{|\{/)[0] ?? '';
 
-// The whole page: the fragment the API serves and, when it holds no script of its own, the script file the shell loads.
 const pageSource = async (name: string): Promise<string> => {
   const res = await inject({ method: 'GET', url: `/api/dashboards/${name}` });
   expect(res.statusCode).toBe(200);
   const { html } = res.json() as { html: string };
-  if (html.includes('<script')) return html;
   const script = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
   expect(script.statusCode, `${name}.js`).toBe(200);
   return `${html}<script>\n${script.body}</script>`;
@@ -123,8 +121,7 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
   });
 
   it("registers overview's live-update hook after its initial load call, not before", async () => {
-    const res = await inject({ method: 'GET', url: '/api/dashboards/overview' });
-    const { html } = res.json() as { html: string };
+    const html = await pageSource('overview');
 
     // Anchored to the boot sequence at the end of the script (it starts at `text.translate();`), not to the first
     // `loadDashboardData();` of the fragment: the month/year filter's change handler calls it too, textually earlier.

@@ -5,7 +5,13 @@ import {
   findHtmlValidationIssues,
   isFramed,
 } from '../../../src/logic/dashboard.js';
-import { DashboardSource } from '../../../src/models/dashboard.js';
+import {
+  BUILT_IN_PAGE_ATTRIBUTE,
+  BUILT_IN_PAGE_ISSUE,
+  DASHBOARD_HTML_MAX_LENGTH,
+  DashboardSource,
+} from '../../../src/models/dashboard.js';
+import { DASHBOARDS, markupOf } from '../ui/dashboard-sources.js';
 
 const FRAGMENT_ROOT_ISSUE =
   'content must be a fragment (sections + script) — remove the <!doctype>/<html> root; ' +
@@ -180,5 +186,48 @@ describe('buildFrameInit', () => {
     });
     expect(init.currencies).toEqual([{ code: 'BRL', symbol: 'R$', decimals: 2 }]);
     expect(init).toMatchObject({ dashboard: 'a', locale: 'pt', baseCurrency: 'BRL', theme: 'dark' });
+  });
+});
+
+describe('findHtmlValidationIssues on a copy of a built-in page', () => {
+  it.each([
+    ['as the page is written', '<style data-patty-page="budget">a {}</style><section></section>'],
+    ['with the attribute moved', '<section id="x" data-patty-page="budget"></section>'],
+    ['with single quotes', "<header data-patty-page = 'budget'></header>"],
+    ['with no quotes', '<header data-patty-page=budget></header>'],
+    ['with no value', '<header data-patty-page></header>'],
+    ['in uppercase', '<HEADER DATA-PATTY-PAGE="budget"></HEADER>'],
+    ['after a quoted value holding ">"', '<div title="a > b" data-patty-page="budget"></div>'],
+    ['after a comment that was never a tag', '<!-- <p> --><p data-patty-page="budget"></p>'],
+    ['on a script element', '<script data-patty-page="budget"></script>'],
+  ])('refuses it %s', (_case, html) => {
+    expect(findHtmlValidationIssues(html)).toContain(BUILT_IN_PAGE_ISSUE);
+  });
+
+  it.each([
+    ['text', '<p>data-patty-page="budget"</p>'],
+    ['a comment', '<!-- <style data-patty-page="budget"> -->'],
+    ['another attribute value', '<p title="data-patty-page"></p>'],
+    ['a string of its script', '<script>const s = \'<p data-patty-page="x">\';</script>'],
+    ['the text of its style', '<style>/* <p data-patty-page> */</style>'],
+    ['its own paging with data-page', '<section data-page="2"><button data-page="3">3</button></section>'],
+    ['a longer attribute name', '<p data-patty-page-size="3"></p>'],
+  ])('accepts the words in %s', (_case, html) => {
+    expect(findHtmlValidationIssues(html)).toEqual([]);
+  });
+
+  it.each(DASHBOARDS)('refuses the %s page as it is bundled, for that reason alone', (name) => {
+    expect(findHtmlValidationIssues(markupOf(name))).toEqual([BUILT_IN_PAGE_ISSUE]);
+  });
+
+  // Linear in the length of the text: a backtracking pattern would run past the test's timeout here.
+  it.each(['<a', '<a "', '<a b="', '<style '])('reads a page of unfinished "%s" tags at the size limit', (piece) => {
+    const html = piece.repeat(Math.floor(DASHBOARD_HTML_MAX_LENGTH / piece.length));
+    expect(findHtmlValidationIssues(html)).not.toContain(BUILT_IN_PAGE_ISSUE);
+  });
+
+  it('names the attribute in its issue, which the Dashboards page reads, and no tool, route or command', () => {
+    expect(BUILT_IN_PAGE_ISSUE).toContain(BUILT_IN_PAGE_ATTRIBUTE);
+    expect(BUILT_IN_PAGE_ISSUE).not.toMatch(/save_dashboard|get_dashboard_guide|\/api\/|npx/);
   });
 });
