@@ -304,6 +304,13 @@ describe('assetRules.deletionPreview', () => {
   });
 });
 
+describe('assetRules.priceInstants', () => {
+  it('lists every asOf, oldest first', () => {
+    const prices = ['2026-11-03', '2026-11-01'].map((day) => priceOf(nuAsset(), 1, `${day}T00:00:00.000Z`, day));
+    expect(assetRules.priceInstants(prices)).toEqual(['2026-11-01T00:00:00.000Z', '2026-11-03T00:00:00.000Z']);
+  });
+});
+
 describe('assetRules.mergeEdit', () => {
   it('changes only the given fields, normalized', () => {
     const existing = { ...nuAsset(), version: 1 };

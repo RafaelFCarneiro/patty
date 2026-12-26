@@ -172,7 +172,7 @@ the record and what goes with it, then:
   confirmation sealed by `Deps.confirmations` (the shell's HMAC over the claims and the caller, keyed by
   `settings.confirmation_key`) and its `expiresAt`. Nothing is written, so the runner applies nothing.
 - **With one**, `Deps.confirmations.open` reads it and the pure `logic/deletion.ts`'s `verifyConfirmation` decides
-  against the subject the flow just read (target, id, version, digest of `wouldDelete`) and the clock: invalid
+  against the subject the flow just read (target, id, version, digest of `wouldDelete` and of `boundUnshown`) and the clock: invalid
   (unreadable or another caller), other record, expired, changed — each a `ConfirmationError` whose `Remedy` is the
   same operation, to preview again. Verified, the flow's own removal runs with `persistence.check` of the record's
   version listed first, so an edit that lands between this read and the commit conflicts, the engine re-runs the
@@ -180,7 +180,8 @@ the record and what goes with it, then:
 
 What goes with the record (a tag's links, a card's bills and transactions, a category's merchant rules) is read at
 the confirm call itself and bound through the digest as the preview shows it (counts, for those three), so a change
-in how much goes with it before that read refuses, while a same-count swap does not; between that read and
+in how much goes with it before that read refuses, while a same-count swap does not (an asset's prices are the
+exception: their `asOf`s are bound unshown, so a swap refuses and a revision does not); between that read and
 the commit only the record's own row is in the conflict set (its check, and the version-guarded remove of the
 same row). A preview reads its parts one after another, so under concurrent writes its counts can briefly disagree
 with each other; the confirm call reads them again and refuses on any difference, so it never removes more than the

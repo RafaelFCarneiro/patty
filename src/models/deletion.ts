@@ -131,6 +131,8 @@ export type DeleteRequest<W, R> = {
   entity: string;
   confirmation: string | undefined;
   wouldDelete: W;
+  /** Bound into the confirmation's digest without being shown: a change in it refuses as `record_changed`. */
+  boundUnshown?: unknown;
   removal: FlowOutcome<R>;
 };
 

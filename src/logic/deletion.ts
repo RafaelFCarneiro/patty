@@ -20,9 +20,9 @@ import { keyOf } from './idempotency.js';
 import * as persistence from './persistence.js';
 
 /** Binds a subject to what its preview shows, so a confirmation never removes more than the person saw. */
-export const boundTo = <W>(subject: DeleteSubject, wouldDelete: W): BoundSubject => ({
+export const boundTo = <W>(subject: DeleteSubject, wouldDelete: W, boundUnshown?: unknown): BoundSubject => ({
   ...subject,
-  digest: keyOf([wouldDelete]),
+  digest: keyOf(boundUnshown === undefined ? [wouldDelete] : [wouldDelete, boundUnshown]),
 });
 
 export const claimsFor = (subject: BoundSubject, now: Date): ConfirmationClaims => ({

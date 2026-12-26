@@ -231,6 +231,9 @@ export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[
   };
 };
 
+export const priceInstants = (prices: readonly Pick<AssetPrice, 'asOf'>[]): string[] =>
+  R.map(oldestFirst(prices), (price) => price.asOf);
+
 export const priceDeletionPreview = (
   asset: Asset,
   price: AssetPrice,

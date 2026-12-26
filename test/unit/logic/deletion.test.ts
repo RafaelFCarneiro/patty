@@ -27,6 +27,13 @@ const refusalOf = (presented: OpenedConfirmation, current: BoundSubject = subjec
   verifyConfirmation(presented, current, now)._unsafeUnwrapErr().code;
 
 describe('boundTo', () => {
+  it('binds a value the preview does not show, and leaves the digest alone without one', () => {
+    const bound = boundTo(subject, WOULD_DELETE, ['a']).digest;
+    expect(bound).not.toBe(subject.digest);
+    expect(boundTo(subject, WOULD_DELETE, ['b']).digest).not.toBe(bound);
+    expect(boundTo(subject, WOULD_DELETE, undefined).digest).toBe(subject.digest);
+  });
+
   it('binds the same preview to the same digest, and any change of it to another', () => {
     expect(boundTo(subject, WOULD_DELETE).digest).toBe(subject.digest);
     expect(boundTo(subject, { ...WOULD_DELETE, transactions: 4 }).digest).not.toBe(subject.digest);

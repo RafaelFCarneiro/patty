@@ -550,7 +550,8 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     record goes through `controllers/deletion.ts`'s `previewOrDelete`. Without a confirmation it writes nothing and
     answers the preview (`status: needs_confirmation`, `wouldDelete`, `confirmation`, `expiresAt`; REST `428`). The
     confirmation is `base64url(claims).base64url(HMAC-SHA256)` (`diplomat/auth/confirmations.ts`): the claims are the
-    target, the record id and version, a digest of `wouldDelete` (`logic/deletion.ts`'s `boundTo`) and the expiry
+    target, the record id and version, a digest of `wouldDelete` and of what a flow binds without showing it (an asset's
+    price instants; `logic/deletion.ts`'s `boundTo`) and the expiry
     (`DELETE_CONFIRMATION_TTL_MS`); the MAC also covers the caller (user id, how the request came in, and its token or
     session id), compared in constant time. The key is `settings.confirmation_key`, created once by migration, read
     once per process (`confirmationKeyOn`) and never logged or returned, so every process on the database accepts

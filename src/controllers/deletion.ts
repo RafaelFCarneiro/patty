@@ -20,7 +20,7 @@ export const previewOrDelete = <W, R>(
 ): ResultAsync<FlowOutcome<Deletion<W, R>>, AppError> =>
   safeTry(async function* () {
     const { confirmation, wouldDelete, removal } = request;
-    const subject = boundTo(request.subject, wouldDelete);
+    const subject = boundTo(request.subject, wouldDelete, request.boundUnshown);
     if (confirmation === undefined) {
       return ok({ persist: [], response: await issuePreview(deps, subject, wouldDelete) });
     }

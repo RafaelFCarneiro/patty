@@ -260,6 +260,35 @@ describe.each(['tool', 'route'] as const)('deleting an asset (%s)', (surface) =>
     expect(await pricesOf(held.id)).toHaveLength(2);
   });
 
+  it('refuses the confirmation once one price was swapped for another between the same first and last', async () => {
+    const D3 = '2026-11-20T21:00:00.000Z';
+    const between = '2026-11-19T22:00:00.000Z';
+    const held = await asset([
+      [10, D1],
+      [11, D2],
+      [13, D3],
+    ]);
+    const run = assetDelete(surface, held.ref);
+    const { body } = await run();
+    const price = priceDelete(surface, held.ref, D2);
+    await price((await price()).body.confirmation);
+    await ok('set_asset_prices', { prices: [{ asset: held.symbol, price: 12, asOf: between }] });
+
+    expect((await run(body.confirmation)).body.error?.code).toBe('record_changed');
+    expect(await assetRow(held.id)).toBeDefined();
+    expect((await pricesOf(held.id)).map((row) => row.asOf)).toEqual([D1, between, D3]);
+  });
+
+  it('keeps the confirmation when a price is only revised at the same asOf', async () => {
+    const held = await asset([[10, D1]]);
+    const run = assetDelete(surface, held.ref);
+    const { body } = await run();
+    await ok('set_asset_prices', { prices: [{ asset: held.symbol, price: 11, asOf: D1 }] });
+
+    expect((await run(body.confirmation)).body).toEqual({ deleted: true });
+    expect(await pricesOf(held.id)).toEqual([]);
+  });
+
   it.each(['investment events', 'a dividend'] as const)(
     'keeps an asset only another user holds (%s), with every price, showing nothing of theirs',
     async (holding) => {
