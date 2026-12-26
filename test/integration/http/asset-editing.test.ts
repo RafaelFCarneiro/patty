@@ -182,6 +182,35 @@ describe('update_asset and PATCH /api/assets/:asset', () => {
   });
 });
 
+describe('a body that is not an object', () => {
+  const sending = async (url: string, payload: string) => {
+    const res = await ctx.app.inject({
+      method: 'PATCH',
+      url,
+      payload,
+      headers: { 'content-type': 'application/json' },
+    });
+    return { status: res.statusCode, body: res.json() };
+  };
+
+  it.each(['[]', '5', '"name"'])('is refused with 422 when %s patches an asset or an account', async (payload) => {
+    const held = await asset();
+    const account = await broker();
+    for (const url of [`/api/assets/${held.ref}`, `/api/accounts/${encodeURIComponent(account)}`]) {
+      const res = await sending(url, payload);
+      expect(res).toMatchObject({ status: 422, body: { error: { code: 'validation' } } });
+      expect(res.body.error.issues[0]).toContain('expected object');
+    }
+    expect(await assetRow(held.id)).toMatchObject({ version: 0 });
+  });
+
+  it('keeps reading no body, or null, as an empty one', async () => {
+    const held = await asset();
+    expect((await rest('PATCH', `/api/assets/${held.ref}`)).status).toBe(200);
+    expect((await sending(`/api/assets/${held.ref}`, 'null')).status).toBe(200);
+  });
+});
+
 const deleting = (surface: 'tool' | 'route', tool: string, args: Args, url: string) => {
   const run = async (confirmation?: string) => {
     const extra = confirmation === undefined ? {} : { confirmation };

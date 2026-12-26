@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Result } from 'neverthrow';
+import * as R from 'remeda';
 import type { z } from 'zod';
 import { httpStatus, STATUS, type AppError } from '../../common/errors.js';
 import { AssetParamSchema, AssetPriceParamSchema } from '../../wire/in/assets.js';
@@ -59,7 +60,8 @@ export const parseBodyWithParam = <Shape extends z.ZodRawShape>(
   body: unknown,
   reply: FastifyReply,
 ) => {
-  const sent = (body ?? {}) as Record<string, unknown>;
+  const sent = body ?? {};
+  if (!R.isPlainObject(sent)) return parseBody(schema, sent, reply);
   if (Object.hasOwn(sent, param.key)) {
     unprocessable(reply, [unrecognizedKeyIssue(param.key)]);
     return null;
