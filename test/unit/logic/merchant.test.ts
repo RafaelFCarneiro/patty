@@ -55,6 +55,7 @@ describe('repairedName', () => {
     ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
     ['a name cut short inside a longer word', 'ue menos', 'Pague Menos', 'pague menos'],
     ['a name holding an installment mark', 'loja azul parcela', 'Loja Azul Parcela 2/5', 'loja azul'],
+    ['the new cleaning of the description', 'uber viagem', 'Uber Viagem Parc 2', 'uber'],
   ])('renames %s', (_, stored, description, name) => {
     expect(repairedName(stored, description, seedKeys)).toBe(name);
   });
@@ -114,6 +115,7 @@ describe('normalizeMerchant', () => {
     ['Parcelamento 2', 'parcelamento'],
     ['Marc 2', 'marc'],
     ['Parcela 3 de Maio', 'de maio'],
+    ['Reparcela 2', 'reparcela'],
   ])('keeps the words of %s', (description, name) => {
     expect(normalizeMerchant(description)).toBe(name);
   });

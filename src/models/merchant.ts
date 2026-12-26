@@ -47,7 +47,7 @@ export const IDENTITY_PREFIXES = new RegExp(String.raw`^(pag\*?|${BANK_PREFIXES}
 
 export const NOISE_PREFIXES = new RegExp(String.raw`^(pag[*\s]|${BANK_PREFIXES})`, 'i');
 
-export const INSTALLMENT_MARK = /(?<![a-z])parc(?:ela)?(?![a-z])[^a-z0-9]*\d+(?:\s*(?:\/|de)\s*\d+)?/g;
+export const INSTALLMENT_MARK = /(?<![a-z])parc(?:ela)?[^a-z0-9]*\d+(?:\s*(?:\/|de)\s*\d+)?/g;
 
 export const MERCHANT_LEARNING_WEIGHT_DELTA = 1;
 
