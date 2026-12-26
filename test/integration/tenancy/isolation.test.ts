@@ -149,6 +149,10 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     expected: own,
   },
   list_assets: { args: () => ({}), expected: scoped(['ZZNU']) },
+  update_asset: { args: () => ({ asset: 'ZZNU', name: 'Zed Nu' }), expected: own },
+  // B holds ZZNU too, so the refusal counts B's own events and dividends only.
+  delete_asset: { args: () => ({ asset: 'ZZNU' }), expected: { kind: 'refused', code: 'in_use' } },
+  delete_asset_price: { args: () => ({ asset: 'ZZNU', asOf: '2026-10-02T00:00:00.000Z' }), expected: noop },
   set_asset_prices: {
     args: () => ({ prices: [{ asset: 'ZZNU', price: 6, asOf: '2026-10-01T00:00:00.000Z' }] }),
     expected: own,
@@ -584,6 +588,45 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     },
   ],
   'GET /api/assets': { call: () => ({ url: '/api/assets' }), status: 200, expected: scoped(['ZZNU']) },
+  'POST /api/assets': {
+    call: () => ({
+      url: '/api/assets',
+      body: { symbol: 'ZZB2', exchange: 'ZZX', name: 'Zed Two', assetClass: 'etf', currency: 'USD', pricing: 'market' },
+    }),
+    status: 201,
+    expected: own,
+  },
+  'PATCH /api/assets/:asset': {
+    call: () => ({ url: '/api/assets/ZZNU', body: { name: 'Zed Nu' } }),
+    status: 200,
+    expected: own,
+  },
+  'DELETE /api/assets/:asset': {
+    call: () => ({ url: '/api/assets/ZZNU' }),
+    status: 409,
+    expected: { kind: 'refused', code: 'in_use' },
+  },
+  'DELETE /api/assets/:asset/prices/:asOf': {
+    call: () => ({ url: `/api/assets/ZZNU/prices/${enc('2026-10-02T00:00:00.000Z')}` }),
+    status: 200,
+    expected: noop,
+  },
+  'POST /api/asset-prices/bulk': {
+    call: () => ({
+      url: '/api/asset-prices/bulk',
+      body: { prices: [{ asset: 'ZZNU', price: 6, asOf: '2026-10-01T00:00:00.000Z' }] },
+    }),
+    status: 200,
+    expected: own,
+  },
+  'POST /api/investment-events/open': {
+    call: (a) => ({
+      url: '/api/investment-events/open',
+      body: { account: a.inv.name, asset: 'ZZNU', quantity: 1, avgCost: 1 },
+    }),
+    status: 404,
+    expected: notFound('unknown_account'),
+  },
   'GET /api/investment-events': [
     { call: () => ({ url: '/api/investment-events' }), status: 200, expected: scoped(['ZZ-B Brokerage'], ['ZZ-A']) },
     {

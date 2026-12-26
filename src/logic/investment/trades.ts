@@ -165,10 +165,13 @@ export const buildSellResult = (parts: ResultParts): SellResult => ({
 const withEvent = (events: readonly InvestmentEvent[], event: InvestmentEvent): InvestmentEvent[] =>
   R.map(events, (stored) => (stored.id === event.id ? event : stored));
 
+const guardOpeningDate = ({ entity, today }: EditFacts): Result<void, InvestmentError> =>
+  investmentEvents.isFutureOpening(entity, today) ? err(investmentErrors.futureOpening(entity.date)) : ok(undefined);
+
 export const decideEdit = (facts: EditFacts): Result<Timeline, InvestmentError> =>
-  guardRules({ candidate: facts.entity, account: facts.snapshot, asset: facts.asset, cash: facts.cash }).andThen(() =>
-    guardTimeline(withEvent(facts.events, facts.entity), facts.asset),
-  );
+  guardRules({ candidate: facts.entity, account: facts.snapshot, asset: facts.asset, cash: facts.cash })
+    .andThen(() => guardOpeningDate(facts))
+    .andThen(() => guardTimeline(withEvent(facts.events, facts.entity), facts.asset));
 
 /** The last event on an account, whenever deleted, gives back the cash the account held before its holdings. */
 export const decideDeletion = (facts: DeletionFacts): Result<DeletionPlan, InvestmentError> => {

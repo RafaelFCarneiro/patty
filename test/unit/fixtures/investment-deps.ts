@@ -74,11 +74,13 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     } as Deps['assets'],
     assetPrices: {
       latest: async () => prices,
+      ofAsset: async (assetId: string) => prices.filter((price) => price.assetId === assetId),
       findAt: async (assetId: string, asOf: string) =>
         prices.find((price) => price.assetId === assetId && price.asOf === asOf) ?? null,
     } as Deps['assetPrices'],
     investments: {
       list: eventsMatching(events),
+      countByAsset: async (assetId: string) => events.filter((event) => event.assetId === assetId).length,
       findById: async (id: string) => events.find((event) => event.id === id) ?? null,
       findByIdempotencyKey: async (key: string) =>
         events.find((event) => idempotency.deriveKey(event, TRADE_PRECISION_DECIMALS) === key) ?? null,
@@ -115,6 +117,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     tags: {} as Deps['tags'],
     transactions: {
       pendingBalanceParts: async () => ZERO_PARTS,
+      countByAsset: async () => 0,
     } as unknown as Deps['transactions'],
     clock: () => NOW,
     newId: () => ids.shift() ?? 'generated-id',

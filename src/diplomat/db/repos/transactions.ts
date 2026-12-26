@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import * as transactionAdapters from '../../../adapters/transactions.js';
 import { expectPresent, rowNotFoundAfterWrite } from '../present.js';
@@ -23,7 +23,7 @@ import {
 import { GROUP_BY_MAP, METRIC_MAP } from '../queries/aggregate-whitelist.js';
 import type { Db } from '../driver.js';
 import { buildCommonWhere, buildSearchWhere, toSearchFilters, type AggregateFilters } from '../queries/filters.js';
-import { ownedBy, type RepoScope } from '../queries/scope.js';
+import { ownedBy, ownedWhere, type RepoScope } from '../queries/scope.js';
 import { transactions } from '../schema.js';
 import { fullTxSelect } from '../queries/transaction-select.js';
 import { txPredicates } from '../queries/tx-predicates.js';
@@ -56,6 +56,7 @@ const correlatedToCard = (cardId: string, accountId: string, alias = ''): SQL =>
 };
 
 export type TransactionsRepo = {
+  countByAsset: (assetId: string) => Promise<number>;
   getById: (id: string) => Promise<RawTransactionView | null>;
   findAllCorrelatedToCard: (cardId: string, accountId: string) => Promise<RawTransactionView[]>;
   search: (
@@ -121,6 +122,9 @@ const count = async (
   const [row] = await db.all<Record<string, unknown>>(sql`SELECT COUNT(*) AS count FROM transactions t WHERE ${where}`);
   return SearchCountRowSchema.parse(row).count;
 };
+
+const countByAsset = async ({ db, userId }: RepoScope, assetId: string): Promise<number> =>
+  db.$count(transactions, ownedWhere(transactions.userId, userId, eq(transactions.assetId, assetId)));
 
 const aggregate = async (
   { db, userId }: RepoScope,
@@ -253,6 +257,7 @@ export const transactionsRepo = (db: Db, userId: string): TransactionsRepo => {
     findAllCorrelatedToCard: (cardId, accountId) => findAllCorrelatedToCard(scope, cardId, accountId),
     search: (input, refs) => search(scope, input, refs),
     count: (input, refs) => count(scope, input, refs),
+    countByAsset: (assetId) => countByAsset(scope, assetId),
     aggregate: (filters) => aggregate(scope, filters),
     summaryRows: (from, to) => summaryRows(scope, from, to),
     pendingBalanceParts: (accountId, asOf) => pendingBalanceParts(scope, accountId, asOf),

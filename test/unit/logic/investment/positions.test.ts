@@ -406,8 +406,9 @@ describe('positions.countsToday — holdings follow the legs, which settle throu
     expect(keep(events)).toEqual(events);
   });
 
-  it('keeps an opening whatever its date, since its cash conversion is immediate', () => {
+  it('counts an opening like any other event: from its date', () => {
     const events = [openingEvent({ date: future })];
-    expect(keep(events)).toEqual(events);
+    expect(keep(events)).toEqual([]);
+    expect(events.filter(positions.countsToday(future))).toEqual(events);
   });
 });
