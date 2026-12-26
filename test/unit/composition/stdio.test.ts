@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { okAsync } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PreparedAuth } from '../../../src/composition/auth.js';
 import type * as httpComposition from '../../../src/composition/http.js';
 import type { SidecarOptions } from '../../../src/composition/http.js';
 import type * as time from '../../../src/common/time.js';
@@ -92,7 +93,7 @@ const sidecar = (opensAtStartup: boolean, port = 51737, firstAttempt?: Promise<v
 };
 
 const booted = (stdio: unknown = undefined) => {
-  const issueAndAnnounceSetup = vi.fn(async () => undefined);
+  const issueAndAnnounceSetup = vi.fn<PreparedAuth['issueAndAnnounceSetup']>(async () => undefined);
   mocks.boot.mockReturnValue(
     okAsync({ db: DB, runtime, webPage, prepared: { auth: { tag: 'auth' }, stdio, issueAndAnnounceSetup } }),
   );
@@ -199,7 +200,7 @@ describe('runStdio — startup', () => {
       '127.0.0.1',
       expect.objectContaining({ auth: { tag: 'auth' }, trustProxy: false, hosting: { authRequired: false } }),
     );
-    expect(announce).toHaveBeenCalledWith('http://127.0.0.1:51737');
+    expect(announce).toHaveBeenCalledWith('http://127.0.0.1:51737', undefined, expect.any(AbortSignal));
   });
 
   it('names the bound origin in sign-in links only once the sidecar has bound', async () => {
@@ -260,7 +261,7 @@ describe('runStdio — startup', () => {
     expect(mocks.startServingRelay).toHaveBeenCalledExactlyOnceWith(runtime);
     expect(order).toEqual(['relay-start', 'reset-locales']);
     expect(linkOrigin()).toBe('http://127.0.0.1:4242');
-    expect(announce).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:4242');
+    expect(announce).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:4242', undefined, expect.any(AbortSignal));
   });
 
   it('gives the sidecar the page holder to report to', async () => {
@@ -326,7 +327,9 @@ describe('runStdio — startup', () => {
       await runStdio(configWith({ PATTY_HTTP: true, PORT: port }));
       await vi.waitFor(() => expect(webPage.read()).toBe(WebPageCause.enum.port_in_use));
       await release();
-      await vi.waitFor(() => expect(announce).toHaveBeenCalledWith(`http://127.0.0.1:${port}`));
+      await vi.waitFor(() =>
+        expect(announce).toHaveBeenCalledWith(`http://127.0.0.1:${port}`, undefined, expect.any(AbortSignal)),
+      );
 
       expect(webPage.read()).toBe(WebPageCause.enum.open);
       expect(runtime.service).not.toHaveBeenCalled();
@@ -352,7 +355,7 @@ describe('runStdio — startup', () => {
     await running;
   });
 
-  it('issues no setup code once the shutdown has begun', async () => {
+  it('tells the announcer the shutdown has begun when the page opens after it', async () => {
     const announce = booted(undefined);
     connection();
     const app = sidecar(false);
@@ -361,7 +364,7 @@ describe('runStdio — startup', () => {
     handlers['stdin:end']?.();
     await app.open();
 
-    expect(announce).not.toHaveBeenCalled();
+    expect(announce.mock.calls[0]?.[2]?.aborted).toBe(true);
   });
 
   it('shuts down on SIGINT, SIGTERM and when stdin ends or closes', async () => {

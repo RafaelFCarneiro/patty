@@ -408,7 +408,8 @@ describe('announcing while a setup page this process opened is still being fille
     await page.open(ORIGIN, 'WXYZ-1234');
     const codeInTab = new URLSearchParams(new URL(urls[0] as string).hash.slice(1)).get('code') as string;
     const announced: string[] = [];
-    const announce = () => prepared.issueAndAnnounceSetup(ORIGIN, (message) => announced.push(message));
+    const announce = (closing?: AbortSignal) =>
+      prepared.issueAndAnnounceSetup(ORIGIN, (message) => announced.push(message), closing);
     return { ctx, deps, clock, codeInTab, announced, announce };
   };
 
@@ -440,6 +441,27 @@ describe('announcing while a setup page this process opened is still being fille
 
     expect(announced).toHaveLength(1);
     expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
+  it('issues none when the shutdown lands during the check, leaving the code in the tab current', async () => {
+    const { ctx, deps, codeInTab, announced, announce } = await withOpenedSetupPage();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let failCheck: (cause: Error) => void = () => undefined;
+    const check = vi
+      .spyOn(deps.setupCodes, 'current')
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (failCheck = reject)));
+    const closing = new AbortController();
+
+    const announcing = announce(closing.signal);
+    await vi.waitFor(() => expect(check).toHaveBeenCalled());
+    closing.abort();
+    failCheck(new Error('database is locked'));
+    await announcing;
+
+    expect(announced).toEqual([]);
+    const response = await post(ctx, { code: codeInTab, username: USERNAME, password: PASSWORD });
+    expect(response.statusCode).toBe(303);
     logged.mockRestore();
   });
 

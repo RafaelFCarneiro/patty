@@ -111,8 +111,13 @@ export type PreparedAuth = {
    *  still needs a login. */
   stdio: { signIn: (profile: string, origin: () => string | null) => SignInInterpreter } | null;
   /** While the owner is unclaimed, issue a fresh setup code and print it to STDERR (stdout carries stdio MCP),
-   *  naming the origin the server really bound. A no-op once claimed, in `disabled` mode, or with no HTTP. */
-  issueAndAnnounceSetup: (boundOrigin: string, announce?: (message: string) => void) => Promise<void>;
+   *  naming the origin the server really bound. A no-op once claimed, in `disabled` mode, with no HTTP, or when
+   *  `closing` has aborted by the time issuing would start. */
+  issueAndAnnounceSetup: (
+    boundOrigin: string,
+    announce?: (message: string) => void,
+    closing?: AbortSignal,
+  ) => Promise<void>;
 };
 
 const NO_SETUP_TO_ISSUE: PreparedAuth['issueAndAnnounceSetup'] = async () => undefined;
@@ -144,8 +149,9 @@ const setupAnnouncer =
     { deps, run }: { deps: AuthDeps; run: RunEffects },
     setupPage: ProcessSetupPage | null,
   ): PreparedAuth['issueAndAnnounceSetup'] =>
-  async (boundOrigin, announce = console.error) => {
-    if (await setupPage?.hasLiveCode()) return;
+  async (boundOrigin, announce = console.error, closing) => {
+    const hasLiveCode = await setupPage?.hasLiveCode();
+    if (hasLiveCode || closing?.aborted) return;
     const issued = await run(() => issueSetupCode(deps, config.PATTY_AUTH));
     if (issued.isErr()) throw new Error(`${LOG_PREFIX} could not issue a setup code — ${formatAppError(issued.error)}`);
     const code = issued.value;
