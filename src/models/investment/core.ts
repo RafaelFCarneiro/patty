@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import type { Account, AccountEntity, MovementParts } from '../account.js';
-import { AssetClass, AssetPricing, type Asset, type AssetPrice, type PriceStalenessThresholds } from './asset.js';
+import {
+  ASSET_REF_DESCRIPTION,
+  AssetClass,
+  AssetPricing,
+  type Asset,
+  type AssetPrice,
+  type PriceStalenessThresholds,
+} from './asset.js';
 import { type CurrencyRate, type StalenessThresholds } from '../currency-rate.js';
 import { IsoDate } from '../date.js';
 import { UtcTimestamp } from '../timestamp.js';
@@ -10,6 +17,10 @@ import { ConfirmationValue, type Deletion } from '../deletion.js';
 import { Id } from '../id.js';
 import { CurrencyCode, Money, type DecimalsFor } from '../money.js';
 import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
+import { PRODUCT_NAME } from '../package.js';
+
+const HOST_COMPUTER = `on the computer running ${PRODUCT_NAME}`;
+export const TODAY_NOTE = `"Today" is the date ${HOST_COMPUTER} (its time zone)`;
 
 export const INVESTMENT_EVENT_ENTITY_TAG = 'investment_event';
 
@@ -68,7 +79,7 @@ const REFERENCE_DATE_DESCRIPTION = 'YYYY-MM-DD; defaults to today';
 
 export const OpenPositionSchema = z.object({
   account: z.string().min(1).describe('Name of the investment account that holds the position'),
-  asset: z.string().min(1).describe('Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous'),
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
   quantity: z.number().positive().describe(QUANTITY_DESCRIPTION),
   avgCost: z
     .number()
@@ -387,6 +398,10 @@ export const investmentErrors = {
     code: 'validation',
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
   }),
+  futureOpening: (date: string): InvestmentError => ({
+    code: 'validation',
+    issues: [`an opening cannot be dated after today ${HOST_COMPUTER}: ${date} is in the future`],
+  }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
   precedesOpening: (asset: string, earlier: Precedence): InvestmentError => ({
     code: 'validation',
@@ -594,6 +609,7 @@ export type EditFacts = {
   asset: Asset;
   events: readonly InvestmentEvent[];
   cash: AccountEntity | undefined;
+  today: string;
 };
 
 export type DecidedSettlement = Settlement & { cash?: AccountEntity };

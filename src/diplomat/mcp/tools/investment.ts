@@ -4,7 +4,14 @@ import { ToolName } from '../tool-name.js';
 import * as assetAdapters from '../../../adapters/assets.js';
 import * as assetPriceAdapters from '../../../adapters/asset-prices.js';
 import * as investmentAdapters from '../../../adapters/investment-events.js';
-import { listAssets, registerAsset, setAssetPrice } from '../../../controllers/investment/assets.js';
+import {
+  deleteWithPrices,
+  deletePrice,
+  listAssets,
+  registerAsset,
+  setAssetPrice,
+  updateRegistered,
+} from '../../../controllers/investment/assets.js';
 import {
   deleteInvestmentEvent,
   listInvestmentEvents,
@@ -19,6 +26,9 @@ import {
   DEFAULT_PRICE_STALE_HOURS,
   ListAssetsSchema,
   RegisterAssetSchema,
+  DeleteAssetPriceSchema,
+  DeleteAssetSchema,
+  UpdateAssetSchema,
 } from '../../../models/investment/asset.js';
 import {
   DeleteInvestmentEventSchema,
@@ -26,6 +36,7 @@ import {
   ListInvestmentEventsSchema,
   OpenPositionSchema,
   CASH_CURRENCY_NOTE,
+  TODAY_NOTE,
   DIVIDEND_CATEGORY,
   DIVIDEND_DESCRIPTION_DEFAULT,
   RecordDividendSchema,
@@ -53,6 +64,10 @@ const PRICE_SOURCING_NOTE =
   `${T.set_asset_prices}; a price change is never a transaction, so cash-flow reports are untouched. ` +
   `The whole refresh is a workflow: ${workflowCall(PromptName.enum.refresh_quotes)}. `;
 
+const SHARED_BY_ALL = 'shared by every user of the instance';
+const SHARED_ASSETS_NOTE = `Assets are ${SHARED_BY_ALL}`;
+const SHARED_PRICES_NOTE = `Assets and their prices are ${SHARED_BY_ALL}`;
+
 const registerAssetTool = defineTool({
   name: T.register_asset,
   config: {
@@ -63,7 +78,8 @@ const registerAssetTool = defineTool({
       'exchange (e.g. NU on NYSE, KNCR11 on B3). `currency` is the quote currency; `pricing` is "market" (a public ' +
       'quote exists) or "manual" (the agent posts the value, e.g. a CDB). Idempotent on symbol + exchange: an ' +
       'asset already registered is returned unchanged (a new name only renames it) with a warning for any other ' +
-      'field that differs. Assets are shared by every user of the instance. BTC and USDC are currencies, not ' +
+      `field that differs; change them with ${T.update_asset} (the currency never changes). ` +
+      `${SHARED_ASSETS_NOTE}. BTC and USDC are currencies, not ` +
       `assets: keep those as accounts in that currency. ${PRICE_SOURCING_NOTE}`,
     inputSchema: RegisterAssetSchema.shape,
   },
@@ -100,6 +116,7 @@ const setAssetPricesTool = defineTool({
       'symbol, or EXCHANGE:SYMBOL when one symbol is quoted on two exchanges. Prices are kept as history (the ' +
       'newest `asOf` is the current one); a price for an instant already on file is revised. Partial success: an ' +
       "unknown asset fails only its own item — check each item's status. " +
+      `${SHARED_PRICES_NOTE}. ` +
       PRICE_SOURCING_NOTE,
     inputSchema: SetAssetPricesSchema.shape,
   },
@@ -109,6 +126,66 @@ const setAssetPricesTool = defineTool({
       (item) => () => setAssetPrice(deps, item).map(assetPriceAdapters.outcomeToDb),
     );
     return json(assetPriceAdapters.bulkResultToWireOut(assetRules.buildBulkResult(args.prices, outcomes)));
+  },
+});
+
+const updateAssetTool = defineTool({
+  name: T.update_asset,
+  config: {
+    annotations: MUTATING,
+    title: 'Update asset',
+    description:
+      'Change the symbol, exchange, name, assetClass or pricing of a registered asset, normalized as ' +
+      `${T.register_asset} does; only provided fields change. Its events and prices follow. The currency can't ` +
+      'change: every price and cost already saved is in it, so sending `currency` is refused (an unused asset can ' +
+      'be deleted and registered again). A symbol and exchange that belong to another asset are refused. ' +
+      `${SHARED_ASSETS_NOTE}.`,
+    inputSchema: UpdateAssetSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => updateRegistered(deps, args).map(assetAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
+  },
+});
+
+const deleteAssetTool = defineTool({
+  name: T.delete_asset,
+  config: {
+    annotations: MUTATING,
+    title: 'Delete asset',
+    description: withPreviewSteps(
+      'Delete a registered asset and every price saved for it. The preview shows the asset, how many prices go with ' +
+        'it and their first and last dates. Refused (`in_use`, with the counts) while you have investment events or ' +
+        `dividends on it. ${SHARED_ASSETS_NOTE}: one another user still uses is not ` +
+        'deleted and nothing is removed, the answer being `conflict`; a conflict that repeats means the asset is ' +
+        'still used on this instance.',
+    ),
+    inputSchema: DeleteAssetSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => deleteWithPrices(deps, args).map(assetPriceAdapters.outcomeToDb).map(assetAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
+  },
+});
+
+const deleteAssetPriceTool = defineTool({
+  name: T.delete_asset_price,
+  config: {
+    annotations: MUTATING,
+    title: 'Delete asset price',
+    description: withPreviewSteps(
+      'Delete one saved price, identified by `asset` and `asOf` (any offset; `priceAsOf` of the asset list works as ' +
+        'it is). The preview shows the price and, when it is the current one, which price becomes current, or that ' +
+        'the asset is left with no price (`noPrice`, value null, never 0). A price that is not on file deletes ' +
+        'nothing ({ deleted: false }). Older prices are not listed: delete one by the `asOf` it was posted with. ' +
+        'Exchange rates have no delete: setting a rate again overwrites it. ' +
+        `${SHARED_PRICES_NOTE}: deleting the current price changes the value every user sees.`,
+    ),
+    inputSchema: DeleteAssetPriceSchema.shape,
+  },
+  handle: async (args, { deps, runEffects }) => {
+    const flow = () => deletePrice(deps, args).map(assetPriceAdapters.outcomeToDb);
+    return fromResult(await runEffects(flow));
   },
 });
 
@@ -126,7 +203,8 @@ const openPositionTool = defineTool({
         'offset, not erased; the response reports `existingActivity`). Delete entries that only recorded market ' +
         'moves (e.g. "Rendimentos" adjustments) BEFORE converting: they are not money and would stay in ' +
         'cash-flow reports. The account remembers its earlier starting balance, which comes back with its last ' +
-        'event. One opening ' +
+        'event. `date` defaults to today and cannot be after it. ' +
+        `${TODAY_NOTE}. One opening ` +
         `per account and asset (enforced by the database): edit it with ${T.update_investment_event}. Not a ` +
         'transaction — nothing here touches spending summaries. Positions are derived from events, never stored; ' +
         `read them with ${T.get_portfolio}.`,
@@ -164,7 +242,8 @@ const updateInvestmentEventTool = defineTool({
         'ones its type stores: an opening takes quantity, avgCost, date, note; a buy or sell quantity, price, fees, ' +
         'cashAccount, date, note; a split ratioFrom, ratioTo, date, note. A field the type does not store is ' +
         'refused. The position is recomputed from its events: an edit that leaves a later sell short is refused, ' +
-        'with the date and the shortfall.',
+        'with the date and the shortfall, and so is one that leaves an opening dated after today. ' +
+        `${TODAY_NOTE}.`,
     ),
     inputSchema: UpdateInvestmentEventSchema.shape,
   },
@@ -276,7 +355,8 @@ const recordDividendTool = defineTool({
       'Record a dividend or distribution (e.g. a monthly FII yield) as real income: an income transaction on ' +
         `\`cashAccount\`, linked to the asset (\`assetId\`), in category "${DIVIDEND_CATEGORY}" and described ` +
         `"${DIVIDEND_DESCRIPTION_DEFAULT}" unless \`description\` is given. ` +
-        'It counts in cash flow and spending summaries. The ' +
+        "It counts in cash flow and spending summaries. The default description holds the asset's symbol and " +
+        'exchange: to repeat a dividend recorded before either changed, pass its original `description`. The ' +
         'asset must exist and its currency must equal the account currency. Idempotent like any transaction ' +
         '(account, asset, date, description, amount, `discriminator`): two assets paying the same amount the ' +
         'same day stay apart, a replay returns the stored transaction with created: false.',
@@ -310,6 +390,9 @@ export const investmentTools = [
   registerAssetTool,
   listAssetsTool,
   setAssetPricesTool,
+  updateAssetTool,
+  deleteAssetTool,
+  deleteAssetPriceTool,
   openPositionTool,
   buyAssetTool,
   sellAssetTool,

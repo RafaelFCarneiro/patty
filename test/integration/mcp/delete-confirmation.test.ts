@@ -70,6 +70,19 @@ const at = (path: string, key: string) => (args: Args) => ({
   url: `${path}/${encodeURIComponent(String(args[key]))}`,
 });
 
+const seedAsset = async (label: string): Promise<string> => {
+  const symbol = label.toUpperCase();
+  await ok('register_asset', {
+    symbol,
+    exchange: 'ZTX',
+    name: symbol,
+    assetClass: 'stock',
+    currency: 'USD',
+    pricing: 'market',
+  });
+  return `ZTX:${symbol}`;
+};
+
 const CASES: DeleteCase[] = [
   {
     tool: 'delete_account',
@@ -165,6 +178,23 @@ const CASES: DeleteCase[] = [
       await ok('create_account', { name: `Broker ${label}`, type: 'investment', currency: 'USD' });
       const opened = await ok('open_position', { account: `Broker ${label}`, asset: 'DCF', quantity: 1, avgCost: 10 });
       return { id: opened.id };
+    },
+  },
+  {
+    tool: 'delete_asset',
+    rest: at('/api/assets', 'asset'),
+    table: 'assets',
+    seed: async (label) => ({ asset: await seedAsset(label) }),
+  },
+  {
+    tool: 'delete_asset_price',
+    rest: (args) => ({ method: 'DELETE', url: `/api/assets/${String(args.asset)}/prices/${String(args.asOf)}` }),
+    table: 'asset_prices',
+    seed: async (label) => {
+      const asset = await seedAsset(label);
+      const asOf = '2026-06-09T12:00:00.000Z';
+      await ok('set_asset_prices', { prices: [{ asset, price: 10, asOf }] });
+      return { asset, asOf };
     },
   },
   {

@@ -192,3 +192,5 @@ export const ownedTableApplier = <T extends OwnedTable>(
 ): EntityApplier => applierFor(table, { userId }, config);
 
 export const uniqueViolationAsConflict = raiseConflictWhen(isUniqueConstraintViolation);
+
+export const referenceViolationAsConflict = raiseConflictWhen(isForeignKeyConstraintViolation);

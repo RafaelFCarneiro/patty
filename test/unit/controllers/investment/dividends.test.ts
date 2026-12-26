@@ -1,7 +1,9 @@
+import { PersistOp } from '@rfc0/effect-runner';
 import { describe, expect, it } from 'vitest';
 import { addAccountIncome } from '../../../../src/controllers/account/transaction.js';
 import type { Deps } from '../../../../src/controllers/deps.js';
 import { recordDividend } from '../../../../src/controllers/investment/dividends.js';
+import { ASSET_ENTITY_TAG } from '../../../../src/models/investment/asset.js';
 import { DIVIDEND_CATEGORY, investmentErrors } from '../../../../src/models/investment/core.js';
 import { TRANSACTION_ENTITY_TAG, TransactionSource } from '../../../../src/models/transaction.js';
 import { AccountType } from '../../../../src/models/account.js';
@@ -16,11 +18,13 @@ const cash = (overrides = {}) => ({
 
 const INVESTMENTS_CATEGORY = { id: 'cat-investments', name: DIVIDEND_CATEGORY, kind: 'income', names: null };
 
+const NU_VERSION = 3;
+
 const deps = () => {
   const base = investmentDeps({
     accounts: [cash(), cash({ id: 'acc-brl', name: 'Reais', currency: 'BRL' })],
     assets: [
-      { ...nuAsset(), version: 0 },
+      { ...nuAsset(), version: NU_VERSION },
       { ...kncrAsset(), version: 0 },
       { ...nuAsset({ id: 'asset-two', symbol: 'TWO' }), version: 0 },
     ],
@@ -51,6 +55,16 @@ describe('recordDividend', () => {
       description: 'Dividend NYSE:NU',
       type: 'income',
       refs: { assetId: nuAsset().id, accountId: 'acc-cash', categoryId: 'cat-investments' },
+    });
+  });
+
+  it('checks the version of the asset it read before writing anything', async () => {
+    const outcome = (await recordDividend(deps(), INPUT, TransactionSource.enum.mcp))._unsafeUnwrap();
+    expect(outcome.persist[0]).toEqual({
+      op: PersistOp.enum.check,
+      entity: ASSET_ENTITY_TAG,
+      id: nuAsset().id,
+      version: NU_VERSION,
     });
   });
 

@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { PersistOp } from '@rfc0/effect-runner';
-import { listAssets, registerAsset, setAssetPrice } from '../../../../src/controllers/investment/assets.js';
+import {
+  deletePrice,
+  deleteWithPrices,
+  listAssets,
+  registerAsset,
+  setAssetPrice,
+  updateRegistered,
+} from '../../../../src/controllers/investment/assets.js';
 import {
   ASSET_ENTITY_TAG,
   ASSET_PRICE_ENTITY_TAG,
   AssetClass,
   AssetPricing,
+  assetErrors,
   RegisterAssetSchema,
   SetAssetPriceSchema,
   type AssetEntity,
@@ -15,7 +23,8 @@ import {
 import { CurrencyCode } from '../../../../src/models/money.js';
 import { SetAssetPricesSchema } from '../../../../src/wire/in/assets.js';
 import { decided, investmentDeps } from '../../fixtures/investment-deps.js';
-import { cdbAsset, kncrAsset, NOW, nuAsset, priceOf } from '../../fixtures/investment.js';
+import { previewConfirmation } from '../../fixtures/confirmations.js';
+import { cdbAsset, kncrAsset, NOW, nuAsset, openingEvent, priceOf } from '../../fixtures/investment.js';
 import * as assetRules from '../../../../src/logic/investment/asset.js';
 
 const entity = (asset = nuAsset(), version = 4): AssetEntity => ({ ...asset, version });
@@ -224,5 +233,74 @@ describe('listAssets', () => {
   it('the quote currency is part of what it lists', async () => {
     const listed = await listAssets(investmentDeps({ assets: [entity()] }), {});
     expect(listed[0]).toMatchObject({ currency: CurrencyCode.enum.USD, pricing: AssetPricing.enum.market });
+  });
+});
+
+describe('updateRegistered', () => {
+  const deps = () => investmentDeps({ assets: [entity(), entity(kncrAsset(), 0)] });
+
+  it('writes one version-guarded update of the changed fields, normalized as a registration', async () => {
+    const { persist, response } = await decided(
+      updateRegistered(deps(), { asset: 'NYSE:NU', symbol: 'nubr', exchange: 'b3', pricing: AssetPricing.enum.manual }),
+    );
+    const edited = { ...nuAsset(), symbol: 'NUBR', exchange: 'B3', pricing: AssetPricing.enum.manual };
+    expect(persist).toEqual([
+      { op: PersistOp.enum.update, entity: ASSET_ENTITY_TAG, model: { ...edited, version: 4 } },
+    ]);
+    expect(response).toEqual(edited);
+  });
+
+  it('writes nothing when nothing changes', async () => {
+    const { persist } = await decided(updateRegistered(deps(), { asset: 'NU', symbol: 'nu', name: nuAsset().name }));
+    expect(persist).toEqual([]);
+  });
+
+  it('refuses a currency, even the current one', async () => {
+    const result = await updateRegistered(deps(), { asset: 'NU', currency: nuAsset().currency });
+    expect(result._unsafeUnwrapErr()).toEqual(assetErrors.currencyImmutable);
+  });
+
+  it('refuses a symbol and exchange of another asset', async () => {
+    const { symbol, exchange } = kncrAsset();
+    const result = await updateRegistered(deps(), { asset: 'NU', symbol, exchange });
+    expect(result._unsafeUnwrapErr()).toEqual(assetErrors.keyTaken('B3:KNCR11'));
+  });
+});
+
+describe('deleteWithPrices', () => {
+  const price = priceEntity(priceOf(nuAsset(), 10, '2026-11-01T00:00:00.000Z'));
+
+  it('previews without writing, and removes the prices before the asset once confirmed', async () => {
+    const deps = investmentDeps({ assets: [entity()], prices: [price] });
+    const flow = (confirmation?: string) => deleteWithPrices(deps, { asset: 'NU', confirmation });
+    const confirmation = await previewConfirmation(flow, undefined);
+    const { persist } = await decided(flow(confirmation));
+    expect(persist.map((write) => [write.op, write.entity])).toEqual([
+      [PersistOp.enum.check, ASSET_ENTITY_TAG],
+      [PersistOp.enum.delete, ASSET_PRICE_ENTITY_TAG],
+      [PersistOp.enum.delete, ASSET_ENTITY_TAG],
+    ]);
+  });
+
+  it('is refused while the caller has an event on it', async () => {
+    const deps = investmentDeps({ assets: [entity()], events: [{ ...openingEvent(), version: 0 }] });
+    const result = await deleteWithPrices(deps, { asset: 'NU' });
+    expect(result._unsafeUnwrapErr()).toEqual(assetErrors.inUse('NYSE:NU', { investmentEvents: 1, dividends: 0 }));
+  });
+});
+
+describe('deletePrice', () => {
+  const asOf = '2026-11-01T00:00:00.000Z';
+
+  it('writes nothing for a price that is not on file', async () => {
+    const deps = investmentDeps({ assets: [entity()] });
+    const { persist, response } = await decided(deletePrice(deps, { asset: 'NU', asOf }));
+    expect(persist).toEqual([]);
+    expect(response).toEqual({ deleted: false });
+  });
+
+  it('is refused for an unknown asset', async () => {
+    const result = await deletePrice(investmentDeps(), { asset: 'NU', asOf });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'unknown_asset' });
   });
 });

@@ -274,9 +274,10 @@ installed skills never arrive. PATTY makes everything it offers beyond tools rea
 | `patty://categories`, `accounts`, `tags`, `credit-cards`, `exchange-rates`, `assets`, `currencies`, `merchants/top` | `list_categories`, `list_accounts`, `list_tags`, `list_credit_cards`, `list_exchange_rates`, `list_assets`, `list_currencies`, `list_top_merchants` |
 
 A dashboard can be built from such a session: `get_dashboard_guide`, `get_api_contract`, `save_dashboard`. The holdings
-have REST reads for it (`/api/portfolio`, `/api/assets`, `/api/investment-events`) and REST writes for the trades (`POST
-/api/investment-events/{buy,sell,split}`, `POST /api/dividends`, `PATCH` and `DELETE /api/investment-events/:id`).
-`open_position`, `register_asset` and `set_asset_prices` are MCP-only.
+have REST reads for it (`/api/portfolio`, `/api/assets`, `/api/investment-events`) and REST writes (`POST
+/api/investment-events/{open,buy,sell,split}`, `POST /api/dividends`, `PATCH` and `DELETE /api/investment-events/:id`,
+`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE
+/api/assets/:asset/prices/:asOf`).
 
 **Skills in a Claude account (Desktop, claude.ai, Cowork).** `setup` cannot reach an account's skills. To get the same
 pointers there, add `skills/dashboard-building/SKILL.md` and `skills/patty-tour/SKILL.md` from the package (or the

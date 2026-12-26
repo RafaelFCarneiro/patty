@@ -7,6 +7,7 @@ import {
   invalidQueryResponse,
   parse,
   parseBody,
+  parseBodyWithParam,
   parseOrIssue,
   pathParam,
   replyError,
@@ -76,6 +77,18 @@ describe('the 422 reply shape', () => {
     expect(parseBody(Refined, { n: 0 }, bad.reply)).toBeNull();
     expect(bad.sent.body).toEqual({ error: { code: 'validation', issues: ['n must be positive'] } });
     expect(parseBody(Refined, { n: 3 }, fakeReply().reply)).toEqual({ n: 3 });
+  });
+
+  it('parseBodyWithParam refuses a body that is not an object, and reads an absent one as empty', () => {
+    const param = { key: 'name', value: 'x' } as const;
+    const Named = z.object({ name: z.string(), n: z.number().optional() });
+    [[], 5, 'text', true].forEach((body) => {
+      const bad = fakeReply();
+      expect(parseBodyWithParam(Named, param, body, bad.reply)).toBeNull();
+      expect(bad.sent.status).toBe(422);
+    });
+    expect(parseBodyWithParam(Named, param, null, fakeReply().reply)).toEqual({ name: 'x' });
+    expect(parseBodyWithParam(Named, param, undefined, fakeReply().reply)).toEqual({ name: 'x' });
   });
 
   it('invalidQueryResponse defaults to the generic query message', () => {

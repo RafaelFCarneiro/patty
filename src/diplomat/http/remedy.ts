@@ -29,6 +29,8 @@ export const REMEDY_ROUTE = {
   delete_tag: { method: 'delete', path: '/api/tags/:id' },
   delete_dashboard: { method: 'delete', path: '/api/dashboards/:name' },
   delete_investment_event: { method: 'delete', path: '/api/investment-events/:id' },
+  delete_asset: { method: 'delete', path: '/api/assets/:asset' },
+  delete_asset_price: { method: 'delete', path: '/api/assets/:asset/prices/:asOf' },
 } as const satisfies Record<RoutedRemedy, { method: HttpMethod; path: string }>;
 
 /** `"METHOD /path"` of the route that performs the remedy; undefined for an operation with no REST route. */

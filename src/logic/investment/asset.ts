@@ -11,6 +11,7 @@ import {
   AssetPricing as AssetPricingEnum,
   EXCHANGE_SEPARATOR,
   type AssetRef,
+  type AssetReferences,
   type AssetView,
   type ListAssetsInput,
   type PricePlan,
@@ -19,10 +20,18 @@ import {
   type RegisterAsset,
   type RegisterAssetResult,
   type SetAssetPriceInput,
+  type UpdateAsset,
+  type AssetDeletionPreview,
+  type AssetPriceDeletionPreview,
+  type AssetRemovalResult,
+  ASSET_ENTITY_TAG,
+  ASSET_PRICE_ENTITY_TAG,
 } from '../../models/investment/asset.js';
 import type { BulkItemShape } from '../../models/bulk.js';
 import type { Resolution } from '../../models/resolution.js';
 import * as timestamp from '../timestamp.js';
+import * as persistence from '../persistence.js';
+import type { FlowOutcome } from '@rfc0/effect-runner';
 import { buildBulkItems, toBulkItem as toGenericBulkItem } from '../bulk-item.js';
 import { fold } from '../resolve.js';
 import { isStale } from '../staleness.js';
@@ -57,12 +66,30 @@ export const label = (asset: Pick<Asset, 'symbol' | 'exchange'>): string =>
 
 const normalizeCode = (code: string): string => code.trim().toUpperCase();
 
-export const normalizeRegistration = (input: RegisterAsset): RegisterAsset => ({
-  ...input,
-  symbol: normalizeCode(input.symbol),
-  exchange: normalizeCode(input.exchange),
-  name: input.name.trim(),
+const normalizeIdentity = <T extends Pick<Asset, 'symbol' | 'exchange' | 'name'>>(fields: T): T => ({
+  ...fields,
+  symbol: normalizeCode(fields.symbol),
+  exchange: normalizeCode(fields.exchange),
+  name: fields.name.trim(),
 });
+
+export const normalizeRegistration = (input: RegisterAsset): RegisterAsset => normalizeIdentity(input);
+
+export const mergeEdit = (existing: AssetEntity, input: UpdateAsset): AssetEntity =>
+  normalizeIdentity({
+    ...existing,
+    symbol: input.symbol ?? existing.symbol,
+    exchange: input.exchange ?? existing.exchange,
+    name: input.name ?? existing.name,
+    assetClass: input.assetClass ?? existing.assetClass,
+    pricing: input.pricing ?? existing.pricing,
+  });
+
+export const isKeyFree = (holder: Pick<Asset, 'id'> | null, edited: Pick<Asset, 'id'>): boolean =>
+  holder === null || holder.id === edited.id;
+
+export const isUnused = ({ investmentEvents, dividends }: AssetReferences): boolean =>
+  investmentEvents === 0 && dividends === 0;
 
 export const parseRef = (ref: string): AssetRef => {
   const [head = '', ...rest] = ref.split(EXCHANGE_SEPARATOR);
@@ -117,6 +144,13 @@ export const registerResult = (plan: RegisterPlan): RegisterAssetResult => ({
   ...(plan.warnings.length > 0 ? { warnings: plan.warnings } : {}),
 });
 
+const priceView = (asset: Asset, price: AssetPrice): AssetPriceView => ({
+  asset: label(asset),
+  price: price.price,
+  asOf: price.asOf,
+  ...(price.source === null ? {} : { source: price.source }),
+});
+
 export const planPrice = (
   id: string,
   asset: Asset,
@@ -131,7 +165,7 @@ export const planPrice = (
     asOf,
     source: input.source ?? null,
   };
-  return { price, view: { asset: label(asset), price: input.price, asOf, source: input.source } };
+  return { price, view: priceView(asset, price) };
 };
 
 const bulkShape = <E>(): BulkItemShape<
@@ -153,6 +187,8 @@ export const buildBulkResult = <E>(
   outcomes: readonly Result<AssetPriceView, E>[],
 ): AssetPriceBulkItem<E>[] => buildBulkItems(items, outcomes, bulkShape<E>());
 
+const observedAt = (price: Pick<AssetPrice, 'asOf'>): number => timestamp.parse(price.asOf).getTime();
+
 export const latestPrice = <P extends Pick<AssetPrice, 'assetId' | 'asOf'>>(
   prices: readonly P[],
   assetId: string,
@@ -160,7 +196,7 @@ export const latestPrice = <P extends Pick<AssetPrice, 'assetId' | 'asOf'>>(
   R.pipe(
     prices,
     R.filter((price) => price.assetId === assetId),
-    R.firstBy([(price) => timestamp.parse(price.asOf).getTime(), 'desc']),
+    R.firstBy([observedAt, 'desc']),
   );
 
 export const withLatestPrice =
@@ -182,3 +218,66 @@ export const matchesListFilter =
   ({ assetClass, staleOnly }: ListAssetsInput) =>
   (view: AssetView): boolean =>
     (assetClass === undefined || view.assetClass === assetClass) && (!staleOnly || needsRefresh(view));
+
+const oldestFirst = <P extends Pick<AssetPrice, 'asOf'>>(prices: readonly P[]): P[] => R.sortBy(prices, observedAt);
+
+export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[]): AssetDeletionPreview => {
+  const ordered = oldestFirst(prices);
+  return {
+    asset: fromEntity(asset),
+    prices: ordered.length,
+    firstPriceAsOf: ordered[0]?.asOf ?? null,
+    lastPriceAsOf: ordered.at(-1)?.asOf ?? null,
+  };
+};
+
+export const priceInstants = (prices: readonly Pick<AssetPrice, 'asOf'>[]): string[] =>
+  R.map(oldestFirst(prices), (price) => price.asOf);
+
+const latestOtherPrice = <P extends Pick<AssetPrice, 'id' | 'assetId' | 'asOf'>>(
+  prices: readonly P[],
+  price: Pick<AssetPrice, 'id' | 'assetId'>,
+): P | undefined =>
+  latestPrice(
+    R.filter(prices, (other) => other.id !== price.id),
+    price.assetId,
+  );
+
+export const priceDeletionPreview = (
+  asset: Asset,
+  price: AssetPrice,
+  prices: readonly AssetPrice[],
+): AssetPriceDeletionPreview => {
+  const next = latestOtherPrice(prices, price);
+  const isCurrent = latestPrice(prices, asset.id)?.id === price.id;
+  return {
+    price: priceView(asset, price),
+    isCurrent,
+    ...(isCurrent ? { becomesCurrent: next ? priceView(asset, next) : null } : {}),
+  };
+};
+
+const priceRemoval = (price: AssetPriceEntity) =>
+  persistence.remove({ entity: ASSET_PRICE_ENTITY_TAG, id: price.id, version: price.version });
+
+export const removal = (asset: AssetEntity, prices: readonly AssetPriceEntity[]): FlowOutcome<AssetRemovalResult> => ({
+  persist: [
+    ...prices.map(priceRemoval),
+    persistence.remove({ entity: ASSET_ENTITY_TAG, id: asset.id, version: asset.version }),
+  ],
+  response: { deleted: true },
+});
+
+const priceCheck = (price: AssetPriceEntity) =>
+  persistence.check({ entity: ASSET_PRICE_ENTITY_TAG, id: price.id, version: price.version });
+
+export const singlePriceRemoval = (
+  price: AssetPriceEntity,
+  prices: readonly AssetPriceEntity[],
+): FlowOutcome<AssetRemovalResult> => {
+  const other = latestOtherPrice(prices, price);
+  return {
+    persist: [...(other ? [priceCheck(other)] : []), priceRemoval(price)],
+    response: { deleted: true },
+  };
+};
