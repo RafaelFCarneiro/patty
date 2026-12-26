@@ -44,6 +44,7 @@ const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
   };
   const shell = await bootShell({
+    version: OLD,
     respond,
     location,
     getElementById: element,
@@ -135,7 +136,7 @@ describe('a tab left open during an update (ui/app.js)', () => {
     ['the same version', { version: OLD }],
     ['a failed status call', 'failed'],
     ['a reply without a version', {}],
-    ['a failed call at load, then any version', { version: NEW }, 'failed'],
+    ['a failed call at load, then the same version', { version: OLD }, 'failed'],
   ])('swaps the page as usual after %s', async (_case, answer, first) => {
     const shell = await boot(first);
     await shell.reconnect(answer);
@@ -144,6 +145,17 @@ describe('a tab left open during an update (ui/app.js)', () => {
     expect(shell.loads).toEqual({ assigned: [], reloads: 0 });
     expect(shell.pushed).toEqual(['/ui/tags']);
     expect(shell.loaded('tags')).toBe(true);
+  });
+
+  it.each<[string, Status, Status?]>([
+    ['landed while the page was loading', { version: NEW }],
+    ['came after a failed status call at load', 'failed', { version: NEW }],
+  ])('loads the page in full when the update %s', async (_case, first, answer) => {
+    const shell = await boot(first);
+    if (answer) await shell.reconnect(answer);
+    await shell.click('dashboard-menu', 'tags');
+
+    expect(shell.loads.assigned).toEqual(['/ui/tags']);
   });
 
   it('keeps knowing it is outdated when a later status call fails', async () => {

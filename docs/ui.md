@@ -81,14 +81,14 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   shows the failed-dashboard error and is asked for again on the next visit; an error thrown while the page starts
   goes to the diagnostic box and leaves the page as it is. The shell runs no `<script>` found in a fragment: one
   inserted with `innerHTML` is inert.
-- **A tab left open during an update.** The shell remembers the `version` `/api/status` gave when it loaded. The status
-  call it makes after the event stream reconnects may answer another one, and from then on the next change of page
+- **A tab left open during an update.** The shell page carries the version that served it (`<meta name="patty-version">`,
+  filled in by `routes/ui.ts`). `/api/status`, asked at load and after the event stream reconnects, may answer another
+  one, and from then on the next change of page
   (the menu, Back or Forward, a framed dashboard's `PATTY.navigate`) is a full load of that address, query included,
   instead of a swap. It never reloads while the person stays: a language change then redraws the menu and reaches the
   page as an ordinary `userSettings` event. A failed call or a reply without a version changes nothing, and while
   signing out it never loads a page in full. What it does not catch, each fixed by a manual reload:
   - a tab opened on a version that did not do this;
-  - a tab whose status call at load failed or gave no version;
   - a change of page in the few seconds before the stream reconnects and the status call answers, which still swaps;
   - a source checkout updated without its version string changing.
 - **`ui/money.js`** (ADR-026 Phase 1) — shell-provided `window.formatMoney(value, currencyCode, opts?)`, loaded
@@ -438,7 +438,8 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
   content; a full `<!doctype>`/`<html>` document root (the shell owns that now — inverted from the pre-ADR-027
   check); an external `<script src>` reference (fragments carry zero external references); a start tag carrying
   `data-patty-page`, in any case and with any quoting (a bundled page saved without its script; the words in a text, a
-  comment or a script are not the attribute; this is a scan for tags, not an HTML parser, and a copy downloaded while
+  comment, another attribute's value or an element the browser reads as text, such as a script or a `noscript`, are not
+  the attribute; this is a scan for tags, not an HTML parser, and a copy downloaded while
   the attribute was still `data-page` is accepted); a script that visibly uses a name the sandbox
   blocks (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, `sessionStorage`, `localStorage`, `document.cookie`,
   `window.parent`, `window.top`; `FRAME_API_RULES`): the issue names the call and the hint names the `PATTY` call that

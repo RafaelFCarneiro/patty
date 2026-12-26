@@ -110,6 +110,13 @@ describe.each(LANGUAGES)('dashboards.html in %s words every refusal the API send
     expect(messages).toEqual([tableOf(fragment, key).error_upload_built_in]);
   });
 
+  it('an upload of a built-in page refused for another reason too shows every reason', async () => {
+    const issues = findHtmlValidationIssues(`${markupOf('budget')}<script src="https://x.test/a.js"></script>`);
+    const { messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.unprocessable, validation(issues));
+    expect(issues).toHaveLength(2);
+    expect(messages).toEqual([issues.join(' ')]);
+  });
+
   it('an upload that met a concurrent update asks to try again', async () => {
     const { fragment, messages } = await refused(upload, 'POST', PATH.dashboards, STATUS.conflict, conflict);
     expect(messages).toEqual([tableOf(fragment, key).toast_conflict]);

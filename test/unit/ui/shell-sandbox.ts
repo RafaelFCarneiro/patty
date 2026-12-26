@@ -16,6 +16,7 @@ type ShellOptions = {
   createElement?: (tag: string) => unknown;
   head?: object;
   body?: object;
+  version?: string;
 };
 
 const read = (file: string) => readFileSync(fileURLToPath(new URL(`../../../ui/${file}`, import.meta.url)), 'utf-8');
@@ -26,7 +27,10 @@ const documentStub = (options: ShellOptions) => {
   const document = {
     title: '',
     getElementById: options.getElementById ?? (() => makeStubElement()),
-    querySelector: () => makeStubElement(),
+    querySelector: (selector: string) => ({
+      ...makeStubElement(),
+      getAttribute: () => (selector === 'meta[name="patty-version"]' ? (options.version ?? null) : null),
+    }),
     querySelectorAll: () => [],
     createElement: options.createElement ?? (() => makeStubElement()),
     documentElement: { lang: 'en' },

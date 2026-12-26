@@ -608,7 +608,7 @@ const datasetsOf = (html: string, action: string) =>
       ),
     );
 
-const HOSTILE = `O'Neil "<b>" & \\ co`;
+const HOSTILE = `O'Neil "<b>" & \\ co\nline 2`;
 const HOSTILE_ROW = { id: `id"'<>`, description: HOSTILE, date: '2026-09-05', type: 'expense', currency: 'USD' };
 
 const clicked = (fragment: Fragment, action: string, html: string, runs: string) => {

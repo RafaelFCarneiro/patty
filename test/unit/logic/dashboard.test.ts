@@ -199,6 +199,8 @@ describe('findHtmlValidationIssues on a copy of a built-in page', () => {
     ['in uppercase', '<HEADER DATA-PATTY-PAGE="budget"></HEADER>'],
     ['after a quoted value holding ">"', '<div title="a > b" data-patty-page="budget"></div>'],
     ['after a comment that was never a tag', '<!-- <p> --><p data-patty-page="budget"></p>'],
+    ['after an unquoted value holding "="', '<p title=a=b data-patty-page=budget></p>'],
+    ['after a noscript', '<noscript><p></p></noscript><p data-patty-page="budget"></p>'],
     ['on a script element', '<script data-patty-page="budget"></script>'],
   ])('refuses it %s', (_case, html) => {
     expect(findHtmlValidationIssues(html)).toContain(BUILT_IN_PAGE_ISSUE);
@@ -210,6 +212,11 @@ describe('findHtmlValidationIssues on a copy of a built-in page', () => {
     ['another attribute value', '<p title="data-patty-page"></p>'],
     ['a string of its script', '<script>const s = \'<p data-patty-page="x">\';</script>'],
     ['the text of its style', '<style>/* <p data-patty-page> */</style>'],
+    ...['textarea', 'title', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext'].map((tag) => [
+      `the text of a ${tag}`,
+      `<${tag}><p data-patty-page="x"></p></${tag}>`,
+    ]),
+    ['an unquoted value holding "="', '<p title=x=data-patty-page></p>'],
     ['its own paging with data-page', '<section data-page="2"><button data-page="3">3</button></section>'],
     ['a longer attribute name', '<p data-patty-page-size="3"></p>'],
   ])('accepts the words in %s', (_case, html) => {

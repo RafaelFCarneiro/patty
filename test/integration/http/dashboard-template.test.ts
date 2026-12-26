@@ -147,6 +147,14 @@ describe('default dashboard fragments are data-less (ADR-013 Phase B, converted 
   });
 });
 
+describe('app shell version', () => {
+  it('GET /ui carries the version /api/status answers, which an open tab compares', async () => {
+    const { version } = (await inject({ method: 'GET', url: '/api/status' })).json<{ version: string }>();
+    const html = (await inject({ method: 'GET', url: '/ui' })).body;
+    expect(html).toContain(`<meta name="patty-version" content="${version}" />`);
+  });
+});
+
 describe('app shell loads only files PATTY serves', () => {
   it('GET /ui references no external host', async () => {
     const res = await inject({ method: 'GET', url: '/ui' });

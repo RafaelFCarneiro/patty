@@ -194,7 +194,9 @@
   var shellIsReady = false;
   var loadTicket = 0;
   var isSigningOut = false;
-  var loadedVersion = null;
+  // The version that served this shell, so an update landing while the page loads is noticed too.
+  var versionTag = document.querySelector('meta[name="patty-version"]');
+  var loadedVersion = versionTag && versionTag.getAttribute('content');
   var isOutdated = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
@@ -824,7 +826,7 @@
         if (status && status.locale) {
           currentLocale = status.locale;
         }
-        loadedVersion = (status && status.version) || null;
+        noteServerVersion(status && status.version);
       })
       .catch(function () {
         // Fallback to English silently
