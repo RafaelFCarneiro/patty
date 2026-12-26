@@ -196,21 +196,40 @@ describe('merchantsRepo.matchCandidates', () => {
       .values({ merchantKey, categoryId, weight, origin: ClassificationMethod.enum.history, userId: OWNER_USER_ID });
   };
 
-  it('returns the best candidate first: heaviest weight, then the longest matching key', async () => {
-    const category = await insertCategory('Ranked');
-    await insertEdge('zzq', category, 1);
-    await insertEdge('zzq shop', category, 3);
-    await insertEdge('shop', category, 3);
-    await insertEdge('zzq shop br', category, 9);
+  it('returns every matching edge as it is, unsummed, unlimited, and says which keys are brands', async () => {
+    const category = await insertCategory('Unranked');
+    const keys = ['zzq', 'zzq shop', 'shop', 'zzq shop br', 'br pedido'];
+    for (const key of keys) await insertEdge(key, category, 3);
+    await insertEdge('uber', category, 1);
+    await insertEdge('shop', await insertCategory('Second'), 1);
 
-    const rows = await repo.matchCandidates('zzq shop br pedido');
+    const rows = await repo.matchCandidates('zzq shop br pedido uber');
 
-    expect(rows.map((r) => r.merchantKey)).toEqual(['zzq shop br', 'zzq shop', 'shop', 'zzq']);
+    const own = rows.filter((r) => r.categoryId === category);
+    expect(own.map((r) => r.merchantKey).sort()).toEqual([...keys, 'uber'].sort());
+    expect(rows.filter((r) => r.merchantKey === 'shop' && r.weight < 3)).toHaveLength(1);
+    expect(own.filter((r) => r.isBrand).map((r) => r.merchantKey)).toEqual(['uber']);
   });
 
-  it('matches only keys contained in the description', async () => {
+  it('keeps a built-in edge and the user’s own for one key and category apart', async () => {
+    const category = await insertCategory('Both');
+    await insertEdge('zzq pair', category, 2);
+    await db
+      .insert(merchantCategory)
+      .values({ merchantKey: 'zzq pair', categoryId: category, weight: 3, origin: ClassificationMethod.enum.rule });
+
+    const rows = await repo.matchCandidates('zzq pair');
+
+    expect(rows.map(({ weight, origin }) => ({ weight, origin })).sort((a, b) => a.weight - b.weight)).toEqual([
+      { weight: 2, origin: ClassificationMethod.enum.history },
+      { weight: 3, origin: ClassificationMethod.enum.rule },
+    ]);
+  });
+
+  it('matches whole words only', async () => {
     await insertEdge('zzq', await insertCategory('Other'), 3);
 
     expect(await repo.matchCandidates('unrelated trip')).toEqual([]);
+    expect(await repo.matchCandidates('zzqx xzzq')).toEqual([]);
   });
 });

@@ -26,7 +26,7 @@ The operator guide is [`auth.md`](auth.md); the decision record is
 | SetupRoutes | `src/diplomat/http/routes/setup.ts` (pages: `setup-pages.ts`, text: `setup-text.ts`, script: `ui/setup.js`) | `/ui/setup`: the typed-code form and the page the stdio process opens (diagram 2c); form parsing, rate limiting, cookies |
 | SetupPage | `src/composition/sign-in/setup-page.ts`, `src/diplomat/auth/setup-launcher.ts` (rules: `src/logic/auth/setup-launch.ts`) | While the owner is unclaimed: issues a setup code, writes the private launcher file and spawns the OS opener on its path, at most once a minute (a new request within it falls back to the terminal message); deletes the file when the owner is claimed, replaced or the session closes |
 | UserRoutes | `src/diplomat/http/routes/users.ts` (pages: `user-pages.ts`) | `/ui/access/users` and its form posts: the admin-only, session-only user management; `requireAdmin` answers a non-admin with the framework's own not-found reply |
-| InviteRoutes | `src/diplomat/http/routes/invite.ts` | `/ui/access/invite`: where an invited person claims an invite - public like `/ui/setup`, `Referrer-Policy: strict-origin`, rate-limited per address and per code |
+| InviteRoutes | `src/diplomat/http/routes/invite.ts` | `/ui/access/invite`: where an invited person claims an invite - public like `/ui/setup`, `Referrer-Policy: strict-origin`, rate-limited per address, and per address and code |
 | TokenRoutes | `src/diplomat/http/routes/tokens.ts` | `/ui/access/tokens`, `/ui/access/tokens/:id/revoke`: session-only token pages (personal access tokens and stdio sign-ins) |
 | ConnectRoutes | `src/diplomat/http/routes/connect.ts` | `/ui/connect`: the session-only consent page for a stdio / `login` sign-in; throttles failed code lookups |
 | WellKnown | `src/diplomat/http/routes/well-known.ts` | The two Protected Resource Metadata (RFC 9728) routes |
@@ -99,7 +99,7 @@ sequenceDiagram
     Hook->>Hook: public route — if the browser declared an Origin, it must be ours (forced-login defence)
     Hook->>Routes: pass
     Routes->>Routes: zod: normalize the username (NFKC, lowercase), password ≥ 12, both passwords equal
-    Routes->>Routes: rate limiter: reserve a strike (per IP and per username)
+    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and username)
     Routes->>Run: runEffects(claimOwner)
     Run->>Ctl: run the flow
     Ctl->>DB: read the owner — still unclaimed? (else setup_unavailable, 409)
@@ -111,7 +111,7 @@ sequenceDiagram
     Ctl-->>Run: persist: UPDATE owner (username, hash), UPDATE code (usedAt), INSERT session (hash)
     Run->>DB: one transaction, versioned (a concurrent claim conflicts, retries, then gets setup_unavailable)
     Run-->>Routes: the plaintext token (in memory only)
-    Routes->>Routes: clear the IP strike, reset the username
+    Routes->>Routes: clear the IP strike, reset this IP's count for the username
     Routes-->>Op: 303 → /ui + Set-Cookie patty_session (HttpOnly, SameSite=Lax, Secure on https)
 ```
 
@@ -252,7 +252,7 @@ sequenceDiagram
     U->>Hook: POST /ui/login {username, password, next}
     Hook->>Hook: public route + Origin check if declared
     Hook->>Routes: pass
-    Routes->>Routes: limited? (IP: 20 per 15 min · username: 5 per 15 min) → 429 page
+    Routes->>Routes: limited? (IP: 20 per 15 min · IP and username: 5 per 15 min) → 429 page
     Routes->>Routes: reserve a strike
     Routes->>Ctl: runEffects(login)
     Ctl->>DB: user by normalized username
@@ -275,7 +275,7 @@ flowchart TD
     B -- disabled --> L{"Host loopback?<br/>AND (no Origin<br/>OR loopback Origin)"}
     L -- no --> FL["403 forbidden_origin<br/>DNS-rebound or cross-site page<br/>hint: set PUBLIC_URL"]
     L -- yes --> C["principal = OWNER (every scope)<br/>the Authorization header is ignored"] --> Z[Handler]
-    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css · setup.js<br/>· the two /.well-known/oauth-protected-resource routes}
+    B -- required --> D{Matched route is in<br/>the PUBLIC_ROUTES allowlist?<br/>/api/health · /ui/login · /ui/setup · app.css · setup.js · the two icons<br/>· the two /.well-known/oauth-protected-resource routes}
     D -- yes --> E{Unsafe method AND<br/>Origin/Referer declared?}
     E -- "yes, not ours" --> F[403 forbidden_origin]
     E -- otherwise --> Z
@@ -345,7 +345,7 @@ sequenceDiagram
     U->>Hook: POST /ui/access/tokens {name, access, expiry, password} (cookie + same Origin)
     Hook->>Hook: /ui → session only (a bearer here is ignored), then the CSRF Origin check
     Hook->>Routes: pass, principal.via = session
-    Routes->>Routes: preHandler insists on via = session, zod validates: name 1–80, access read|write, expiry none|30|90|365, password present. Rate limit per IP and user
+    Routes->>Routes: preHandler insists on via = session, zod validates: name 1–80, access read|write, expiry none|30|90|365, password present. Rate limit per IP, and per IP and user
     Routes->>Run: runEffects(createToken)
     Run->>Ctl: run the flow
     Ctl->>Sec: verify the password against the user's hash (step-up, same cost if it fails). Wrong: 403 page, nothing created
@@ -400,7 +400,7 @@ sequenceDiagram
     alt delete committed
         Routes-->>U: 303 → /ui/login + Set-Cookie clearing patty_session (Max-Age=0)
     else delete failed
-        Routes-->>U: error, cookie NOT cleared (never fake a logout)
+        Routes-->>U: "still signed in" page with a retry, error status,<br/>cookie NOT cleared (never fake a logout)
     end
 ```
 
@@ -654,7 +654,7 @@ sequenceDiagram
 
     A->>U: POST /ui/access/users {username, role, password} (cookie + same Origin)
     U->>U: hook - session cookie, CSRF Origin check. preHandlers - via is session, role is admin (a member gets the not-found reply)
-    U->>U: zod - normalized username, role, step-up password. Attempt limiter per address and admin
+    U->>U: zod - normalized username, role, step-up password. Attempt limiter per address, and per address and admin
     U->>Run: runEffects(inviteUser)
     Run->>Ctl: run the flow
     Ctl->>DB: acting user - active admin? (authorizeActor, else admin_required)
@@ -670,7 +670,7 @@ sequenceDiagram
     P->>I: GET /ui/access/invite?code=ABCD-... (public)
     I-->>P: form with the code prefilled - Referrer-Policy strict-origin, CSP, no-store
     P->>I: POST /ui/access/invite {code, password}
-    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address and per code
+    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address, and per address and code
     I->>Run: runEffects(claimInvite)
     Run->>Ctl: run the flow
     Ctl->>DB: invite by sha256 of the normalized code - unused and unexpired? user unclaimed and not disabled?

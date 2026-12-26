@@ -90,6 +90,12 @@ These rules are shared by every transaction-creating tool below (`add_card_purch
 
 **Idempotency**: every write tool derives its own dedup key from the write's full identity (funding source, type, currency, date, description, amount) — no caller ever supplies a whole key. A repeat call with identical input is a no-op, returning the existing transaction with `created: false`. Every write tool accepts an optional `discriminator` for recording a genuinely-distinct transaction that would otherwise be identical (e.g. two identical purchases the same day) — not a dedup key itself, just a value folded into the derivation.
 
+## Merchant and category
+
+Every movement keeps a **merchant**: the longest built-in brand its normalized description holds as whole words (`uber`, `uber eats`, `netflix`), else the normalized description itself (none when nothing is left of it). The name is the same whether the category was matched or chosen. It is set when the movement is recorded and kept if the description is edited later; a recurring occurrence carries its rule's.
+
+A new movement or statement line without a category is classified by the merchant rules whose key its description holds as whole words. A built-in generic word (`padaria`) only suggests a category. A correction teaches the transaction's merchant, and once is enough to beat a built-in rule for it: a learned one-word name applies only to that merchant, while a longer one also applies to longer descriptions that hold it. Among the rules that apply, one learned for this very merchant wins, then the longest key, then a learned one over a built-in one, then the most often taught, then the key itself. On an expense, an income-only category comes last, whatever that order says; an income, refunds included, uses the order as is. Two categories taught equally often for one name are not ordered, so changing a category already taught can take more than one correction. With no rule that applies, the movement is unclassified (`needs_review` on an import).
+
 ## import_card_statement / import_account_statement
 
 Statement paste / import (1–200 items), split into single-source, aggregate-specific tools — no per-line ownership routing. Each item is classified and idempotent — its dedup key is derived the same way a single add's is, from that item's own resolved account/card, date, description, and amount, so re-importing the same statement is a no-op. Each item may set an optional `status` (`effective|pending`; omit for date-aware default), an optional `note` (free-form memo, max 1000 chars), and an optional `discriminator` (same escape hatch as a single add). Item schemas are `.strict()`: a field that doesn't belong to that aggregate (e.g. `account` on a card-statement item, `billMonth`/`billYear` on an account-statement item) is rejected as an unrecognized key before the tool handler runs, refusing the whole call rather than silently dropping it or failing just that one item.
@@ -106,7 +112,7 @@ Record a credit-card purchase, joining the cycle bill (fatura) — the credit-ca
 
 Input: `description`, `amount` (positive), `type` (`expense|income`), optional `date`, `card` (name — **required**; the card's own internal liability account is always the destination, so there is no `account` field here), `billMonth` + `billYear` (optional — explicit target bill cycle; both required together, see below), `category` OR `subCategory` (not both — `subCategory` implies its parent category), `currency` (accepted for schema symmetry with `add_account_expense`/`add_account_income`, but has no effect — a card's currency is fixed at creation and always wins), `discriminator` (optional — see Transaction write basics above), `rawInput` (original user phrasing), `note` (free-form memo/observação, max 1000 chars), `tags`, `status` (see Transaction write basics above).
 
-Returns `TransactionView` with `typeLabel`, `statusLabel`, and `billId` (the bill this transaction currently belongs to). The transaction keeps a merchant: the learned one that matches, else the normalized `description` (none when nothing is left of it), so a later category correction is learned.
+Returns `TransactionView` with `typeLabel`, `statusLabel`, and `billId` (the bill this transaction currently belongs to). The transaction keeps a merchant, so a later category correction is learned: see [Merchant and category](#merchant-and-category).
 
 **Bill assignment**: omit `billMonth`/`billYear` for the default cycle-based auto-assignment (from `date` + the card's `closingDay`/`dueDay`). Provide both together to target a specific cycle instead — the bill is auto-created (`open`) if that cycle has none yet; providing only one of the two is a `validation` error. Whether auto-assigned or explicit, a request that would land the transaction on an already-`paid` bill is rejected with a `validation` error pointing at `revert_bill_payment` — a `paid` bill's transaction membership is frozen (see `update_card_transaction`/`delete_card_transaction` below). A part-paid bill still takes purchases (its `remaining` follows); a refund (`type: income`) that would bring the bill's total below what is already paid is rejected with a `validation` error pointing at `revert_bill_payment`. `import_card_statement` applies this same policy to every item (see above).
 
@@ -152,7 +158,7 @@ Input: `card` (name), `confirmation?`. Hard delete: removes the card, its intern
 
 ## create_recurring / list_recurring / apply_due_recurring
 
-`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given; when omitted, the merchant is resolved the same way a transaction's is — an already-learned `merchant_category` match takes priority (reusing that key rather than fragmenting it), falling back to the normalized `description` only when nothing matches. A rule created before this field existed has no merchant until re-saved (there is no `update_recurring` today).
+`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though at a later start a name equal to the normalized description, or a built-in word or brand found in it, counts as PATTY's own and may be renamed); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)). A rule created before this field existed has no merchant until re-saved (there is no `update_recurring` today).
 
 `list_recurring`: returns all recurring rules with `periodLabel` (localized period).
 
@@ -178,7 +184,7 @@ No single write flow for update/delete — each is a self-validating, caller-add
 
 ### update_card_transaction
 
-Patch fields of a card-owned transaction by `id` (from `search_transactions`). Only provided fields change. Returns the updated transaction with `typeLabel`, `statusLabel`, and `billId` (reflects a `billMonth`/`billYear` reassignment immediately). Setting `category` is a **user correction**: confidence becomes 1 and the `merchant_category` weight is strengthened. `account` cannot be changed — a card transaction is always funded by the card's own internal liability account and has no independent account to reassign; sending it is rejected with a `validation` error rather than silently repointing the transaction (which would desync the card's balance from its bill total).
+Patch fields of a card-owned transaction by `id` (from `search_transactions`). Only provided fields change. Returns the updated transaction with `typeLabel`, `statusLabel`, and `billId` (reflects a `billMonth`/`billYear` reassignment immediately). Setting `category` is a **user correction**: confidence becomes 1 and the category is learned for the transaction's merchant ([Merchant and category](#merchant-and-category)). `account` cannot be changed — a card transaction is always funded by the card's own internal liability account and has no independent account to reassign; sending it is rejected with a `validation` error rather than silently repointing the transaction (which would desync the card's balance from its bill total).
 
 Input: `id` (required), optional `description`, `amount`, `type`, `date`, `account` (rejected — see above), `billMonth` + `billYear` (optional — reassign to a different bill cycle; both required together), `category`, `subCategory`, `note` (free-form memo — empty string clears; omit to leave unchanged), `tags`.
 
@@ -210,7 +216,7 @@ Errors: `unknown_transaction`, `validation` (wrong-tool redirect, paid-bill immu
 
 ### update_account_transaction
 
-Patch fields of an account-owned transaction by `id` (from `search_transactions`). Only provided fields change. Returns the updated transaction with `typeLabel` and `statusLabel` (no `billId`; that field only ever appears on card transactions). Setting `category` is a **user correction**: confidence becomes 1 and the `merchant_category` weight is strengthened. Changing `account` also updates `currency` to match it.
+Patch fields of an account-owned transaction by `id` (from `search_transactions`). Only provided fields change. Returns the updated transaction with `typeLabel` and `statusLabel` (no `billId`; that field only ever appears on card transactions). Setting `category` is a **user correction**: confidence becomes 1 and the category is learned for the transaction's merchant ([Merchant and category](#merchant-and-category)). Changing `account` also updates `currency` to match it.
 
 Input: `id` (required), optional `description`, `amount`, `type`, `date`, `account`, `category`, `subCategory`, `note` (free-form memo — empty string clears; omit to leave unchanged), `tags`. There is no `billMonth`/`billYear` field: bill assignment is card-only vocabulary that structurally doesn't apply here (mirrors `add_account_expense`/`add_account_income`'s create-side omission).
 
@@ -235,7 +241,7 @@ Errors: `unknown_transaction`, `validation` (wrong-tool redirect).
 
 ## search_transactions
 
-Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
+Filter by `month`+`year` **or** `from`/`to` — not both (combining them is a `validation` error). `month` and `year` go together: one without the other is a `validation` error, even beside `from`/`to`. `from` is inclusive, `to` is **exclusive** (`[from, to)`): a month is `month`+`year`, or `from` = its 1st and `to` = the 1st of the next month — never its last day. Also `type` (`expense|income|transfer`), `status` (`pending|effective`), `category`/`subCategory`/`account` (names), free-text `text` (description substring), `tags`. Each `TransactionView` includes `typeLabel`, `statusLabel`, and `note` (when set). With an `account` filter this is the full extrato: the account matches as source OR destination, so transfers in both directions are included. Results include `subCategoryId`/`subCategoryName` when set.
 
 Use `status: "pending"` to list scheduled/expected transactions (e.g. "what is due today" or "what income is expected this month").
 
@@ -265,7 +271,8 @@ REST mirror: `GET /api/transactions` (same query fields; `month`/`year`/`cursor`
 strings, `includeTotal` is `"true"`/`"false"`).
 
 **Errors:** resolution errors (`unknown_account`, `unknown_category`, …), `validation` (malformed/stale
-cursor, a cursor whose `sort`/`dir` doesn't match the request's, or `month`/`year` combined with `from`/`to`).
+cursor, a cursor whose `sort`/`dir` doesn't match the request's, `month`/`year` combined with `from`/`to`, or `month`
+without `year` or the reverse).
 
 ## aggregate_spending
 
@@ -274,7 +281,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day)
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). `month` and `year` go together, even beside `from`/`to`
 - Filters (all optional): `account` (name), `category` (name), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
@@ -298,7 +305,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
     "excluded": [] } }
 ```
 
-**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, or unknown `displayCurrency`).
+**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month` without `year` or the reverse, or unknown `displayCurrency`).
 
 **Safety:** dynamic query structure comes only from whitelisted enum-keyed SQL fragments; all filter values are parameter-bound; caller text never reaches SQL.
 
@@ -643,8 +650,8 @@ REST mirror: `GET /api/budgets` (`list_budgets`), `GET /api/budgets/status?month
 ## save_dashboard / list_dashboards / delete_dashboard / rename_dashboard
 
 LLM-generated local dashboards over the HTTP API, rendered as **content fragments** in a shared app
-shell. A dashboard is a fragment — `<section>`s, one inline `<script>` and, only if needed, one short `<style>` for
-layout specific to it; no `<!doctype>`/`<html>`/`<head>`/`<body>` — stored by name. The shell at
+shell. A dashboard you save is a fragment — `<section>`s, one inline `<script>` and, only if needed, one short `<style>`
+for layout specific to it; no `<!doctype>`/`<html>`/`<head>`/`<body>` — stored by name. The shell at
 `GET /ui`/`GET /ui/:name` (`ui/shell.html` + `ui/app.css` + `ui/app.js`) provides the document root, the menu,
 Chart.js, the shared classes (`.cards-grid`, `.chart-box`, `.data-table`, …) and `window.PATTY` (formatting in the
 UI language), and injects the fragment into `#content` client-side; `get_dashboard_guide` has the rest. Every dashboard carries a `source: 'inline' | 'file'`:
@@ -663,7 +670,7 @@ sections to real endpoints, and self-check against the hard rules before calling
 - `delete_dashboard`: `name` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm), `wouldDelete: { dashboard }`. **Idempotent** — an already-absent name is not an error, returns `{ deleted: false }` (same shape as `delete_tag`). Present and confirmed → deletes it and returns `{ deleted: true }`; `GET /api/dashboards/:name` 404s afterward (`GET /ui/:name` itself still serves the shell either way — see below). Deleting a name that is a bundled (`file`) default and not your own copy answers the shared-default `validation` error instead; deleting your own copy of it brings the default back for you.
 - `rename_dashboard`: `name`, `newName` (both required). Preserves content, identity and `source` — only the name changes. A bundled default cannot be renamed (the shared-default `validation` error). Errors: `unknown_dashboard` if `name` doesn't exist, `duplicate_name` if `newName` is already taken (nothing is renamed either way). On success, `GET /api/dashboards/:newName` serves it immediately; `GET /api/dashboards/:name` (the old name) 404s.
 
-REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` ([preview, then confirm](#deletes-preview-then-confirm): without `confirmation` in the JSON body an existing custom dashboard answers `428` with the preview and nothing is deleted; with it, `200 { deleted: true }`, or a refused confirmation's `422`/`409`; an absent name answers `200 { deleted: false }`; a bundled default that is not your own copy answers the shared-default `422`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot; `save_dashboard` detaches it into a custom, inline dashboard.
+REST mirror: `GET /api/dashboards` (list, HTML omitted), `GET /api/dashboards/:name` (JSON, `unknown_dashboard` if absent), `POST /api/dashboards` (upsert, same validation and 422 as above), `DELETE /api/dashboards/:name` ([preview, then confirm](#deletes-preview-then-confirm): without `confirmation` in the JSON body an existing custom dashboard answers `428` with the preview and nothing is deleted; with it, `200 { deleted: true }`, or a refused confirmation's `422`/`409`; an absent name answers `200 { deleted: false }`; a bundled default that is not your own copy answers the shared-default `422`), `POST /api/dashboards/:name/rename` (body `{ newName }`; `404`/`409` for the same errors as above). The browser-facing surface is `GET /ui` and `GET /ui/:name` — both **always** serve the shared app shell (`text/html; charset=utf-8`, no-cache), regardless of whether `:name` exists; the shell resolves `:name` client-side and fetches `GET /api/dashboards/:name` to render it (a missing dashboard becomes a client-side not-found state, not a 404 on `/ui/:name` itself). `GET /ui/assets/app.css`/`GET /ui/assets/app.js` serve the shell's own static files. None of `/ui*` is part of the `/api` JSON contract or appears in the OpenAPI document. Each bundled dashboard ships as `ui/dashboards/<name>.html` and is reconciled into a `source: 'file'` row on every boot (six keep their script in `ui/dashboards/<name>.js`, which the shell loads itself: `GET /api/dashboards/:name` returns the markup without it, and no MCP tool reads a dashboard's content); `save_dashboard` detaches it into a custom, inline dashboard.
 
 ## set_locale / get_preferences
 
@@ -748,7 +755,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo }`:
 - `version` — the package version from `package.json` (same value as the `serverInfo.version` reported in the MCP `initialize` handshake). In dev: `0.0.0-development`; in published releases: the semantic-release version.
 - `db` — `"ok"` if the database is reachable, `"error"` otherwise.
 - `locale` — the effective active locale (`en`, `es`, or `pt`).
-- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
+- `demo` — `true` when the database is marked a demo (`settings.instance_kind = demo`): sample data, not the person's finances. A demo database also sends MCP server `instructions` at `initialize` saying so (say it once, never use it for real finances, use the `patty` server for those), in the demo's language (`en`/`pt`/`es`, its owner's `user_settings.locale`). A standard database's `instructions` begin with what PATTY holds and when to use its tools. Every database's `instructions` carry the untrusted-records notice (§ Untrusted records).
 
 A convenience for tool-only callers (AI agent / chat user). The MCP protocol already exposes version via the `initialize` handshake `serverInfo` and liveness via `ping` — this tool complements those for callers that can only invoke tools.
 
@@ -756,7 +763,8 @@ REST mirror: `GET /api/status` returns the same payload (and, over HTTP with aut
 
 ## Untrusted records
 
-The MCP server `instructions`, and the description of every tool whose result holds stored record text
+The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the
+description of every tool whose result holds stored record text
 (`search_transactions`, `get_bill`, `list_top_merchants`, `list_tags`, `aggregate_spending`, `find_correlations`,
 `list_recurring`, `list_investment_events`, `import_account_statement`, `import_card_statement`, and every write whose
 result holds a transaction, investment event or recurring rule: `add_account_expense`, `add_account_income`,

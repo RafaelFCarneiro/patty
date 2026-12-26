@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ValidationError } from './error.js';
 
 export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
 export type IsoDate = z.infer<typeof IsoDate>;
@@ -15,3 +16,10 @@ export type Period = z.infer<typeof PeriodSchema>;
 export type DateRange = { from: string; to: string };
 export type NullableDateRange = { from: string | null; to: string | null };
 export type PeriodInput = { month?: number | null; year?: number | null; from?: IsoDate | null; to?: IsoDate | null };
+
+export const periodErrors = {
+  partialPeriod: {
+    code: 'validation',
+    issues: ['provide month and year together, or drop both and use from/to'],
+  } satisfies ValidationError,
+};

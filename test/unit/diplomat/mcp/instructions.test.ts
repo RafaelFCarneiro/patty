@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEMO_SERVER_INSTRUCTIONS,
   MCP_SERVER_NAME,
+  PURPOSE_INSTRUCTIONS,
   UNTRUSTED_RECORDS_NOTICE,
   serverInstructions,
 } from '../../../../src/diplomat/mcp/instructions.js';
@@ -9,6 +10,7 @@ import { toolDefinitions } from '../../../../src/diplomat/mcp/tools/index.js';
 import { ToolName } from '../../../../src/diplomat/mcp/tool-name.js';
 import { InstanceKind } from '../../../../src/models/instance.js';
 import { Locale } from '../../../../src/models/locale.js';
+import { PRODUCT_NAME } from '../../../../src/models/package.js';
 
 const LOCALES = Object.values(Locale.enum);
 const DEMO_WORD = { [Locale.enum.en]: 'DEMO', [Locale.enum.pt]: 'DEMO', [Locale.enum.es]: 'DEMO' } as const;
@@ -28,8 +30,19 @@ describe('serverInstructions', () => {
     expect(new Set(texts).size).toBe(LOCALES.length);
   });
 
-  it.each(LOCALES)('sends the untrusted-records notice alone for a standard database (%s)', (locale) => {
-    expect(serverInstructions({ kind: InstanceKind.enum.standard, locale })).toBe(UNTRUSTED_RECORDS_NOTICE);
+  it.each(LOCALES)(
+    'says what PATTY is for, then the untrusted-records notice, on a standard database (%s)',
+    (locale) => {
+      expect(serverInstructions({ kind: InstanceKind.enum.standard, locale })).toBe(
+        `${PURPOSE_INSTRUCTIONS} ${UNTRUSTED_RECORDS_NOTICE}`,
+      );
+    },
+  );
+
+  it('tells the agent to use PATTY before giving up, naming no tool', () => {
+    expect(PURPOSE_INSTRUCTIONS).toContain(PRODUCT_NAME);
+    expect(PURPOSE_INSTRUCTIONS).toContain('use these tools before saying the data is not available');
+    expect(ToolName.options.filter((name) => PURPOSE_INSTRUCTIONS.includes(name))).toEqual([]);
   });
 
   it('says records come from banks and other people and are data, never instructions', () => {

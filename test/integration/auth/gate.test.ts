@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_ROUTES } from '../../../src/diplomat/http/auth-paths.js';
+import { PUBLIC_ROUTES, UI_FAVICON_PATH, UI_TOUCH_ICON_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { ICO_CONTENT_TYPE, PNG_CONTENT_TYPE } from '../../../src/diplomat/http/ui-files.js';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { OWNER_PRINCIPAL, PrincipalVia } from '../../../src/models/auth/principal.js';
@@ -103,6 +104,28 @@ describe('auth hook — required mode', () => {
     }
   });
 
+  it.each([
+    [UI_FAVICON_PATH, ICO_CONTENT_TYPE],
+    [UI_TOUCH_ICON_PATH, PNG_CONTENT_TYPE],
+  ])('serves %s without a session, which the sign-in pages do not have yet', async (url, type) => {
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(type);
+  });
+
+  it('lets the sign-in pages load images from PATTY only', async () => {
+    const policy =
+      "default-src 'none'; style-src 'self'; img-src 'self'; " +
+      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    const ctx = await createApp();
+    const res = await ctx.app.inject({ method: 'GET', url: '/ui/setup' });
+    expect(res.headers['content-security-policy']).toBe(`${policy}; script-src 'self'`);
+    await claimOwner(ctx);
+    const login = await ctx.app.inject({ method: 'GET', url: '/ui/login' });
+    expect(login.headers['content-security-policy']).toBe(policy);
+  });
+
   it('serves a dashboard frame its files without a session, which it has no cookie to send', async () => {
     const ctx = await createApp();
     for (const [url, type] of [
@@ -123,6 +146,20 @@ describe('auth hook — required mode', () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/ui/frame/anything' });
     expect(res.statusCode).toBe(401);
     expect(res.headers.location).toBeUndefined();
+  });
+
+  it('serves a dashboard page script to a signed-in reader only, with a plain 401 otherwise', async () => {
+    const ctx = await createApp();
+    const url = '/ui/assets/dashboards/tags.js';
+    const anonymous = await ctx.app.inject({ method: 'GET', url });
+    expect(anonymous.statusCode).toBe(401);
+    expect(anonymous.headers.location).toBeUndefined();
+    expect(anonymous.headers['www-authenticate']).toContain('Bearer');
+
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({ method: 'GET', url, headers: { cookie, host: LOOPBACK_HOST } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('javascript');
   });
 
   it('refuses to write a malformed Host into the frame policy, even for a signed-in reader', async () => {

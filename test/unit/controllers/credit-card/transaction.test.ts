@@ -213,7 +213,14 @@ describe('addCardPurchase — the write is returned as data, not performed (ADR-
       bills: { findByCycle: async () => null } as unknown as Deps['bills'],
       merchants: {
         matchCandidates: async () => [
-          { merchantKey: 'uber', categoryId: 'cat-transport', categoryName: 'Transport', weight: 3, origin: 'rule' },
+          {
+            merchantKey: 'uber',
+            categoryId: 'cat-transport',
+            categoryName: 'Transport',
+            weight: 3,
+            origin: 'rule',
+            isBrand: true,
+          },
         ],
       } as unknown as Deps['merchants'],
       newId: sequentialNewId(),

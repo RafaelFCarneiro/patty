@@ -11,11 +11,13 @@
 `updated_at`, `version`) stores **content fragments**, keyed by `name` for every consumer-facing surface. `id`
 is a surrogate identity, internal only (Feature Design 013 Phase 1) — never on the wire, never a tool argument.
 
-A **fragment** is `<section>`-level markup plus an inline `<script>` that runs its own init immediately once
-injected, and — only if needed — one short `<style>` for layout specific to that dashboard. It is **not** a full
-HTML page (no `<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and the one Chart.js `<script>`).
-Shared shapes use the shell's classes and formatting uses `window.PATTY` (see "The fragment's shell API");
-`get_dashboard_guide` holds the rules.
+A **fragment** is `<section>`-level markup plus its script, and — only if needed — one short `<style>` for layout
+specific to that dashboard. An agent-saved fragment carries the script inline, running its init once it is in the
+page. The bundled `overview`, `pending`, `accounts` and `cards` hold an inline script too; the other bundled ones keep
+theirs in a file beside the markup (see "A bundled page's script"), and `<name>.html` below names the page, its script
+file included. It is **not** a full HTML page (no `<!doctype>`/`<html>`/`<head>`/`<body>`; the shell owns those and
+the one Chart.js `<script>`). Shared shapes use the shell's classes and formatting uses `window.PATTY` (see "The
+fragment's shell API"); `get_dashboard_guide` holds the rules.
 
 A `CHECK` constraint (`dashboard_source_content`, `diplomat/db/schema.ts`) enforces **exactly one of
 `html`/`path` per source** at the schema level; `saveDashboard`/`renameDashboard` (`controllers/dashboards.ts`)
@@ -68,10 +70,20 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   from `location.pathname`, fetches its fragment (`GET /api/dashboards/:name`), and injects a bundled one into
   `#content`; an agent-saved (`inline`) one renders in a sandboxed frame instead (see the next section). Handles menu
   clicks (`history.pushState`, no reload) and direct/refresh navigation to
-  `/ui/:name`. A fragment's `<script>` is inert once inserted via `innerHTML`, so `app.js` replaces it with a
-  freshly created `<script>` element (standard SPA workaround) to execute it; the fragment's script runs its
-  init **synchronously** at that point rather than waiting for `DOMContentLoaded` (which fires once, for the
-  shell page, not per navigation).
+  `/ui/:name`. A bundled page starts as the next bullet says.
+- **A bundled page's script** (Feature Design 029 §8). `tags`, `dashboards`, `categories`, `comparative`,
+  `projections` and `budget` keep it in `ui/dashboards/<name>.js`, which only registers the page:
+  `window.PATTY.definePage('<name>', function () { … })`. The first element of its markup carries
+  `data-page="<name>"`, which is the script the shell asks for, so a bundled page renamed since still finds it
+  (without it, the row's name). For a `file` dashboard whose fragment has no `<script>`, the shell loads
+  `/ui/assets/dashboards/<name>.js` once per shell page, and puts the markup in place and calls the registered
+  function only when both have arrived and that load is still the one on screen; every visit calls it again, so a
+  script that arrives after the person moved on starts nothing. A script that cannot be loaded, or registers nothing,
+  shows the failed-dashboard error and is asked for again on the next visit; an error thrown while the page starts
+  goes to the diagnostic box and leaves the page as it is. `overview`, `pending`, `accounts` and `cards` still carry
+  an inline `<script>`: inert once inserted via `innerHTML`, so `app.js` replaces it with a freshly created element,
+  and it runs its init **synchronously** rather than waiting for `DOMContentLoaded` (which fires once, for the shell
+  page, not per navigation).
 - **`ui/money.js`** (ADR-026 Phase 1) — shell-provided `window.formatMoney(value, currencyCode, opts?)`, loaded
   before `app.js` so it's ready before the first fragment script runs. ISO fiat (BRL/USD/MXN/COP) formats via
   `Intl.NumberFormat`'s currency style, each in its own market's locale (`pt-BR`, `es-MX`, `es-CO`; `en-US` otherwise); MXN and COP swap their bare `$` for the seed symbols `MX$`/`COL$` so neither reads as USD; a non-ISO code (USDC/BTC) falls back to that currency's own
@@ -103,8 +115,11 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   `formatMultiCurrencyWith(map, formatCurrency, delimiter)`: this shell-loaded, load-once module has no access to
   the language, so the delegation is how a fragment reuses the shared sort/fallback logic without sharing that
   dependency.
-- **`ui/dashboards/*.html`** (ADR-027 Phase 2) — the default dashboard fragments, one file per default,
-  git-versioned and read-only at the install location; bootstrap reconciles them into `source: 'file'` rows.
+- **`ui/dashboards/*.html`** (ADR-027 Phase 2) — the default dashboard fragments, one file per default (plus its
+  `<name>.js` where the script is a file), git-versioned and read-only at the install location; bootstrap reconciles the
+  `.html` files into `source: 'file'` rows. So `GET /api/dashboards/:name`, and the Dashboards page's "View code" and
+  "Download", give a bundled page's markup without that script. Saving that markup back is accepted and gives a page
+  with no behaviour; deleting the copy brings the built-in back.
   `accounts.html` and `budget.html` render an opt-in converted grand total where the backend already exposes
   one — `accounts.html` reads `get_account_balances`'s `consolidatedNetWorth` (`{ baseCurrency, total,
   excluded }`) as-is, no `displayCurrency` param needed; `budget.html` requests `get_budget_status` with
@@ -225,9 +240,9 @@ every guide class against `ui/app.css`):
 - **Language**: once `/api/status` answers, the shell sets `<html lang>` to the BCP-47 tag of the resolved UI
   locale (`pt` → `pt-BR`, `es` → `es`, `en` → `en-US`; `en-US` if the call fails) and
   `window.PATTY = { locale, baseCurrency, formatMoney, formatNumber, formatDate, formatDateTime, i18n, errorCode,
-  refusal, escapeHtml, toast, current, deleteAfterPreview }` — the shell's, for the bundled dashboards that run in it
-  (the `PATTY` of an agent-saved dashboard's frame is described in § Sandboxed dashboards); the formatters are all
-  `Intl` with that tag.
+  refusal, escapeHtml, toast, current, definePage, delegate, listenWhileOnScreen, deleteAfterPreview }` — the shell's,
+  for the bundled dashboards that run in it (the `PATTY` of an agent-saved dashboard's frame is described in
+  § Sandboxed dashboards); the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
   - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
@@ -245,6 +260,13 @@ every guide class against `ui/app.css`):
     the one on screen (the shell bumps a load counter in `loadDashboard`). After an `await` a fragment checks that
     function before touching the page, which a reload of the same dashboard has replaced (`cards.html` does in its
     initial load, default-bill check and bill load).
+  - `window.PATTY.delegate(root, { type: { action: handler } })` puts one listener per event type on `root`, an element
+    of the page, so it goes away with the page. A control names its handler in `data-action` and the nearest one to the
+    event's target wins, if it is inside `root` (one outside it runs nothing); the handler gets `(control, event)` and
+    reads the control's values from its `data-*`. A page's roots must not be nested in one another, or one event would
+    run a handler in each.
+  - `window.PATTY.listenWhileOnScreen(type, handler)` listens on `document` for what no element of the page hears
+    (Escape, a click outside a menu); the first event after the page was replaced removes the listener.
   - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that
     table and to the shell language at the call (`en`, `pt` or `es`, `en` when the table has none). `t` returns the
     key itself for a key the table lacks; `fill` replaces each `{name}` of the text with its value, verbatim (`$&`
@@ -276,11 +298,11 @@ every guide class against `ui/app.css`):
   - A refused confirmation (`confirmation_invalid`, `confirmation_expired`, `confirmation_other_record`,
     `record_changed`, all in `window.PATTY.errorCode`) reads in the shell's own words, in en, pt and es, through
     `refusal`, unless the page's `words` name the code: nothing was deleted, try again.
-- **A dashboard's script** runs in an IIFE, so its tables, state and functions stay private to that load. What its
-  markup and generated HTML call (`onclick`, `onsubmit`, `onchange`, …) is exposed on one object named for the page
-  (`window.cardsPage`, `budgetPage`, `tagsPage`, `dashboardsPage`, `overviewPage`, `pendingPage`, `accountsPage`,
-  `categoriesPage`, `comparativePage`, `projectionsPage`), and the handlers call through it
-  (`onclick="tagsPage.toggleAddTagForm()"`).
+- **A dashboard's script** runs inside one function, so its tables, state and functions stay private to that load. In a
+  script file, controls carry `data-action` and `data-*` values (escaped as HTML) and the page's `ACTIONS` table, given
+  to `PATTY.delegate`, says what each runs: no `on…=` attribute or `javascript:` URL, in markup or in built HTML
+  (`test/unit/ui/dashboard-no-inline-code.test.ts`). The four pages with an inline script still expose what their
+  handlers call on one object named for the page (`window.cardsPage`, `overviewPage`, `pendingPage`, `accountsPage`).
 - **Chart.js**: `Chart.defaults.color`, `borderColor` (grid), `font.family` and `plugins.legend.labels.color` are
   read from `:root` (`--text-muted`, `--chart-grid`, `--font-family`), so a fragment's charts read on the dark
   background, and `Chart.defaults.locale` is the PATTY language (`PATTY.locale`), so numeric axes and tooltips
@@ -349,9 +371,19 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   shell file**, always `200`, `cache-control: no-cache`. There is **no server-side existence check** on
   `:name` — the shell resolves it client-side and shows a not-found state inside `#content` if the fragment
   fetch 404s; `overview` is the default for bare `/ui`.
+- **`GET /ui/assets/dashboards/<name>.js`** — a bundled page's script, only for the `.js` files listed in
+  `ui/dashboards/` at startup (the request is matched against that list, never joined into a path); anything else is
+  `404`. Headers and caching as `app.js`. It needs a session and answers a `401` with the Bearer challenge without one
+  (never a redirect to the sign-in page); the sandboxed frame never loads it, and the proxy listener does not serve it.
+  Known limit: the shell keeps a page's script for the life of the tab, so a tab left open across any upgrade that
+  changes one of these pages needs a reload.
 - **`GET /ui/assets/app.css` / `app.js` / `money.js` / `patty-core.js` / `patty.js` / `bridge.js` / `setup.js`** —
   fixed routes reading fixed files (not a general static server), also `no-cache`; `bridge-allowlist.json` is the
   read allowlist and settings the shell fetches (`diplomat/http/bridge-config.ts`).
+- **`GET /ui/assets/favicon.ico` / `patty-icon-180.png`** — the PATTY icons, copies in `ui/icons/` of the originals in
+  `docs/assets/brand/`, public and `no-cache`. Every full page under `ui/` names both in its `<head>`
+  (`rel="icon"`, `rel="apple-touch-icon"`), a test holds a new page to it; the sidebar mark is the 180 px one.
+  Dashboard fragments and the sandboxed frame name neither.
 - **`GET /ui/assets/vendor/…`** — the vendored packages at fixed paths (`diplomat/http/vendor-assets.ts`): `chart.js/`,
   `flatpickr/` (with `themes/dark.css` and `l10n/{pt,es}.js`), `fontawesome/css/all.min.css` plus `webfonts/:file`,
   `plus-jakarta-sans/{300,400,500,600,700}.css` plus `files/:file`. Served from `node_modules` with the right content
@@ -359,14 +391,17 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **`GET /ui/frame/:name`** — the page of an inline dashboard (next section).
 - **`GET /ui/events`** — the SSE live-update stream (see below).
 - **Sessions (auth `required` only).** Every `/ui*` route except the sign-in pages needs a session cookie; without
-  one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`. Only the sign-in pages
-  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js` and the files a dashboard frame loads
-  (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no cookie;
-  `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
+  one a browser is redirected to `/ui/setup` (owner unclaimed) or `/ui/login?next=…`, except the frame page and a
+  bundled page's script, which answer `401` instead. Only the sign-in pages
+  (`GET`/`POST /ui/login` and `/ui/setup`), `/ui/assets/app.css`, `setup.js`, the two icons and the files a dashboard
+  frame loads (`money.js`, `patty-core.js`, `patty.js`, `/ui/assets/vendor/…`) are public — a sandboxed frame sends no
+  cookie; `POST /ui/logout` is an authenticated route like the rest. Login and logout live in `diplomat/http/routes/auth.ts`, setup in `routes/setup.ts`;
   the pages render the standalone templates `ui/login.html` / `ui/setup.html` (with `setup-connect.html` and
   `setup-done.html`; shell palette via `app.css`, no third-party loads, `Content-Security-Policy` locked down). Only the
   setup page runs a script, `setup.js` (`script-src 'self'`): it moves the codes from the URL fragment into the form and
-  clears them. The setup page takes its language from `Accept-Language` (`setup-text.ts`), not `window.PATTY`. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
+  clears them. The setup page takes its language from `Accept-Language` (`setup-text.ts`), not `window.PATTY`, and so
+  does `ui/sign-out-failed.html` (`sign-out-page.ts`, no script), which a sign-out that fails answers: still signed in,
+  with a retry. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
   replaces it with the access-tokens link and the logout form (bottom of the sidebar) when auth is `required` and with nothing otherwise — the
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
   every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`.
@@ -431,7 +466,8 @@ state, so a slow or failing endpoint degrades one card, not the page.
 ten. These guards cover the bundled `file` dashboards, which run in the shell: an `inline` dashboard is held by its
 frame, the read allowlist and `test/unit/ui/dashboard-guide-reads.test.ts` instead.
 `test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
-names: each fragment must contain a `fetch()` call, match no inline-data-blob pattern, carry no full document
+names: each page (the fragment and, where it has one, its script file) must contain a `fetch()` call, match no
+inline-data-blob pattern, carry no full document
 root, reference no external host, fetch only `/api` paths that exist in the
 live OpenAPI document, and — checked independently of that OpenAPI-membership check, so a fetch target that
 isn't a documented `/api` path fails loudly instead of silently passing through unchecked — target only a

@@ -77,12 +77,12 @@ describe('what PATTY has learned is the learner’s own', () => {
   it('classifies by the shared rules and the caller’s own history — never another user’s', async () => {
     // A's merchant edge ("zzashop" → A's own category) exists only for A.
     const forA = await callTool(ctx.app, a, 'add_account_expense', {
-      description: 'zzashop weekly',
+      description: 'zzashop 7',
       amount: 7,
       account: WORLD_A.acc1.name,
     });
     const forB = await callTool(ctx.app, b, 'add_account_expense', {
-      description: 'zzashop weekly',
+      description: 'zzashop 7',
       amount: 7,
       account: WORLD_B.acc1.name,
     });
