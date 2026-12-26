@@ -1,3 +1,4 @@
+import { PersistOp } from '@rfc0/effect-runner';
 import { err, ok } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { AssetClass, AssetPricing, type AssetPriceEntity } from '../../../../src/models/investment/asset.js';
@@ -287,6 +288,28 @@ describe('assetRules.priceDeletionPreview', () => {
     const preview = assetRules.priceDeletionPreview(nuAsset(), older, [older, newer]);
     expect(preview.isCurrent).toBe(false);
     expect(preview).not.toHaveProperty('becomesCurrent');
+  });
+});
+
+describe('assetRules.singlePriceRemoval', () => {
+  const stored = (price: number, day: string) => ({
+    ...priceOf(nuAsset(), price, `2026-11-${day}T00:00:00.000Z`, day),
+    version: price,
+  });
+  const prices = [stored(1, '01'), stored(2, '02'), stored(3, '03')];
+  const checked = (target: (typeof prices)[number], all = prices) =>
+    assetRules
+      .singlePriceRemoval(target, all)
+      .persist.filter((p) => p.op === PersistOp.enum.check)
+      .map((p) => ({ id: p.id, version: p.version }));
+
+  it('checks the fallback of the current price, and the current price of any other', () => {
+    expect(checked(prices[2]!)).toEqual([{ id: '02', version: 2 }]);
+    expect(checked(prices[0]!)).toEqual([{ id: '03', version: 3 }]);
+  });
+
+  it('checks nothing for the only price', () => {
+    expect(checked(prices[0]!, [prices[0]!])).toEqual([]);
   });
 });
 

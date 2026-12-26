@@ -132,6 +132,6 @@ export const deletePrice = (
       entity: ASSET_PRICE_ENTITY_TAG,
       confirmation: input.confirmation,
       wouldDelete: assetRules.priceDeletionPreview(asset, price, prices),
-      removal: assetRules.singlePriceRemoval(price),
+      removal: assetRules.singlePriceRemoval(price, prices),
     });
   });

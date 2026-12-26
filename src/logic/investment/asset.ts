@@ -234,15 +234,21 @@ export const deletionPreview = (asset: AssetEntity, prices: readonly AssetPrice[
 export const priceInstants = (prices: readonly Pick<AssetPrice, 'asOf'>[]): string[] =>
   R.map(oldestFirst(prices), (price) => price.asOf);
 
+const latestOtherPrice = <P extends Pick<AssetPrice, 'id' | 'assetId' | 'asOf'>>(
+  prices: readonly P[],
+  price: Pick<AssetPrice, 'id' | 'assetId'>,
+): P | undefined =>
+  latestPrice(
+    R.filter(prices, (other) => other.id !== price.id),
+    price.assetId,
+  );
+
 export const priceDeletionPreview = (
   asset: Asset,
   price: AssetPrice,
   prices: readonly AssetPrice[],
 ): AssetPriceDeletionPreview => {
-  const next = latestPrice(
-    R.filter(prices, (other) => other.id !== price.id),
-    asset.id,
-  );
+  const next = latestOtherPrice(prices, price);
   const isCurrent = latestPrice(prices, asset.id)?.id === price.id;
   return {
     price: priceView(asset, price),
@@ -262,7 +268,16 @@ export const removal = (asset: AssetEntity, prices: readonly AssetPriceEntity[])
   response: { deleted: true },
 });
 
-export const singlePriceRemoval = (price: AssetPriceEntity): FlowOutcome<AssetRemovalResult> => ({
-  persist: [priceRemoval(price)],
-  response: { deleted: true },
-});
+const priceCheck = (price: AssetPriceEntity) =>
+  persistence.check({ entity: ASSET_PRICE_ENTITY_TAG, id: price.id, version: price.version });
+
+export const singlePriceRemoval = (
+  price: AssetPriceEntity,
+  prices: readonly AssetPriceEntity[],
+): FlowOutcome<AssetRemovalResult> => {
+  const other = latestOtherPrice(prices, price);
+  return {
+    persist: [...(other ? [priceCheck(other)] : []), priceRemoval(price)],
+    response: { deleted: true },
+  };
+};

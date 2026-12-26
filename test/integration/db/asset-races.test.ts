@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as assetPriceAdapters from '../../../src/adapters/asset-prices.js';
 import * as assetAdapters from '../../../src/adapters/assets.js';
@@ -154,6 +154,31 @@ describe('a confirmed price delete that loses to a revision', () => {
     );
     expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'record_changed' });
     expect(await pricesOf(id)).toMatchObject([{ price: 12 }]);
+  });
+});
+
+describe('a confirmed price delete that loses to another price’s delete', () => {
+  const EARLIER = '2026-11-09T21:00:00.000Z';
+
+  it.each([
+    ['the current price, its fallback removed', AS_OF, EARLIER],
+    ['an older price, the current one removed', EARLIER, AS_OF],
+  ])('keeps %s: record_changed', async (_name, targetAsOf, otherAsOf) => {
+    const { id, symbol } = await seeded();
+    await ctx.db.insert(assetPrices).values({ id: `earlier-${symbol}`, assetId: id, price: 9, asOf: EARLIER });
+    const input = { asset: symbol, asOf: targetAsOf };
+    const confirmation = await previewConfirmation((target: typeof input) => deletePrice(scoped.deps, target), input);
+    const removeOther = () =>
+      ctx.db.delete(assetPrices).where(and(eq(assetPrices.assetId, id), eq(assetPrices.asOf, otherAsOf)));
+    const deps = {
+      ...scoped.deps,
+      assetPrices: { ...scoped.deps.assetPrices, ofAsset: racingOnce(scoped.deps.assetPrices.ofAsset, removeOther) },
+    };
+    const result = await scoped.runEffects(() =>
+      deletePrice(deps, { ...input, confirmation }).map(assetPriceAdapters.outcomeToDb),
+    );
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'record_changed' });
+    expect(await pricesOf(id)).toMatchObject([{ asOf: targetAsOf }]);
   });
 });
 
