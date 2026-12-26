@@ -93,6 +93,9 @@ phases (see below). Local npm behavior stays zero-config.
   ambient credential.
 - **Brute force.** Login and setup are rate-limited per IP and per username, with a constant-time
   user-not-found path.
+  > **Revised 2026-12-25:** the second count is per username **and** IP together, not per username alone, which let a
+  > stranger lock the owner out. Guesses at one username from many addresses are no longer capped in total,
+  > and neither are the password re-asks (step-up), which count the same way per user and IP.
 - **User management.** Admins create, disable, and reset users from the UI (and the trusted terminal). There is no self-registration. Built in
   Phase 4 step 2: by invitation (§5), session-only and admin-only, never an MCP tool or an `/api` route; users are disabled, never deleted; the instance always keeps one active admin.
 

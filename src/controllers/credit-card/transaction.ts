@@ -150,7 +150,7 @@ const planCardPurchase = (
         billPeriodKey: billPeriodKey(billPeriod),
       },
       categorySelection,
-      candidates: await matchCandidatesFor(deps, input.description, categorySelection),
+      candidates: await matchCandidatesFor(deps, input.description),
     });
 
     yield* guardRefundCoversPaid(deps, existingBill, input.type, { amount: input.amount, key: plan.idempotencyKey });

@@ -133,6 +133,8 @@ describe('the proxy listener serves MCP and its discovery only', () => {
     '/ui/access/tokens',
     '/ui/frame/overview',
     '/ui/assets/patty.js',
+    '/ui/assets/favicon.ico',
+    '/ui/assets/patty-icon-180.png',
     '/ui/assets/bridge-allowlist.json',
     '/ui/assets/dashboards/tags.js',
     '/ui/assets/vendor/chart.js/chart.umd.min.js',

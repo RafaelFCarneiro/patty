@@ -10,10 +10,12 @@ import {
   UI_BRIDGE_SCRIPT_PATH,
   UI_CORE_SCRIPT_PATH,
   UI_DASHBOARD_SCRIPT_PATH,
+  UI_FAVICON_PATH,
   UI_FRAME_SCRIPT_PATH,
   UI_MONEY_SCRIPT_PATH,
   UI_ROOT_PATH,
   UI_SETUP_SCRIPT_PATH,
+  UI_TOUCH_ICON_PATH,
 } from '../auth-paths.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
@@ -25,9 +27,12 @@ import {
   CSS_CONTENT_TYPE,
   DASHBOARDS_DIR,
   HTML_CONTENT_TYPE,
+  ICO_CONTENT_TYPE,
   JS_CONTENT_TYPE,
   JSON_CONTENT_TYPE,
+  PNG_CONTENT_TYPE,
   readCached,
+  readCachedBytes,
   UI_ROOT,
 } from '../ui-files.js';
 
@@ -39,6 +44,8 @@ const CORE_JS_PATH = `${UI_ROOT}/patty-core.js`;
 const FRAME_JS_PATH = `${UI_ROOT}/patty.js`;
 const BRIDGE_JS_PATH = `${UI_ROOT}/bridge.js`;
 const SETUP_JS_PATH = `${UI_ROOT}/setup.js`;
+const FAVICON_FILE_PATH = `${UI_ROOT}/icons/favicon.ico`;
+const TOUCH_ICON_FILE_PATH = `${UI_ROOT}/icons/patty-icon-180.png`;
 const SCRIPT_FILE_EXTENSION = '.js';
 
 const SSE_CONTENT_TYPE = 'text/event-stream; charset=utf-8';
@@ -55,9 +62,21 @@ const LOGOUT_CONTROL =
   '<button type="submit" class="sidebar-more-btn" aria-label="Log out" title="Log out">' +
   '<i class="fa-solid fa-right-from-bracket"></i></button></form>';
 
-const serveUiFile = async (reply: FastifyReply, path: string, contentType: string): Promise<FastifyReply> => {
-  const content = await readCached(path);
-  return reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(contentType).send(content);
+const sendUiContent = (reply: FastifyReply, content: string | Buffer, contentType: string): FastifyReply =>
+  reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(contentType).send(content);
+
+const serveUiFile = async (reply: FastifyReply, path: string, contentType: string): Promise<FastifyReply> =>
+  sendUiContent(reply, await readCached(path), contentType);
+
+const ICON_ROUTES = [
+  { route: UI_FAVICON_PATH, file: FAVICON_FILE_PATH, contentType: ICO_CONTENT_TYPE },
+  { route: UI_TOUCH_ICON_PATH, file: TOUCH_ICON_FILE_PATH, contentType: PNG_CONTENT_TYPE },
+];
+
+const registerIconRoutes = (app: FastifyInstance): void => {
+  ICON_ROUTES.forEach(({ route, file, contentType }) => {
+    app.get(route, async (_req, reply) => sendUiContent(reply, await readCachedBytes(file), contentType));
+  });
 };
 
 // The request only picks a name out of this list: it never becomes part of a path.
@@ -187,6 +206,7 @@ export const registerUiRoutes = (
     reply.header('cache-control', CACHE_CONTROL_NO_CACHE).type(JSON_CONTENT_TYPE).send(bridgeConfig()),
   );
   registerVendorRoutes(app);
+  registerIconRoutes(app);
   registerDashboardScriptRoute(app);
   app.get(UI_SETUP_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, SETUP_JS_PATH, JS_CONTENT_TYPE));
   registerUiEventsRoute(app, subscribeToChanges, options.session);

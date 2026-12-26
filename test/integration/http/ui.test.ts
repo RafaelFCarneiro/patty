@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
@@ -90,6 +91,20 @@ describe('GET /ui/assets/money.js', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('javascript');
     expect(res.body).toContain('window.formatMoney');
+  });
+});
+
+describe('GET the icons', () => {
+  it.each([
+    ['favicon.ico', 'image/x-icon'],
+    ['patty-icon-180.png', 'image/png'],
+  ])('serves %s as it is shipped, with the caching of the stylesheet', async (file, type) => {
+    const res = await inject({ method: 'GET', url: `/ui/assets/${file}` });
+    const css = await inject({ method: 'GET', url: '/ui/assets/app.css' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(type);
+    expect(res.headers['cache-control']).toBe(css.headers['cache-control']);
+    expect(res.rawPayload.equals(readFileSync(`ui/icons/${file}`))).toBe(true);
   });
 });
 
