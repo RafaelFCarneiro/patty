@@ -355,7 +355,7 @@ describe('runStdio — startup', () => {
     await running;
   });
 
-  it('tells the announcer the shutdown has begun when the page opens after it', async () => {
+  it('issues no setup code once the shutdown has begun', async () => {
     const announce = booted(undefined);
     connection();
     const app = sidecar(false);
@@ -364,7 +364,42 @@ describe('runStdio — startup', () => {
     handlers['stdin:end']?.();
     await app.open();
 
-    expect(announce.mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('issues no setup code when the shutdown lands while the change relay is starting', async () => {
+    const announce = booted(undefined);
+    connection();
+    const relayStart = deferred();
+    mocks.startServingRelay.mockImplementation(() => relayStart.promise.then(() => null));
+    const app = sidecar(false);
+    await runStdio(configWith({ PATTY_HTTP: true }));
+    const opening = app.open();
+
+    handlers['stdin:end']?.();
+    relayStart.resolve();
+    await opening;
+
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('aborts the signal the announcer holds when the shutdown lands while it is pending', async () => {
+    const announce = booted(undefined);
+    const announced = deferred();
+    announce.mockReturnValue(announced.promise);
+    connection();
+    const app = sidecar(false);
+    await runStdio(configWith({ PATTY_HTTP: true }));
+    const opening = app.open();
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledOnce());
+    const signal = announce.mock.calls[0]?.[2];
+    expect(signal?.aborted).toBe(false);
+
+    handlers['stdin:end']?.();
+
+    expect(signal?.aborted).toBe(true);
+    announced.resolve();
+    await opening;
   });
 
   it('shuts down on SIGINT, SIGTERM and when stdin ends or closes', async () => {

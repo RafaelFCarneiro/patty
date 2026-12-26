@@ -63,7 +63,7 @@ const onPageOpen =
     opened.relay = await startServingRelay(runtime);
     runtime.resetLocales();
     link.bind(origin);
-    await prepared.issueAndAnnounceSetup(origin, undefined, closing);
+    if (!closing.aborted) await prepared.issueAndAnnounceSetup(origin, undefined, closing);
   };
 
 const startSidecar = ({ startHttpSidecar }: HttpModule, world: SidecarWorld): HttpSidecar => {
