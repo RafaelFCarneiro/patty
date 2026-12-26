@@ -270,6 +270,20 @@ describe('resolveSubCategory', () => {
     expect(result).toEqual({ kind: 'found', entity: literal });
   });
 
+  it('reads the longest parent written at the end of the query, across categories', () => {
+    const nested = [category('beach', 'Casa (praia)'), category('praia', 'praia)'), category('food', 'Food')];
+    const owned = [sub('n-praia', 'Groceries', 'praia'), sub('n-food', 'Groceries', 'food')];
+    const kindOf = (query: string) => resolveSubCategory(owned, nested, query, 'en');
+    expect(kindOf('Groceries (Casa (praia))')).toMatchObject({ kind: 'none' });
+    expect(kindOf('Groceries (praia))')).toEqual({ kind: 'found', entity: owned[0] });
+  });
+
+  it('does not pick a name that only holds the unknown parent in its middle', () => {
+    const owned = [sub('plain', 'Groceries', 'food'), sub('long', 'Groceries (Home) deliveries', 'food')];
+    const result = resolveSubCategory(owned, [category('food', 'Food')], 'Groceries (Home)', 'en');
+    expect(result).toMatchObject({ kind: 'none' });
+  });
+
   it('lists a label without stray spaces, which is accepted back', () => {
     const trail = [category('trail', 'Trail '), category('home', 'Home')];
     const twins = [sub('t-trail', 'Twin ', 'trail'), sub('t-home', 'Twin', 'home')];

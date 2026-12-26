@@ -566,7 +566,7 @@ Move value between accounts (`from`, `to` names, `amount`, optional `date`, `des
 
 `list_sub_categories`: optional `parentId` filter. Returns `{ id, name, parentId, parentName, kind, kindLabel }`.
 
-**Name resolution**: `subCategory` takes an id or a name, looked up across all parents. When two sub-categories under different parents share a name (e.g. "Outros" under Alimentação and Transporte), `ambiguous_sub_category` lists them as `Outros (Alimentação)` and `Outros (Transporte)`, in the person's language, and that text is accepted back: ask the person which one they mean. The parent in the parentheses is recognised by its name in any language PATTY has for it, ignoring case and accents (parentheses that are part of a sub-category's own name still match it), and only its sub-categories are considered: a parent that has no such sub-category, or that does not exist, answers `unknown_sub_category`, never another parent's.
+**Name resolution**: `subCategory` takes an id or a name, looked up across all parents. When two sub-categories under different parents share a name (e.g. "Outros" under Alimentação and Transporte), `ambiguous_sub_category` lists them as `Outros (Alimentação)` and `Outros (Transporte)`, in the person's language, and that text is accepted back: ask the person which one they mean. The parent in the parentheses is recognised by its name in any language PATTY has for it, ignoring case and accents (parentheses that end a sub-category's own name still match it), and only its sub-categories are considered: a parent that has no such sub-category, or that does not exist, answers `unknown_sub_category`, never another parent's.
 
 TransactionView includes `subCategoryId` and `subCategoryName` when a sub-category is linked.
 

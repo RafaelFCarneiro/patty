@@ -77,14 +77,16 @@ const formatParent = (name: string): string => `(${name.trim()})`;
 
 const findWrittenParents = (categories: readonly Category[], query: string): WrittenParent[] => {
   const namesOf = buildSynonyms(categories);
-  return R.flatMap(categories, (category) => {
-    const ending = R.pipe(
+  const written = R.flatMap(categories, (category) =>
+    R.pipe(
       namesOf(category),
       R.map((name) => formatParent(fold(name))),
-      R.find((written) => query.endsWith(written)),
-    );
-    return ending ? [{ parentId: category.id, childName: query.slice(0, -ending.length).trim() }] : [];
-  });
+      R.filter((ending) => query.endsWith(ending)),
+      R.map((ending) => ({ parentId: category.id, childName: query.slice(0, -ending.length).trim() })),
+    ),
+  );
+  const longest = R.firstBy(written, (parent) => parent.childName.length);
+  return written.filter((parent) => parent.childName.length === longest?.childName.length);
 };
 
 const matchUnderParent =
@@ -101,7 +103,7 @@ const buildSubCategoryRules = (categories: readonly Category[], query: string): 
       matchUnderParent(parents, (name, written) => name === written),
       matchUnderParent(parents, (name, written) => written !== '' && overlaps(name, written)),
     ];
-  const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.includes(query) : overlaps(name, query));
+  const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.endsWith(query) : overlaps(name, query));
   return [isExact, (sub) => matchesPart(fold(sub.name))];
 };
 
