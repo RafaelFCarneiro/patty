@@ -290,37 +290,57 @@ describe('createFrameHost', () => {
     expect(takenFramePorts()).toEqual([]);
   });
 
-  const converse = async (message: Record<string, unknown>, overrides: Record<string, unknown> = {}) => {
+  const open = (overrides: Record<string, unknown> = {}) => {
     const ctx = setup(overrides);
     ctx.ready();
     ctx.frame.fire('load');
+    // The host holds port1; the frame holds port2 — port is the one handed to the frame.
     const port = ctx.takenFramePorts()[0] as MessagePort;
     const incoming = new Promise<{ data: Record<string, unknown> }>((resolve) => {
       port.onmessage = resolve as never;
     });
-    // The host holds port1; the frame holds port2 — port is the one handed to the frame.
-    port.postMessage({ patty: core.PROTOCOL_VERSION, ...message });
-    const reply = await Promise.race([incoming, new Promise<null>((resolve) => setTimeout(() => resolve(null), 50))]);
-    port.close();
+    const send = (message: Record<string, unknown>) => port.postMessage({ patty: core.PROTOCOL_VERSION, ...message });
+    return { ...ctx, port, incoming, send };
+  };
+
+  // For a message the shell answers: no timer of its own, only the test's timeout bounds the wait.
+  const ask = async (message: Record<string, unknown>, overrides: Record<string, unknown> = {}) => {
+    const ctx = open(overrides);
+    ctx.send(message);
+    const { data } = await ctx.incoming;
+    ctx.port.close();
+    return { ...ctx, reply: data };
+  };
+
+  // For a message that must go unanswered: silence can only be shown over a bounded wait.
+  const sendExpectingNoReply = async (message: Record<string, unknown>) => {
+    const ctx = open();
+    ctx.send(message);
+    const reply = await Promise.race([
+      ctx.incoming,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
+    ]);
+    ctx.port.close();
     return { ...ctx, reply: reply?.data ?? null };
   };
 
   it('answers an allowed read by id with the shell result', async () => {
-    const { reply, options } = await converse({ type: 'get', id: 7, path: '/api/accounts', query: { a: 1 } });
+    const { reply, options } = await ask({ type: 'get', id: 7, path: '/api/accounts', query: { a: 1 } });
     expect(options.read).toHaveBeenCalledWith('/api/accounts', { a: 1 });
     expect(reply).toMatchObject({ type: 'reply', id: 7, result: { ok: true, status: 200 } });
   });
 
   it('refuses a read outside the allowlist without calling the shell', async () => {
-    const { reply, options } = await converse({ type: 'get', id: 8, path: '/api/hosting' });
+    const { reply, options } = await ask({ type: 'get', id: 8, path: '/api/hosting' });
     expect(options.read).not.toHaveBeenCalled();
     expect(reply).toMatchObject({ type: 'reply', id: 8, error: 'not_allowed' });
   });
 
   it('ignores a message that does not match a schema, and an unknown type', async () => {
-    const bad = await converse({ type: 'get', id: 'x', path: 5 });
+    const bad = await sendExpectingNoReply({ type: 'get', id: 'x', path: 5 });
     expect(bad.options.read).not.toHaveBeenCalled();
-    const unknown = await converse({ type: 'send', id: 1, path: '/api/accounts' });
+    expect(bad.reply).toBeNull();
+    const unknown = await sendExpectingNoReply({ type: 'send', id: 1, path: '/api/accounts' });
     expect(unknown.reply).toBeNull();
   });
 
@@ -332,31 +352,31 @@ describe('createFrameHost', () => {
       }),
       remove: vi.fn(),
     };
-    const { reply } = await converse({ type: 'storage.set', id: 2, key: 'k', value: 'v' }, { storage });
+    const { reply } = await ask({ type: 'storage.set', id: 2, key: 'k', value: 'v' }, { storage });
     expect(reply).toMatchObject({ id: 2, error: 'quota_exceeded' });
   });
 
   it('answers storage.get with the stored value, and storage.remove with null after removing the key', async () => {
     const storage = { get: vi.fn(() => 'kept'), set: vi.fn(), remove: vi.fn(() => null) };
-    const got = await converse({ type: 'storage.get', id: 3, key: 'k' }, { storage });
+    const got = await ask({ type: 'storage.get', id: 3, key: 'k' }, { storage });
     expect(storage.get).toHaveBeenCalledWith('k');
     expect(got.reply).toMatchObject({ type: 'reply', id: 3, result: 'kept' });
-    const removed = await converse({ type: 'storage.remove', id: 4, key: 'k' }, { storage });
+    const removed = await ask({ type: 'storage.remove', id: 4, key: 'k' }, { storage });
     expect(storage.remove).toHaveBeenCalledWith('k');
     expect(removed.reply).toMatchObject({ type: 'reply', id: 4, result: null });
   });
 
   it('replies to confirm with whether the shell dialog was accepted, and only for a true answer', async () => {
-    const accepted = await converse({ type: 'confirm', id: 5, text: 'Delete?' });
+    const accepted = await ask({ type: 'confirm', id: 5, text: 'Delete?' });
     expect(accepted.options.confirm).toHaveBeenCalledWith(`${SHELL_LINE}\n\nDelete?`);
     expect(accepted.reply).toMatchObject({ id: 5, result: true });
-    const loose = await converse({ type: 'confirm', id: 6, text: 'Delete?' }, { confirm: vi.fn(async () => 'yes') });
+    const loose = await ask({ type: 'confirm', id: 6, text: 'Delete?' }, { confirm: vi.fn(async () => 'yes') });
     expect(loose.reply).toMatchObject({ id: 6, result: false });
   });
 
   it('caps the dashboard text of a confirm below the shell line', async () => {
     const long = 'x'.repeat(B.MAX_CONFIRM_TEXT_LENGTH + 50);
-    const { options } = await converse({ type: 'confirm', id: 9, text: long });
+    const { options } = await ask({ type: 'confirm', id: 9, text: long });
     expect(B.MAX_CONFIRM_TEXT_LENGTH).toBe(300);
     expect(options.confirm).toHaveBeenCalledWith(`${SHELL_LINE}\n\n${'x'.repeat(300)}`);
   });
@@ -366,7 +386,7 @@ describe('createFrameHost', () => {
     [301, 300],
     [0, 0],
   ])('cuts a confirm text of %i characters to %i', async (length, kept) => {
-    const { options } = await converse({ type: 'confirm', id: 9, text: 'y'.repeat(length) });
+    const { options } = await ask({ type: 'confirm', id: 9, text: 'y'.repeat(length) });
     expect(options.confirm).toHaveBeenCalledWith(`${SHELL_LINE}\n\n${'y'.repeat(kept)}`);
   });
 
@@ -381,20 +401,19 @@ describe('createFrameHost', () => {
     port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
     const ask = (id: number) => port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'confirm', id, text: 'Sure?' });
     ask(1);
-    await settle();
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     ask(2);
-    await settle();
+    await vi.waitFor(() => expect(received).toMatchObject([{ id: 2, result: false }]));
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(received).toMatchObject([{ id: 2, result: false }]);
     accept(true);
-    await settle();
-    expect(received).toMatchObject([
-      { id: 2, result: false },
-      { id: 1, result: true },
-    ]);
+    await vi.waitFor(() =>
+      expect(received).toMatchObject([
+        { id: 2, result: false },
+        { id: 1, result: true },
+      ]),
+    );
     ask(3);
-    await settle();
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
     accept(false);
     await settle();
     port.close();
@@ -402,9 +421,9 @@ describe('createFrameHost', () => {
 
   it('frees the confirm slot when the dialog throws', async () => {
     const confirm = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(true);
-    const first = await converse({ type: 'confirm', id: 1, text: 'a' }, { confirm });
+    const first = await ask({ type: 'confirm', id: 1, text: 'a' }, { confirm });
     expect(first.reply).toMatchObject({ id: 1, error: 'boom' });
-    const second = await converse({ type: 'confirm', id: 2, text: 'b' }, { confirm });
+    const second = await ask({ type: 'confirm', id: 2, text: 'b' }, { confirm });
     expect(second.reply).toMatchObject({ id: 2, result: true });
   });
 
@@ -427,9 +446,8 @@ describe('createFrameHost', () => {
       expect(options.storage.get).not.toHaveBeenCalled();
       expect(received).toEqual([]);
       frame.fire('load');
-      await settle();
+      await vi.waitFor(() => expect(received).toMatchObject([{ id: 1, result: { ok: true } }, { id: 2 }]));
       expect(options.read).toHaveBeenCalledTimes(1);
-      expect(received).toMatchObject([{ id: 1, result: { ok: true } }, { id: 2 }]);
       port.close();
     });
 
@@ -464,6 +482,7 @@ describe('createFrameHost', () => {
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'navigate', dashboard: 'overview' });
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'storage.set', id: 1, key: 'k', value: 'v' });
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'navigate', dashboard: 'accounts' });
+      await vi.waitFor(() => expect(options.navigate).toHaveBeenCalled());
       await settle();
       expect(options.navigate).toHaveBeenCalledTimes(1);
       expect(options.storage.set).not.toHaveBeenCalled();
@@ -479,7 +498,7 @@ describe('createFrameHost', () => {
       const received: Record<string, unknown>[] = [];
       port.onmessage = (event) => received.push(event.data as Record<string, unknown>);
       port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'get', id: 1, path: '/api/accounts' });
-      await settle();
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
       ctx.frame.fire('load');
       answer({ ok: true, status: 200, body: [] });
       await settle();
@@ -488,19 +507,29 @@ describe('createFrameHost', () => {
     });
   });
 
+  const sendAndAwaitShell = async (
+    message: Record<string, unknown>,
+    assertShell: (options: ReturnType<typeof setup>['options']) => void,
+  ) => {
+    const { port, send, options } = open();
+    send(message);
+    await vi.waitFor(() => assertShell(options));
+    port.close();
+  };
+
   it('hands a toast, a navigation and a query change to the shell', async () => {
-    const toast = await converse({ type: 'toast', message: 'Saved', kind: 'success' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(toast.options.toast).toHaveBeenCalledWith('Saved', 'success');
-    const navigate = await converse({ type: 'navigate', dashboard: 'budget', query: { month: '3' } });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(navigate.options.navigate).toHaveBeenCalledWith('budget', { month: '3' });
-    const bare = await converse({ type: 'navigate', dashboard: 'budget' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(bare.options.navigate).toHaveBeenCalledWith('budget', {});
-    const query = await converse({ type: 'setQuery', query: { month: '4' } });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(query.options.setQuery).toHaveBeenCalledWith({ month: '4' });
+    await sendAndAwaitShell({ type: 'toast', message: 'Saved', kind: 'success' }, ({ toast }) =>
+      expect(toast).toHaveBeenCalledWith('Saved', 'success'),
+    );
+    await sendAndAwaitShell({ type: 'navigate', dashboard: 'budget', query: { month: '3' } }, ({ navigate }) =>
+      expect(navigate).toHaveBeenCalledWith('budget', { month: '3' }),
+    );
+    await sendAndAwaitShell({ type: 'navigate', dashboard: 'budget' }, ({ navigate }) =>
+      expect(navigate).toHaveBeenCalledWith('budget', {}),
+    );
+    await sendAndAwaitShell({ type: 'setQuery', query: { month: '4' } }, ({ setQuery }) =>
+      expect(setQuery).toHaveBeenCalledWith({ month: '4' }),
+    );
   });
 
   const listenAfterReady = () => {
@@ -516,7 +545,8 @@ describe('createFrameHost', () => {
     const { host, port, received } = listenAfterReady();
     host.changed(['account', 'bill']);
     host.settings('EUR');
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(received.length).toBeGreaterThanOrEqual(2));
+    await settle();
     port.close();
     expect(received).toEqual([
       { patty: core.PROTOCOL_VERSION, type: 'changed', entities: ['account', 'bill'] },
@@ -537,8 +567,7 @@ describe('createFrameHost', () => {
       return { ...ctx, port: frameSide, received: seen };
     })();
     port.postMessage({ patty: core.PROTOCOL_VERSION, type: 'get', id: 1, path: '/api/accounts' });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(read).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
     host.close();
     answer({ ok: true, status: 200, body: [] });
@@ -548,9 +577,9 @@ describe('createFrameHost', () => {
   });
 
   it('forwards an error report to the shell', async () => {
-    const { options } = await converse({ type: 'error', kind: 'csp', message: 'blocked' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(options.onError).toHaveBeenCalledWith('csp', 'blocked');
+    await sendAndAwaitShell({ type: 'error', kind: 'csp', message: 'blocked' }, ({ onError }) =>
+      expect(onError).toHaveBeenCalledWith('csp', 'blocked'),
+    );
   });
 });
 
@@ -629,7 +658,11 @@ describe('mountFrame', () => {
     return { listen, container, host, banner, frame, notes, services };
   };
 
-  const reportFromFrame = async (ctx: ReturnType<typeof mount>, message: Record<string, unknown>) => {
+  const reportFromFrame = async (
+    ctx: ReturnType<typeof mount>,
+    message: Record<string, unknown>,
+    assertShell: () => void,
+  ) => {
     const channel = new MessageChannel();
     ctx.listen.fire('message', {
       source: ctx.frame.contentWindow,
@@ -639,7 +672,7 @@ describe('mountFrame', () => {
     });
     const port = channel.port1;
     port.postMessage({ patty: core.PROTOCOL_VERSION, ...message });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(assertShell);
     port.close();
   };
 
@@ -665,8 +698,9 @@ describe('mountFrame', () => {
       const translated = { ...text, t: (key: string) => words[key] as string };
       const ctx = mount({ name: 'budget', html: '' }, '', translated);
       ctx.frame.fire('load');
-      await reportFromFrame(ctx, { type: 'confirm', id: 1, text: 'Sure?' });
-      expect(ctx.services.confirm).toHaveBeenCalledWith(`${words['confirm_prefix']}\n\nSure?`);
+      await reportFromFrame(ctx, { type: 'confirm', id: 1, text: 'Sure?' }, () =>
+        expect(ctx.services.confirm).toHaveBeenCalledWith(`${words['confirm_prefix']}\n\nSure?`),
+      );
     },
   );
 
@@ -714,9 +748,10 @@ describe('mountFrame', () => {
 
   it('adds the CSP note once, however many times the frame reports a block', async () => {
     const ctx = mount({ name: 'budget', html: '' });
-    await reportFromFrame(ctx, { type: 'error', kind: 'csp', message: 'blocked connect-src' });
-    expect(ctx.banner.hidden).toBe(false);
-    expect(ctx.notes()).toEqual([text.fill('frame_blocked', { message: 'blocked connect-src' })]);
+    await reportFromFrame(ctx, { type: 'error', kind: 'csp', message: 'blocked connect-src' }, () => {
+      expect(ctx.banner.hidden).toBe(false);
+      expect(ctx.notes()).toEqual([text.fill('frame_blocked', { message: 'blocked connect-src' })]);
+    });
   });
 
   it('removes the frame and says so when it leaves its page', () => {
