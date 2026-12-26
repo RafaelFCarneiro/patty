@@ -281,7 +281,9 @@ Without the code nobody can claim an exposed instance: there is no window in whi
   session. Activity is recorded at most every 5 minutes. Expired sessions are deleted when they are presented, at each login,
   and at startup.
 - **Logout** (the button at the bottom of the sidebar, or `POST /ui/logout`) deletes the session row, so the token is
-  dead immediately — not merely forgotten by the browser.
+  dead immediately — not merely forgotten by the browser. If the delete keeps losing to other writes, the cookie is
+  kept and a page (in the browser's language) says you are still signed in, with a button to try again. An unexpected
+  database error is still a `500`.
 - The `next` parameter that returns you to the page you were on is accepted only if it is a same-origin path under
   `/ui`; anything else lands on `/ui`.
 - A [disabled](#disabling-a-user) user or a deleted session is rejected on the next request.
@@ -450,7 +452,7 @@ the same as `/ui/setup`). Claiming **updates the row the invite created** (it se
 **lands signed in**.
 
 - **Single use, expiring, hashed.** A used, expired, mistyped, revoked (replaced by a newer one) or disabled-user's invite is refused with one and the same message.
-- **Throttled like setup:** failures are counted per client address and per code (5 per code and 20 per address in 15 minutes, then `429`), and the POST is Origin-checked whenever a browser declares one.
+- **Throttled like setup:** failures are counted per client address, and per address and code (5 per address and code, 20 per address, in 15 minutes, then `429`), and the POST is Origin-checked whenever a browser declares one.
 - **An invite link is a short-lived bearer secret.** The page answers `Referrer-Policy: strict-origin` (also on its error answers: no path or query — so never the code — leaves in a `Referer`; it is deliberately not `no-referrer`, because with that policy a browser sends `Origin: null` on the page's own form post and the [CSRF check](#csrf) would refuse every claim), is `no-store` and locked down like the other sign-in pages, and the HTTP request log
   replaces the value of the `code` query parameter. The code is never stored or logged in plaintext; the one place it is shown is the invite result page.
 
@@ -497,7 +499,7 @@ Create and revoke them at **`/ui/access/tokens`** (the key icon in the dashboard
   90 or 365 days — the form defaults to 90, and there is **no "never"** (ADR-034 §6). Creating a token asks for your **login password again**: a dashboard can
   contain a script (a write-scoped client may save one with `save_dashboard`) that runs in the dashboard's origin with
   your session cookie, but it does not know your password, so it cannot mint itself a token. A wrong password is `403` and
-  counts toward the same [login rate limit](#brute-force-protection).
+  counts toward a [rate limit](#brute-force-protection) like the login page's.
 - **Listed with:** name, prefix, access, created, **last used**, expires and status (`active`, `expired`, `revoked`). The same page lists your [stdio sign-ins](#signing-in-claude-stdio) in a separate table, with the same revoke.
   `last used` is rewritten at most every 5 minutes, like a session's activity.
 - **Legacy tokens.** A token created before ADR-034 may have no expiry. It keeps working until it is revoked, and the
@@ -616,13 +618,18 @@ script) has no browser to defend.
 
 ## Brute-force protection
 
-Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per submitted username (for a claim, per code): 5 failures per username
-and 20 per IP in any 15 minutes, then `429` — even for the correct password — until the window clears. A successful
-login clears that username's count. Failures are counted for unknown usernames too, so the limiter reveals nothing.
-Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP and 20 failed logins from anyone
-lock everyone out. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
+Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
+and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
+15 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
+connect approval, user administration) are limited the same way, by IP and by IP and user, each with its own count. No
+count is per username alone, so wrong guesses from another address never block yours. A successful login clears your
+address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
+People who share an address share its limits, and guesses at one username from many addresses are not capped in total:
+each address has both limits and the password check is slow.
+Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or
+20 at any names, from anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
 is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`, which lets an
-attacker pick the IP the limiter sees. A hop count is refused at startup: Fastify cannot check that the immediate
+attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop count is refused at startup: Fastify cannot check that the immediate
 peer is the proxy, so it would trust no one. A proxy in front of PATTY publishes its whole origin (`/ui`, login and
 `/api` as well as `/mcp`) to everyone who can reach the proxy.
 
@@ -861,9 +868,13 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
   an explicit opt-out and not the default.
 - **Eavesdropping.** PATTY serves plain HTTP. Across a network, put a TLS-terminating reverse proxy in front
   (and set `PUBLIC_URL`/`TRUST_PROXY`); Phase 3 documents and supports that deployment.
-- **Username lockout.** Because failures are counted per submitted username, someone who can reach the login page can
-  lock the owner's login out for 15 minutes by spamming wrong passwords (the cost of not revealing which usernames
-  exist). The setup-code and session machinery are unaffected.
+- **Guessing from many addresses.** Failures are counted by username and network address together, so a stranger can't
+  lock the owner out from their own address, but guesses at one username from many addresses are not capped in total.
+  The same holds for the password re-asks: a stolen session used from many addresses is not capped in total. One IPv6
+  machine can switch between many addresses, each with its own limits. Someone
+  who shares the owner's address (the same NAT, or a proxy without `TRUST_PROXY`) can still block it for 15 minutes.
+  PATTY supports private networks only until a second login factor exists
+  ([ADR-040](adr/040-exposed-deployments.md)).
 - **A restarted process forgetting rate-limit state.** The limiter is in memory.
 - **One person reading another's data when you hold the key.** Users are isolated **logically (row by row) inside one encrypted database, not cryptographically**: every owned row carries its user and every read and write goes through that user's scoped dependencies, but there is one database key per instance, and whoever holds the key and the volume (or the `.bak` files beside it) can read every user's data. Admins manage *who can sign in*, not a wall between people and the operator. Some data is shared on purpose: the seeded default categories and bundled dashboards (read-only for everyone) and exchange rates (market data any signed-in user with write scope can refresh).
 - **An invite or a password reset handed to the wrong person.** The link and code are bearer secrets for up to 72 hours; whoever claims first becomes that user. Send them privately, and reissue if in doubt (it also ends every credential the user held).
