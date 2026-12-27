@@ -65,13 +65,16 @@ const opened = async (api = serving(pageOf([action()])), locale = 'en-US') => {
 
 const list = (fragment: Fragment) => plain(html(fragment, 'activity-list'));
 
+const FIRST_PAGE = `${PATH.changes}?limit=20`;
+const actionUrl = (more = '') => `${PATH.changes}?action=act-1&limit=20${more}`;
+
 describe('activity.html lists what changed', () => {
   it('words a single edit with its old and new value, and reads only what the API sends', async () => {
     const { fragment, api } = await opened();
 
     expect(list(fragment)).toContain('Muse');
     expect(list(fragment)).toContain('Edited Uber (transaction): amount: R$15.27 → R$51.27');
-    expect(api.sent).toEqual([{ method: 'GET', url: PATH.changes, body: undefined }]);
+    expect(api.sent).toEqual([{ method: 'GET', url: FIRST_PAGE, body: undefined }]);
     expect(api.violations()).toEqual([]);
   });
 
@@ -223,11 +226,7 @@ describe('activity.html opens an action', () => {
     expect(list(fragment)).toContain('Edited trip (dashboard) Content content changed');
     expect(list(fragment)).toContain('Transactions removed Uber; and 3 more');
     expect(list(fragment)).not.toContain('Load more changes');
-    expect(api.sent.map((request) => request.url)).toEqual([
-      PATH.changes,
-      `${PATH.changes}?action=act-1`,
-      `${PATH.changes}?action=act-1&cursor=more`,
-    ]);
+    expect(api.sent.map((request) => request.url)).toEqual([FIRST_PAGE, actionUrl(), actionUrl('&cursor=more')]);
     expect(api.violations()).toEqual([]);
   });
 
@@ -253,7 +252,10 @@ describe('activity.html opens an action', () => {
 });
 
 describe('activity.html filters', () => {
-  const queryOf = (url: string | undefined) => Object.fromEntries(new URL(url ?? '', 'http://x').searchParams);
+  const queryOf = (url: string | undefined) => {
+    const { limit: _limit, ...filters } = Object.fromEntries(new URL(url ?? '', 'http://x').searchParams);
+    return filters;
+  };
 
   it('asks for who, the days and the record type, and can drop them all', async () => {
     const { fragment, api } = await opened();
@@ -272,7 +274,7 @@ describe('activity.html filters', () => {
       type: 'transaction',
     });
     await fragment.scope.clearFilters();
-    expect(api.sent.at(-1)?.url).toBe(PATH.changes);
+    expect(api.sent.at(-1)?.url).toBe(FIRST_PAGE);
     expect(api.violations()).toEqual([]);
   });
 
@@ -306,7 +308,7 @@ describe('activity.html filters', () => {
     fragment.reload();
     await later(0);
 
-    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?record=tx-1`);
+    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?record=tx-1&limit=20`);
     expect(textOf(fragment, 'activity-record-title')).toBe('History of Uber');
   });
 
@@ -333,7 +335,7 @@ describe('activity.html loads older actions', () => {
 
     await fragment.scope.loadOlder();
 
-    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?cursor=older`);
+    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?limit=20&cursor=older`);
     expect(list(fragment)).toContain('Muse');
     expect(list(fragment)).toContain('On this computer');
     expect(element(fragment, 'activity-more').hidden).toBe(true);
@@ -367,13 +369,77 @@ describe('activity.html when something changes elsewhere', () => {
     return fragment;
   };
 
-  it('listens for every write', async () => {
+  // The page's timer, run by hand.
+  const heldTimers = (fragment: Fragment) => {
+    const due = new Map<number, () => void>();
+    let next = 0;
+    fragment.sandbox.setTimeout = (run: () => void) => {
+      due.set(++next, run);
+      return next;
+    };
+    fragment.sandbox.clearTimeout = (id: number) => void due.delete(id);
+    return async () => {
+      const running = [...due.values()];
+      due.clear();
+      running.forEach((run) => run());
+      await later(0);
+    };
+  };
+
+  it('listens for every write, and looks once for several in a row', async () => {
     const { fragment, api } = await opened();
+    const elapse = heldTimers(fragment);
 
     fragment.sandbox.onAppDataChanged(['anything']);
-    await later(0);
+    fragment.sandbox.onAppDataChanged(['anything']);
+    fragment.sandbox.onAppDataChanged(['else']);
+    expect(api.sent).toHaveLength(1);
+    await elapse();
 
     expect(api.sent).toHaveLength(2);
+  });
+
+  it('never looks twice at once, and looks again for what changed in the meantime', async () => {
+    const { fragment } = await opened();
+    const elapse = heldTimers(fragment);
+    const answers: (() => void)[] = [];
+    let items = [action()];
+    fragment.sandbox.fetch = () => {
+      const page = pageOf(items);
+      return new Promise((resolve) => answers.push(() => resolve({ ok: true, json: async () => page })));
+    };
+
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+    items = [newer, ...items];
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+    expect(answers).toHaveLength(1);
+
+    answers[0]!();
+    await later(0);
+    expect(answers).toHaveLength(2);
+    answers[1]!();
+    await later(0);
+    expect(list(fragment)).toContain('Later');
+  });
+
+  it.each([
+    ['an action below the top grew', (first: unknown, second: object) => [first, { ...second, changeCount: 2 }]],
+    [
+      'an action that started earlier appears below the top',
+      (first: unknown, second: unknown) => [first, action({ id: 'act-slow' }), second],
+    ],
+  ])('notices that %s', async (_case, change) => {
+    const [first, second] = [action({ id: 'act-top' }), action({ id: 'act-low' })];
+    let items: unknown[] = [first, second];
+    const { fragment } = await opened(serving(() => pageOf(items)));
+    await fragment.scope.toggleAction('act-top');
+    items = change(first, second);
+
+    await fragment.scope.lookForNewActivity();
+
+    expect(element(fragment, 'activity-new').hidden).toBe(false);
   });
 
   it('shows it at once while nothing is open and no older page was loaded', async () => {
@@ -415,6 +481,248 @@ describe('activity.html when something changes elsewhere', () => {
   });
 });
 
+describe('activity.html when an answer is no longer wanted', () => {
+  type Answer = { resolve: (page: unknown) => void; reject: () => void };
+
+  const held = (fragment: Fragment) => {
+    const answers: Answer[] = [];
+    fragment.sandbox.fetch = () =>
+      new Promise((resolve, reject) =>
+        answers.push({
+          resolve: (page) => resolve({ ok: true, json: async () => page }),
+          reject: () => reject(new TypeError('Failed to fetch')),
+        }),
+      );
+    return answers;
+  };
+  const stale = pageOf([action({ id: 'act-stale', caller: { via: 'token', name: 'Stale' } })]);
+  const fresh = pageOf([action({ id: 'act-fresh', caller: { via: 'token', name: 'Fresh' } })]);
+
+  it.each([
+    ['page', (answer: Answer) => answer.resolve(stale)],
+    ['failure', (answer: Answer) => answer.reject()],
+  ])('drops the %s of a load that a newer load replaced', async (_case, late) => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const first = fragment.scope.loadActivity();
+    const second = fragment.scope.loadActivity();
+
+    answers[1]!.resolve(fresh);
+    await second;
+    late(answers[0]!);
+    await first;
+
+    expect(list(fragment)).toContain('Fresh');
+    expect(list(fragment)).not.toContain('Stale');
+    expect(textOf(fragment, 'activity-state')).toBe('');
+    expect(messagesOf(fragment)).toEqual([]);
+  });
+
+  it('drops an older page asked for by the list that was replaced', async () => {
+    const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
+    const answers = held(fragment);
+    const older = fragment.scope.loadOlder();
+    const reload = fragment.scope.loadActivity();
+    answers[1]!.resolve(fresh);
+    await reload;
+
+    answers[0]!.resolve(stale);
+    await older;
+
+    expect(list(fragment)).not.toContain('Stale');
+  });
+
+  it('does not repeat an action that an older page brings again', async () => {
+    const api = serving((url: string) =>
+      url.includes('cursor=')
+        ? { items: [action(), action({ id: 'act-0' })] }
+        : pageOf([action()], { nextCursor: 'o' }),
+    );
+    const { fragment } = await opened(api);
+
+    await fragment.scope.loadOlder();
+
+    expect([...html(fragment, 'activity-list').matchAll(/<li /g)]).toHaveLength(2);
+  });
+
+  it('drops the changes of a line that was closed and opened again', async () => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const first = fragment.scope.toggleAction('act-1');
+    await fragment.scope.toggleAction('act-1');
+    const second = fragment.scope.toggleAction('act-1');
+
+    answers[1]!.resolve({ items: [action({ changes: [{ ...editedAmount, label: 'Kept' }] })] });
+    await second;
+    answers[0]!.resolve({ items: [action({ changes: [{ ...editedAmount, label: 'Dropped' }] })] });
+    await first;
+
+    expect(list(fragment)).toContain('Kept');
+    expect(list(fragment)).not.toContain('Dropped');
+  });
+
+  it('keeps a reopened line open when the first request for it fails late', async () => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const first = fragment.scope.toggleAction('act-1');
+    await fragment.scope.toggleAction('act-1');
+    const second = fragment.scope.toggleAction('act-1');
+    answers[1]!.resolve({ items: [action()] });
+    await second;
+
+    answers[0]!.reject();
+    await first;
+
+    expect(html(fragment, 'activity-list')).toContain('activity-details');
+    expect(messagesOf(fragment)).toEqual([]);
+  });
+});
+
+describe('activity.html when a request fails', () => {
+  it.each([
+    ['does not get through', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'is answered with something that is not JSON',
+      () => Promise.resolve({ ok: true, json: async () => JSON.parse('<html>') }),
+    ],
+  ])('says so in the person’s language when it %s', async (_case, fetch) => {
+    const fragment = loadFragment('activity', { locale: 'pt-BR' });
+    fragment.sandbox.fetch = fetch;
+
+    await fragment.scope.loadActivity();
+
+    expect(textOf(fragment, 'activity-state')).toBe('Não foi possível carregar a atividade.');
+    expect(messagesOf(fragment)).toEqual(['Não foi possível carregar a atividade.']);
+  });
+});
+
+describe('activity.html opens an action that is no longer there', () => {
+  it('says that it was cleared, not that it is loading', async () => {
+    const { fragment } = await opened(
+      serving((url: string) => (url.includes('action=') ? { items: [] } : pageOf([action()]))),
+    );
+
+    await fragment.scope.toggleAction('act-1');
+
+    expect(list(fragment)).toContain('This is no longer in the history.');
+    expect(list(fragment)).not.toContain('Loading');
+  });
+});
+
+describe('activity.html opens an action under a filter', () => {
+  it('reads the changes the line counted', async () => {
+    const { fragment, api } = await opened();
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'Muse', via: 'token' });
+    element(fragment, 'filter-type').value = 'transaction';
+    await fragment.scope.applyFilters();
+    await fragment.scope.toggleAction('act-1');
+    expect(api.sent.at(-1)?.url).toBe(actionUrl('&type=transaction'));
+
+    await fragment.scope.showRecord('tx-1', 'Uber');
+    await fragment.scope.toggleAction('act-1');
+    expect(api.sent.at(-1)?.url).toBe(actionUrl('&record=tx-1'));
+    expect(api.violations()).toEqual([]);
+  });
+});
+
+describe('activity.html keeps what the person was doing', () => {
+  it('leaves the keyboard on the line once its details arrive', async () => {
+    const { fragment } = await opened();
+    const toggle = element(fragment, 'activity-toggle-act-1');
+    let focused = 0;
+    toggle.focus = () => void (focused += 1);
+    (fragment.document as unknown as { activeElement: object }).activeElement = toggle;
+
+    await fragment.scope.toggleAction('act-1');
+
+    // Once on opening, and again after the list is drawn with the details.
+    expect(focused).toBe(2);
+  });
+
+  it('clears one day without the other', async () => {
+    const { fragment, api } = await opened();
+    element(fragment, 'filter-from').value = '2026-03-01';
+    element(fragment, 'filter-to').value = '2026-03-31';
+    await fragment.scope.applyFilters();
+    expect(element(fragment, 'filter-from-clear').hidden).toBe(false);
+
+    await fragment.scope.clearDay('filter-from');
+
+    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?to=2026-03-31&limit=20`);
+    expect(element(fragment, 'filter-from-clear').hidden).toBe(true);
+  });
+
+  it('keeps a caller from the address that the history does not list', async () => {
+    const { fragment, api } = await opened();
+    fragment.sandbox.location.search = '?who=Ghost';
+    fragment.reload();
+    await later(0);
+
+    expect(plain(html(fragment, 'filter-who'))).toContain('Ghost');
+    element(fragment, 'filter-type').value = 'tag';
+    await fragment.scope.applyFilters();
+
+    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?who=Ghost&type=tag&limit=20`);
+  });
+});
+
+describe('activity.html words what the values do not say', () => {
+  const change = (over: Record<string, unknown>) => ({ ...editedAmount, change: 'created', ...over });
+  const single = async (type: string, over: Record<string, unknown>, locale?: string) => {
+    const counts = [{ type, change: 'created', count: 1 }];
+    const changes = [change({ type, ...over })];
+    const { fragment } = await opened(serving(pageOf([action({ changes, counts })])), locale);
+    return list(fragment);
+  };
+
+  it('shows the first preferences set', async () => {
+    const fields = [
+      { field: 'language', to: 'pt' },
+      { field: 'baseCurrency', to: 'BRL' },
+    ];
+
+    expect(await single('settings', { label: '', currency: undefined, fields })).toContain(
+      'Added preferences: Português; BRL',
+    );
+  });
+
+  it.each([
+    ['en-US', 'Changed preferences, edited 1 bill'],
+    ['pt-BR', 'Alterou preferências, editou 1 fatura'],
+    ['es', 'Cambió las preferencias, editó 1 factura'],
+  ])('counts preferences without a number in %s', async (locale, sentence) => {
+    const counts = [
+      { type: 'settings', change: 'edited', count: 1 },
+      { type: 'bill', change: 'edited', count: 1 },
+    ];
+    const { fragment } = await opened(serving(pageOf([action({ counts, changeCount: 2 })])), locale);
+
+    expect(list(fragment)).toContain(sentence);
+  });
+
+  it('keeps the digits of a unit price that the cents hide', async () => {
+    const fields = [{ field: 'price', from: 9.4012, to: 9.4049 }];
+    const { fragment } = await opened(
+      serving(pageOf([action({ changes: [{ ...editedAmount, type: 'asset_price', fields }] })])),
+    );
+
+    expect(list(fragment)).toContain('R$9.4012 → R$9.4049');
+  });
+
+  it('names an investment event by its type and symbol, and a price by its symbol and instant', async () => {
+    expect(await single('investment_event', { label: 'NU', eventType: 'buy', fields: [] })).toContain('Buy NU');
+    expect(await single('asset_price', { label: 'NU', asOf: AT, fields: [] })).toContain(`NU [en-US] ${AT}`);
+  });
+
+  it('shows a label with spaces as it is', async () => {
+    expect(await single('account', { label: 'My old bank 2026', fields: [] })).toContain('Added My old bank 2026');
+  });
+
+  it('calls an effective status "Efectuado" in es', () => {
+    expect(tableOf(loadFragment('activity', { locale: 'es' }), 'es').value_status_effective).toBe('Efectuado');
+  });
+});
+
 describe('activity.html and clearing', () => {
   const linkWith = (sessionControl: object | null) => {
     const fragment = loadFragment('activity', {
@@ -443,14 +751,12 @@ describe('activity.html words', () => {
   ];
   // Whatever a recorded column is limited to in the schema, so a new enum column cannot go without words.
   const columnEnums = Object.values(RECORDED_ENTITIES).flatMap(({ record }) =>
-    record.tables.flatMap(({ table, rules }) =>
-      Object.entries(rules).flatMap(([column, rule]) =>
-        rule !== 'internal' && rule.kind === SnapshotKind.enum.scalar && !CODE_FIELDS.includes(rule.field)
-          ? ((getTableColumns(table)[column]?.enumValues ?? []) as string[]).map(
-              (value) => `value_${rule.field}_${value}`,
-            )
-          : [],
-      ),
+    Object.entries(record.own.rules).flatMap(([column, rule]) =>
+      rule !== 'internal' && rule.kind === SnapshotKind.enum.scalar && !CODE_FIELDS.includes(rule.field)
+        ? ((getTableColumns(record.own.table)[column]?.enumValues ?? []) as string[]).map(
+            (value) => `value_${rule.field}_${value}`,
+          )
+        : [],
     ),
   );
   const needed = R.unique([

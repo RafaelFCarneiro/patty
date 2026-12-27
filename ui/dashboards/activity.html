@@ -36,6 +36,25 @@
             padding: 0.4rem 0.75rem;
         }
 
+        .activity-day {
+            display: flex;
+            gap: 0.35rem;
+        }
+
+        .activity-day .form-control {
+            flex: 1;
+        }
+
+        .activity-day-clear {
+            flex: none;
+            width: 2.6rem;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            background: none;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
         .activity-filters select option {
             color: #111;
         }
@@ -231,11 +250,17 @@
         </div>
         <div class="form-group">
             <label for="filter-from" data-i18n="filter_from">From</label>
-            <input type="text" id="filter-from" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+            <div class="activity-day">
+                <input type="text" id="filter-from" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+                <button type="button" class="activity-day-clear" id="filter-from-clear" data-action="clear-day" data-id="filter-from" data-i18n-aria-label="btn_clear_date" data-i18n-title="btn_clear_date" aria-label="Clear date" title="Clear date" hidden><i class="fa-solid fa-xmark"></i></button>
+            </div>
         </div>
         <div class="form-group">
             <label for="filter-to" data-i18n="filter_to">To</label>
-            <input type="text" id="filter-to" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+            <div class="activity-day">
+                <input type="text" id="filter-to" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+                <button type="button" class="activity-day-clear" id="filter-to-clear" data-action="clear-day" data-id="filter-to" data-i18n-aria-label="btn_clear_date" data-i18n-title="btn_clear_date" aria-label="Clear date" title="Clear date" hidden><i class="fa-solid fa-xmark"></i></button>
+            </div>
         </div>
         <div class="form-group">
             <label for="filter-type" data-i18n="filter_type">Record type</label>

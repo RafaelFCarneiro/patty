@@ -24,6 +24,15 @@ const loadFormatMoney = (currencies?: unknown): FormatMoney => {
 };
 
 describe('window.formatMoney (ui/money.js)', () => {
+  it('shows more digits than the currency has when asked, and no fewer', () => {
+    const formatMoney = loadFormatMoney();
+    const unitPrice = { locale: 'en-US', maximumFractionDigits: 8 };
+
+    expect(formatMoney(9.4049, 'USD', unitPrice)).toBe('$9.4049');
+    expect(formatMoney(9, 'USD', unitPrice)).toBe('$9.00');
+    expect(formatMoney(1.234567891, 'USDC', unitPrice)).toBe('USDC 1.23456789');
+  });
+
   it('formats fiat via Intl currency mode, byte-for-byte unchanged from the pre-ADR-026 calls', () => {
     const formatMoney = loadFormatMoney();
     expect(formatMoney(1234.5, 'BRL')).toBe(

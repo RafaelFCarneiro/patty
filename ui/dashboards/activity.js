@@ -12,19 +12,31 @@ const ACTIONS = {
         'load-older': () => loadOlder(),
         'refresh': () => loadActivity(),
         'clear-filters': () => clearFilters(),
+        'clear-day': (control) => clearDay(control.dataset.id),
     },
     change: { 'filter': () => applyFilters() },
 };
 
-const HISTORY_PATH = '/api/changes';
+const CHANGES_PATH = '/api/changes';
+const ACTIONS_PER_PAGE = 20;
+const CHANGES_PER_PAGE = 20;
+// Several writes in a row are one look for new activity.
+const CHECK_DELAY_MS = 400;
+// The filters that also narrow which changes of an opened action are read.
+const NARROWING_KEYS = ['type', 'record'];
 const FILTER_KEYS = ['who', 'via', 'from', 'to', 'type', 'record'];
 const RECORD_TYPES = [
     'transaction', 'account', 'credit_card', 'bill', 'budget', 'tag', 'category', 'recurring_rule', 'investment_event',
     'asset', 'asset_price', 'currency_rate', 'dashboard', 'settings', 'merchant', 'merchant_rule',
 ];
 const OWNER_VIA = 'owner';
+const CREATED = 'created';
+const DELETED = 'deleted';
+const SETTINGS = 'settings';
 const MISSING = '—';
 const MONEY_FIELDS = ['amount', 'initialBalance', 'limit', 'price', 'unitCost', 'fees'];
+// The price of one unit often differs from another only past the cents.
+const UNIT_PRICE_FIELDS = ['price', 'unitCost'];
 const NUMBER_FIELDS = ['quantity', 'rate', 'ratioFrom', 'ratioTo'];
 const DAY_FIELDS = ['date', 'closeDate', 'dueDate', 'nextDue'];
 const INSTANT_FIELDS = ['asOf'];
@@ -32,7 +44,7 @@ const ENUM_FIELDS = ['type', 'status', 'period', 'kind', 'assetClass', 'pricing'
 // What names a new or deleted record on its line, the first ones it has.
 const MAIN_FIELDS = [
     'amount', 'price', 'rate', 'limit', 'initialBalance', 'quantity', 'date', 'nextDue', 'type', 'account',
-    'creditCard', 'category', 'period',
+    'creditCard', 'category', 'period', 'language', 'baseCurrency',
 ];
 const MAIN_FIELD_COUNT = 3;
 const NUMBER_FORMAT = { maximumFractionDigits: 8 };
@@ -47,7 +59,9 @@ let nextCursor = null;
 let hasOlderPages = false;
 let opened = {};
 let listTicket = 0;
-let checkTicket = 0;
+let pendingCheck = null;
+let isChecking = false;
+let isCheckDue = false;
 
 const listElement = document.getElementById('activity-list');
 const stateElement = document.getElementById('activity-state');
@@ -55,6 +69,14 @@ const whoSelect = document.getElementById('filter-who');
 const fromInput = document.getElementById('filter-from');
 const toInput = document.getElementById('filter-to');
 const typeSelect = document.getElementById('filter-type');
+const olderButton = document.getElementById('activity-more');
+const newNotice = document.getElementById('activity-new');
+const dayInputs = { [fromInput.id]: fromInput, [toInput.id]: toInput };
+
+const toggleId = (id) => `activity-toggle-${id}`;
+const moreChangesId = (id) => `activity-more-changes-${id}`;
+const loadError = () => text.t('load_error');
+const hasFilters = () => Object.keys(filters).length > 0;
 
 const escapeHtml = window.PATTY.escapeHtml;
 
@@ -78,24 +100,32 @@ function keepInAddress() {
     window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
 }
 
-// Throws with the words to show when the answer is not a page.
+function refusal(words) {
+    return Object.assign(new Error(words), { isRefusal: true });
+}
+
+// Only a refusal is in our words: what a browser says of a failed request is not shown.
+function wordsOf(err) {
+    return err.isRefusal ? err.message : loadError();
+}
+
 async function fetchChanges(query) {
-    const res = await fetch(query ? `${HISTORY_PATH}?${query}` : HISTORY_PATH);
-    if (!res.ok) throw new Error(await window.PATTY.refusal(res, { fallback: text.t('load_error') }));
+    const res = await fetch(query ? `${CHANGES_PATH}?${query}` : CHANGES_PATH);
+    if (!res.ok) throw refusal(await window.PATTY.refusal(res, { fallback: loadError() }));
     return res.json();
 }
 
 function fetchPage(extra) {
-    return fetchChanges(queryOf(extra));
+    return fetchChanges(queryOf(Object.assign({ limit: ACTIONS_PER_PAGE }, extra)));
 }
 
 function reportFailure(err) {
     console.error('Error loading the activity:', err);
-    window.PATTY.toast(err.message || text.t('load_error'), 'error');
+    window.PATTY.toast(wordsOf(err), 'error');
 }
 
 function signatureOf(items) {
-    return items.length > 0 ? `${items[0].id}:${items[0].changeCount}` : '';
+    return items.map((action) => `${action.id}:${action.changeCount}`).join(' ');
 }
 
 function showPage(page) {
@@ -104,7 +134,7 @@ function showPage(page) {
     nextCursor = page.nextCursor || null;
     hasOlderPages = false;
     opened = {};
-    document.getElementById('activity-new').hidden = true;
+    newNotice.hidden = true;
     render();
 }
 
@@ -119,7 +149,7 @@ async function loadActivity() {
     showState(text.t('loading'));
     // The cursor on screen belongs to the list being replaced.
     nextCursor = null;
-    document.getElementById('activity-more').hidden = true;
+    olderButton.hidden = true;
     try {
         const page = await fetchPage({});
         if (isActiveFragment() && ticket === listTicket) showPage(page);
@@ -128,7 +158,7 @@ async function loadActivity() {
         actions = [];
         opened = {};
         render();
-        showState(err.message || text.t('load_error'));
+        showState(wordsOf(err));
         reportFailure(err);
     }
 }
@@ -153,13 +183,12 @@ async function loadOlder() {
 async function lookForNewActivity() {
     const isActiveFragment = window.PATTY.current();
     const ticket = listTicket;
-    const check = ++checkTicket;
     try {
         const page = await fetchPage({});
-        if (!isActiveFragment() || ticket !== listTicket || check !== checkTicket) return;
-        if (signatureOf(page.items) === signatureOf(actions)) return;
+        if (!isActiveFragment() || ticket !== listTicket) return;
+        if (signatureOf(page.items) === signatureOf(actions.slice(0, ACTIONS_PER_PAGE))) return;
         if (hasOlderPages || Object.keys(opened).length > 0) {
-            document.getElementById('activity-new').hidden = false;
+            newNotice.hidden = false;
             return;
         }
         listTicket += 1;
@@ -169,6 +198,58 @@ async function lookForNewActivity() {
     }
 }
 
+// One look at a time: what changes while one is on its way asks for another after it.
+async function checkForNewActivity() {
+    if (isChecking) {
+        isCheckDue = true;
+        return;
+    }
+    isChecking = true;
+    await lookForNewActivity();
+    isChecking = false;
+    if (isCheckDue) {
+        isCheckDue = false;
+        await checkForNewActivity();
+    }
+}
+
+function scheduleCheck() {
+    const isActiveFragment = window.PATTY.current();
+    clearTimeout(pendingCheck);
+    pendingCheck = setTimeout(() => {
+        if (isActiveFragment()) checkForNewActivity();
+    }, CHECK_DELAY_MS);
+}
+
+function changesQuery(id, cursor) {
+    const narrowing = NARROWING_KEYS.filter((key) => filters[key]).map((key) => [key, filters[key]]);
+    return new URLSearchParams(
+        Object.assign({ action: id, limit: CHANGES_PER_PAGE }, Object.fromEntries(narrowing), cursor ? { cursor } : {}),
+    ).toString();
+}
+
+// An action that is no longer there was cleared elsewhere.
+function addChanges(entry, page) {
+    const [action] = page.items;
+    if (action) {
+        entry.changes = entry.changes.concat(action.changes);
+        entry.total = action.changeCount;
+    }
+    entry.isGone = !action;
+    entry.nextCursor = page.nextCursor || null;
+    entry.isLoaded = true;
+    entry.isLoading = false;
+}
+
+// Drawing the list again replaces the control that had the keyboard.
+function renderKeepingFocus(fallbackId) {
+    const focused = document.activeElement && document.activeElement.id;
+    render();
+    if (!focused) return;
+    const control = document.getElementById(focused) || document.getElementById(fallbackId);
+    if (control) control.focus();
+}
+
 async function loadChanges(id) {
     const entry = opened[id];
     if (!entry || entry.isLoading) return;
@@ -176,15 +257,10 @@ async function loadChanges(id) {
     const isStillOpen = () => isActiveFragment() && opened[id] === entry;
     entry.isLoading = true;
     try {
-        const cursor = entry.nextCursor ? { cursor: entry.nextCursor } : {};
-        const page = await fetchChanges(new URLSearchParams(Object.assign({ action: id }, cursor)).toString());
+        const page = await fetchChanges(changesQuery(id, entry.nextCursor));
         if (!isStillOpen()) return;
-        const action = page.items[0];
-        entry.changes = entry.changes.concat(action ? action.changes : []);
-        entry.total = action ? action.changeCount : 0;
-        entry.nextCursor = page.nextCursor || null;
-        entry.isLoading = false;
-        render();
+        addChanges(entry, page);
+        renderKeepingFocus(toggleId(id));
     } catch (err) {
         if (!isStillOpen()) return;
         delete opened[id];
@@ -196,9 +272,9 @@ async function loadChanges(id) {
 function toggleAction(id) {
     const wasOpen = Boolean(opened[id]);
     if (wasOpen) delete opened[id];
-    else opened[id] = { changes: [], total: 0, nextCursor: null, isLoading: false };
+    else opened[id] = { changes: [], total: 0, nextCursor: null, isLoading: false, isLoaded: false, isGone: false };
     render();
-    document.getElementById(`activity-toggle-${id}`).focus();
+    document.getElementById(toggleId(id)).focus();
     return wasOpen ? undefined : loadChanges(id);
 }
 
@@ -233,6 +309,11 @@ function setDay(input, day) {
     if (!picker) input.value = day;
     else if (day) picker.setDate(day, false);
     else picker.clear(false);
+}
+
+function clearDay(inputId) {
+    setDay(dayInputs[inputId], '');
+    return applyFilters();
 }
 
 function applyFilters() {
@@ -273,10 +354,16 @@ function renderFilters() {
     const isShared = (name) => callers.filter((caller) => caller.name === name).length > 1;
     const callerLabel = (caller) =>
         caller.name && isShared(caller.name) ? `${caller.name} · ${text.t(`via_${caller.via}`)}` : whoText(caller);
-    const selected = callers.find(isFilteredCaller);
+    const known = callers.find(isFilteredCaller);
+    // Someone the address names and the history does not stays chosen, so that another filter does not drop them.
+    const asked = !known && (filters.who || filters.via) ? { via: filters.via, name: filters.who } : null;
+    const selected = known || asked;
     whoSelect.innerHTML =
         optionHtml('', text.t('filter_everyone'), !selected) +
-        callers.map((caller) => optionHtml(callerValue(caller), callerLabel(caller), caller === selected)).join('');
+        callers
+            .concat(asked || [])
+            .map((caller) => optionHtml(callerValue(caller), callerLabel(caller), caller === selected))
+            .join('');
     whoSelect.value = selected ? callerValue(selected) : '';
     typeSelect.innerHTML =
         optionHtml('', text.t('filter_all_types'), !filters.type) +
@@ -284,10 +371,13 @@ function renderFilters() {
     typeSelect.value = filters.type || '';
     setDay(fromInput, filters.from || '');
     setDay(toInput, filters.to || '');
+    Object.entries(dayInputs).forEach(([id, input]) => {
+        document.getElementById(`${id}-clear`).hidden = !input.value;
+    });
     const isRecordView = Boolean(filters.record);
     document.getElementById('activity-filters').hidden = isRecordView;
     document.getElementById('activity-record').hidden = !isRecordView;
-    document.getElementById('activity-clear-filters').hidden = Object.keys(filters).length === 0;
+    document.getElementById('activity-clear-filters').hidden = !hasFilters();
 }
 
 function capitalize(words) {
@@ -306,16 +396,10 @@ function timeText(at) {
 
 // An investment event is named by its type and symbol, a price by its symbol and instant.
 function labelText(change) {
-    if (change.type === 'settings') return text.t('record_settings_one');
-    if (change.type === 'investment_event') {
-        const [type, ...symbol] = change.label.split(' ');
-        return [enumText('type', type), ...symbol].join(' ');
-    }
-    if (change.type === 'asset_price') {
-        const at = change.label.lastIndexOf(' ');
-        return `${change.label.slice(0, at)} ${window.PATTY.formatDateTime(change.label.slice(at + 1))}`;
-    }
-    return change.label;
+    if (change.type === SETTINGS) return text.t('record_settings_one');
+    const kind = change.eventType ? enumText('type', change.eventType) : '';
+    const at = change.asOf ? window.PATTY.formatDateTime(change.asOf) : '';
+    return [kind, change.label, at].filter(Boolean).join(' ');
 }
 
 function enumText(field, value) {
@@ -337,7 +421,10 @@ function valueText(change, entry, side) {
     if (typeof value === 'object') return value.name;
     if (MONEY_FIELDS.includes(field)) {
         const currency = currencyOf(change, side);
-        return currency ? window.PATTY.formatMoney(value, currency) : window.PATTY.formatNumber(value, NUMBER_FORMAT);
+        const digits = UNIT_PRICE_FIELDS.includes(field) ? NUMBER_FORMAT : undefined;
+        return currency
+            ? window.PATTY.formatMoney(value, currency, digits)
+            : window.PATTY.formatNumber(value, NUMBER_FORMAT);
     }
     if (NUMBER_FIELDS.includes(field)) return window.PATTY.formatNumber(value, NUMBER_FORMAT);
     if (DAY_FIELDS.includes(field)) return window.PATTY.formatDate(value);
@@ -360,8 +447,8 @@ function setText(entry) {
 function fieldText(change, entry) {
     if (entry.contentChanged) return text.t('content_changed');
     if (entry.added || entry.removed) return setText(entry);
-    if (change.change === 'created') return valueText(change, entry, 'to');
-    if (change.change === 'deleted') return valueText(change, entry, 'from');
+    if (change.change === CREATED) return valueText(change, entry, 'to');
+    if (change.change === DELETED) return valueText(change, entry, 'from');
     return `${valueText(change, entry, 'from')} → ${valueText(change, entry, 'to')}`;
 }
 
@@ -386,14 +473,16 @@ function nameHtml(change) {
 
 function headingHtml(change) {
     const kind =
-        change.type === 'settings' ? '' : ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
+        change.type === SETTINGS ? '' : ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
     return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change)}${kind}`;
 }
 
 function countsText(counts) {
-    const parts = counts.map(({ type, change, count }) =>
-        text.fill(`count_${change}`, { n: count, what: text.t(`record_${type}_${count === 1 ? 'one' : 'many'}`) }),
-    );
+    const parts = counts.map(({ type, change, count }) => {
+        // There is one set of preferences: how many is no news.
+        if (type === SETTINGS) return text.t('changed_settings');
+        return text.fill(`count_${change}`, { n: count, what: text.t(`record_${type}_${count === 1 ? 'one' : 'many'}`) });
+    });
     return capitalize(parts.join(', '));
 }
 
@@ -418,10 +507,12 @@ function detailsHtml(id) {
     if (!entry) return '';
     const left = entry.total - entry.changes.length;
     const more = entry.nextCursor
-        ? `<button type="button" class="btn-action-secondary activity-more" data-action="more-changes" data-id="${escapeHtml(id)}">${escapeHtml(text.fill('btn_more_changes', { n: left }))}</button>`
+        ? `<button type="button" class="btn-action-secondary activity-more" id="${escapeHtml(moreChangesId(id))}" data-action="more-changes" data-id="${escapeHtml(id)}">${escapeHtml(text.fill('btn_more_changes', { n: left }))}</button>`
         : '';
-    const loading = entry.changes.length === 0 ? `<p class="state">${escapeHtml(text.t('loading'))}</p>` : '';
-    return `<div class="activity-details">${loading}${entry.changes.map(changeHtml).join('')}${more}</div>`;
+    const state = (key) => `<p class="state">${escapeHtml(text.t(key))}</p>`;
+    const loading = entry.isLoaded ? '' : state('loading');
+    const gone = entry.isGone ? state('action_gone') : '';
+    return `<div class="activity-details">${loading}${entry.changes.map(changeHtml).join('')}${gone}${more}</div>`;
 }
 
 function actionHtml(action) {
@@ -433,7 +524,7 @@ function actionHtml(action) {
             <span class="activity-time">${escapeHtml(timeText(action.at))}</span>
             <span class="activity-who">${escapeHtml(whoText(action.caller))}</span>
             <span class="activity-what">${summaryHtml(action)}</span>
-            <button type="button" class="activity-toggle" id="activity-toggle-${id}" data-action="toggle" data-id="${id}" aria-expanded="${isOpen}" aria-label="${label}" title="${label}"><i class="fa-solid fa-chevron-${isOpen ? 'up' : 'down'}"></i></button>
+            <button type="button" class="activity-toggle" id="${escapeHtml(toggleId(action.id))}" data-action="toggle" data-id="${id}" aria-expanded="${isOpen}" aria-label="${label}" title="${label}"><i class="fa-solid fa-chevron-${isOpen ? 'up' : 'down'}"></i></button>
         </div>
         ${detailsHtml(action.id)}
     </li>`;
@@ -451,9 +542,8 @@ function render() {
     renderFilters();
     renderRecordTitle();
     listElement.innerHTML = actions.map(actionHtml).join('');
-    document.getElementById('activity-more').hidden = nextCursor === null;
-    const isFiltered = Object.keys(filters).length > 0;
-    showState(actions.length > 0 ? '' : text.t(isFiltered ? 'empty_filtered' : 'empty'));
+    olderButton.hidden = nextCursor === null;
+    showState(actions.length > 0 ? '' : text.t(hasFilters() ? 'empty_filtered' : 'empty'));
 }
 
 const TRANSLATIONS = {
@@ -469,6 +559,7 @@ const TRANSLATIONS = {
         filter_everyone: 'Everyone',
         filter_all_types: 'All types',
         date_placeholder: 'YYYY-MM-DD',
+        btn_clear_date: 'Clear date',
         btn_clear_filters: 'Clear filters',
         btn_all_activity: 'All activity',
         record_history: 'History of {name}',
@@ -479,6 +570,7 @@ const TRANSLATIONS = {
         btn_more_changes: 'Load more changes ({n} left)',
         btn_show_details: 'Show details',
         btn_hide_details: 'Hide details',
+        action_gone: 'This is no longer in the history.',
         loading: 'Loading…',
         load_error: 'Could not load the activity.',
         empty: 'Nothing yet. Changes to your records will show here.',
@@ -497,6 +589,7 @@ const TRANSLATIONS = {
         count_edited: 'edited {n} {what}',
         count_deleted: 'deleted {n} {what}',
         badge_detail: 'made on the way',
+        changed_settings: 'changed preferences',
         content_changed: 'content changed',
         set_added: 'added {names}',
         set_removed: 'removed {names}',
@@ -527,8 +620,8 @@ const TRANSLATIONS = {
         record_currency_rate_many: 'exchange rates',
         record_dashboard_one: 'dashboard',
         record_dashboard_many: 'dashboards',
-        record_settings_one: 'settings',
-        record_settings_many: 'settings',
+        record_settings_one: 'preferences',
+        record_settings_many: 'preferences',
         record_merchant_one: 'merchant',
         record_merchant_many: 'merchants',
         record_merchant_rule_one: 'learned category',
@@ -630,6 +723,7 @@ const TRANSLATIONS = {
         filter_everyone: 'Todos',
         filter_all_types: 'Todos os tipos',
         date_placeholder: 'AAAA-MM-DD',
+        btn_clear_date: 'Limpar data',
         btn_clear_filters: 'Limpar filtros',
         btn_all_activity: 'Toda a atividade',
         record_history: 'Histórico de {name}',
@@ -640,6 +734,7 @@ const TRANSLATIONS = {
         btn_more_changes: 'Carregar mais alterações (faltam {n})',
         btn_show_details: 'Mostrar detalhes',
         btn_hide_details: 'Ocultar detalhes',
+        action_gone: 'Isto não está mais no histórico.',
         loading: 'Carregando…',
         load_error: 'Não foi possível carregar a atividade.',
         empty: 'Nada ainda. As alterações nos seus registros aparecem aqui.',
@@ -658,6 +753,7 @@ const TRANSLATIONS = {
         count_edited: 'editou {n} {what}',
         count_deleted: 'excluiu {n} {what}',
         badge_detail: 'feito no caminho',
+        changed_settings: 'alterou preferências',
         content_changed: 'conteúdo alterado',
         set_added: 'incluídos: {names}',
         set_removed: 'removidos: {names}',
@@ -791,6 +887,7 @@ const TRANSLATIONS = {
         filter_everyone: 'Todos',
         filter_all_types: 'Todos los tipos',
         date_placeholder: 'AAAA-MM-DD',
+        btn_clear_date: 'Borrar fecha',
         btn_clear_filters: 'Quitar filtros',
         btn_all_activity: 'Toda la actividad',
         record_history: 'Historial de {name}',
@@ -801,6 +898,7 @@ const TRANSLATIONS = {
         btn_more_changes: 'Cargar más cambios (faltan {n})',
         btn_show_details: 'Mostrar detalles',
         btn_hide_details: 'Ocultar detalles',
+        action_gone: 'Esto ya no está en el historial.',
         loading: 'Cargando…',
         load_error: 'No se pudo cargar la actividad.',
         empty: 'Todavía no hay nada. Los cambios en tus registros aparecen aquí.',
@@ -819,6 +917,7 @@ const TRANSLATIONS = {
         count_edited: 'editó {n} {what}',
         count_deleted: 'eliminó {n} {what}',
         badge_detail: 'hecho de paso',
+        changed_settings: 'cambió las preferencias',
         content_changed: 'contenido modificado',
         set_added: 'añadidos: {names}',
         set_removed: 'quitados: {names}',
@@ -919,7 +1018,7 @@ const TRANSLATIONS = {
         value_type_sell: 'Venta',
         value_type_split: 'Desdoblamiento',
         value_status_pending: 'Pendiente',
-        value_status_effective: 'Efectivo',
+        value_status_effective: 'Efectuado',
         value_status_open: 'Abierta',
         value_status_closed: 'Cerrada',
         value_status_paid: 'Pagada',
@@ -961,6 +1060,6 @@ loadActivity();
 
 // Every write is activity, whichever record it was on.
 window.onAppDataChanged = function () {
-    lookForNewActivity();
+    scheduleCheck();
 };
 });
