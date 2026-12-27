@@ -256,8 +256,6 @@ describe('resolveSubCategory', () => {
     ['Groceries (Casa (praia))', 'g-beach'],
     ['Gym (monthly)', 'gym'],
     ['Gym (monthly) (Home)', 'gym'],
-    ['monthly)', 'gym'],
-    ['(monthly)', 'gym'],
     ['  GYM (Mônthly)  ', 'gym'],
     ['Fresh (Food)', 'fresh'],
     ['Bake', 'bakery'],
@@ -328,8 +326,27 @@ describe('resolveSubCategory', () => {
       });
     });
 
-    it('refuses a long run of opening parentheses without backtracking over it', () => {
-      expect(kindOf(both, '('.repeat(5_000))).toBe('none');
+    it('refuses it when the parentheses hold a line break', () => {
+      const broken = sub('broken', 'Weekly Groceries (Summer\nCabin)', 'food');
+      expect(kindOf([both[0]!, broken], 'Groceries (Summer\nCabin)')).toBe('none');
+      expect(kindOf([broken], 'Groceries (Summer\nCabin)')).toBe('none');
+    });
+  });
+
+  describe('a fragment ending in a parenthesis', () => {
+    const monthly = sub('monthly', 'Gym (monthly)', 'home');
+    const promo = sub('promo', 'Gym (promo (Q1))', 'home');
+
+    it.each([
+      ['(monthly)', monthly],
+      ['monthly)', monthly],
+      ['(promo (Q1))', promo],
+    ])('refuses %s, though a name ends in it', (query, entity) => {
+      expect(resolveSubCategory([entity], categories, query, 'en')).toMatchObject({ kind: 'none' });
+    });
+
+    it.each([monthly, promo])('still finds $name by its full name', (entity) => {
+      expect(resolveSubCategory([entity], categories, entity.name, 'en')).toEqual({ kind: 'found', entity });
     });
   });
 

@@ -75,10 +75,6 @@ export const buildSynonyms = (rawCategories: readonly Category[]): ((cat: Catego
 
 const formatParent = (name: string): string => `(${name.trim()})`;
 
-const NAME_WITH_PARENTHESES = /^\s*\S[^(]*\(.*\)$/;
-
-const isFullNameWithParent = (query: string): boolean => NAME_WITH_PARENTHESES.test(query);
-
 const findWrittenParents = (categories: readonly Category[], query: string): WrittenParent[] => {
   const namesOf = buildSynonyms(categories);
   const written = R.flatMap(categories, (category) =>
@@ -107,9 +103,8 @@ const buildSubCategoryRules = (categories: readonly Category[], query: string): 
       matchUnderParent(parents, (name, written) => name === written),
       matchUnderParent(parents, (name, written) => written !== '' && overlaps(name, written)),
     ];
-  if (isFullNameWithParent(query)) return [isExact];
-  const matchesPart = (name: string): boolean => (query.endsWith(')') ? name.endsWith(query) : overlaps(name, query));
-  return [isExact, (sub) => matchesPart(fold(sub.name))];
+  if (query.endsWith(')')) return [isExact];
+  return [isExact, (sub) => overlaps(fold(sub.name), query)];
 };
 
 export const resolveSubCategory = (
