@@ -292,8 +292,8 @@ describe('a record named by more than one thing', () => {
     const [event] = (await list({ type: 'investment_event', limit: 1 })).items;
     const [price] = (await list({ type: 'asset_price', limit: 1 })).items;
 
-    expect(event?.changes[0]).toMatchObject({ label: 'PART', eventType: 'opening' });
-    expect(price?.changes[0]).toMatchObject({ label: 'PART', asOf: '2027-04-30T12:00:00.000Z' });
+    expect(event?.changes[0]).toMatchObject({ label: 'PART', eventType: 'opening', currency: 'USD' });
+    expect(price?.changes[0]).toMatchObject({ label: 'PART', asOf: '2027-04-30T12:00:00.000Z', currency: 'USD' });
   });
 });
 

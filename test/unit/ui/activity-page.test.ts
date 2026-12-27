@@ -512,6 +512,25 @@ describe('activity.html when something changes elsewhere', () => {
     expect(html(fragment, 'activity-list')).toBe('replacement');
   });
 
+  it.each([
+    ['load', 'loadActivity', (answer: Answer) => answer.resolve(pageOf([newer]))],
+    ['load that fails', 'loadActivity', (answer: Answer) => answer.reject()],
+    ['older page', 'loadOlder', (answer: Answer) => answer.resolve(pageOf([newer]))],
+    ['older page that fails', 'loadOlder', (answer: Answer) => answer.reject()],
+  ])('leaves a replacement page alone when a %s answers late', async (_case, read, late) => {
+    const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
+    const answers = holdRequests(fragment);
+    const pending = fragment.scope[read]!();
+    element(fragment, 'activity-list').innerHTML = 'replacement';
+    fragment.supersede();
+
+    late(answers[0]!);
+    await pending;
+
+    expect(html(fragment, 'activity-list')).toBe('replacement');
+    expect(messagesOf(fragment)).toEqual([]);
+  });
+
   it('asks nothing for a timer that fires after the page was replaced', async () => {
     const { fragment, api } = await opened();
     const elapse = heldTimers(fragment);
@@ -966,6 +985,16 @@ describe('activity.html words what the values do not say', () => {
     const { fragment } = await opened(serving(pageOf([action({ counts, changeCount: 2 })])), locale);
 
     expect(list(fragment)).toContain(sentence);
+  });
+
+  it('shows each side of an amount in its own currency when the currency changed too', async () => {
+    const fields = [
+      { field: 'currency', from: 'USD', to: 'BRL' },
+      { field: 'amount', from: 1, to: 5 },
+    ];
+    const { fragment } = await opened(serving(pageOf([action({ changes: [{ ...editedAmount, fields }] })])));
+
+    expect(list(fragment)).toContain('$1.00 → R$5.00');
   });
 
   it('keeps the digits of a unit price that the cents hide', async () => {

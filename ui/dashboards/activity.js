@@ -357,7 +357,11 @@ function applyFilters() {
 
 function whoText(caller) {
     if (caller.via === OWNER_VIA) return text.t('who_owner');
-    return caller.name || text.t(`via_${caller.via}`);
+    return caller.name || viaText(caller.via);
+}
+
+function viaText(via) {
+    return text.t(`via_${via}`);
 }
 
 function callerValue(caller) {
@@ -377,7 +381,7 @@ function optionHtml(value, label, isSelected) {
 function renderFilters() {
     const isShared = (name) => callers.filter((caller) => caller.name === name).length > 1;
     const callerLabel = (caller) =>
-        caller.name && isShared(caller.name) ? `${caller.name} · ${text.t(`via_${caller.via}`)}` : whoText(caller);
+        caller.name && isShared(caller.name) ? `${caller.name} · ${viaText(caller.via)}` : whoText(caller);
     const known = callers.find(isFilteredCaller);
     // Someone the address names and the history does not stays chosen, so that another filter does not drop them.
     const asked = !known && (filters.who || filters.via) ? { via: filters.via, name: filters.who } : null;
@@ -419,7 +423,6 @@ function timeText(at) {
     return window.PATTY.formatDateTime(at);
 }
 
-// An investment event is named by its type and symbol, a price by its symbol and instant.
 function labelText(change) {
     if (change.type === SETTINGS) return text.t('record_settings_one');
     const kind = change.eventType ? enumText('type', change.eventType) : '';
@@ -473,7 +476,6 @@ function setText(entry) {
     return parts.join('; ');
 }
 
-// What one field says about its change, as plain text.
 function fieldText(change, entry) {
     if (entry.contentChanged) return text.t('content_changed');
     if (entry.added || entry.removed) return setText(entry);
@@ -503,15 +505,19 @@ function nameHtml(change, linkId, words) {
 }
 
 function headingHtml(change, linkId) {
-    if (change.type === SETTINGS) return nameHtml(change, linkId, capitalize(text.t('changed_settings')));
+    if (change.type === SETTINGS) return nameHtml(change, linkId, capitalize(settingsChangedText()));
     const kind = ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
     return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change, linkId)}${kind}`;
+}
+
+function settingsChangedText() {
+    return text.t('changed_settings');
 }
 
 function countsText(counts) {
     const parts = counts.map(({ type, change, count }) => {
         // There is one set of preferences: how many is no news.
-        if (type === SETTINGS) return text.t('changed_settings');
+        if (type === SETTINGS) return settingsChangedText();
         return text.fill(`count_${change}`, { n: count, what: text.t(`record_${type}_${count === 1 ? 'one' : 'many'}`) });
     });
     return capitalize(parts.join(', '));

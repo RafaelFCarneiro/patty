@@ -6,6 +6,9 @@ import { sql } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import * as tagAdapters from '../../../src/adapters/tags.js';
 import { createTag } from '../../../src/controllers/tags.js';
+import { clear } from '../../../src/controllers/history.js';
+import { createAuthDeps } from '../../../src/composition/auth.js';
+import { sessionPrincipal } from '../../../src/logic/auth/session.js';
 import { openDatabase } from '../../../src/diplomat/db/driver.js';
 import { describe, expect, it } from 'vitest';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
@@ -252,6 +255,39 @@ describe('/ui/access/history', () => {
     expect(empty.statusCode).toBe(422);
     expect(foreign.statusCode).toBe(403);
     expect(await stored(ctx)).toEqual({ actions: 1, changes: 1 });
+  });
+});
+
+describe('a session or account that changes while the password is checked', () => {
+  const clearWhile = async (interfere: (ctx: AppContext) => Promise<unknown>) => {
+    const { ctx, cookie } = await signedIn();
+    await recordInBrowser(ctx, cookie, 'one');
+    const auth = await createAuthDeps(ctx.db);
+    const user = (await auth.users.findById(OWNER_PRINCIPAL.userId))!;
+    const [session] = await auth.sessions.listByUser(user.id);
+    const secrets = {
+      ...auth.secrets,
+      verifyPassword: async (hash: string, password: string) => {
+        const verified = await auth.secrets.verifyPassword(hash, password);
+        await interfere(ctx);
+        return verified;
+      },
+    };
+    const principal = sessionPrincipal(user, session!);
+    const cleared = await ctx
+      .scopedAs(principal)
+      .runEffects(() => clear({ ...auth, secrets }, principal, { password: PASSWORD, upTo: 1 }));
+    return { cleared, kept: (await stored(ctx)).actions };
+  };
+
+  it.each([
+    ['the session ends', sql`DELETE FROM sessions`],
+    ['the account is disabled', sql`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z', version = version + 1`],
+  ])('removes nothing when %s', async (_name, change) => {
+    const { cleared, kept } = await clearWhile((ctx) => ctx.db.run(change));
+
+    expect(cleared.isErr()).toBe(true);
+    expect(kept).toBe(1);
   });
 });
 

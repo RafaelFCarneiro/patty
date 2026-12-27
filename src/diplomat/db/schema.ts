@@ -546,8 +546,8 @@ export const changeEvents = sqliteTable(
   (table) => [index('change_events_created_at_idx').on(table.createdAt)],
 );
 
-// Who changed what. Append-only, and no row refers to a domain row, so it outlives the record, the token and the
-// session it names.
+// No row refers to a domain row, so history outlives the record, the token and the session it names; rows are only
+// added or cleared.
 export const historyActions = sqliteTable(
   'history_actions',
   {

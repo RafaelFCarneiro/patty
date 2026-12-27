@@ -187,7 +187,8 @@ It removes what it announced. The form carries the number of the last change amo
 never given out twice); the person's changes up to it are removed, then their actions left with none. Whatever is
 recorded after the page was opened stays, including the later lines of an action that was still running and was cleared
 halfway, or that another tab had already cleared. The clearing is a write like any other (one persistable, one scoped
-applier), and is not itself recorded.
+applier, with version checks on the session and the account, so one that ended or changed meanwhile clears nothing),
+and is not itself recorded.
 
 It speaks the person's language, like the setup page. With sign-in turned off there is no session and no password, so
 there is no clearing.

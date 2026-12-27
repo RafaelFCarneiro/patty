@@ -23,7 +23,6 @@ export type Harness = {
   call: (name: string, args?: Record<string, unknown>) => Promise<any>;
   /** Preview, then confirm. */
   remove: (name: string, args: Record<string, unknown>) => Promise<any>;
-  /** What the history gained while `act` ran. */
   recordedBy: (act: () => Promise<unknown>) => Promise<Recorded>;
   history: (userId?: string) => Promise<Recorded>;
   close: () => Promise<void>;

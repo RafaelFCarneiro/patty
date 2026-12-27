@@ -48,9 +48,8 @@ const submit = (context: ClearingContext) => async (req: FastifyRequest, reply: 
     return show(context, reply, principal, { status: RATE_LIMITED_STATUS, error: 'rateLimited' });
   }
   const { runEffects } = scopedFor(tenancy, principal);
-  const clearingDeps = { users: auth.deps.users, secrets: auth.deps.secrets };
   const cleared = await limiter.attempt(req.ip, userId, () =>
-    runEffects(() => historyController.clear(clearingDeps, principal, parsed.data)),
+    runEffects(() => historyController.clear(auth.deps, principal, parsed.data)),
   );
   if (cleared.isErr()) {
     if (cleared.error.code !== authErrors.invalidCredentials.code) limiter.forgive(req.ip, userId);

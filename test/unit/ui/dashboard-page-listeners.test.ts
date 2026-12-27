@@ -60,6 +60,7 @@ const ROWS: Row[] = [
   activity('refresh', 'loadActivity', nothing),
   activity('clear-filters', 'clearFilters', nothing),
   activity('filter', 'applyFilters', nothing),
+  activity('clear-day', 'clearDay', data('filter-from'), { id: 'filter-from' }),
   [
     'overview',
     'pending-items-container',

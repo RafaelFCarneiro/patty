@@ -29,12 +29,14 @@ import { investmentEventApplier, investmentsRepo } from '../diplomat/db/repos/in
 import { merchantApplier, merchantCategoryApplier, merchantsRepo } from '../diplomat/db/repos/merchants.js';
 import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurring.js';
 import { settingsRepo, userSettingsApplier } from '../diplomat/db/repos/settings.js';
-import { usersRepo } from '../diplomat/db/repos/users.js';
+import { sessionApplier } from '../diplomat/db/repos/sessions.js';
+import { userApplier, usersRepo } from '../diplomat/db/repos/users.js';
 import { isClaimed } from '../logic/auth/owner.js';
 import * as historyLogic from '../logic/history.js';
 import type { AppError } from '../common/errors.js';
 import type { Principal } from '../models/auth/principal.js';
 import { HISTORY_CLEARING_ENTITY_TAG, type DomainEntityTag } from '../models/history.js';
+import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../models/auth/entity.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { subCategoriesRepo } from '../diplomat/db/repos/sub-categories.js';
 import { tagApplier, tagsRepo } from '../diplomat/db/repos/tags.js';
@@ -136,7 +138,12 @@ type Engine = EngineContext<Tx, AppError>;
 
 const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
   const appliers = applierRegistryFor(principal.userId);
-  const clearing = { [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId) };
+  // Clearing checks the session and the account that asked for it, and leaves no history of its own.
+  const clearing = {
+    [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId),
+    [SESSION_ENTITY_TAG]: sessionApplier,
+    [USER_ENTITY_TAG]: userApplier,
+  };
   if (clock === null) return { context: engineContext, registry: { ...appliers, ...clearing } };
   const recording = recordingFor(historyLogic.actionOf(principal, randomUUID(), clock()), principal.userId);
   return {

@@ -114,7 +114,7 @@ export type StepUpSecrets = Pick<AuthSecrets, 'verifyPassword' | 'dummyPasswordH
 
 export type StepUpDeps = { secrets: StepUpSecrets };
 
-export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'secrets'>;
+export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'sessions' | 'secrets' | 'clock'>;
 
 /** What authorizing a key export needs: the users of a database as it is (unmigrated) and the password check. */
 export type KeyExportDeps = StepUpDeps & {

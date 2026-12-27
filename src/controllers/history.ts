@@ -1,10 +1,12 @@
 import { ok, safeTry, type ResultAsync } from 'neverthrow';
-import { INITIAL_VERSION, type FlowOutcome } from '@rfc0/effect-runner';
+import { INITIAL_VERSION, type FlowOutcome, type Persistable } from '@rfc0/effect-runner';
 import type { AppError } from '../common/errors.js';
 import { guard, okOr } from '../common/result.js';
 import * as historyLogic from '../logic/history.js';
-import { remove } from '../logic/persistence.js';
+import { liveSessionOf } from '../logic/auth/session.js';
+import * as persistence from '../logic/persistence.js';
 import { authErrors } from '../models/auth/errors.js';
+import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../models/auth/entity.js';
 import { PrincipalVia, type Principal } from '../models/auth/principal.js';
 import {
   HISTORY_CLEARING_ENTITY_TAG,
@@ -82,7 +84,15 @@ export const clear = (
   safeTry(async function* () {
     yield* guard(principal.via === PrincipalVia.enum.session, authErrors.sessionRequired);
     const user = await deps.users.findById(principal.userId);
-    yield* okOr(await confirmedUser(deps, user, input.password), authErrors.invalidCredentials);
-    const persist = [remove({ entity: HISTORY_CLEARING_ENTITY_TAG, id: String(input.upTo), version: INITIAL_VERSION })];
+    const account = yield* okOr(await confirmedUser(deps, user, input.password), authErrors.invalidCredentials);
+    const session = yield* okOr(
+      liveSessionOf(await deps.sessions.listByUser(principal.userId), principal.sessionId, deps.clock()),
+      authErrors.unauthenticated,
+    );
+    const persist: Persistable[] = [
+      persistence.check({ entity: SESSION_ENTITY_TAG, id: session.id, version: session.version }),
+      persistence.check({ entity: USER_ENTITY_TAG, id: account.id, version: account.version }),
+      persistence.remove({ entity: HISTORY_CLEARING_ENTITY_TAG, id: String(input.upTo), version: INITIAL_VERSION }),
+    ];
     return ok({ persist, response: null });
   });
