@@ -449,8 +449,8 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     target do not overlap:** a create ends the running one the month before and is refused (`duplicate_budget`) when
     one starting that month or later overlaps; a temporary one is a duplicate only of exactly the same months; an
     update never ends another budget. A `duplicate_budget` names the budget in the way and its months. A create at the
-    same moment as another create, or as a change that removes or moves the end of an ended budget of the target, can
-    leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports each
+    same moment as another create, or as a change that removes or moves the end of a budget that ends before the new one
+    starts, can leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports each
     budget's `status` (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase 2,
     `get_budget_status(month, year)`, revised by Feature Design 020 from effective-only to effective+committed, and by
     ADR-028 from a

@@ -1,7 +1,7 @@
 # Feature Design 030: Budgets with a start month and an optional end month
 
 **Type:** Feature design (a capability + technical assessment) · **Design status:** Accepted ·
-**Implementation status:** In progress · **Date:** 2026-12-27 · Amends **Feature Design 015** (budgets) and
+**Implementation status:** Done · **Date:** 2026-12-27 · Amends **Feature Design 015** (budgets) and
 **Feature Design 020** (pending-aware status).
 
 > **Implementation status**: `Not started` · `In progress` · `Done` · `Blocked`. One branch:
@@ -83,6 +83,10 @@ delete preview it would get the confirmation refused when the month changes. RES
 answers with the new budget, under a new id. Refused as `validation`: `fromMonth` without `limit` or after the end, an
 end before the start, removing a temporary budget's end. `duplicate_budget` names the budget in the way and its months.
 
+**Unbudgeted spend.** `budget_fit` lists a category as `unbudgeted` only when none of its budgets in that currency
+applies in the reference month, this month or later: its suggestion is made to be passed to `create_budget`, which
+would end a running or coming budget.
+
 **Delete or stop.** `delete_budget` removes one row, past months included; setting `endMonth` stops a budget and keeps
 its history.
 
@@ -99,9 +103,9 @@ its history.
 
 - PATTY doesn't know when the budgets that existed before this change were created.
 - Deleting a budget doesn't bring back the one it replaced.
-- A create at the same moment as another create, or as a change that removes or moves the end of an ended budget of
-  the target, can leave two ongoing budgets overlapping. The rule still picks one limit per month, so no status counts
-  anything twice.
+- A create at the same moment as another create, or as a change that removes or moves the end of a budget that ends
+  before the new one starts, can leave two ongoing budgets overlapping. The rule still picks one limit per month, so no
+  status counts anything twice.
 - A stopped budget with a later one scheduled comes back when the later one starts: an update never touches another
   budget, so the later one is deleted separately.
 - Raising the longer of two overlapping temporary budgets from a later month makes its new part the most recently

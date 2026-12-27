@@ -133,7 +133,8 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   `?displayCurrency=<baseCurrency>` and reads its `converted` block (`{ displayCurrency, total, stale, asOf,
   excluded }`, Feature Design 021). `budget.html` shows the limits of the month on screen, with a note under a category
   for each line whose budget has an end ("only in December" for a one-month temporary one, otherwise "until June", with
-  the year when it is not the one on screen). A fragment flags an old quote from the API's own flags, never by comparing `asOf` dates (a fiat rate or market price ages by weekday hours, holidays not covered): `priceStale` is "cotação antiga" and `rateStale` "câmbio antigo" on a position or holdings block, `stale` either one (`ui/guides/dashboard-building.md`). `overview.html` follows `accounts.html`'s pattern: its own
+  the year when it is not the one on screen); a note names the sub-category, and the currency when its target has more
+  than one. A fragment flags an old quote from the API's own flags, never by comparing `asOf` dates (a fiat rate or market price ages by weekday hours, holidays not covered): `priceStale` is "cotação antiga" and `rateStale` "câmbio antigo" on a position or holdings block, `stale` either one (`ui/guides/dashboard-building.md`). `overview.html` follows `accounts.html`'s pattern: its own
   `/api/accounts/balances` call already returns `consolidatedNetWorth`, so the "Net worth (home currency)"
   badge on the Bank Accounts widget needs no extra fetch — same `window.PATTY.formatMoney(total, baseCurrency)` +
   excluded-count note rendering, with an "n.a." fallback when the field is absent (e.g. the balances fetch
