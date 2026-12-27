@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { runEffects, runEffectsSequence, type ChangeBus } from '@rfc0/effect-runner';
+import { runEffects, runEffectsSequence, type ChangeBus, type EngineContext } from '@rfc0/effect-runner';
 import { AUTH_APPLIERS } from './auth.js';
 import { createChangeLog, reportChangeError, type ChangeLog } from './change-log.js';
 import type { Config } from '../config.js';
 import type { Deps, RunEffects, Tenancy } from '../controllers/deps.js';
-import type { Db } from '../diplomat/db/driver.js';
+import type { Db, Tx } from '../diplomat/db/driver.js';
 import { createEngineContext } from '../diplomat/db/engine.js';
-import type { ApplierRegistry } from '../diplomat/db/effects.js';
+import type { EntityApplier } from '../diplomat/db/effects.js';
+import { recordingFor } from '../diplomat/db/history/recorder.js';
 import { createLocaleResolver } from '../diplomat/db/locale-cache.js';
 import { accountApplier, accountsRepo } from '../diplomat/db/repos/accounts.js';
 import { assetPriceApplier, assetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
@@ -29,6 +30,10 @@ import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurr
 import { settingsRepo, userSettingsApplier } from '../diplomat/db/repos/settings.js';
 import { usersRepo } from '../diplomat/db/repos/users.js';
 import { isClaimed } from '../logic/auth/owner.js';
+import * as historyLogic from '../logic/history.js';
+import type { AppError } from '../common/errors.js';
+import type { Principal } from '../models/auth/principal.js';
+import type { DomainEntityTag } from '../models/history.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { subCategoriesRepo } from '../diplomat/db/repos/sub-categories.js';
 import { tagApplier, tagsRepo } from '../diplomat/db/repos/tags.js';
@@ -64,7 +69,7 @@ export type RuntimeConfig = Pick<
   'PATTY_LOCALE' | 'FIAT_RATE_STALE_HOURS' | 'CRYPTO_RATE_STALE_HOURS' | 'PRICE_STALE_HOURS' | 'MANUAL_PRICE_STALE_DAYS'
 >;
 
-const applierRegistryFor = (userId: string): ApplierRegistry => ({
+const applierRegistryFor = (userId: string): Record<DomainEntityTag, EntityApplier> => ({
   [ACCOUNT_ENTITY_TAG]: accountApplier(userId),
   [TRANSACTION_ENTITY_TAG]: transactionApplier(userId),
   [TRANSACTION_TAG_ENTITY_TAG]: transactionTagApplier(userId),
@@ -89,6 +94,8 @@ export type RuntimeOptions = {
   clock?: () => Date;
   /** This computer's background service; a runtime built without one reports none installed. */
   service?: () => Promise<ServiceObservation>;
+  /** `false` leaves no change history: sample data is not something a person did. */
+  recordHistory?: boolean;
 };
 
 const NO_SERVICE = (): Promise<ServiceObservation> => Promise.resolve({ installed: false });
@@ -115,19 +122,33 @@ const publishOn =
   (entities: readonly string[]): void =>
     changeBus.publish({ userId, entities });
 
+type Engine = EngineContext<Tx, AppError>;
+
+/** What one engine call runs on: with a clock, its writes are recorded as one action of the caller's. */
+const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
+  const appliers = applierRegistryFor(principal.userId);
+  if (clock === null) return { context: engineContext, registry: appliers };
+  const recording = recordingFor(historyLogic.actionOf(principal, randomUUID(), clock()), principal.userId);
+  return {
+    context: { ...engineContext, runner: recording.runner(engineContext.runner) },
+    registry: recording.registry(appliers),
+  };
+};
+
 const runnersOn = (
-  engineContext: ReturnType<typeof createEngineContext>,
+  engineContext: Engine,
   changeBus: ChangeBus<ChangeEvent>,
+  clock: (() => Date) | null,
 ): Pick<Runtime, 'runEffectsFor' | 'runEffectsSequenceFor' | 'authRunEffects'> => {
   const publishFor = publishOn(changeBus);
   return {
-    runEffectsFor: ({ userId }) => {
-      const registry = applierRegistryFor(userId);
-      return (flow) => runEffects(engineContext, registry, flow, publishFor(userId));
+    runEffectsFor: (principal) => (flow) => {
+      const { context, registry } = engineCallFor(engineContext, principal, clock);
+      return runEffects(context, registry, flow, publishFor(principal.userId));
     },
-    runEffectsSequenceFor: ({ userId }) => {
-      const registry = applierRegistryFor(userId);
-      return (items, flowFor) => runEffectsSequence(engineContext, registry, items, flowFor, publishFor(userId));
+    runEffectsSequenceFor: (principal) => (items, flowFor) => {
+      const { context, registry } = engineCallFor(engineContext, principal, clock);
+      return runEffectsSequence(context, registry, items, flowFor, publishFor(principal.userId));
     },
     authRunEffects: (flow) => runEffects(engineContext, AUTH_APPLIERS, flow, publishFor(null)),
   };
@@ -153,6 +174,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
   changeBus.subscribe(dropStaleLocale(localeResolver));
   const [health, instance, users] = [healthRepo(db), instanceRepo(db), usersRepo(db)] as const;
   const confirmationKey = confirmationKeyOn(db);
+  const clock = options.clock ?? (() => new Date());
   const depsFor: Tenancy['depsFor'] = (principal) => {
     const { userId } = principal;
     const settings = settingsRepo(db, userId);
@@ -165,7 +187,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
       health,
       instance,
       settings,
-      clock: options.clock ?? (() => new Date()),
+      clock,
       newId: () => randomUUID(),
       locale: () => localeResolver.locale(userId, settings),
       confirmations: confirmations.forCaller(confirmationKey, principal),
@@ -180,7 +202,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
     service: options.service ?? NO_SERVICE,
     depsFor,
-    ...runnersOn(createEngineContext(db, onChangeError), changeBus),
+    ...runnersOn(createEngineContext(db, onChangeError), changeBus, options.recordHistory === false ? null : clock),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),
     changeBus,
     changeLog,

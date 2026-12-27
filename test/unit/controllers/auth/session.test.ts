@@ -95,6 +95,7 @@ describe('authenticate', () => {
       scopes: [...ALL_SCOPES],
       via: PrincipalVia.enum.session,
       sessionId: sessionRow().id,
+      callerName: 'rafael',
     });
   });
 

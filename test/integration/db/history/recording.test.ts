@@ -1,0 +1,315 @@
+import { eq, sql } from 'drizzle-orm';
+import { okAsync } from 'neverthrow';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as transactionAdapters from '../../../../src/adapters/transactions.js';
+import { updateAccountTransaction } from '../../../../src/controllers/account/transaction.js';
+import type { Deps } from '../../../../src/controllers/deps.js';
+import { CHANGES_PER_INSERT } from '../../../../src/diplomat/db/history/recorder.js';
+import { accounts, tags, transactions } from '../../../../src/diplomat/db/schema.js';
+import * as persistence from '../../../../src/logic/persistence.js';
+import { MERCHANT_ENTITY_TAG } from '../../../../src/models/merchant.js';
+import { TAG_ENTITY_TAG } from '../../../../src/models/tag.js';
+import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
+import { fieldOf, startHistoryHarness, summaryOf, type Harness } from './helpers.js';
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await startHistoryHarness();
+  await h.call('create_account', { name: 'Bank', initialBalance: 100 });
+  await h.call('create_credit_card', { name: 'Card', closingDay: 10, dueDay: 20 });
+  await h.call('create_tag', { name: 'work' });
+  await h.call('create_tag', { name: 'trip' });
+});
+
+afterAll(() => h.close());
+
+const spend = async (description: string, extra: Record<string, unknown> = {}) =>
+  (await h.call('add_account_expense', { account: 'Bank', amount: 15.27, date: '2026-09-02', description, ...extra }))
+    .transaction;
+
+const failInserts = async (table: string, act: () => Promise<void>): Promise<void> => {
+  await h.ctx.db.run(
+    sql.raw(`CREATE TRIGGER fail_${table} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'refused'); END`),
+  );
+  try {
+    await act();
+  } finally {
+    await h.ctx.db.run(sql.raw(`DROP TRIGGER fail_${table}`));
+  }
+};
+
+describe('what an edit records', () => {
+  it('names the record and holds the old and new value, with the owner as a caller without a name', async () => {
+    const uber = await spend('Uber');
+
+    const recorded = await h.recordedBy(() => h.call('update_account_transaction', { id: uber.id, amount: 51.27 }));
+
+    expect(recorded.actions).toEqual([expect.objectContaining({ via: 'owner', callerName: null, credentialId: null })]);
+    const [change] = recorded.changes;
+    expect(change).toMatchObject({ recordType: 'transaction', recordId: uber.id, currency: 'USD', change: 'edited' });
+    expect(change?.label).toEqual({ name: 'Uber' });
+    expect(change?.fields).toEqual([{ field: 'amount', from: 15.27, to: 51.27 }]);
+  });
+
+  it('shows references by name, a built-in category with its translations, and drops empty values', async () => {
+    const recorded = await h.recordedBy(() => spend('Lunch out', { category: 'Food' }));
+
+    const change = recorded.changes.find((c) => c.recordType === 'transaction');
+    expect(fieldOf(change, 'account')).toMatchObject({ to: { name: 'Bank' } });
+    expect(fieldOf(change, 'category')).toMatchObject({ to: { name: 'Food', names: { pt: 'Alimentação' } } });
+    expect(fieldOf(change, 'note')).toBeUndefined();
+    expect(change?.fields.map((entry) => entry.field)).not.toContain('source');
+  });
+
+  it('records tags added and removed on the transaction, as one change', async () => {
+    const tagged = await spend('Tagged', { tags: ['work'] });
+
+    const recorded = await h.recordedBy(() => h.call('update_account_transaction', { id: tagged.id, tags: ['trip'] }));
+
+    expect(recorded.changes).toHaveLength(1);
+    expect(fieldOf(recorded.changes[0], 'tags')).toMatchObject({
+      added: [{ name: 'trip' }],
+      removed: [{ name: 'work' }],
+    });
+  });
+
+  it("says only that a dashboard's HTML changed", async () => {
+    await h.call('save_dashboard', { name: 'board', html: '<p>first-secret-html</p>' });
+
+    const recorded = await h.recordedBy(() =>
+      h.call('save_dashboard', { name: 'board', html: '<p>second-secret-html</p>' }),
+    );
+
+    expect(recorded.changes[0]?.fields).toEqual([{ field: 'content', contentChanged: true }]);
+    expect(JSON.stringify(await h.history())).not.toContain('secret-html');
+  });
+});
+
+describe('what records nothing', () => {
+  it('a duplicate, a preview, a refusal and an edit without a difference', async () => {
+    const coffee = await spend('Coffee');
+
+    const recorded = await h.recordedBy(async () => {
+      await spend('Coffee');
+      await h.call('delete_account_transaction', { id: coffee.id });
+      await h.call('add_account_expense', { account: 'No such account', amount: 1, description: 'x' }).catch(() => 0);
+      await h.call('update_account_transaction', { id: coffee.id, amount: 15.27 });
+      await h.call('set_base_currency', { baseCurrency: 'USD' });
+      await h.call('set_base_currency', { baseCurrency: 'USD' });
+    });
+
+    expect(summaryOf(recorded)).toEqual(['settings:created']);
+    expect(recorded.actions).toHaveLength(1);
+  });
+
+  it('a batch whose only difference is a learned merchant', async () => {
+    const recorded = await h.recordedBy(async () => {
+      await h.ctx.runEffects(() =>
+        okAsync({
+          persist: [persistence.insert({ entity: MERCHANT_ENTITY_TAG, model: { key: 'only learned' } })],
+          response: null,
+        }),
+      );
+    });
+
+    expect(recorded).toEqual({ actions: [], changes: [] });
+  });
+});
+
+describe('what goes with a change', () => {
+  it('a learned merchant is a detail of the purchase that taught it', async () => {
+    const recorded = await h.recordedBy(() => spend('newshop gamma'));
+
+    expect(summaryOf(recorded)).toEqual(['merchant:created:detail', 'transaction:created']);
+  });
+
+  it('deleting a tag names the transactions that had it', async () => {
+    const tag = await h.call('create_tag', { name: 'doomed' });
+    const one = await spend('With doomed tag', { tags: ['doomed'] });
+
+    const recorded = await h.recordedBy(() => h.remove('delete_tag', { id: tag.id }));
+
+    expect(summaryOf(recorded)).toEqual(['tag:deleted']);
+    expect(fieldOf(recorded.changes[0], 'transactions')).toEqual({
+      field: 'transactions',
+      removed: [{ id: one.id, name: 'With doomed tag' }],
+    });
+  });
+
+  it('deleting a category names the merchants learned for it', async () => {
+    await h.call('create_category', { name: 'Pets', kind: 'expense' });
+    const vet = await spend('vetshop');
+    await h.call('update_account_transaction', { id: vet.id, category: 'Pets' });
+    await h.remove('delete_account_transaction', { id: vet.id });
+
+    const recorded = await h.recordedBy(() => h.remove('delete_category', { name: 'Pets' }));
+
+    expect(fieldOf(recorded.changes[0], 'merchants')).toEqual({
+      field: 'merchants',
+      removed: [{ id: 'vetshop', name: 'vetshop' }],
+    });
+  });
+
+  it("a card's creation shows its internal account as a detail", async () => {
+    const recorded = await h.recordedBy(() =>
+      h.call('create_credit_card', { name: 'Second', closingDay: 1, dueDay: 8 }),
+    );
+
+    expect(summaryOf(recorded)).toEqual(['account:created:detail', 'credit_card:created']);
+  });
+});
+
+describe('one engine call is one action', () => {
+  it('an import with a failing line, which records the others', async () => {
+    const item = { type: 'expense', amount: 1, date: '2026-09-03' };
+
+    const recorded = await h.recordedBy(() =>
+      h.call('import_account_statement', {
+        account: 'Bank',
+        items: [
+          { ...item, description: 'import one' },
+          { ...item, description: 'import bad', category: 'No such category' },
+          { ...item, description: 'import two' },
+        ],
+      }),
+    );
+
+    expect(recorded.actions).toHaveLength(1);
+    const labels = recorded.changes.filter((c) => c.recordType === 'transaction').map((c) => c.label.name);
+    expect(labels).toEqual(['import one', 'import two']);
+    expect(new Set(recorded.changes.map((c) => c.actionId))).toEqual(new Set([recorded.actions[0]?.id]));
+  });
+
+  it('a bill payment: the transfer and the bill, and the bill opened by a purchase is a detail', async () => {
+    const purchase = await h.recordedBy(() =>
+      h.call('add_card_purchase', {
+        card: 'Card',
+        type: 'expense',
+        description: 'card thing',
+        amount: 40,
+        date: '2026-09-01',
+      }),
+    );
+    expect(summaryOf(purchase)).toContain('bill:created:detail');
+
+    const payment = await h.recordedBy(() =>
+      h.call('pay_bill', { card: 'Card', month: 9, year: 2026, account: 'Bank' }),
+    );
+
+    expect(payment.actions).toHaveLength(1);
+    expect(summaryOf(payment)).toEqual(['bill:edited', 'transaction:created']);
+    expect(payment.changes.find((c) => c.recordType === 'bill')?.label).toEqual({ name: 'Card 2026-09' });
+  });
+
+  it('a recurring run', async () => {
+    await h.call('create_recurring', {
+      description: 'gym',
+      amount: 30,
+      type: 'expense',
+      period: 'monthly',
+      startDate: '2026-07-05',
+      account: 'Bank',
+    });
+
+    const recorded = await h.recordedBy(() => h.call('apply_due_recurring', { through: '2026-09-30' }));
+
+    expect(recorded.actions).toHaveLength(1);
+    expect(summaryOf(recorded)).toEqual([
+      'recurring_rule:edited',
+      'transaction:created',
+      'transaction:created',
+      'transaction:created',
+    ]);
+  });
+
+  it('keeps the order records were touched in, across more rows than one insert holds', async () => {
+    const names = Array.from({ length: CHANGES_PER_INSERT + 5 }, (_, index) => `bulk-${index}`);
+
+    const recorded = await h.recordedBy(async () => {
+      await h.ctx.runEffects(() =>
+        okAsync({
+          persist: names.map((name, index) =>
+            persistence.insert({ entity: TAG_ENTITY_TAG, model: { id: `bulk-${index}`, name, version: 0 } }),
+          ),
+          response: null,
+        }),
+      );
+    });
+
+    expect(recorded.changes.map((change) => change.label.name)).toEqual(names);
+  });
+});
+
+describe('saved together', () => {
+  it('a change whose history cannot be saved is not saved either', async () => {
+    const before = await h.history();
+
+    await failInserts('history_changes', async () => {
+      await expect(spend('never saved')).rejects.toThrow();
+    });
+
+    expect(await h.ctx.db.select().from(transactions).where(eq(transactions.description, 'never saved'))).toEqual([]);
+    expect(await h.history()).toEqual(before);
+  });
+
+  it('a batch that fails at a later write leaves no history of the earlier ones', async () => {
+    const before = await h.history();
+
+    await failInserts('credit_cards', async () => {
+      await expect(h.call('create_credit_card', { name: 'Never', closingDay: 1, dueDay: 8 })).rejects.toThrow();
+    });
+
+    expect(await h.ctx.db.select().from(accounts).where(eq(accounts.name, 'Card: Never'))).toEqual([]);
+    expect(await h.history()).toEqual(before);
+  });
+});
+
+describe('a conflict that runs again', () => {
+  it('records only the saved attempt, with the value it really replaced', async () => {
+    const taxi = await spend('Taxi', { amount: 10 });
+    const scoped = h.ctx.scopedAs({ userId: OWNER_USER_ID });
+    const edit = (deps: Deps, amount: number) =>
+      scoped.runEffects(() =>
+        updateAccountTransaction(deps, { id: taxi.id, amount }).map(transactionAdapters.outcomeToDb),
+      );
+    let reads = 0;
+    const losing: Deps = {
+      ...scoped.deps,
+      transactions: {
+        ...scoped.deps.transactions,
+        getById: async (id) => {
+          const read = await scoped.deps.transactions.getById(id);
+          reads += 1;
+          if (reads === 1) (await edit(scoped.deps, 20))._unsafeUnwrap();
+          return read;
+        },
+      },
+    };
+
+    const recorded = await h.recordedBy(async () => {
+      (await edit(losing, 30))._unsafeUnwrap();
+    });
+
+    expect(reads).toBe(2);
+    expect(recorded.actions).toHaveLength(2);
+    expect(recorded.changes.map((change) => change.fields)).toEqual([
+      [{ field: 'amount', from: 10, to: 20 }],
+      [{ field: 'amount', from: 20, to: 30 }],
+    ]);
+  });
+});
+
+describe('not a secret store', () => {
+  it('keeps no confirmation of the delete it confirmed', async () => {
+    const tag = await h.call('create_tag', { name: 'confirmed away' });
+    const { confirmation } = await h.call('delete_tag', { id: tag.id });
+
+    await h.call('delete_tag', { id: tag.id, confirmation });
+
+    expect(await h.ctx.db.select().from(tags).where(eq(tags.id, tag.id))).toEqual([]);
+    const stored = await h.ctx.db.all(sql`SELECT * FROM history_changes`);
+    const actions = await h.ctx.db.all(sql`SELECT * FROM history_actions`);
+    expect(JSON.stringify([stored, actions])).not.toContain(confirmation);
+  });
+});

@@ -20,6 +20,8 @@ export const PrincipalSchema = z.object({
   tokenId: Id.optional(),
   /** The browser session this request presented — only when `via` is `session`. */
   sessionId: Id.optional(),
+  /** What the person calls this caller, copied into change history: the sign-in's username or the token's name. */
+  callerName: z.string().optional(),
 });
 export type Principal = z.infer<typeof PrincipalSchema>;
 

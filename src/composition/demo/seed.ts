@@ -118,7 +118,11 @@ const runPlan = async (
 
 export const seedDemo = async (db: Db, options: DemoSeedOptions): Promise<Result<DemoSeedReport, AppError>> => {
   const clock = { now: options.today };
-  const runtime = createRuntime(db, { ...options.config, PATTY_LOCALE: undefined }, { clock: () => clock.now });
+  const runtime = createRuntime(
+    db,
+    { ...options.config, PATTY_LOCALE: undefined },
+    { clock: () => clock.now, recordHistory: false },
+  );
   try {
     return await seedOn(runtime, db, options, clock);
   } finally {

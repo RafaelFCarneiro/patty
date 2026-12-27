@@ -244,6 +244,7 @@ describe('principalOf — the inverse of authInfoOf', () => {
     { userId: 'u1', role: UserRole.enum.member, scopes: [READ], via: PrincipalVia.enum.token, tokenId: 't1' },
     { userId: 'u2', role: UserRole.enum.admin, scopes: [READ, WRITE], via: PrincipalVia.enum.stdio, tokenId: 's1' },
     { userId: 'u3', role: UserRole.enum.admin, scopes: [READ, WRITE], via: PrincipalVia.enum.session },
+    { ...OWNER_PRINCIPAL, via: PrincipalVia.enum.token, tokenId: 't4', callerName: 'Muse' },
   ])('rebuilds the whole principal for %j', (principal) => {
     expect(principalOf(authInfoOf(principal))).toEqual(principal);
   });
