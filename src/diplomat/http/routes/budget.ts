@@ -11,6 +11,7 @@ import { BudgetListItemSchema, BudgetViewSchema, DeleteBudgetResultSchema } from
 import { BudgetStatusQuerySchema, CreateBudgetSchema, UpdateBudgetSchema } from '../../../wire/in/budgets.js';
 import { BudgetStatusOutSchema } from '../../../wire/out/budgets.js';
 import { deletePreviewOut } from '../../../wire/out/deletion.js';
+import { BudgetConflictErrorOut } from '../../../wire/out/errors.js';
 import { jsonBody, okResponse, type RouteDefinition } from '../openapi.js';
 import {
   confirmationBody,
@@ -32,6 +33,7 @@ import { REMEDY_ROUTE } from '../remedy.js';
 import { READ_SCOPE, WRITE_SCOPE } from '../../../models/auth/scope.js';
 
 const BUDGETS_TAG = 'Budgets';
+const budgetConflict409 = okResponse('Conflict', BudgetConflictErrorOut);
 
 const listBudgetsRoute: RouteDefinition = {
   method: 'get',
@@ -68,7 +70,7 @@ const createBudgetRoute: RouteDefinition = {
   responses: {
     201: okResponse('Budget created', BudgetViewSchema),
     404: notFound404,
-    409: conflict409,
+    409: budgetConflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {
@@ -90,7 +92,7 @@ const updateBudgetRoute: RouteDefinition = {
   responses: {
     200: okResponse('The budget holding the limit', BudgetViewSchema),
     404: notFound404,
-    409: conflict409,
+    409: budgetConflict409,
     422: validation422,
   },
   handler: async (req, reply, scope) => {

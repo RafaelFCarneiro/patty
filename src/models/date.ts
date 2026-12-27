@@ -18,12 +18,15 @@ export type Period = z.infer<typeof PeriodSchema>;
 
 const YEAR_MONTH_FORMAT = 'expected YYYY-MM';
 
+const MONTH_PATTERN = '(0[1-9]|1[0-2])';
+
 /** A real month of any year, as stored: the month before the first accepted one is still a month. */
-export const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, YEAR_MONTH_FORMAT);
+export const YearMonth = z.string().regex(new RegExp(`^\\d{4}-${MONTH_PATTERN}$`), YEAR_MONTH_FORMAT);
 export type YearMonth = z.infer<typeof YearMonth>;
 
-/** A month a caller may name: the years `PeriodSchema` takes. */
-export const InputYearMonth = z.string().regex(/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/, YEAR_MONTH_FORMAT);
+export const InputYearMonth = z
+  .string()
+  .regex(new RegExp(`^(${MIN_YEAR / 100}\\d{2}|${MAX_YEAR})-${MONTH_PATTERN}$`), YEAR_MONTH_FORMAT);
 
 export type DateRange = { from: string; to: string };
 export type NullableDateRange = { from: string | null; to: string | null };

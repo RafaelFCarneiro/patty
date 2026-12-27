@@ -51,6 +51,7 @@ describe('budget.html talks to the API in its real shapes', () => {
 type Line = {
   limit: number;
   subCategory?: string;
+  currency?: string;
   kind: 'ongoing' | 'temporary';
   startMonth?: string;
   endMonth?: string;
@@ -136,6 +137,14 @@ describe('budget.html over months', () => {
   ] as const)('says "until" for %s', async (_case, span) => {
     const { list } = await pageOn('en-US', { '2026-12': [{ limit: 1, ...span }] });
     expect(notesOf(list)).toEqual(['until December']);
+  });
+
+  it('names the currency in a note when one target has two', async () => {
+    const ending = { ...december, currency: 'BRL' };
+    const { list } = await pageOn('en-US', {
+      '2026-12': [ending, open, { ...ending, subCategory: 'Restaurants' }, { ...open, subCategory: 'Restaurants' }],
+    });
+    expect(notesOf(list)).toEqual(['BRL: only in December', 'Restaurants (BRL): only in December']);
   });
 
   it('escapes a sub-category name in a note', async () => {

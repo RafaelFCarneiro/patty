@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll } from 'vitest';
 import { STATUS } from '../../../src/common/errors.js';
-import type { Deps, RunEffects } from '../../../src/controllers/deps.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 type Inject = (opts: InjectOptions) => Promise<LightMyRequestResponse>;
@@ -35,9 +34,6 @@ export const setupHttpTest = () => {
 
   const inject = (opts: InjectOptions): Promise<LightMyRequestResponse> => ctx!.app.inject(opts);
   const injectDelete = (opts: InjectOptions): Promise<LightMyRequestResponse> => confirmDelete(inject, opts);
-  // For a fixture only a controller can seed — a test seeds via `inject` when a route does it.
-  const getDeps = (): Deps => ctx!.deps;
-  const getRunEffects = (): RunEffects => ctx!.runEffects;
   const setClock = (clock: () => Date): (() => void) => ctx!.setClock(clock);
-  return { inject, injectDelete, getDeps, getRunEffects, setClock };
+  return { inject, injectDelete, setClock };
 };

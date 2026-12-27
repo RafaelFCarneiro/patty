@@ -1,10 +1,13 @@
+import type { Persistable } from '@rfc0/effect-runner';
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { localizeCategoryName } from './category.js';
 import { previousMonth } from './period.js';
+import * as persistence from './persistence.js';
 import { CategoryKind } from '../models/category.js';
 import {
   budgetErrors,
+  BUDGET_ENTITY_TAG,
   BudgetKind,
   BudgetMonthStatus,
   type Budget,
@@ -81,11 +84,10 @@ export const resolveTargetNames = (
 const isNotAfter = (start: YearMonth | undefined, end: YearMonth | undefined): boolean =>
   start === undefined || end === undefined || start <= end;
 
-export const overlaps = (a: MonthSpan, b: MonthSpan): boolean =>
+const overlaps = (a: MonthSpan, b: MonthSpan): boolean =>
   isNotAfter(a.startMonth, b.endMonth) && isNotAfter(b.startMonth, a.endMonth);
 
-export const covers = (span: MonthSpan, month: YearMonth): boolean =>
-  overlaps(span, { startMonth: month, endMonth: month });
+const covers = (span: MonthSpan, month: YearMonth): boolean => overlaps(span, { startMonth: month, endMonth: month });
 
 const startsBefore = ({ startMonth }: MonthSpan, month: YearMonth): boolean =>
   startMonth === undefined || startMonth < month;
@@ -98,8 +100,6 @@ export const statusIn = (span: MonthSpan, month: YearMonth): BudgetMonthStatus =
   return startsBefore(span, month) ? BudgetMonthStatus.enum.ended : BudgetMonthStatus.enum.upcoming;
 };
 
-/** At most one budget per target, currency and period for `month`: of those covering it, a temporary one first, then
- *  the latest start, then the earliest end. */
 export const pickForMonth = (rows: readonly BudgetViewInput[], month: YearMonth): BudgetViewInput[] =>
   R.pipe(
     rows,
@@ -113,16 +113,25 @@ export const pickForMonth = (rows: readonly BudgetViewInput[], month: YearMonth)
         [(row) => row.startMonth ?? '', 'desc'],
         [(row) => (row.endMonth === undefined ? 1 : 0), 'asc'],
         [(row) => row.endMonth ?? '', 'asc'],
-      )!,
+      ),
     ),
   );
 
-const duplicateOf = ({ target }: Pick<NewBudgetFacts, 'target'>, { currency, period }: Budget): BudgetError =>
-  budgetErrors.duplicate(target, currency, period);
+export const toPersist = ({ checked, updated, inserted }: BudgetChange): Persistable[] => [
+  ...checked.map(({ id, version }) => persistence.check({ entity: BUDGET_ENTITY_TAG, id, version })),
+  ...updated.map((model) => persistence.update({ entity: BUDGET_ENTITY_TAG, model })),
+  ...inserted.map((model) => persistence.insert({ entity: BUDGET_ENTITY_TAG, model })),
+];
 
-const newBudget = ({ id, categoryId, input, startMonth }: NewBudgetFacts): Budget => ({
+const duplicateOf = (
+  { target }: Pick<BudgetUpdateFacts, 'target'>,
+  { currency, period }: Budget,
+  colliding: Budget,
+): BudgetError => budgetErrors.duplicate(target, currency, period, colliding);
+
+const buildRow = ({ id, target, input, startMonth }: NewBudgetFacts): Budget => ({
   id,
-  categoryId,
+  categoryId: target.id,
   currency: input.currency,
   limit: input.limit,
   period: input.period,
@@ -134,36 +143,35 @@ const planTemporary = (
   facts: NewBudgetFacts,
   budget: Budget,
   same: readonly BudgetEntity[],
-): Result<BudgetChange, BudgetError> =>
-  same.some((sibling) => hasSameMonths(sibling, budget))
-    ? err(duplicateOf(facts, budget))
+): Result<BudgetChange, BudgetError> => {
+  const twin = same.find((sibling) => hasSameMonths(sibling, budget));
+  return twin
+    ? err(duplicateOf(facts, budget, twin))
     : ok({ checked: same, updated: [], inserted: [budget], answer: budget });
+};
 
-// A running ongoing budget ends the month before the new one starts; one starting that month or later is in the way.
 const planOngoing = (
   facts: NewBudgetFacts,
   budget: Budget,
   same: readonly BudgetEntity[],
 ): Result<BudgetChange, BudgetError> => {
   const { startMonth } = facts;
-  if (same.some((sibling) => !startsBefore(sibling, startMonth) && overlaps(sibling, budget))) {
-    return err(duplicateOf(facts, budget));
-  }
+  const blocking = same.find((sibling) => !startsBefore(sibling, startMonth) && overlaps(sibling, budget));
+  if (blocking) return err(duplicateOf(facts, budget, blocking));
   const [running, checked] = R.partition(same, (sibling) => covers(sibling, startMonth));
   const updated = running.map((sibling) => ({ ...sibling, endMonth: previousMonth(startMonth) }));
   return ok({ checked, updated, inserted: [budget], answer: budget });
 };
 
 export const planCreate = (facts: NewBudgetFacts): Result<BudgetChange, BudgetError> => {
-  const budget = newBudget(facts);
+  const budget = buildRow(facts);
   if (!isNotAfter(budget.startMonth, budget.endMonth)) return err(budgetErrors.endBeforeStart);
   const same = facts.siblings.filter((sibling) => sibling.kind === budget.kind);
   const plan = budget.kind === BudgetKind.enum.temporary ? planTemporary : planOngoing;
   return plan(facts, budget, same);
 };
 
-// The budget with the months the request gives, its limit still the old one.
-const moveMonths = ({ existing, input }: BudgetUpdateFacts): BudgetEntity => ({
+const applyTerms = ({ existing, input }: BudgetUpdateFacts): BudgetEntity => ({
   ...R.omit(existing, ['startMonth', 'endMonth']),
   period: input.period ?? existing.period,
   ...spanOf({
@@ -184,7 +192,6 @@ const refusalOf = (
   return endMonth !== undefined && fromMonth > endMonth ? budgetErrors.endsBefore(endMonth) : undefined;
 };
 
-// A new limit keeps the past: the budget ends the month before `fromMonth` and a new one of its kind carries on.
 const applyLimit = (
   { existing, input, fromMonth, newId }: BudgetUpdateFacts,
   moved: BudgetEntity,
@@ -198,13 +205,12 @@ const applyLimit = (
   return { updated: [{ ...moved, endMonth: previousMonth(fromMonth) }], inserted: [later], answer: later };
 };
 
-// Refused: the months of another budget of the kind, or an ongoing one reaching into another it did not reach before.
 const collides = (row: Budget, existing: Budget, sibling: Budget): boolean =>
   hasSameMonths(row, sibling) ||
   (row.kind === BudgetKind.enum.ongoing && overlaps(row, sibling) && !overlaps(existing, sibling));
 
 export const planUpdate = (facts: BudgetUpdateFacts): Result<BudgetChange, BudgetError> => {
-  const moved = moveMonths(facts);
+  const moved = applyTerms(facts);
   const refusal = refusalOf(facts, moved);
   if (refusal) return err(refusal);
   const change = applyLimit(facts, moved);
@@ -212,9 +218,8 @@ export const planUpdate = (facts: BudgetUpdateFacts): Result<BudgetChange, Budge
   if (rows.length === 0) return ok({ ...change, checked: [] });
   const { existing } = facts;
   const others = facts.siblings.filter((sibling) => sibling.id !== existing.id && sibling.kind === existing.kind);
-  if (rows.some((row) => others.some((sibling) => collides(row, existing, sibling)))) {
-    return err(duplicateOf(facts, existing));
-  }
+  const colliding = others.find((sibling) => rows.some((row) => collides(row, existing, sibling)));
+  if (colliding) return err(duplicateOf(facts, existing, colliding));
   return ok({ ...change, checked: others });
 };
 
@@ -237,6 +242,17 @@ export const rowsToListItems = (
       [(v) => v.currency, 'asc'],
       [(v) => v.startMonth ?? '', 'asc'],
     ),
+  );
+
+export const unendedTargets = (
+  rows: readonly BudgetViewInput[],
+  thisMonth: YearMonth,
+  locale: Locale,
+): Array<{ category: string; currency: CurrencyCode }> =>
+  R.pipe(
+    rows,
+    R.filter((row) => statusIn(row, thisMonth) !== BudgetMonthStatus.enum.ended),
+    R.map((row) => ({ category: resolveTargetNames(row, locale).category, currency: row.currency })),
   );
 
 export const matchesTarget = (spend: SpendCategoryKey, isSubCategory: boolean, targetId: string): boolean =>

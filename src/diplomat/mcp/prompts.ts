@@ -70,7 +70,7 @@ export const budgetCheckupPromptText = (period: Period): string =>
   'Report which budgets are on track, over, or generous; surface each suggestedLimit; and flag any ' +
   'unbudgeted category with a significant, established spend pattern. Offer to apply a suggestion — with ' +
   `the user's say-so, call ${T.update_budget} (existing budget) or ${T.create_budget} (unbudgeted category) with the ` +
-  `suggested limit. ${CURRENCY_RULE}`;
+  `suggested limit; a new limit applies from this month unless fromMonth says otherwise. ${CURRENCY_RULE}`;
 
 const describeStatementSource = (source: ImportStatementSource | undefined): string => {
   if (source === ImportStatementSource.enum.card) {

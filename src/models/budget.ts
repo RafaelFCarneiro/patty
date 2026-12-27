@@ -10,7 +10,6 @@ import type { NotFound, ValidationError } from './error.js';
 export const BudgetPeriod = z.enum(['monthly']);
 export type BudgetPeriod = z.infer<typeof BudgetPeriod>;
 
-/** Fixed at creation: `temporary` was created with an end month and wins over `ongoing` in a month both cover. */
 export const BudgetKind = z.enum(['ongoing', 'temporary']);
 export type BudgetKind = z.infer<typeof BudgetKind>;
 
@@ -19,7 +18,6 @@ export type BudgetKind = z.infer<typeof BudgetKind>;
 export const SINCE_ALWAYS_MONTH = '0000-00';
 export const NO_END_MONTH = '9999-99';
 
-/** Where a budget's month is read against the current one. */
 export const BudgetMonthStatus = z.enum(['upcoming', 'active', 'ended']);
 export type BudgetMonthStatus = z.infer<typeof BudgetMonthStatus>;
 
@@ -88,9 +86,8 @@ export type MonthSpan = Pick<Budget, 'startMonth' | 'endMonth'>;
 
 export type NewBudgetFacts = {
   id: string;
-  categoryId: string;
   input: CreateBudget;
-  target: Pick<BudgetTarget, 'category' | 'subCategory'>;
+  target: Pick<BudgetTarget, 'id' | 'category' | 'subCategory'>;
   startMonth: YearMonth;
   siblings: readonly BudgetEntity[];
 };
@@ -104,7 +101,6 @@ export type BudgetUpdateFacts = {
   siblings: readonly BudgetEntity[];
 };
 
-/** What a create or update writes, and the rows its decision rested on but leaves as they are. */
 export type BudgetChange = {
   checked: readonly BudgetEntity[];
   updated: readonly BudgetEntity[];
@@ -141,7 +137,9 @@ export const UpdateBudgetSchema = z.object({
   fromMonth: InputYearMonth.optional().describe('Month the new limit starts, YYYY-MM (default: this month)'),
   period: BudgetPeriod.optional().describe('New period'),
   startMonth: InputYearMonth.optional().describe('New first month, YYYY-MM'),
-  endMonth: InputYearMonth.nullable().optional().describe('New last month, YYYY-MM; null removes the end'),
+  endMonth: InputYearMonth.nullable()
+    .optional()
+    .describe('New last month, YYYY-MM; null removes the end (ongoing only)'),
 });
 export type UpdateBudget = z.infer<typeof UpdateBudgetSchema>;
 
@@ -199,7 +197,13 @@ export type BudgetError =
   | NotFound<'budget'>
   | ValidationError
   | { code: 'not_expense_category'; category: string }
-  | { code: 'duplicate_budget'; category: string; subCategory?: string; currency: CurrencyCode; period: BudgetPeriod };
+  | ({
+      code: 'duplicate_budget';
+      category: string;
+      subCategory?: string;
+      currency: CurrencyCode;
+      period: BudgetPeriod;
+    } & Pick<Budget, 'id' | 'startMonth' | 'endMonth'>);
 
 const validation = (issue: string): BudgetError => ({ code: 'validation', issues: [issue] });
 
@@ -219,12 +223,16 @@ export const budgetErrors = {
     target: { category: string; subCategory?: string },
     currency: CurrencyCode,
     period: BudgetPeriod,
+    { id, startMonth, endMonth }: Pick<Budget, 'id' | 'startMonth' | 'endMonth'>,
   ): BudgetError => ({
     code: 'duplicate_budget',
     category: target.category,
     subCategory: target.subCategory,
     currency,
     period,
+    id,
+    ...(startMonth !== undefined && { startMonth }),
+    ...(endMonth !== undefined && { endMonth }),
   }),
 };
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { budgets } from '../../diplomat/db/schema.js';
 import { BudgetKind, BudgetPeriod, NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../models/budget.js';
+import { YearMonth } from '../../models/date.js';
 import { CurrencyCode } from '../../models/money.js';
 import { parseCategoryNames } from './categories.js';
 import type { WithoutOwner } from './tenancy.js';
@@ -8,7 +9,6 @@ import type { WithoutOwner } from './tenancy.js';
 // Budget row from a Drizzle select — derived from schema.ts (single source of truth).
 export type BudgetRow = WithoutOwner<typeof budgets.$inferSelect>;
 
-/** The two month columns as a model holds them: a sentinel becomes an absent field. */
 export const fromStoredMonths = (startMonth: string, endMonth: string) => ({
   ...(startMonth !== SINCE_ALWAYS_MONTH && { startMonth }),
   ...(endMonth !== NO_END_MONTH && { endMonth }),
@@ -26,8 +26,8 @@ const budgetTargetRowShape = {
   limit_amount: z.number(),
   period: BudgetPeriod,
   kind: BudgetKind,
-  start_month: z.string(),
-  end_month: z.string(),
+  start_month: z.union([YearMonth, z.literal(SINCE_ALWAYS_MONTH)]),
+  end_month: z.union([YearMonth, z.literal(NO_END_MONTH)]),
   target_id: z.string(),
   node_name: z.string(),
   node_names: z.string().nullable().default(null),

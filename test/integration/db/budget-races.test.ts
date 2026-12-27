@@ -25,7 +25,10 @@ afterEach(async () => {
   await ctx.db.delete(budgets);
 });
 
-afterAll(() => rmSync(tmpDir, { recursive: true, force: true }));
+afterAll(async () => {
+  await ctx.app.close();
+  rmSync(tmpDir, { recursive: true, force: true });
+});
 
 const create = (deps: Deps, input: Partial<CreateBudget> = {}) =>
   scoped.runEffects(() =>
@@ -142,10 +145,58 @@ describe('two writes to the budgets of one target', () => {
 
   it('two raises of a budget starting this month both apply in place, as one after the other', async () => {
     const created = (await create(scoped.deps))._unsafeUnwrap();
-    const { deps } = racedBy(async () => (await update(scoped.deps, { id: created.id, limit: 1800 }))._unsafeUnwrap());
+    const { deps, reads } = racedBy(async () =>
+      (await update(scoped.deps, { id: created.id, limit: 1800 }))._unsafeUnwrap(),
+    );
 
     (await update(deps, { id: created.id, limit: 1900 }))._unsafeUnwrap();
 
+    expect(reads.count).toBe(2);
     expect(await stored()).toEqual([['2026-04', undefined, 1900]]);
+  });
+
+  it('a raise that lands between the two reads of another is refused as ended, not as a duplicate', async () => {
+    const created = (await create(scoped.deps, { startMonth: '2026-01' }))._unsafeUnwrap();
+    let raced = false;
+    const deps: Deps = {
+      ...scoped.deps,
+      budgets: {
+        ...scoped.deps.budgets,
+        findById: async (id) => {
+          const found = await scoped.deps.budgets.findById(id);
+          if (!raced) {
+            raced = true;
+            (await update(scoped.deps, { id, limit: 1800 }))._unsafeUnwrap();
+          }
+          return found;
+        },
+      },
+    };
+
+    const loser = await update(deps, { id: created.id, limit: 1900 });
+
+    expect(loser._unsafeUnwrapErr()).toMatchObject({ code: 'validation' });
+    expect(await stored()).toEqual([
+      ['2026-01', '2026-03', 1500],
+      ['2026-04', undefined, 1800],
+    ]);
+  });
+
+  it('an end moved later reads again when the next budget moved earlier meanwhile, leaving no overlap', async () => {
+    const first = (await create(scoped.deps, { startMonth: '2026-01' }))._unsafeUnwrap();
+    (await update(scoped.deps, { id: first.id, endMonth: '2026-06' }))._unsafeUnwrap();
+    const next = (await create(scoped.deps, { startMonth: '2026-10', limit: 1800 }))._unsafeUnwrap();
+    const { deps, reads } = racedBy(async () =>
+      (await update(scoped.deps, { id: next.id, startMonth: '2026-08' }))._unsafeUnwrap(),
+    );
+
+    const loser = await update(deps, { id: first.id, endMonth: '2026-09' });
+
+    expect(reads.count).toBe(2);
+    expect(loser._unsafeUnwrapErr()).toMatchObject({ code: 'duplicate_budget', id: next.id });
+    expect(await stored()).toEqual([
+      ['2026-01', '2026-06', 1500],
+      ['2026-08', undefined, 1800],
+    ]);
   });
 });

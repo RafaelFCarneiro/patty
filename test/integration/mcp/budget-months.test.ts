@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { budgets } from '../../../src/diplomat/db/schema.js';
 import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { isDeletePreview } from '../../../src/models/deletion.js';
@@ -13,7 +14,6 @@ import { connectInProcess } from '../mcp-in-process.js';
 type Args = Record<string, unknown>;
 type Answer = { ok: boolean; status?: number; body: any };
 
-/** The budget operations as one client of each surface makes them. */
 type Surface = {
   create: (args: Args) => Promise<Answer>;
   update: (id: string, args: Args) => Promise<Answer>;
@@ -82,7 +82,6 @@ const start = async (kind: 'MCP' | 'REST'): Promise<Harness> => {
 
 const at = (ctx: AppContext, year: number, month: number) => ctx.setClock(() => new Date(year, month - 1, 10, 12));
 
-/** The limit `category` is measured against in `month`; undefined when it has no budget then. */
 const limitIn = async (surface: Surface, month: string, category = 'Food'): Promise<number | undefined> => {
   const { body } = await surface.status(month);
   return body.categories.find((group: any) => group.category === category)?.lines[0]?.limit;
@@ -93,18 +92,38 @@ const limitsIn = async (surface: Surface, months: string[], category = 'Food') =
 
 const food = (extra: Args = {}) => ({ category: 'Food', currency: 'BRL', limit: 1500, ...extra });
 
+const createFood = async (surface: Surface, extra: Args = {}): Promise<string> => {
+  const { ok, body } = await surface.create(food({ startMonth: '2026-01', ...extra }));
+  expect(ok, JSON.stringify(body)).toBe(true);
+  return body.id;
+};
+
+const createDecember = (surface: Surface) =>
+  createFood(surface, { limit: 3000, startMonth: '2026-12', endMonth: '2026-12' });
+
 describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind) => {
   let harness: Harness;
   let surface: Surface;
-  let raisedId: string;
 
   beforeAll(async () => {
     harness = await start(kind);
     surface = harness.surface;
+  });
+
+  beforeEach(async () => {
+    await harness.ctx.db.delete(budgets);
     at(harness.ctx, 2026, 1);
   });
 
   afterAll(() => harness.close());
+
+  /** 1,500 from January 2026, raised to 2,000 from February 2027. */
+  const raisedInTwentySeven = async () => {
+    const first = await createFood(surface);
+    at(harness.ctx, 2027, 2);
+    const { body } = await surface.update(first, { limit: 2000 });
+    return { first, raised: body.id as string };
+  };
 
   it('"Food budget of 1,500 from January" applies every month from January, with no end', async () => {
     const created = await surface.create(food({ startMonth: '2026-01' }));
@@ -115,21 +134,22 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
     expect(created.body).not.toHaveProperty('endMonth');
     expect(created.body).not.toHaveProperty('status');
     expect(await limitsIn(surface, ['2025-12', '2026-01', '2030-07'])).toEqual([undefined, 1500, 1500]);
-    raisedId = created.body.id;
   });
 
   it('"Raise it to 1,800" applies from this month on; past months keep 1,500', async () => {
+    const created = await createFood(surface);
     at(harness.ctx, 2026, 4);
 
-    const raised = await surface.update(raisedId, { limit: 1800 });
+    const raised = await surface.update(created, { limit: 1800 });
 
     expect(raised.body).toMatchObject({ limit: 1800, startMonth: '2026-04', kind: 'ongoing' });
-    expect(raised.body.id).not.toBe(raisedId);
+    expect(raised.body.id).not.toBe(created);
     expect(await limitsIn(surface, ['2026-03', '2026-04', '2027-01'])).toEqual([1500, 1800, 1800]);
-    raisedId = raised.body.id;
   });
 
   it('"In December, 3,000 only" uses 3,000 in December and goes back by itself', async () => {
+    await createFood(surface, { limit: 1800 });
+
     const december = await surface.create(food({ limit: 3000, startMonth: '2026-12', endMonth: '2026-12' }));
 
     expect(december.body).toMatchObject({ kind: 'temporary', startMonth: '2026-12', endMonth: '2026-12' });
@@ -137,39 +157,41 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
   });
 
   it('keeps a past temporary month’s limit after the ongoing budget is raised, and after it is stopped', async () => {
-    at(harness.ctx, 2027, 2);
+    await createDecember(surface);
+    const { raised } = await raisedInTwentySeven();
+    expect(await limitsIn(surface, ['2026-12', '2027-01', '2027-02'])).toEqual([3000, 1500, 2000]);
 
-    const raised = await surface.update(raisedId, { limit: 2000 });
-    expect(await limitsIn(surface, ['2026-12', '2027-01', '2027-02'])).toEqual([3000, 1800, 2000]);
+    const stopped = await surface.update(raised, { endMonth: '2027-06' });
 
-    const stopped = await surface.update(raised.body.id, { endMonth: '2027-06' });
-    expect(stopped.body).toMatchObject({ id: raised.body.id, endMonth: '2027-06', kind: 'ongoing' });
+    expect(stopped.body).toMatchObject({ id: raised, endMonth: '2027-06', kind: 'ongoing' });
     expect(await limitsIn(surface, ['2026-03', '2026-12', '2027-06', '2027-07'])).toEqual([
       1500,
       3000,
       2000,
       undefined,
     ]);
-    raisedId = raised.body.id;
   });
 
   it('lists each budget with its months and whether it is ended, active or upcoming', async () => {
+    const created = await createFood(surface);
+    await createDecember(surface);
+    at(harness.ctx, 2026, 4);
+    await surface.update(created, { limit: 1800 });
     await surface.create({ category: 'Transport', currency: 'BRL', limit: 90, startMonth: '2027-05' });
 
     const { body } = await surface.list();
 
-    expect(body.map((b: any) => [b.category, b.limit, b.startMonth, b.endMonth, b.status])).toEqual(
-      [
-        ['Food', 1500, '2026-01', '2026-03', 'ended'],
-        ['Food', 1800, '2026-04', '2027-01', 'ended'],
-        ['Food', 2000, '2027-02', '2027-06', 'active'],
-        ['Food', 3000, '2026-12', '2026-12', 'ended'],
-        ['Transport', 90, '2027-05', undefined, 'upcoming'],
-      ].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[2]).localeCompare(String(b[2]))),
-    );
+    expect(body.map((b: any) => [b.category, b.limit, b.startMonth, b.endMonth, b.status])).toEqual([
+      ['Food', 1500, '2026-01', '2026-03', 'ended'],
+      ['Food', 1800, '2026-04', undefined, 'active'],
+      ['Food', 3000, '2026-12', '2026-12', 'upcoming'],
+      ['Transport', 90, '2027-05', undefined, 'upcoming'],
+    ]);
   });
 
   it('puts kind and months on a status line, leaving out the month it has not', async () => {
+    await surface.create({ category: 'Transport', currency: 'BRL', limit: 90, startMonth: '2027-05' });
+
     const { body } = await surface.status('2027-05');
 
     const line = body.categories.find((group: any) => group.category === 'Transport').lines[0];
@@ -179,14 +201,16 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
   });
 
   it('refuses what cannot be done, and records nothing', async () => {
+    const december = await createDecember(surface);
+    const { raised } = await raisedInTwentySeven();
+    await surface.update(raised, { endMonth: '2027-06' });
     const before = (await surface.list()).body;
-    const december = before.find((b: any) => b.limit === 3000).id;
     const refusals: Array<[Promise<Answer>, string, number]> = [
-      [surface.update(raisedId, { fromMonth: '2027-03' }), 'validation', 422],
-      [surface.update(raisedId, { limit: 1, fromMonth: '2027-07' }), 'validation', 422],
+      [surface.update(raised, { fromMonth: '2027-03' }), 'validation', 422],
+      [surface.update(raised, { limit: 1, fromMonth: '2027-07' }), 'validation', 422],
       [surface.update(december, { endMonth: null }), 'validation', 422],
-      [surface.update(raisedId, { startMonth: '2027-07' }), 'validation', 422],
-      [surface.update(raisedId, { startMonth: '2026-04' }), 'duplicate_budget', 409],
+      [surface.update(raised, { startMonth: '2027-07' }), 'validation', 422],
+      [surface.update(raised, { startMonth: '2026-04' }), 'duplicate_budget', 409],
       [surface.create(food({ startMonth: '2027-01' })), 'duplicate_budget', 409],
       [surface.create(food({ startMonth: '2026-12', endMonth: '2026-12' })), 'duplicate_budget', 409],
       [surface.create(food({ startMonth: '2027-09', endMonth: '2027-08' })), 'validation', 422],
@@ -202,33 +226,44 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
     expect((await surface.list()).body).toEqual(before);
   });
 
+  it('names the budget in the way of a create or an update, with its months', async () => {
+    const { first, raised } = await raisedInTwentySeven();
+
+    const created = await surface.create(food({ startMonth: '2027-01' }));
+    const updated = await surface.update(raised, { startMonth: '2026-04' });
+
+    expect(created.body.error).toMatchObject({ code: 'duplicate_budget', id: raised, startMonth: '2027-02' });
+    expect(created.body.error).not.toHaveProperty('endMonth');
+    expect(updated.body.error).toMatchObject({ id: first, startMonth: '2026-01', endMonth: '2027-01' });
+  });
+
   it('deletes one row behind its preview, without bringing back the one it replaced', async () => {
+    const { raised } = await raisedInTwentySeven();
     harness.ctx.setClock(() => new Date(2027, 1, 28, 23, 59));
-    const preview = await surface.remove(raisedId);
+    const preview = await surface.remove(raised);
     expect(isDeletePreview(preview.body)).toBe(true);
     if (kind === 'REST') expect(preview.status).toBe(428);
-    expect((preview.body as any).wouldDelete).toMatchObject({ id: raisedId, startMonth: '2027-02' });
+    expect((preview.body as any).wouldDelete).toMatchObject({ id: raised, startMonth: '2027-02' });
     expect((preview.body as any).wouldDelete).not.toHaveProperty('status');
 
     // The preview does not depend on today's month.
     harness.ctx.setClock(() => new Date(2027, 2, 1, 0, 1));
-    const removed = await surface.remove(raisedId, (preview.body as any).confirmation);
-    at(harness.ctx, 2027, 2);
+    const removed = await surface.remove(raised, (preview.body as any).confirmation);
 
     expect(removed.body).toEqual({ deleted: true });
-    expect(await limitsIn(surface, ['2027-01', '2027-02'])).toEqual([1800, undefined]);
-    expect((await surface.remove(raisedId)).body).toEqual({ deleted: false });
+    expect(await limitsIn(surface, ['2027-01', '2027-02'])).toEqual([1500, undefined]);
+    expect((await surface.remove(raised)).body).toEqual({ deleted: false });
   });
 
   it('refuses a confirmation once the budget changed', async () => {
-    const { body } = await surface.list();
-    const { id } = body.find((b: any) => b.category === 'Transport');
+    const id = await createFood(surface);
     const preview = await surface.remove(id);
     await surface.update(id, { limit: 95 });
 
     const refused = await surface.remove(id, (preview.body as any).confirmation);
 
     expect(refused.body.error.code).toBe('record_changed');
+    if (kind === 'REST') expect(refused.status).toBe(409);
   });
 });
 
@@ -240,6 +275,10 @@ describe('budgets over months: raising again', () => {
     harness = await start('MCP');
     surface = harness.surface;
     at(harness.ctx, 2026, 4);
+  });
+
+  beforeEach(async () => {
+    await harness.ctx.db.delete(budgets);
   });
 
   afterAll(() => harness.close());
@@ -328,10 +367,33 @@ describe('budget_fit reads the month asked for', () => {
     const december = await fit(12);
     const november = await fit(11);
 
-    expect(december.budgeted.map((line: any) => line.limit).sort()).toEqual([3000, 400].sort());
+    const foodLimits = (result: any) =>
+      result.budgeted.filter((line: any) => line.category === 'Food').map((line: any) => line.limit);
+    expect(foodLimits(december).sort()).toEqual([3000, 400].sort());
     expect(december.converted.total).toBe(100);
-    expect(november.budgeted.map((line: any) => line.limit)).toEqual([1500]);
+    expect(foodLimits(november)).toEqual([1500]);
     const status = await harness.surface.status('2026-12', { displayCurrency: 'BRL' });
     expect(status.body.converted.total).toBe(100);
+  });
+
+  it.each([
+    ['one that starts this month, after the month asked', { startMonth: '2026-12' }, false],
+    ['one that starts later than this month', { startMonth: '2027-03' }, false],
+    ['one that ended before the month asked', { startMonth: '2026-01', endMonth: '2026-02' }, true],
+  ])('suggests a budget for a category only when none applies now or later: %s', async (_case, months, suggested) => {
+    const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
+    const category = `Unbudgeted ${months.startMonth} ${suggested}`;
+    at(harness.ctx, 2026, 12);
+    await post('/api/categories', { name: category, kind: 'expense' });
+    for (const date of ['2026-03-05', '2026-04-05', '2026-05-05']) {
+      await post('/api/accounts/expenses', { description: category, amount: 200, date, account: 'Wallet', category });
+    }
+    const created = await harness.surface.create({ category, currency: 'BRL', limit: 1500, ...months });
+    expect(created.ok, JSON.stringify(created.body)).toBe(true);
+
+    const june = await fit(6);
+
+    expect(june.budgeted.map((line: any) => line.category)).not.toContain(category);
+    expect(june.unbudgeted.map((entry: any) => entry.category).includes(category)).toBe(suggested);
   });
 });

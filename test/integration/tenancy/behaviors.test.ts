@@ -156,14 +156,21 @@ describe('two people with budgets on the same shared category', () => {
   const budgetsOf = async (actor: Actor) =>
     (await callTool(ctx.app, actor, 'list_budgets')).payload as Array<{ id: string; currency: string; limit: number }>;
 
-  it('each creates, raises and lists their own, and the other’s id is unknown', async () => {
+  it('one creates and raises from a past start without touching the other’s, whose id is unknown', async () => {
     const before = await budgetsOf(a);
 
-    const created = await callTool(ctx.app, b, 'create_budget', { category: 'Food', currency: 'USD', limit: 42 });
-
+    const created = await callTool(ctx.app, b, 'create_budget', {
+      category: 'Food',
+      currency: 'USD',
+      limit: 42,
+      startMonth: '2026-01',
+    });
     expect(created.failed, created.text).toBe(false);
-    expect(await budgetsOf(a)).toEqual(before);
-    expect((await budgetsOf(b)).map((budget) => budget.limit)).toContain(42);
+    const { id } = created.payload as { id: string };
+    const raised = await callTool(ctx.app, b, 'update_budget', { id, limit: 43, fromMonth: '2026-06' });
+
+    expect(raised.failed, raised.text).toBe(false);
+    expect((await budgetsOf(b)).map((budget) => budget.limit)).toEqual(expect.arrayContaining([42, 43]));
     const stolen = await callTool(ctx.app, b, 'update_budget', { id: WORLD_A.budget.id, limit: 1 });
     expect(stolen.text).toContain('unknown_budget');
     expect(await budgetsOf(a)).toEqual(before);

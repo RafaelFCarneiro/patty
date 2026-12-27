@@ -14,6 +14,7 @@ import {
   planCreate,
   planUpdate,
   rowsToListItems,
+  toPersist,
   toView,
 } from '../logic/budget.js';
 import { consolidateInCurrency } from '../logic/currency-rate.js';
@@ -26,7 +27,6 @@ import { previewOrDelete } from './deletion.js';
 import {
   budgetErrors,
   BUDGET_ENTITY_TAG,
-  type BudgetChange,
   type BudgetListItem,
   type BudgetTarget,
   type BudgetView,
@@ -38,7 +38,7 @@ import {
 import { notFound } from '../models/error.js';
 import type { Locale } from '../models/locale.js';
 import type { CurrencyCode } from '../models/money.js';
-import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
+import type { FlowOutcome } from '@rfc0/effect-runner';
 import type { BudgetStatusOut } from '../wire/out/budgets.js';
 import type { Deps } from './deps.js';
 import { resolveCategoryRef, resolveSubCategoryRef } from './resolve.js';
@@ -84,12 +84,6 @@ const describeCategoryTarget = (
     return ok({ category: subCategory.parentName, subCategory: subCategory.name });
   });
 
-const toPersist = ({ checked, updated, inserted }: BudgetChange): Persistable[] => [
-  ...checked.map(({ id, version }) => persistence.check({ entity: BUDGET_ENTITY_TAG, id, version })),
-  ...updated.map((model) => persistence.update({ entity: BUDGET_ENTITY_TAG, model })),
-  ...inserted.map((model) => persistence.insert({ entity: BUDGET_ENTITY_TAG, model })),
-];
-
 export const createBudget = (deps: Deps, input: CreateBudget): ResultAsync<FlowOutcome<BudgetView>, AppError> =>
   safeTry(async function* () {
     yield* guard(hasExactlyOneTarget(input), budgetErrors.targetRequired);
@@ -101,7 +95,6 @@ export const createBudget = (deps: Deps, input: CreateBudget): ResultAsync<FlowO
 
     const change = yield* planCreate({
       id: deps.newId(),
-      categoryId: target.id,
       input,
       target,
       startMonth: input.startMonth ?? toYearMonth(deps.clock()),
@@ -112,16 +105,21 @@ export const createBudget = (deps: Deps, input: CreateBudget): ResultAsync<FlowO
 
 export const updateBudget = (deps: Deps, input: UpdateBudget): ResultAsync<FlowOutcome<BudgetView>, AppError> =>
   safeTry(async function* () {
-    const existing = yield* okOr(await deps.budgets.findById(input.id), notFound('budget', input.id, []));
-    const target = yield* describeCategoryTarget(deps, existing.categoryId, await deps.locale());
-    const { categoryId, currency } = existing;
+    const missing = notFound('budget', input.id, []);
+    const found = yield* okOr(await deps.budgets.findById(input.id), missing);
+    const target = yield* describeCategoryTarget(deps, found.categoryId, await deps.locale());
+    const siblings = await deps.budgets.listByTarget(found.categoryId, found.currency, found.period);
+    const existing = yield* okOr(
+      R.find(siblings, (sibling) => sibling.id === found.id),
+      missing,
+    );
     const change = yield* planUpdate({
       existing,
       input,
       target,
       fromMonth: input.fromMonth ?? toYearMonth(deps.clock()),
       newId: deps.newId(),
-      siblings: await deps.budgets.listByTarget(categoryId, currency, input.period ?? existing.period),
+      siblings,
     });
     return ok({ persist: toPersist(change), response: toView(change.answer, target) });
   });

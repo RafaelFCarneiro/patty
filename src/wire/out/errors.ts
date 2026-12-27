@@ -84,6 +84,21 @@ export const ConflictErrorOut = z.object({
 });
 export type ConflictErrorOut = z.infer<typeof ConflictErrorOut>;
 
+const DuplicateBudgetErrorOut = z.object({
+  code: z.literal('duplicate_budget'),
+  category: z.string(),
+  subCategory: z.string().optional(),
+  currency: z.string(),
+  period: z.string(),
+  id: z.string().describe('The budget already there'),
+  startMonth: z.string().optional().describe('Its first month; absent: since always'),
+  endMonth: z.string().optional().describe('Its last month; absent: no end'),
+});
+
+export const BudgetConflictErrorOut = z.object({
+  error: z.union([DuplicateBudgetErrorOut, ...ConflictErrorOut.shape.error.options]),
+});
+
 export const ValidationErrorOut = z.object({
   error: z.union([GenericValidationErrorOut, CategoryKindMismatchErrorOut, ConfirmationRefusedErrorOut]),
 });

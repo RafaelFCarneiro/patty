@@ -21258,6 +21258,48 @@
                           "type": "object",
                           "properties": {
                             "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
                               "type": "string"
                             },
                             "query": {
@@ -21931,7 +21973,7 @@
                     "type": "string",
                     "nullable": true,
                     "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
-                    "description": "New last month, YYYY-MM; null removes the end"
+                    "description": "New last month, YYYY-MM; null removes the end (ongoing only)"
                   }
                 },
                 "additionalProperties": false
@@ -22112,6 +22154,48 @@
                   "properties": {
                     "error": {
                       "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
                         {
                           "type": "object",
                           "properties": {

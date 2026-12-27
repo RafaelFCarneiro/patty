@@ -207,7 +207,7 @@ var displayCurrencyChosen = false;
     if (yearSelect) yearSelect.value = String(defaultYear);
 })();
 
-// A `YYYY-MM` as words: the year only when it is not the one on screen. Only English capitalizes month names.
+// Only English capitalizes month names.
 function monthLabel(yearMonth, yearOnScreen) {
     const [year, month] = yearMonth.split('-').map(Number);
     const listed = text.t(MONTH_KEYS[month - 1]);
@@ -216,12 +216,13 @@ function monthLabel(yearMonth, yearOnScreen) {
     return year === yearOnScreen ? name : text.fill('note_month_year', { month: name, year });
 }
 
-// What a budget line says about its months; null for one with no end. Plain text: the renderer escapes it.
-function lineNote(line, yearOnScreen) {
+// Plain text: the renderer escapes it
+function lineNote(line, yearOnScreen, currency) {
     if (!line.endMonth) return null;
     const onlyOne = line.kind === 'temporary' && line.startMonth === line.endMonth;
     const note = text.fill(onlyOne ? 'note_only_in' : 'note_until', { month: monthLabel(line.endMonth, yearOnScreen) });
-    return line.subCategory ? `${line.subCategory}: ${note}` : note;
+    const subject = line.subCategory && currency ? `${line.subCategory} (${currency})` : line.subCategory || currency;
+    return subject ? `${subject}: ${note}` : note;
 }
 
 function categoryLabel(catName) {
@@ -439,7 +440,9 @@ async function loadDashboardData() {
                         };
                     }
 
-                    const note = lineNote(line, year);
+                    const sameTarget = lines.filter(other => other.subCategory === line.subCategory);
+                    const severalCurrencies = new Set(sameTarget.map(other => other.currency)).size > 1;
+                    const note = lineNote(line, year, severalCurrencies ? line.currency : null);
                     if (note) budgetCategoryMap[catName].notes.push(note);
 
                     addMultiCurrency(budgetCategoryMap[catName].limit, curr, limit);

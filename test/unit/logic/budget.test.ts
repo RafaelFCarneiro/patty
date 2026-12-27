@@ -647,13 +647,13 @@ const stored = (id: string, span: Span & { limit?: number } = {}): BudgetEntity 
   ...span,
 });
 
-const target = { category: 'Food' };
-const duplicate = budgetErrors.duplicate(target, CurrencyCode.enum.BRL, BudgetPeriod.enum.monthly);
+const target = { id: 'cat-food', category: 'Food' };
+const duplicateWith = (colliding: BudgetEntity) =>
+  budgetErrors.duplicate(target, CurrencyCode.enum.BRL, BudgetPeriod.enum.monthly, colliding);
 
 const create = (siblings: BudgetEntity[], input: Partial<CreateBudget> = {}, startMonth = '2026-04') =>
   planCreate({
     id: 'new',
-    categoryId: 'cat-food',
     target,
     startMonth: input.startMonth ?? startMonth,
     siblings,
@@ -678,7 +678,8 @@ describe('planCreate', () => {
   });
 
   it.each(['2026-04', '2026-09'])('refuses an ongoing one over one that starts in %s', (startMonth) => {
-    expect(create([stored('later', { startMonth })])._unsafeUnwrapErr()).toEqual(duplicate);
+    const later = stored('later', { startMonth });
+    expect(create([later])._unsafeUnwrapErr()).toEqual(duplicateWith(later));
   });
 
   it('refuses a temporary one only for exactly the same months, and never ends anything', () => {
@@ -686,7 +687,7 @@ describe('planCreate', () => {
     const december = stored('dec', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
     const months = { startMonth: '2026-12', endMonth: '2026-12' };
 
-    expect(create([running, december], months)._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(create([running, december], months)._unsafeUnwrapErr()).toEqual(duplicateWith(december));
     const wider = create([running, december], { startMonth: '2026-11', endMonth: '2026-12' })._unsafeUnwrap();
     expect(wider).toMatchObject({ updated: [], checked: [december], answer: { kind: temporary } });
   });
@@ -773,8 +774,8 @@ describe('planUpdate', () => {
   it('refuses months that reach into another ongoing budget, and ends none', () => {
     const next = stored('b', { startMonth: '2026-07' });
     const first = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
-    expect(update(first, { endMonth: null }, [next])._unsafeUnwrapErr()).toEqual(duplicate);
-    expect(update(first, { endMonth: '2026-07' }, [next])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(first, { endMonth: null }, [next])._unsafeUnwrapErr()).toEqual(duplicateWith(next));
+    expect(update(first, { endMonth: '2026-07' }, [next])._unsafeUnwrapErr()).toEqual(duplicateWith(next));
     expect(update(first, { startMonth: '2025-01' }, [next])._unsafeUnwrap().checked).toEqual([next]);
   });
 
@@ -787,16 +788,16 @@ describe('planUpdate', () => {
     const season = stored('a', { kind: temporary, startMonth: '2026-01', endMonth: '2026-06' });
     const later = stored('b', { kind: temporary, startMonth: '2026-04', endMonth: '2026-06' });
     const earlier = stored('c', { kind: temporary, startMonth: '2026-01', endMonth: '2026-03' });
-    expect(update(season, { limit: 1800 }, [later])._unsafeUnwrapErr()).toEqual(duplicate);
-    expect(update(season, { limit: 1800 }, [earlier])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(season, { limit: 1800 }, [later])._unsafeUnwrapErr()).toEqual(duplicateWith(later));
+    expect(update(season, { limit: 1800 }, [earlier])._unsafeUnwrapErr()).toEqual(duplicateWith(earlier));
     const twin = stored('d', { startMonth: '2026-04' });
-    expect(update(running, { limit: 1800 }, [twin])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(running, { limit: 1800 }, [twin])._unsafeUnwrapErr()).toEqual(duplicateWith(twin));
   });
 
   it('refuses a temporary budget moved onto another’s months', () => {
     const december = stored('a', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
     const january = stored('b', { kind: temporary, startMonth: '2027-01', endMonth: '2027-01' });
     const moved = update(december, { startMonth: '2027-01', endMonth: '2027-01' }, [january]);
-    expect(moved._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(moved._unsafeUnwrapErr()).toEqual(duplicateWith(january));
   });
 });

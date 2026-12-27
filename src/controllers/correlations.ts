@@ -1,7 +1,7 @@
 import { errAsync, ok, ResultAsync, safeTry } from 'neverthrow';
 import type { AppError } from '../common/errors.js';
 import { guard } from '../common/result.js';
-import { budgetedCommittedByCurrency, pickForMonth } from '../logic/budget.js';
+import { budgetedCommittedByCurrency, pickForMonth, unendedTargets } from '../logic/budget.js';
 import {
   currentSpendByCurrency,
   merchantSpendByCurrency,
@@ -13,7 +13,15 @@ import {
 } from '../logic/correlations.js';
 import { consolidateInCurrency } from '../logic/currency-rate.js';
 import { decimalsLookup } from '../logic/money.js';
-import { baselineRange, hasPeriod, lookbackFrom, periodRange, toIsoDate, yearMonthOf } from '../logic/period.js';
+import {
+  baselineRange,
+  hasPeriod,
+  lookbackFrom,
+  periodRange,
+  toIsoDate,
+  toYearMonth,
+  yearMonthOf,
+} from '../logic/period.js';
 import type { ConvertedTotal, CurrencyAmount } from '../models/currency-rate.js';
 import {
   findCorrelationsErrors,
@@ -108,7 +116,8 @@ const budgetFit: AnalysisHandler = (deps, input, locale, decimalsFor) =>
       locale,
       decimalsFor,
     );
-    const unbudgeted = shapeUnbudgetedSpend(shiftRows, budgeted, input.baselineMonths, locale, decimalsFor);
+    const covered = [...budgeted, ...unendedTargets(rows, toYearMonth(deps.clock()), locale)];
+    const unbudgeted = shapeUnbudgetedSpend(shiftRows, covered, input.baselineMonths, locale, decimalsFor);
     const result = {
       analysis: FindCorrelationsAnalysis.enum.budget_fit,
       month: period.month,

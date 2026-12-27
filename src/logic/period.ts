@@ -15,11 +15,9 @@ const YEAR_MONTH_LENGTH = 'YYYY-MM'.length;
 
 export const yearMonthOf = ({ month, year }: Period): YearMonth => `${year}-${pad(month)}`;
 
-/** The month a `YYYY-MM-DD` date is in. */
-export const monthOfDate = (date: string): YearMonth => date.slice(0, YEAR_MONTH_LENGTH);
+export const yearMonthOfDate = (date: string): YearMonth => date.slice(0, YEAR_MONTH_LENGTH);
 
-/** The month `d` falls in on this computer, never UTC. */
-export const toYearMonth = (d: Date): YearMonth => monthOfDate(toIsoDate(d));
+export const toYearMonth = (d: Date): YearMonth => yearMonthOfDate(toIsoDate(d));
 
 export const previousMonth = (yearMonth: YearMonth): YearMonth => {
   const [year = 0, month = 0] = yearMonth.split('-').map(Number);

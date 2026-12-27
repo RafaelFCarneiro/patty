@@ -229,17 +229,19 @@ describe('createBudget — functional core', () => {
       subCategory: undefined,
       currency: CurrencyCode.enum.BRL,
       period: BudgetPeriod.enum.monthly,
+      id: 'budget-existing',
+      startMonth: '2026-07',
     });
   });
 });
 
+const holding = (entity: BudgetEntity): Deps['budgets'] =>
+  ({ findById: async () => entity, listByTarget: async () => [entity] }) as unknown as Deps['budgets'];
+
 describe('updateBudget — functional core', () => {
   it('returns a version-guarded update Persistable when the limit changes', async () => {
     const deps = makeDeps({
-      budgets: {
-        findById: async () => budgetEntity({ startMonth: '2026-07' }),
-        listByTarget: async () => [],
-      } as unknown as Deps['budgets'],
+      budgets: holding(budgetEntity({ startMonth: '2026-07' })),
     });
 
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 700 });
@@ -272,10 +274,7 @@ describe('updateBudget — functional core', () => {
       names: { pt: 'Comida' },
     };
     const deps = makeDeps({
-      budgets: {
-        findById: async () => budgetEntity({ startMonth: '2026-07' }),
-        listByTarget: async () => [],
-      } as unknown as Deps['budgets'],
+      budgets: holding(budgetEntity({ startMonth: '2026-07' })),
       categories: { list: async () => [foodCategoryPt, salaryCategory] } as unknown as Deps['categories'],
       locale: async () => Locale.enum.pt,
     });
@@ -288,10 +287,7 @@ describe('updateBudget — functional core', () => {
 
   it('no-ops when nothing actually changes', async () => {
     const deps = makeDeps({
-      budgets: {
-        findById: async () => budgetEntity({ startMonth: '2026-07' }),
-        listByTarget: async () => [],
-      } as unknown as Deps['budgets'],
+      budgets: holding(budgetEntity({ startMonth: '2026-07' })),
     });
 
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 500 });
@@ -307,14 +303,22 @@ describe('updateBudget — functional core', () => {
     expect(result._unsafeUnwrapErr()).toEqual({ code: 'unknown_budget', query: 'nonexistent', candidates: [] });
   });
 
+  it('reports unknown_budget for a budget gone between its two reads', async () => {
+    const deps = makeDeps({
+      budgets: {
+        findById: async () => budgetEntity(),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
+    });
+    const result = await updateBudget(deps, { id: 'budget-existing', limit: 700 });
+    expect(result._unsafeUnwrapErr()).toMatchObject({ code: 'unknown_budget' });
+  });
+
   it('reports unknown_category if the stored categoryId matches no category or sub-category', async () => {
     // Can't happen under the FK-enforced invariant (a stored categoryId always references a live
     // node) — this only exercises describeCategoryTarget's own mapped-error fallback.
     const deps = makeDeps({
-      budgets: {
-        findById: async () => budgetEntity({ categoryId: 'cat-ghost' }),
-        listByTarget: async () => [],
-      } as unknown as Deps['budgets'],
+      budgets: holding(budgetEntity({ categoryId: 'cat-ghost' })),
     });
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 700 });
     expect(result.isErr()).toBe(true);

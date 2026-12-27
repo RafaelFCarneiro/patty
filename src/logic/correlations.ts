@@ -151,12 +151,12 @@ const categoryCurrencyKey = (category: string, currency: CurrencyCode): string =
 
 export const shapeUnbudgetedSpend = (
   shiftRows: readonly SpendingShiftInput[],
-  budgeted: readonly BudgetFitLine[],
+  covered: readonly Pick<BudgetFitLine, 'category' | 'currency'>[],
   baselineMonths: number,
   locale: Locale,
   decimalsFor: DecimalsFor,
 ): UnbudgetedSpend[] => {
-  const budgetedKeys = new Set(budgeted.map((line) => categoryCurrencyKey(line.category, line.currency)));
+  const budgetedKeys = new Set(covered.map((line) => categoryCurrencyKey(line.category, line.currency)));
   return R.pipe(
     shiftRows,
     R.map((row) => ({

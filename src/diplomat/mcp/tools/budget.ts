@@ -19,7 +19,7 @@ import { MUTATING, READ_ONLY } from '../annotations.js';
 const createBudgetDescription =
   'Set a monthly spending limit on a category or sub-category (exactly one), in one currency. It applies every ' +
   'month from startMonth (default: this month) with no end; with endMonth it is for those months only and wins ' +
-  'over an open-ended one there ("December only": both 2026-12). A new open-ended budget ends the running one the ' +
+  'over an open-ended one there ("December only": both YYYY-12). A new open-ended budget ends the running one the ' +
   'month before. To change a limit use update_budget. A category budget includes its sub-categories; income ' +
   'categories are refused.';
 
@@ -45,7 +45,8 @@ const updateBudgetTool = defineTool({
     description:
       'Change a budget by id. A new limit applies from fromMonth (default: this month) and past months keep the ' +
       'old one; the answer is the budget holding the new limit, which may have a new id. endMonth stops it ' +
-      '("stop in June": 2027-06), null removes the end; startMonth says since when it applies.',
+      '("stop in June": YYYY-06), null removes the end (ongoing only); startMonth says since when it applies. ' +
+      'A later budget of the same target stays: delete it separately.',
     inputSchema: UpdateBudgetSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {

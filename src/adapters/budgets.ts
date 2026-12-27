@@ -22,11 +22,9 @@ const rowToFields = (row: BudgetRow) => ({
 
 export const dbToModel = (row: BudgetRow): Budget => BudgetSchema.parse(rowToFields(row));
 
-/** Read variant carrying `version` — for the flows that build a version-guarded `Persistable`. */
 export const dbToEntity = (row: BudgetRow): BudgetEntity =>
   BudgetEntitySchema.parse({ ...rowToFields(row), version: row.version });
 
-/** Entity → row for the versioned unit of work: `limit` → `limitAmount`, an absent month → its sentinel. */
 export const modelToDb = (entity: BudgetEntity): BudgetRow => ({
   id: entity.id,
   categoryId: entity.categoryId,

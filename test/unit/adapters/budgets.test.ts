@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BUDGET_ENTITY_TAG, BudgetKind, BudgetPeriod, type BudgetEntity } from '../../../src/models/budget.js';
+import {
+  BUDGET_ENTITY_TAG,
+  BudgetKind,
+  BudgetPeriod,
+  NO_END_MONTH,
+  SINCE_ALWAYS_MONTH,
+  type BudgetEntity,
+} from '../../../src/models/budget.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { INITIAL_VERSION, PersistOp, type Persistable } from '@rfc0/effect-runner';
-import type { BudgetRow } from '../../../src/wire/db/budgets.js';
+import { BudgetViewRowSchema, type BudgetRow } from '../../../src/wire/db/budgets.js';
 import * as budgetAdapters from '../../../src/adapters/budgets.js';
 
 const row: BudgetRow = {
@@ -83,6 +90,30 @@ describe('month columns', () => {
     const model = budgetAdapters.dbToEntity(stored);
     expect(model).toMatchObject({ kind: BudgetKind.enum.temporary, startMonth: '2026-12', endMonth: '2027-01' });
     expect(budgetAdapters.modelToDb(model)).toEqual(stored);
+  });
+});
+
+describe('BudgetViewRowSchema', () => {
+  const read = {
+    id: 'budget-1',
+    currency: CurrencyCode.enum.BRL,
+    limit_amount: 500,
+    period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
+    start_month: SINCE_ALWAYS_MONTH,
+    end_month: NO_END_MONTH,
+    target_id: 'cat-food',
+    node_name: 'Food',
+    node_parent_id: null,
+    parent_name: null,
+    version: 1,
+  };
+
+  it('decodes a month or its column’s sentinel, and nothing else', () => {
+    expect(BudgetViewRowSchema.safeParse(read).success).toBe(true);
+    expect(BudgetViewRowSchema.safeParse({ ...read, start_month: '2026-13' }).success).toBe(false);
+    expect(BudgetViewRowSchema.safeParse({ ...read, start_month: NO_END_MONTH }).success).toBe(false);
+    expect(BudgetViewRowSchema.safeParse({ ...read, end_month: SINCE_ALWAYS_MONTH }).success).toBe(false);
   });
 });
 

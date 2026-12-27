@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import * as R from 'remeda';
 import { billPeriodFor } from '../bill.js';
 import { roundToDecimals } from '../money.js';
-import { addDays, monthOfDate } from '../period.js';
+import { addDays, yearMonthOfDate } from '../period.js';
 import { MovementType, TransactionStatus } from '../../models/transaction.js';
 import { AccountType } from '../../models/account.js';
 import type { BillPeriod } from '../../models/bill.js';
@@ -290,7 +290,7 @@ const budgetStepsOf = (pack: DemoPack, spending: readonly DemoStep[], today: str
       kind: STEP.budget,
       date: start,
       input: {
-        startMonth: monthOfDate(start),
+        startMonth: yearMonthOfDate(start),
         category,
         currency: pack.currency,
         limit: roundToStep((spentByCategory[category] ?? 0) * factor, pack.amountStep),

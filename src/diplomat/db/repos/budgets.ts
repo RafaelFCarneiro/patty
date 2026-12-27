@@ -6,7 +6,7 @@ import { BudgetViewRowSchema, type BudgetViewRow } from '../../../wire/db/budget
 import type { Db } from '../driver.js';
 import { budgets } from '../schema.js';
 import { ownedTableApplier, uniqueViolationAsConflict, type EntityApplier } from '../effects.js';
-import { ownedBy, ownedWhere } from '../queries/scope.js';
+import { ownedBy, ownedWhere, type RepoScope } from '../queries/scope.js';
 
 // Budgets target either a top-level category or a sub-category — both rows in `categories` — so
 // the display projection always joins the node plus its (possibly absent) parent. Mirrors
@@ -29,45 +29,55 @@ export type BudgetsRepo = {
   /** Budgets only — no spend. Correlating a budget to its transactions is orchestration, not a
    *  repo join (ADR-028). */
   list: () => Promise<BudgetViewRow[]>;
-  /** Every budget of one target, currency and period, with versions: what a create or update decides against. */
   listByTarget: (categoryId: string, currency: CurrencyCode, period: BudgetPeriod) => Promise<BudgetEntity[]>;
   /** Version-carrying read — for `updateBudget`/`deleteBudget`, which need it to build a
    *  version-guarded `Persistable`. */
   findById: (id: string) => Promise<BudgetEntity | null>;
 };
 
-export const budgetsRepo = (db: Db, userId: string): BudgetsRepo => ({
-  list: async () => {
-    const rows = await db.all<Record<string, unknown>>(sql`
-      ${BUDGET_VIEW_SELECT(userId)}
-      ORDER BY COALESCE(parent.name, node.name), node.name
-    `);
-    return rows.map((r) => BudgetViewRowSchema.parse(r));
-  },
+const list = async ({ db, userId }: RepoScope): ReturnType<BudgetsRepo['list']> => {
+  const rows = await db.all<Record<string, unknown>>(sql`
+    ${BUDGET_VIEW_SELECT(userId)}
+    ORDER BY COALESCE(parent.name, node.name), node.name
+  `);
+  return rows.map((r) => BudgetViewRowSchema.parse(r));
+};
 
-  listByTarget: async (categoryId, currency, period) => {
-    const rows = await db
-      .select()
-      .from(budgets)
-      .where(
-        ownedWhere(
-          budgets.userId,
-          userId,
-          and(eq(budgets.categoryId, categoryId), eq(budgets.currency, currency), eq(budgets.period, period)),
-        ),
-      );
-    return rows.map(budgetAdapters.dbToEntity);
-  },
+const listByTarget = async (
+  { db, userId }: RepoScope,
+  categoryId: string,
+  currency: CurrencyCode,
+  period: BudgetPeriod,
+): ReturnType<BudgetsRepo['listByTarget']> => {
+  const sameTarget = and(
+    eq(budgets.categoryId, categoryId),
+    eq(budgets.currency, currency),
+    eq(budgets.period, period),
+  );
+  const rows = await db
+    .select()
+    .from(budgets)
+    .where(ownedWhere(budgets.userId, userId, sameTarget));
+  return rows.map(budgetAdapters.dbToEntity);
+};
 
-  findById: async (id) => {
-    const [row] = await db
-      .select()
-      .from(budgets)
-      .where(ownedWhere(budgets.userId, userId, eq(budgets.id, id)))
-      .limit(1);
-    return row ? budgetAdapters.dbToEntity(row) : null;
-  },
-});
+const findById = async ({ db, userId }: RepoScope, id: string): ReturnType<BudgetsRepo['findById']> => {
+  const [row] = await db
+    .select()
+    .from(budgets)
+    .where(ownedWhere(budgets.userId, userId, eq(budgets.id, id)))
+    .limit(1);
+  return row ? budgetAdapters.dbToEntity(row) : null;
+};
+
+export const budgetsRepo = (db: Db, userId: string): BudgetsRepo => {
+  const scope: RepoScope = { db, userId };
+  return {
+    list: () => list(scope),
+    listByTarget: (categoryId, currency, period) => listByTarget(scope, categoryId, currency, period),
+    findById: (id) => findById(scope, id),
+  };
+};
 
 // UNIQUE(user_id, category_id, currency, period, kind, start_month, end_month): a concurrent create of one budget.
 export const budgetApplier = (userId: string): EntityApplier =>
