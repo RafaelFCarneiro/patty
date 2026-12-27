@@ -34,6 +34,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
         cat_no_limit: "No Limit",
+        note_only_in: "only in {month}",
+        note_until: "until {month}",
+        note_month_year: "{month} {year}",
         week: "Week",
         day_label: "Day",
         to_range: "to",
@@ -87,6 +90,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
         cat_no_limit: "Sem Limite",
+        note_only_in: "só em {month}",
+        note_until: "até {month}",
+        note_month_year: "{month} de {year}",
         week: "Semana",
         day_label: "Dia",
         to_range: "a",
@@ -140,6 +146,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
         cat_no_limit: "Sin Límite",
+        note_only_in: "solo en {month}",
+        note_until: "hasta {month}",
+        note_month_year: "{month} de {year}",
         week: "Semana",
         day_label: "Día",
         to_range: "a",
@@ -172,6 +181,11 @@ const TRANSLATIONS = {
 
 const text = window.PATTY.i18n(TRANSLATIONS);
 
+const MONTH_KEYS = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december'
+];
+
 // Map key of transactions without a category: no real category name can equal it, so only the label is translated.
 var UNCATEGORIZED_KEY = '\u0000uncategorized';
 var compareChart = null;
@@ -192,6 +206,23 @@ var displayCurrencyChosen = false;
     if (monthSelect) monthSelect.value = String(defaultMonth);
     if (yearSelect) yearSelect.value = String(defaultYear);
 })();
+
+// A `YYYY-MM` as words: the year only when it is not the one on screen. Only English capitalizes month names.
+function monthLabel(yearMonth, yearOnScreen) {
+    const [year, month] = yearMonth.split('-').map(Number);
+    const listed = text.t(MONTH_KEYS[month - 1]);
+    const locale = window.PATTY.locale;
+    const name = locale.startsWith('en') ? listed : listed.toLocaleLowerCase(locale);
+    return year === yearOnScreen ? name : text.fill('note_month_year', { month: name, year });
+}
+
+// What a budget line says about its months; null for one with no end. Plain text: the renderer escapes it.
+function lineNote(line, yearOnScreen) {
+    if (!line.endMonth) return null;
+    const onlyOne = line.kind === 'temporary' && line.startMonth === line.endMonth;
+    const note = text.fill(onlyOne ? 'note_only_in' : 'note_until', { month: monthLabel(line.endMonth, yearOnScreen) });
+    return line.subCategory ? `${line.subCategory}: ${note}` : note;
+}
 
 function categoryLabel(catName) {
     return catName === UNCATEGORIZED_KEY ? text.t('cat_uncategorized') : catName;
@@ -403,9 +434,13 @@ async function loadDashboardData() {
                             effective: {},
                             pending: {},
                             remaining: {},
+                            notes: [],
                             txs: []
                         };
                     }
+
+                    const note = lineNote(line, year);
+                    if (note) budgetCategoryMap[catName].notes.push(note);
 
                     addMultiCurrency(budgetCategoryMap[catName].limit, curr, limit);
                     addMultiCurrency(budgetCategoryMap[catName].committed, curr, committed);
@@ -430,6 +465,7 @@ async function loadDashboardData() {
                         effective: {},
                         pending: {},
                         remaining: {},
+                        notes: [],
                         txs: []
                     };
                 }
@@ -664,6 +700,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
         const hasLimit = Object.values(data.limit).some(v => v > 0);
         const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.limit)}` : '';
         const valLabel = `${formatMultiCurrency(data.committed)} ${limitStr}`;
+        const notes = data.notes.map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
         const pctLabel = hasLimit ? pctUsed.toFixed(1) + '%' : text.t('cat_no_limit');
 
         html += `
@@ -678,6 +715,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
                             <span class="cat-pct-label ${isOver ? 'over' : ''}">${pctLabel}</span>
                         </div>
                     </div>
+                    ${notes}
                     <div class="proportion-bar-container">
                         <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(data.effective)}"></div>
                         <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(data.pending)}"></div>
