@@ -10,11 +10,15 @@ import {
   isExpenseEligible,
   rowToView,
   rowsToListItems,
+  toPersist,
   toView,
+  unendedTargets,
 } from '../../../src/logic/budget.js';
+import * as persistence from '../../../src/logic/persistence.js';
 import { CategoryKind } from '../../../src/models/category.js';
 import {
   budgetErrors,
+  BUDGET_ENTITY_TAG,
   BudgetKind,
   BudgetMonthStatus,
   BudgetPeriod,
@@ -771,6 +775,19 @@ describe('planUpdate', () => {
     expect(update(existing, input)._unsafeUnwrapErr()).toEqual(error);
   });
 
+  it('removes the end of an ongoing budget past a temporary one, which is no sibling of it', () => {
+    const ending = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
+    const december = stored('b', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
+    const change = update(ending, { endMonth: null }, [december])._unsafeUnwrap();
+    expect(change.answer).not.toHaveProperty('endMonth');
+  });
+
+  it('lets two temporary budgets overlap while their months differ', () => {
+    const first = stored('a', { kind: temporary, startMonth: '2026-01', endMonth: '2026-02' });
+    const second = stored('b', { kind: temporary, startMonth: '2026-05', endMonth: '2026-06' });
+    expect(update(first, { endMonth: '2026-05' }, [second]).isOk()).toBe(true);
+  });
+
   it('refuses months that reach into another ongoing budget, and ends none', () => {
     const next = stored('b', { startMonth: '2026-07' });
     const first = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
@@ -799,5 +816,40 @@ describe('planUpdate', () => {
     const january = stored('b', { kind: temporary, startMonth: '2027-01', endMonth: '2027-01' });
     const moved = update(december, { startMonth: '2027-01', endMonth: '2027-01' }, [january]);
     expect(moved._unsafeUnwrapErr()).toEqual(duplicateWith(january));
+  });
+});
+
+describe('unendedTargets', () => {
+  it('keeps the budgets applying now or later, drops the ended ones, and names the top-level category', () => {
+    const active = dated('active', 1, { startMonth: '2026-01' });
+    const upcoming = { ...dated('upcoming', 1, { startMonth: '2027-01' }), currency: CurrencyCode.enum.USD };
+    const ended = { ...dated('ended', 1, { endMonth: '2026-03' }), nodeName: 'Gone' };
+    const sub = {
+      ...dated('sub', 1),
+      nodeName: 'Restaurants',
+      nodeParentId: 'cat-food',
+      parentName: 'Food',
+      parentNames: { pt: 'Comida' },
+    };
+
+    expect(unendedTargets([active, upcoming, ended, sub], '2026-04', Locale.enum.pt)).toEqual([
+      { category: 'Food', currency: CurrencyCode.enum.BRL },
+      { category: 'Food', currency: CurrencyCode.enum.USD },
+      { category: 'Comida', currency: CurrencyCode.enum.BRL },
+    ]);
+  });
+});
+
+describe('toPersist', () => {
+  it('lays out the version checks, then the updates, then the inserts', () => {
+    const change = update(stored('a', { startMonth: '2026-01' }), { limit: 1800 }, [
+      stored('b', { startMonth: '2025-01', endMonth: '2025-06' }),
+    ])._unsafeUnwrap();
+
+    expect(toPersist(change)).toEqual([
+      persistence.check({ entity: BUDGET_ENTITY_TAG, id: 'b', version: 1 }),
+      persistence.update({ entity: BUDGET_ENTITY_TAG, model: change.updated[0]! }),
+      persistence.insert({ entity: BUDGET_ENTITY_TAG, model: change.inserted[0]! }),
+    ]);
   });
 });

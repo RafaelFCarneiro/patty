@@ -153,6 +153,24 @@ describe('what PATTY has learned is the learner’s own', () => {
 });
 
 describe('two people with budgets on the same shared category', () => {
+  // Its own database: B's create here ends B's seeded Food budget.
+  let tmpDir: string;
+  let ctx: AppContext;
+  let a: Actor;
+  let b: Actor;
+
+  beforeAll(async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'patty-tenancy-budgets-'));
+    ctx = await buildApp({ dbPath: join(tmpDir, 'test.db'), auth: {} });
+    await ctx.app.ready();
+    ({ a, b } = await seedTwoUsers(ctx));
+  });
+
+  afterAll(async () => {
+    await ctx.app.close();
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
   const budgetsOf = async (actor: Actor) =>
     (await callTool(ctx.app, actor, 'list_budgets')).payload as Array<{ id: string; currency: string; limit: number }>;
 

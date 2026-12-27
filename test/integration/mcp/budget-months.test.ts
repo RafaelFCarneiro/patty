@@ -200,25 +200,42 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
     expect(line).not.toHaveProperty('status');
   });
 
+  it('keeps the budgets of each currency apart', async () => {
+    const brl = await createFood(surface);
+    await createFood(surface, { currency: 'USD', limit: 300, startMonth: '2026-03' });
+    const listed = async () => (await surface.list()).body;
+    const inCurrency = (rows: any[], currency: string) => rows.filter((row) => row.currency === currency);
+
+    const before = await listed();
+    expect(before.map((row: any) => row.currency).sort()).toEqual(['BRL', 'USD']);
+    expect(inCurrency(before, 'BRL')[0]).toMatchObject({ id: brl, limit: 1500 });
+    expect(inCurrency(before, 'BRL')[0]).not.toHaveProperty('endMonth');
+
+    at(harness.ctx, 2026, 4);
+    await surface.update(inCurrency(before, 'USD')[0].id, { limit: 400 });
+
+    expect(inCurrency(await listed(), 'BRL')).toEqual(inCurrency(before, 'BRL'));
+  });
+
   it('refuses what cannot be done, and records nothing', async () => {
     const december = await createDecember(surface);
     const { raised } = await raisedInTwentySeven();
     await surface.update(raised, { endMonth: '2027-06' });
     const before = (await surface.list()).body;
-    const refusals: Array<[Promise<Answer>, string, number]> = [
-      [surface.update(raised, { fromMonth: '2027-03' }), 'validation', 422],
-      [surface.update(raised, { limit: 1, fromMonth: '2027-07' }), 'validation', 422],
-      [surface.update(december, { endMonth: null }), 'validation', 422],
-      [surface.update(raised, { startMonth: '2027-07' }), 'validation', 422],
-      [surface.update(raised, { startMonth: '2026-04' }), 'duplicate_budget', 409],
-      [surface.create(food({ startMonth: '2027-01' })), 'duplicate_budget', 409],
-      [surface.create(food({ startMonth: '2026-12', endMonth: '2026-12' })), 'duplicate_budget', 409],
-      [surface.create(food({ startMonth: '2027-09', endMonth: '2027-08' })), 'validation', 422],
-      [surface.update('no-such-budget', { limit: 1 }), 'unknown_budget', 404],
+    const refusals: Array<[() => Promise<Answer>, string, number]> = [
+      [() => surface.update(raised, { fromMonth: '2027-03' }), 'validation', 422],
+      [() => surface.update(raised, { limit: 1, fromMonth: '2027-07' }), 'validation', 422],
+      [() => surface.update(december, { endMonth: null }), 'validation', 422],
+      [() => surface.update(raised, { startMonth: '2027-07' }), 'validation', 422],
+      [() => surface.update(raised, { startMonth: '2026-04' }), 'duplicate_budget', 409],
+      [() => surface.create(food({ startMonth: '2027-01' })), 'duplicate_budget', 409],
+      [() => surface.create(food({ startMonth: '2026-12', endMonth: '2026-12' })), 'duplicate_budget', 409],
+      [() => surface.create(food({ startMonth: '2027-09', endMonth: '2027-08' })), 'validation', 422],
+      [() => surface.update('no-such-budget', { limit: 1 }), 'unknown_budget', 404],
     ];
 
-    for (const [answer, code, status] of refusals) {
-      const refused = await answer;
+    for (const [ask, code, status] of refusals) {
+      const refused = await ask();
       expect(refused.ok).toBe(false);
       expect(refused.body.error.code, JSON.stringify(refused.body)).toBe(code);
       if (kind === 'REST') expect(refused.status).toBe(status);
@@ -376,20 +393,57 @@ describe('budget_fit reads the month asked for', () => {
     expect(status.body.converted.total).toBe(100);
   });
 
+  const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
+
+  /** A category with three months of spend before June 2026, from the account of that currency. */
+  const spentOn = async (category: string, account = 'Wallet') => {
+    await post('/api/categories', { name: category, kind: 'expense' });
+    for (const date of ['2026-03-05', '2026-04-05', '2026-05-05']) {
+      await post('/api/accounts/expenses', { description: category, amount: 200, date, account, category });
+    }
+  };
+
+  const createOn = async (category: string, extra: Args) => {
+    const created = await harness.surface.create({ category, currency: 'BRL', limit: 1500, ...extra });
+    expect(created.ok, JSON.stringify(created.body)).toBe(true);
+  };
+
+  const unbudgetedCurrencies = (result: any, category: string) =>
+    result.unbudgeted.filter((entry: any) => entry.category === category).map((entry: any) => entry.currency);
+
+  it('counts a budget applying in the month asked as covering it, though it has ended since', async () => {
+    at(harness.ctx, 2026, 12);
+    await spentOn('Ended since');
+    await createOn('Ended since', { startMonth: '2026-01', endMonth: '2026-06' });
+
+    const june = await fit(6);
+
+    expect(june.budgeted.map((line: any) => line.category)).toContain('Ended since');
+    expect(unbudgetedCurrencies(june, 'Ended since')).toEqual([]);
+  });
+
+  it.each([
+    ['USD', 'BRL', 'Wallet'],
+    ['BRL', 'USD', 'Dollars'],
+  ])('leaves a category unbudgeted when its coming %s budget is not the %s spent', async (budgeted, spent, account) => {
+    at(harness.ctx, 2026, 12);
+    await post('/api/accounts', { name: 'Dollars', type: 'checking', currency: 'USD', initialBalance: 0 });
+    const category = `Spent in ${spent}`;
+    await spentOn(category, account);
+    await createOn(category, { currency: budgeted, startMonth: '2027-03' });
+
+    expect(unbudgetedCurrencies(await fit(6), category)).toEqual([spent]);
+  });
+
   it.each([
     ['one that starts this month, after the month asked', { startMonth: '2026-12' }, false],
     ['one that starts later than this month', { startMonth: '2027-03' }, false],
     ['one that ended before the month asked', { startMonth: '2026-01', endMonth: '2026-02' }, true],
   ])('suggests a budget for a category only when none applies now or later: %s', async (_case, months, suggested) => {
-    const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
     const category = `Unbudgeted ${months.startMonth} ${suggested}`;
     at(harness.ctx, 2026, 12);
-    await post('/api/categories', { name: category, kind: 'expense' });
-    for (const date of ['2026-03-05', '2026-04-05', '2026-05-05']) {
-      await post('/api/accounts/expenses', { description: category, amount: 200, date, account: 'Wallet', category });
-    }
-    const created = await harness.surface.create({ category, currency: 'BRL', limit: 1500, ...months });
-    expect(created.ok, JSON.stringify(created.body)).toBe(true);
+    await spentOn(category);
+    await createOn(category, months);
 
     const june = await fit(6);
 

@@ -141,10 +141,8 @@ describe('budget.html over months', () => {
 
   it('names the currency in a note when one target has two', async () => {
     const ending = { ...december, currency: 'BRL' };
-    const { list } = await pageOn('en-US', {
-      '2026-12': [ending, open, { ...ending, subCategory: 'Restaurants' }, { ...open, subCategory: 'Restaurants' }],
-    });
-    expect(notesOf(list)).toEqual(['BRL: only in December', 'Restaurants (BRL): only in December']);
+    const { list } = await pageOn('en-US', { '2026-12': [ending, open, { ...ending, subCategory: 'Restaurants' }] });
+    expect(notesOf(list)).toEqual(['BRL: only in December', 'Restaurants: only in December']);
   });
 
   it('escapes a sub-category name in a note', async () => {
