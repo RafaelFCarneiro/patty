@@ -240,7 +240,8 @@
   }
 
   function noteServerVersion(version) {
-    if (loadedVersion && version) isOutdated = version !== loadedVersion;
+    // Stays set until a full load: an answer from before the update can arrive after the one that showed it.
+    if (loadedVersion && version && version !== loadedVersion) isOutdated = true;
   }
 
   function checkServerVersion() {

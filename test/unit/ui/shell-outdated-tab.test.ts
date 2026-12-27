@@ -180,6 +180,15 @@ describe('a tab left open during an update (ui/app.js)', () => {
     expect(shell.loaded('tags')).toBe(true);
   });
 
+  it('keeps knowing it is outdated when an older status answer arrives late', async () => {
+    const shell = await boot();
+    await shell.reconnect({ version: NEW });
+    await shell.openStream({ version: OLD });
+    await shell.click('dashboard-menu', 'tags');
+
+    expect(shell.loads.assigned).toEqual(['/ui/tags']);
+  });
+
   it('keeps knowing it is outdated when a later status call fails', async () => {
     const shell = await boot();
     await shell.reconnect({ version: NEW });
