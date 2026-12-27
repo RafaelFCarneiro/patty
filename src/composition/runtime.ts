@@ -57,12 +57,15 @@ import { TRANSACTION_ENTITY_TAG } from '../models/transaction.js';
 import { TRANSACTION_TAG_ENTITY_TAG } from '../models/transaction-tag.js';
 import type { ChangeEvent } from '../models/tenancy.js';
 import type { ServiceObservation } from '../models/service.js';
+import { WebPageCause } from '../models/web-page.js';
 
 export type Runtime = Tenancy & {
   publicDeps: Pick<Deps, 'health'>;
   authRunEffects: RunEffects;
   changeBus: ChangeBus<ChangeEvent>;
   changeLog: ChangeLog;
+  /** Drops every cached language: for a relay that starts late, after other processes may have changed one. */
+  resetLocales: () => void;
 };
 
 export type RuntimeConfig = Pick<
@@ -97,9 +100,14 @@ export type RuntimeOptions = {
   service?: () => Promise<ServiceObservation>;
   /** `false` leaves no change history: sample data is not something a person did. */
   recordHistory?: boolean;
+  webPage?: () => WebPageCause;
 };
 
 const NO_SERVICE = (): Promise<ServiceObservation> => Promise.resolve({ installed: false });
+
+const NO_WEB_PAGE = (): WebPageCause => WebPageCause.enum.turned_off;
+
+const reportedBy = ({ service = NO_SERVICE, webPage = NO_WEB_PAGE }: RuntimeOptions) => ({ service, webPage });
 
 const reposFor = (db: Db, userId: string) => ({
   accounts: accountsRepo(db, userId),
@@ -167,13 +175,23 @@ const stalenessOf = (config: RuntimeConfig): Pick<Deps, 'rateStaleness' | 'price
   priceStaleness: { marketHours: config.PRICE_STALE_HOURS, manualDays: config.MANUAL_PRICE_STALE_DAYS },
 });
 
+const changeFeedOn = (
+  db: Db,
+  localeResolver: ReturnType<typeof createLocaleResolver>,
+  onChangeError: (cause: unknown) => void,
+  clock?: () => Date,
+) => {
+  const feed = createChangeLog(db, onChangeError, clock);
+  // First subscriber, so it runs before any dashboard stream: another process's `set_locale` reaches this one as a
+  // relayed event, and the cached language must be gone by the time the refetch it triggers resolves a locale.
+  feed.changeBus.subscribe(dropStaleLocale(localeResolver));
+  return feed;
+};
+
 export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOptions = {}): Runtime => {
   const onChangeError = options.onChangeError ?? reportChangeError;
   const localeResolver = createLocaleResolver(config.PATTY_LOCALE);
-  const { changeBus, changeLog } = createChangeLog(db, onChangeError, options.clock);
-  // First subscriber, so it runs before any dashboard stream: another process's `set_locale` reaches this one as a
-  // relayed event, and the cached language must be gone by the time the refetch it triggers resolves a locale.
-  changeBus.subscribe(dropStaleLocale(localeResolver));
+  const { changeBus, changeLog } = changeFeedOn(db, localeResolver, onChangeError, options.clock);
   const [health, instance, users] = [healthRepo(db), instanceRepo(db), usersRepo(db)] as const;
   const confirmationKey = confirmationKeyOn(db);
   const clock = options.clock ?? (() => new Date());
@@ -202,11 +220,12 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     instanceKind: instance.kind,
     instanceLocale: instance.locale,
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
-    service: options.service ?? NO_SERVICE,
+    ...reportedBy(options),
     depsFor,
     ...runnersOn(createEngineContext(db, onChangeError), changeBus, options.recordHistory === false ? null : clock),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),
     changeBus,
     changeLog,
+    resetLocales: localeResolver.resetAll,
   };
 };

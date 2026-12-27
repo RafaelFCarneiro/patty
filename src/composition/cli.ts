@@ -2,6 +2,7 @@ import { runEffects } from '@rfc0/effect-runner';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 import { AUTH_APPLIERS, bindAuthRunEffects, createAuthDeps } from './auth.js';
 import { version } from '../common/build-version.js';
+import { sleep } from '../common/time.js';
 import { loadConfig } from '../config.js';
 import { clientConfigs } from '../diplomat/client-config/clients.js';
 import { runCli } from '../diplomat/cli/commands.js';
@@ -59,18 +60,6 @@ const openShell = async (): Promise<Result<Shell, DatabaseAhead>> => {
   });
 };
 
-const waitOrAbort = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const finish = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, ms);
-    signal.addEventListener('abort', finish, { once: true });
-  });
-
 const interruptSignal = (): AbortSignal => {
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
@@ -84,7 +73,7 @@ const defaultCliIo = (): CliIo => ({
   out: tty.printResult,
   err: tty.printDiagnostic,
   version,
-  wait: waitOrAbort,
+  wait: sleep,
   interruptSignal,
   clients: clientConfigs,
   exporter: createExporter(),
