@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { accessTokens, users } from '../../../../src/diplomat/db/schema.js';
+import { accessTokens, historyActions, users } from '../../../../src/diplomat/db/schema.js';
 import { buildApp, type AppContext } from '../../app-builder.js';
 import { useAuthApp, claimOwner, LOOPBACK_HOST } from '../../auth/helpers.js';
 import { storedHistory } from './helpers.js';
@@ -31,6 +31,7 @@ describe('callers', () => {
 
   it('records each user under their token name, over MCP and REST, and shows each only their own', async () => {
     ({ a, b } = await seedTwoUsers(ctx));
+    await ctx.db.delete(historyActions);
 
     await callTool(ctx.app, a, 'create_tag', { name: 'from-mcp' });
     await callRoute(ctx.app, b, 'POST', '/api/tags', { name: 'from-rest' });
