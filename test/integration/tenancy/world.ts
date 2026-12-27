@@ -12,6 +12,8 @@ import {
   categories,
   creditCards,
   dashboards,
+  historyActions,
+  historyChanges,
   investmentEvents,
   merchantCategory,
   merchants,
@@ -53,6 +55,7 @@ export type World = {
   subUnderDefault: { id: string; name: string };
   merchantKey: string;
   dashboard: { id: string; name: string };
+  history: { actionId: string; label: string };
   locale: 'en' | 'es' | 'pt';
   baseCurrency: 'USD' | 'BRL' | 'USDC' | null;
 };
@@ -85,6 +88,7 @@ export const worldOf = (label: 'A' | 'B', userId: string): World => {
     subUnderDefault: { id: `sub-${label}-food`, name: `ZZ-${label} Takeaway` },
     merchantKey: `zz${lower}shop`,
     dashboard: { id: `dash-${label}`, name: `zz-${lower}-board` },
+    history: { actionId: `act-${label}-1`, label: `ZZ-${label} Recorded` },
     locale: label === 'A' ? 'pt' : 'es',
     baseCurrency: label === 'A' ? null : 'USDC',
   };
@@ -133,6 +137,17 @@ export const seedWorld = async (db: Db, w: World): Promise<void> => {
     { ...owner, id: w.cardAccount.id, name: w.cardAccount.name, type: 'credit', initialBalance: 0, currency: 'USD' },
     { ...owner, id: w.inv.id, name: w.inv.name, type: 'investment', initialBalance: 100, currency: 'USD' },
   ]);
+  await db.insert(historyActions).values({ ...owner, id: w.history.actionId, at: NOW, via: 'token' });
+  await db.insert(historyChanges).values({
+    ...owner,
+    actionId: w.history.actionId,
+    recordType: 'transaction',
+    recordId: w.tx.expense,
+    label: JSON.stringify({ name: w.history.label }),
+    change: 'created',
+    isDetail: false,
+    fields: '[]',
+  });
   // Assets are shared reference data: both worlds hold a position in the same one.
   await db
     .insert(assets)
