@@ -126,8 +126,6 @@ const publishOn =
 
 type Engine = EngineContext<Tx, AppError>;
 
-/** What one engine call runs on: with a clock, its writes are recorded as one action of the caller's. Clearing sits
- *  beside the recorded appliers, outside the recorder. */
 const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
   const appliers = applierRegistryFor(principal.userId);
   const clearing = { [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId) };

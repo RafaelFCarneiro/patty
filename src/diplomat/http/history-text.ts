@@ -84,7 +84,6 @@ export const HISTORY_TEXT: Readonly<Record<Locale, HistoryText>> = { en: EN, pt:
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
-/** The text for `key` in `locale`, its `{name}` placeholders filled; an unknown placeholder stays as written. */
 export const historyText = (
   locale: Locale,
   key: HistoryTextKey,

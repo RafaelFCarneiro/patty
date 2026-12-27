@@ -1,6 +1,11 @@
+import { eq } from 'drizzle-orm';
+import { okAsync } from 'neverthrow';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RECORDED_ENTITIES } from '../../../../src/diplomat/db/history/entities.js';
+import { tags } from '../../../../src/diplomat/db/schema.js';
+import * as persistence from '../../../../src/logic/persistence.js';
 import type { DomainEntityTag, HistoryChangeKind } from '../../../../src/models/history.js';
+import { TRANSACTION_TAG_ENTITY_TAG } from '../../../../src/models/transaction-tag.js';
 import { startHistoryHarness, type Harness } from './helpers.js';
 
 /** Every registered entity, driven through its real tools. A new entity fails the type check until it has a case. */
@@ -200,5 +205,35 @@ describe.each(Object.keys(RECORDED_ENTITIES) as DomainEntityTag[])('%s', (tag) =
         `${tag} ${step.kind}`,
       ).toContain(`${recordType}:${step.kind}`);
     }
+  });
+});
+
+describe('the links between a transaction and its tags', () => {
+  it('a batch that writes only the links edits the transaction', async () => {
+    await h.call('create_tag', { name: 'link-only' });
+    const [tag] = await h.ctx.db.select().from(tags).where(eq(tags.name, 'link-only'));
+    await expense('linked', { description: 'walk linked' });
+    const link = (tagIds: string[]) => () =>
+      h.ctx.runEffects(() =>
+        okAsync({
+          persist: [
+            persistence.insert({
+              entity: TRANSACTION_TAG_ENTITY_TAG,
+              model: { transactionId: state['linked']!, tagIds },
+            }),
+          ],
+          response: null,
+        }),
+      );
+
+    const added = await h.recordedBy(async () => void (await link([tag!.id])()));
+    const removed = await h.recordedBy(async () => void (await link([])()));
+
+    const reference = [{ id: tag!.id, name: 'link-only' }];
+    expect(added.changes).toEqual([
+      expect.objectContaining({ recordType: 'transaction', change: 'edited', recordId: state['linked'] }),
+    ]);
+    expect(added.changes[0]?.fields).toEqual([{ field: 'tags', added: reference }]);
+    expect(removed.changes[0]?.fields).toEqual([{ field: 'tags', removed: reference }]);
   });
 });

@@ -29336,10 +29336,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "One action, whole, with its changes paged by `limit` and `cursor`"
+              "description": "One action with all of its changes, paged by `limit` and `cursor`; the other filters still apply"
             },
             "required": false,
-            "description": "One action, whole, with its changes paged by `limit` and `cursor`",
+            "description": "One action with all of its changes, paged by `limit` and `cursor`; the other filters still apply",
             "name": "action",
             "in": "query"
           },
@@ -29348,7 +29348,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "default": 20,
+              "default": 10,
               "description": "Actions per page (changes per page with `action`), at most 100"
             },
             "required": false,
@@ -29487,7 +29487,21 @@
                                 },
                                 "label": {
                                   "type": "string",
-                                  "description": "What the person calls the record, copied when the change was made"
+                                  "description": "What the person calls the record, copied when the change was made; a symbol for an event or a price"
+                                },
+                                "eventType": {
+                                  "type": "string",
+                                  "enum": [
+                                    "opening",
+                                    "buy",
+                                    "sell",
+                                    "split"
+                                  ],
+                                  "description": "An investment event's type"
+                                },
+                                "asOf": {
+                                  "type": "string",
+                                  "description": "An asset price's instant"
                                 },
                                 "change": {
                                   "type": "string",
@@ -29825,7 +29839,7 @@
                                 "fields"
                               ]
                             },
-                            "description": "In a list, the first 20, details last; with `action`, a page of all of them"
+                            "description": "In a list, the first 5, details last; with `action`, a page of all of them"
                           },
                           "changeCount": {
                             "type": "integer",

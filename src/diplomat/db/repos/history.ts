@@ -1,45 +1,64 @@
 import type { EntityApplier } from '../effects.js';
-import { and, asc, count, desc, eq, exists, gt, gte, inArray, lt, lte, min, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  max,
+  min,
+  notExists,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import * as historyAdapters from '../../../adapters/history.js';
-import type {
-  ActionKey,
-  ChangeCount,
-  ChangeKey,
-  HistoryAction,
-  HistoryCaller,
-  HistoryExtent,
-  HistoryFilter,
-  StoredChange,
+import {
+  HistoryRecordType,
+  type ActionKey,
+  type ChangeCount,
+  type ChangeKey,
+  type HistoryAction,
+  type HistoryCaller,
+  type HistoryExtent,
+  type HistoryFilter,
+  type StoredChange,
 } from '../../../models/history.js';
 import type { HistoryChangeRow } from '../../../wire/db/history.js';
 import type { Db } from '../driver.js';
 import { historyActions, historyChanges } from '../schema.js';
 import { ownedWhere, type RepoScope } from '../queries/scope.js';
 
-/** Read-only: rows are written by the recorder (`diplomat/db/history/`), inside the transaction they describe. */
 export type HistoryRepo = {
   /** Newest first, after `key` when one is given. */
   page: (filter: HistoryFilter, key: ActionKey | null, limit: number) => Promise<HistoryAction[]>;
-  /** Per action, how many of its matching changes there are of each type and kind. */
   counts: (actionIds: readonly string[], filter: HistoryFilter) => Promise<ChangeCount[]>;
   /** The first `perAction` matching changes of each action: details last, then in the order they were made. */
   leading: (actionIds: readonly string[], filter: HistoryFilter, perAction: number) => Promise<StoredChange[]>;
   /** One action's matching changes, in the order `leading` gives them, after `key` when one is given. */
   changesOf: (actionId: string, filter: HistoryFilter, key: ChangeKey | null, limit: number) => Promise<StoredChange[]>;
-  /** Every distinct way in that made an action. */
   callers: () => Promise<HistoryCaller[]>;
-  /** Null when there is no history. */
   extent: () => Promise<HistoryExtent | null>;
-  has: (actionId: string) => Promise<boolean>;
 };
 
 const toStored = (row: HistoryChangeRow): StoredChange => ({ ...historyAdapters.dbToChange(row), id: row.id });
 
-const matchingChanges = (userId: string, { recordType, recordId }: HistoryFilter): SQL[] => [
-  eq(historyChanges.userId, userId),
+/** The unary plus keeps the planner off the indexes that start with `user_id`, which would walk every change the
+ *  person has: these queries already name their actions. */
+const ownOfAction = (userId: string): SQL => sql`+${historyChanges.userId} = ${userId}`;
+
+const ofRecord = ({ recordType, recordId }: HistoryFilter): SQL[] => [
   ...(recordType === undefined ? [] : [eq(historyChanges.recordType, recordType)]),
   ...(recordId === undefined ? [] : [eq(historyChanges.recordId, recordId)]),
 ];
+
+const matchingChanges = (userId: string, filter: HistoryFilter): SQL[] => [ownOfAction(userId), ...ofRecord(filter)];
 
 const ofAction = ({ action, via, callerNames, since, before }: HistoryFilter): SQL[] => [
   ...(action === undefined ? [] : [eq(historyActions.id, action)]),
@@ -49,12 +68,29 @@ const ofAction = ({ action, via, callerNames, since, before }: HistoryFilter): S
   ...(before === undefined ? [] : [lt(historyActions.at, before)]),
 ];
 
-const withMatchingChange = ({ db, userId }: RepoScope, filter: HistoryFilter): SQL[] => {
-  if (filter.recordType === undefined && filter.recordId === undefined) return [];
-  const match = db
+/** A record's actions are found from the record; the type is listed so that the record index is used whole. */
+const actionsOfRecord = ({ db, userId }: RepoScope, recordId: string, filter: HistoryFilter): SQL => {
+  const types = filter.recordType === undefined ? HistoryRecordType.options : [filter.recordType];
+  const actionIds = db
+    .select({ id: historyChanges.actionId })
+    .from(historyChanges)
+    .where(
+      and(
+        eq(historyChanges.userId, userId),
+        inArray(historyChanges.recordType, types),
+        eq(historyChanges.recordId, recordId),
+      ),
+    );
+  return inArray(historyActions.id, actionIds);
+};
+
+const withMatchingChange = (scope: RepoScope, filter: HistoryFilter): SQL[] => {
+  if (filter.recordId !== undefined) return [actionsOfRecord(scope, filter.recordId, filter)];
+  if (filter.recordType === undefined) return [];
+  const match = scope.db
     .select({ one: sql`1` })
     .from(historyChanges)
-    .where(and(eq(historyChanges.actionId, historyActions.id), ...matchingChanges(userId, filter)));
+    .where(and(eq(historyChanges.actionId, historyActions.id), ...matchingChanges(scope.userId, filter)));
   return [exists(match)];
 };
 
@@ -72,8 +108,8 @@ const page = async (scope: RepoScope, filter: HistoryFilter, key: ActionKey | nu
   return rows.map(historyAdapters.dbToAction);
 };
 
-const counts = async ({ db, userId }: RepoScope, actionIds: readonly string[], filter: HistoryFilter) =>
-  db
+const counts = async ({ db, userId }: RepoScope, actionIds: readonly string[], filter: HistoryFilter) => {
+  const rows = await db
     .select({
       actionId: historyChanges.actionId,
       type: historyChanges.recordType,
@@ -84,6 +120,8 @@ const counts = async ({ db, userId }: RepoScope, actionIds: readonly string[], f
     .from(historyChanges)
     .where(and(inArray(historyChanges.actionId, [...actionIds]), ...matchingChanges(userId, filter)))
     .groupBy(historyChanges.actionId, historyChanges.recordType, historyChanges.change, historyChanges.isDetail);
+  return rows.map(historyAdapters.dbToCount);
+};
 
 const leading = async (
   { db, userId }: RepoScope,
@@ -98,13 +136,13 @@ const leading = async (
     .from(historyChanges)
     .where(and(inArray(historyChanges.actionId, [...actionIds]), ...matchingChanges(userId, filter)))
     .as('ranked');
+  const first = db.select({ id: ranked.id }).from(ranked).where(lte(ranked.rank, perAction));
   const rows = await db
     .select()
     .from(historyChanges)
-    .innerJoin(ranked, eq(ranked.id, historyChanges.id))
-    .where(lte(ranked.rank, perAction))
+    .where(inArray(historyChanges.id, first))
     .orderBy(asc(historyChanges.actionId), asc(historyChanges.isDetail), asc(historyChanges.id));
-  return rows.map((row) => toStored(row.history_changes));
+  return rows.map(toStored);
 };
 
 const laterThan = ({ detail, id }: ChangeKey): SQL =>
@@ -128,31 +166,26 @@ const changesOf = async (
   return rows.map(toStored);
 };
 
-const callers = async ({ db, userId }: RepoScope) =>
-  db
+const callers = async ({ db, userId }: RepoScope) => {
+  const rows = await db
     .selectDistinct({ via: historyActions.via, callerName: historyActions.callerName })
     .from(historyActions)
     .where(ownedWhere(historyActions.userId, userId));
-
-/** The order actions were recorded in, which their start times need not follow. */
-const recordedOrder = sql`${historyActions}.rowid`;
-
-const extent = async ({ db, userId }: RepoScope): ReturnType<HistoryRepo['extent']> => {
-  const own = ownedWhere(historyActions.userId, userId);
-  const lastId = db.select({ id: historyActions.id }).from(historyActions).where(own).orderBy(desc(recordedOrder));
-  const [row] = await db
-    .select({ count: count(), since: min(historyActions.at), lastId: sql<string | null>`(${lastId.limit(1)})` })
-    .from(historyActions)
-    .where(own);
-  return row?.since && row.lastId ? { count: row.count, since: row.since, lastId: row.lastId } : null;
+  return rows.map(historyAdapters.dbToCaller);
 };
 
-const has = async ({ db, userId }: RepoScope, actionId: string) => {
-  const rows = await db
-    .select({ id: historyActions.id })
+/** One statement, so the three describe the same moment. An action always has a change: the recorder saves them in
+ *  one transaction, and clearing removes an action left with none. */
+const extent = async ({ db, userId }: RepoScope) => {
+  const lastChange = db
+    .select({ id: max(historyChanges.id) })
+    .from(historyChanges)
+    .where(eq(historyChanges.userId, userId));
+  const [row] = await db
+    .select({ count: count(), since: min(historyActions.at), lastChangeId: sql<unknown>`(${lastChange})` })
     .from(historyActions)
-    .where(ownedWhere(historyActions.userId, userId, eq(historyActions.id, actionId)));
-  return rows.length > 0;
+    .where(ownedWhere(historyActions.userId, userId));
+  return historyAdapters.dbToExtent(row);
 };
 
 export const historyRepo = (db: Db, userId: string): HistoryRepo => {
@@ -164,7 +197,6 @@ export const historyRepo = (db: Db, userId: string): HistoryRepo => {
     changesOf: (actionId, filter, key, limit) => changesOf(scope, actionId, filter, key, limit),
     callers: () => callers(scope),
     extent: () => extent(scope),
-    has: (actionId) => has(scope, actionId),
   };
 };
 
@@ -172,17 +204,19 @@ const onlyCleared = (): never => {
   throw new Error('history is never written or edited through an applier: it is only cleared');
 };
 
-/** Removes the person's actions up to the one named, in the order they were recorded; its changes go with them. */
+/** Removes the person's changes up to the one numbered, then their actions left with none. The number is never given
+ *  out twice, so what was recorded after it was counted stays, whichever action it belongs to. */
 export const historyClearingApplier = (userId: string): EntityApplier => ({
   insert: onlyCleared,
   update: onlyCleared,
-  delete: async (tx, actionId) => {
-    const own = ownedWhere(historyActions.userId, userId);
-    const last = tx
-      .select({ order: recordedOrder })
-      .from(historyActions)
-      .where(and(own, eq(historyActions.id, actionId)));
-    const result = await tx.delete(historyActions).where(and(own, lte(recordedOrder, sql`(${last})`)));
-    return { applied: (result.rowsAffected ?? 0) > 0 };
+  delete: async (tx, upTo) => {
+    await tx.delete(historyChanges).where(and(eq(historyChanges.userId, userId), lte(historyChanges.id, Number(upTo))));
+    const kept = tx
+      .select({ one: sql`1` })
+      .from(historyChanges)
+      .where(eq(historyChanges.actionId, historyActions.id));
+    await tx.delete(historyActions).where(ownedWhere(historyActions.userId, userId, notExists(kept)));
+    // Nothing left to remove is not a conflict: the engine would answer a repeated submit with one.
+    return { applied: true };
   },
 });

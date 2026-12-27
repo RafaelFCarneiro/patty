@@ -10,7 +10,7 @@ import type { CREDIT_CARD_ENTITY_TAG } from './credit-card.js';
 import type { CURRENCY_RATE_ENTITY_TAG } from './currency-rate.js';
 import type { DASHBOARD_ENTITY_TAG } from './dashboard.js';
 import type { ASSET_ENTITY_TAG, ASSET_PRICE_ENTITY_TAG } from './investment/asset.js';
-import type { INVESTMENT_EVENT_ENTITY_TAG } from './investment/core.js';
+import { InvestmentEventType, type INVESTMENT_EVENT_ENTITY_TAG } from './investment/core.js';
 import type { Locale, USER_SETTINGS_ENTITY_TAG } from './locale.js';
 import type { MERCHANT_CATEGORY_ENTITY_TAG, MERCHANT_ENTITY_TAG } from './merchant.js';
 import { CURSOR_VERSION } from './page.js';
@@ -118,10 +118,13 @@ export const HistoryField = z.enum([
 ]);
 export type HistoryField = z.infer<typeof HistoryField>;
 
-/** What a person calls a record; `names` holds a built-in category's translations. */
+/** What a person calls a record; `names` holds a built-in category's translations. An investment event and a price
+ *  are named by more than `name`, kept apart so each reader words them. */
 export const HistoryNameSchema = z.object({
   name: z.string(),
   names: z.record(z.string(), z.string()).optional(),
+  eventType: InvestmentEventType.optional(),
+  asOf: z.string().optional(),
 });
 export type HistoryName = z.infer<typeof HistoryNameSchema>;
 
@@ -134,15 +137,20 @@ export type HistoryScalar = z.infer<typeof HistoryScalar>;
 const HistoryValueSchema = z.union([HistoryScalar, HistoryReferenceSchema]);
 export type HistoryValue = z.infer<typeof HistoryValueSchema>;
 
-export const HistoryFieldEntrySchema = z.union([
-  z.strictObject({ field: HistoryField, contentChanged: z.literal(true) }),
-  z.strictObject({
-    field: HistoryField,
-    added: z.array(HistoryReferenceSchema).optional(),
-    removed: z.array(HistoryReferenceSchema).optional(),
-  }),
-  z.strictObject({ field: HistoryField, from: HistoryValueSchema.optional(), to: HistoryValueSchema.optional() }),
-]);
+const ContentEntrySchema = z.strictObject({ field: HistoryField, contentChanged: z.literal(true) });
+const SetEntrySchema = z.strictObject({
+  field: HistoryField,
+  added: z.array(HistoryReferenceSchema).optional(),
+  removed: z.array(HistoryReferenceSchema).optional(),
+});
+const ValueEntrySchema = z.strictObject({
+  field: HistoryField,
+  from: HistoryValueSchema.optional(),
+  to: HistoryValueSchema.optional(),
+});
+export type ValueEntry = z.infer<typeof ValueEntrySchema>;
+
+export const HistoryFieldEntrySchema = z.union([ContentEntrySchema, SetEntrySchema, ValueEntrySchema]);
 export type HistoryFieldEntry = z.infer<typeof HistoryFieldEntrySchema>;
 
 export const HistoryActionSchema = z.object({
@@ -166,7 +174,6 @@ export const HistoryChangeSchema = z.object({
 });
 export type HistoryChange = z.infer<typeof HistoryChangeSchema>;
 
-/** A change as the comparison finds it, before it belongs to an action. */
 export type RecordedChange = Omit<HistoryChange, 'actionId'>;
 
 export const SnapshotKind = z.enum(['scalar', 'reference', 'set', 'content']);
@@ -190,12 +197,22 @@ export type TouchedRecord = {
   after: RecordSnapshot | null;
 };
 
+/** Whether a change was made on the way to another one. */
+export type DetailRule = (change: HistoryChangeKind, snapshot: RecordSnapshot) => boolean;
+
+/** One field's entry between two snapshots, or null when it did not change. */
+export type EntryOf = (
+  field: HistoryField,
+  before: SnapshotValue | undefined,
+  after: SnapshotValue | undefined,
+) => HistoryFieldEntry | null;
+
 /** Clearing is a write of its own: not a `DomainEntityTag`, so nothing records it. */
 export const HISTORY_CLEARING_ENTITY_TAG = 'history';
 
-export const DEFAULT_ACTION_PAGE = 20;
+export const DEFAULT_ACTION_PAGE = 10;
 export const MAX_ACTION_PAGE = 100;
-export const MAX_CHANGES_PER_ACTION = 20;
+export const MAX_CHANGES_PER_ACTION = 5;
 export const MAX_LISTED_REFERENCES = 20;
 
 const Day = IsoDate.pipe(z.iso.date());
@@ -209,7 +226,11 @@ export const ListChangesSchema = z.object({
   to: Day.optional().describe('Last day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
   type: HistoryRecordType.optional().describe('Only changes to this type of record'),
   record: z.string().min(1).optional().describe("A record's id: only that record's own history"),
-  action: z.string().min(1).optional().describe('One action, whole, with its changes paged by `limit` and `cursor`'),
+  action: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('One action with all of its changes, paged by `limit` and `cursor`; the other filters still apply'),
   limit: z
     .number()
     .int()
@@ -228,7 +249,6 @@ export const ActionCursorSchema = z.strictObject({
   at: z.string(),
   id: z.string(),
 });
-/** The last action of a page. */
 export type ActionKey = Pick<HistoryAction, 'at' | 'id'>;
 
 export const ChangeCursorSchema = z.strictObject({
@@ -238,7 +258,6 @@ export const ChangeCursorSchema = z.strictObject({
   detail: z.boolean(),
   id: z.number().int(),
 });
-/** The last change of a page of one action's changes: details come last, then in the order they were made. */
 export type ChangeKey = { detail: boolean; id: number };
 
 export const historyErrors = {
@@ -248,7 +267,6 @@ export const historyErrors = {
   } satisfies ValidationError,
 };
 
-/** Which actions, and which of their changes, a reading asks for. An absent field filters nothing. */
 export type HistoryFilter = {
   action?: string;
   via?: PrincipalVia;
@@ -272,12 +290,11 @@ export type ChangeCount = {
 
 export type HistoryCaller = Pick<HistoryAction, 'via' | 'callerName'>;
 
-/** What a person is told before clearing: how much, since when, and the last action recorded among them. */
-export type HistoryExtent = { count: number; since: string; lastId: string };
+export type HistoryExtent = { count: number; since: string; lastChangeId: number };
 
-export type ClearHistory = { password: string; upTo: string };
+export const ClearHistorySchema = z.object({ password: z.string().min(1), upTo: z.number().int().positive() });
+export type ClearHistory = z.infer<typeof ClearHistorySchema>;
 
-/** One action with what was read of its changes. */
 export type ActionFacts = {
   action: HistoryAction;
   counts: readonly ChangeCount[];
@@ -286,7 +303,6 @@ export type ActionFacts = {
 
 export type ReferenceChanges = { added?: HistoryReference[]; removed?: HistoryReference[] };
 
-/** How a change is read: in which language, and where a set of references is cut (null: nowhere). */
 export type ReadingAs = { locale: Locale; maxReferences: number | null };
 
 const ReferenceViewSchema = z.object({ id: z.string(), name: z.string() });
@@ -318,7 +334,11 @@ export type FieldView = z.infer<typeof FieldViewSchema>;
 const ChangeViewSchema = z.object({
   type: HistoryRecordType,
   id: z.string().describe("The record's id; it may no longer exist"),
-  label: z.string().describe('What the person calls the record, copied when the change was made'),
+  label: z
+    .string()
+    .describe('What the person calls the record, copied when the change was made; a symbol for an event or a price'),
+  eventType: InvestmentEventType.optional().describe("An investment event's type"),
+  asOf: z.string().optional().describe("An asset price's instant"),
   change: HistoryChangeKind,
   currency: z.string().optional().describe("The currency of the record's amounts"),
   detail: z.literal(true).optional().describe('A change made on the way to another one'),

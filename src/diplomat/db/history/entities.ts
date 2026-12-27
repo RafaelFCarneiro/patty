@@ -19,8 +19,7 @@ import * as records from './records.js';
 
 export type RecordedEntity = {
   record: records.RecordDescription;
-  /** The id of the record an insert or update writes, from the row-shaped model the applier is given. */
-  idOf: (model: unknown, userId: string) => string;
+  recordIdOf: (model: unknown, userId: string) => string;
 };
 
 const WithId = z.object({ id: z.string() });
@@ -30,32 +29,35 @@ const LearnedModel = z.object({ merchantKey: z.string(), categoryId: z.string() 
 
 const byId = (model: unknown): string => WithId.parse(model).id;
 
-const entity = (record: records.RecordDescription, idOf: RecordedEntity['idOf'] = byId): RecordedEntity => ({
+const entity = (
+  record: records.RecordDescription,
+  recordIdOf: RecordedEntity['recordIdOf'] = byId,
+): RecordedEntity => ({
   record,
-  idOf,
+  recordIdOf,
 });
 
 const learnedId = (model: unknown): string => {
   const { merchantKey, categoryId } = LearnedModel.parse(model);
-  return JSON.stringify([merchantKey, categoryId]);
+  return records.encodeRuleId(merchantKey, categoryId);
 };
 
 export const RECORDED_ENTITIES: Record<DomainEntityTag, RecordedEntity> = {
-  [TRANSACTION_ENTITY_TAG]: entity(records.transactionRecord),
-  [TRANSACTION_TAG_ENTITY_TAG]: entity(records.transactionRecord, (model) => LinkModel.parse(model).transactionId),
-  [ACCOUNT_ENTITY_TAG]: entity(records.accountRecord),
-  [CREDIT_CARD_ENTITY_TAG]: entity(records.cardRecord),
-  [BILL_ENTITY_TAG]: entity(records.billRecord),
-  [BUDGET_ENTITY_TAG]: entity(records.budgetRecord),
-  [TAG_ENTITY_TAG]: entity(records.tagRecord),
-  [CATEGORY_ENTITY_TAG]: entity(records.categoryRecord),
-  [RECURRING_ENTITY_TAG]: entity(records.recurringRecord),
-  [INVESTMENT_EVENT_ENTITY_TAG]: entity(records.eventRecord),
-  [ASSET_ENTITY_TAG]: entity(records.assetRecord),
-  [ASSET_PRICE_ENTITY_TAG]: entity(records.priceRecord),
-  [CURRENCY_RATE_ENTITY_TAG]: entity(records.rateRecord),
-  [DASHBOARD_ENTITY_TAG]: entity(records.dashboardRecord),
-  [USER_SETTINGS_ENTITY_TAG]: entity(records.settingsRecord, (_model, userId) => userId),
-  [MERCHANT_ENTITY_TAG]: entity(records.merchantRecord, (model) => MerchantModel.parse(model).key),
-  [MERCHANT_CATEGORY_ENTITY_TAG]: entity(records.merchantRuleRecord, learnedId),
+  [TRANSACTION_ENTITY_TAG]: entity(records.transaction),
+  [TRANSACTION_TAG_ENTITY_TAG]: entity(records.transaction, (model) => LinkModel.parse(model).transactionId),
+  [ACCOUNT_ENTITY_TAG]: entity(records.account),
+  [CREDIT_CARD_ENTITY_TAG]: entity(records.card),
+  [BILL_ENTITY_TAG]: entity(records.bill),
+  [BUDGET_ENTITY_TAG]: entity(records.budget),
+  [TAG_ENTITY_TAG]: entity(records.tag),
+  [CATEGORY_ENTITY_TAG]: entity(records.category),
+  [RECURRING_ENTITY_TAG]: entity(records.recurring),
+  [INVESTMENT_EVENT_ENTITY_TAG]: entity(records.event),
+  [ASSET_ENTITY_TAG]: entity(records.asset),
+  [ASSET_PRICE_ENTITY_TAG]: entity(records.price),
+  [CURRENCY_RATE_ENTITY_TAG]: entity(records.rate),
+  [DASHBOARD_ENTITY_TAG]: entity(records.dashboard),
+  [USER_SETTINGS_ENTITY_TAG]: entity(records.settings, (_model, userId) => userId),
+  [MERCHANT_ENTITY_TAG]: entity(records.merchant, (model) => MerchantModel.parse(model).key),
+  [MERCHANT_CATEGORY_ENTITY_TAG]: entity(records.merchantRule, learnedId),
 };

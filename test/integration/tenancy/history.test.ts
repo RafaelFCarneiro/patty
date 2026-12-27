@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HistoryPage } from '../../../src/models/history.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { bearer, browserHeaders, claimOwner, formBody, LOOPBACK_HOST, mintToken, PASSWORD } from '../auth/helpers.js';
-import { mustClaim, mustInvite } from '../auth/user-helpers.js';
+import { MEMBER_PASSWORD, mustClaim, mustInvite } from '../auth/user-helpers.js';
 import { callTool, type Actor } from './world.js';
 
 /** Each person reads and clears only their own history, over the real edges with real credentials. */
@@ -60,18 +60,42 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const EVERY_FILTER = [
+const OWN_FILTERS = [
   {},
-  { who: "bob's token" },
-  { who: 'bob' },
+  { who: "ann's token" },
   { via: 'token' },
   { type: 'tag' },
   { from: '2000-01-01', to: '2999-01-01' },
 ];
 
+const clearingPage = async (person: Person) => {
+  const res = await ctx.app.inject({
+    method: 'GET',
+    url: '/ui/access/history',
+    headers: { host: LOOPBACK_HOST, cookie: person.cookie },
+  });
+  return { body: res.body, upTo: /name="upTo" value="(\d+)"/.exec(res.body)?.[1] ?? '' };
+};
+
+const clearAs = (person: Person, upTo: string) =>
+  ctx.app.inject({
+    method: 'POST',
+    url: '/ui/access/history',
+    headers: browserHeaders(person.cookie),
+    payload: formBody({ password: person === a ? PASSWORD : MEMBER_PASSWORD, upTo }),
+  });
+
 describe("another person's history", () => {
-  it.each(EVERY_FILTER)('is in no list filtered by %j', async (args) => {
+  it.each(OWN_FILTERS)('is in no list filtered by %j, which still finds your own', async (args) => {
     for (const page of [await list(a, args), await overMcp(a, args)]) {
+      expect(page.items.map((action) => action.changes[0]?.label)).toEqual(['tag-of-ann']);
+      expect(JSON.stringify(page)).not.toMatch(/bob/);
+    }
+  });
+
+  it.each([{ who: "bob's token" }, { who: 'bob' }])('is not reached by naming them: %j', async (args) => {
+    for (const page of [await list(a, args), await overMcp(a, args)]) {
+      expect(page.items).toEqual([]);
       expect(JSON.stringify(page)).not.toMatch(/bob/);
     }
   });
@@ -90,23 +114,29 @@ describe("another person's history", () => {
     expect((await list(b)).callers).toEqual([{ via: 'token', name: "bob's token" }]);
   });
 
-  it("stays when you clear yours, even when your form names the other's action", async () => {
-    const before = await list(b);
-    const submit = (upTo: string) =>
-      ctx.app.inject({
-        method: 'POST',
-        url: '/ui/access/history',
-        headers: browserHeaders(a.cookie),
-        payload: formBody({ password: PASSWORD, upTo }),
-      });
+  it('is not counted on your clearing page, nor covered by its number', async () => {
+    const [mine, theirs] = [await clearingPage(a), await clearingPage(b)];
 
-    const foreign = await submit(b.actionId);
-    expect(foreign.statusCode).toBe(303);
-    expect((await list(a)).items).toHaveLength(1);
+    expect(mine.body).toContain('1 action will be removed');
+    expect(Number(mine.upTo)).toBeLessThan(Number(theirs.upTo));
+  });
 
-    const own = await submit(a.actionId);
-    expect(own.statusCode).toBe(303);
+  it('stays when someone who recorded later clears theirs', async () => {
+    const before = await list(a);
+
+    expect((await clearAs(b, (await clearingPage(b)).upTo)).statusCode).toBe(303);
+
+    expect((await list(b)).items).toEqual([]);
+    expect(await list(a)).toEqual(before);
+  });
+
+  it('stays when you clear yours, even with a number past all of theirs', async () => {
+    b = await personWith(b.cookie, 'bob-again');
+    const theirs = await list(b);
+
+    expect((await clearAs(a, (await clearingPage(b)).upTo)).statusCode).toBe(303);
+
     expect((await list(a)).items).toEqual([]);
-    expect(await list(b)).toEqual(before);
+    expect(await list(b)).toEqual(theirs);
   });
 });

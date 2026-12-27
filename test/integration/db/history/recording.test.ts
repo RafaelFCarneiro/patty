@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { okAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as transactionAdapters from '../../../../src/adapters/transactions.js';
 import { updateAccountTransaction } from '../../../../src/controllers/account/transaction.js';
@@ -297,6 +297,40 @@ describe('a conflict that runs again', () => {
       [{ field: 'amount', from: 10, to: 20 }],
       [{ field: 'amount', from: 20, to: 30 }],
     ]);
+  });
+});
+
+describe('a discarded attempt', () => {
+  it('leaves nothing of what it wrote, even when the run again does not write it', async () => {
+    const tag = await h.call('create_tag', { name: 'first attempt only' });
+    const rename = (name: string) => h.ctx.db.update(tags).set({ name }).where(eq(tags.id, tag.id));
+    let attempts = 0;
+
+    const recorded = await h.recordedBy(async () => {
+      await h.ctx.runEffects(() => {
+        attempts += 1;
+        const other = persistence.insert({
+          entity: TAG_ENTITY_TAG,
+          model: { id: `run-${attempts}`, name: `attempt ${attempts}`, version: 0 },
+        });
+        if (attempts > 1) {
+          // Meanwhile the record the first attempt wrote was changed by someone else.
+          return ResultAsync.fromSafePromise(rename('changed elsewhere')).map(() => ({
+            persist: [other],
+            response: null,
+          }));
+        }
+        const write = persistence.update({
+          entity: TAG_ENTITY_TAG,
+          model: { id: tag.id, name: 'written then discarded', version: 0 },
+        });
+        const stale = persistence.check({ entity: TAG_ENTITY_TAG, id: tag.id, version: 99 });
+        return okAsync({ persist: [other, write, stale], response: null });
+      });
+    });
+
+    expect(attempts).toBe(2);
+    expect(recorded.changes.map((change) => change.label.name)).toEqual(['attempt 2']);
   });
 });
 

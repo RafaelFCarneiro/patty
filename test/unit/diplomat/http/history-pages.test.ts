@@ -21,13 +21,16 @@ describe('the history-clearing page text', () => {
     expect(historyText('en', 'title')).toBe('{product} — change history');
   });
 
-  it('escapes what goes into the form', async () => {
-    const html = await renderHistoryClearingPage({
-      locale: 'en',
-      extent: { count: 2, since: '2026-12-01T12:00:00.000Z', lastId: '"><script>' },
-    });
+  const since = '2026-12-01T12:00:00.000Z';
 
-    expect(html).not.toContain('<script>');
-    expect(html).toContain('value="&quot;&gt;&lt;script&gt;"');
+  it.each([
+    ['en', 'December 1, 2026'],
+    ['pt', '1 de dezembro de 2026'],
+    ['es', '1 de diciembre de 2026'],
+  ] as const)('writes the day in %s', async (locale, day) => {
+    const html = await renderHistoryClearingPage({ locale, extent: { count: 2, since, lastChangeId: 7 } });
+
+    expect(html).toContain(day);
+    expect(html).toContain('name="upTo" value="7"');
   });
 });

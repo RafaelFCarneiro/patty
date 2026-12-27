@@ -11,6 +11,9 @@ import {
   historyErrors,
   MAX_LISTED_REFERENCES,
   type ActionFacts,
+  type DetailRule,
+  type EntryOf,
+  type ValueEntry,
   type ActionKey,
   type ActionView,
   type CallerView,
@@ -22,14 +25,15 @@ import {
   type HistoryCaller,
   type HistoryChange,
   type HistoryFilter,
+  type HistoryName,
   type HistoryValue,
   type ListChanges,
   type ReadingAs,
   type ReferenceChanges,
+  HistoryField,
   HistoryRecordType,
   SnapshotKind,
   type HistoryAction,
-  type HistoryField,
   type HistoryFieldEntry,
   type HistoryReference,
   type HistoryScalar,
@@ -39,6 +43,7 @@ import {
   type TouchedRecord,
 } from '../models/history.js';
 import type { Locale } from '../models/locale.js';
+import { localizeCategoryName } from './category.js';
 import { CURSOR_VERSION, decodeCursor, encodeCursor } from '../models/page.js';
 
 /** Learned on the way to something else: never a change the person made. */
@@ -48,15 +53,14 @@ const LEARNED_TYPES: readonly HistoryRecordType[] = [
 ];
 
 const isCardAccount = (snapshot: RecordSnapshot): boolean => {
-  const type = snapshot.values.type;
+  const type = snapshot.values[HistoryField.enum.type];
   return type?.kind === SnapshotKind.enum.scalar && type.value === AccountType.enum.credit;
 };
 
-type DetailRule = (change: HistoryChangeKind, snapshot: RecordSnapshot) => boolean;
+const alwaysDetail: DetailRule = () => true;
 
 const DETAIL_RULES: Partial<Record<HistoryRecordType, DetailRule>> = {
-  [HistoryRecordType.enum.merchant]: () => true,
-  [HistoryRecordType.enum.merchant_rule]: () => true,
+  ...R.fromKeys(LEARNED_TYPES, () => alwaysDetail),
   [HistoryRecordType.enum.bill]: (change) => change === HistoryChangeKind.enum.created,
   [HistoryRecordType.enum.account]: (_change, snapshot) => isCardAccount(snapshot),
 };
@@ -72,12 +76,6 @@ const referencesOf = (value: SnapshotValue | undefined): HistoryReference[] =>
 
 const contentOf = (value: SnapshotValue | undefined): string | undefined =>
   value?.kind === SnapshotKind.enum.content ? value.content : undefined;
-
-type EntryOf = (
-  field: HistoryField,
-  before: SnapshotValue | undefined,
-  after: SnapshotValue | undefined,
-) => HistoryFieldEntry | null;
 
 const between = <T>(field: HistoryField, from: T | undefined, to: T | undefined) => ({
   field,
@@ -116,7 +114,6 @@ const changeKindOf = (before: RecordSnapshot | null, after: RecordSnapshot | nul
   return after === null ? HistoryChangeKind.enum.deleted : HistoryChangeKind.enum.edited;
 };
 
-/** The net difference of one record, or nothing: never there, or there with nothing different. */
 export const differenceOf = ({ recordType, recordId, before, after }: TouchedRecord): RecordedChange | null => {
   const snapshot = after ?? before;
   if (snapshot === null) return null;
@@ -134,7 +131,6 @@ export const differenceOf = ({ recordType, recordId, before, after }: TouchedRec
   };
 };
 
-/** What a batch leaves in history: its differences, unless all of them are things learned on the way. */
 export const worthRecording = (touched: readonly TouchedRecord[]): RecordedChange[] => {
   const changes = R.pipe(touched, R.map(differenceOf), R.filter(R.isNonNull));
   return changes.every((change) => LEARNED_TYPES.includes(change.recordType)) ? [] : changes;
@@ -148,26 +144,31 @@ export const actionOf = (principal: Principal, id: string, at: Date): HistoryAct
   callerName: principal.callerName ?? null,
 });
 
-/** Local midnight of the day `days` after `day`, on this computer's calendar: a day of 23 or 25 hours included. */
+/** Local midnight of the day `days` after `day`: on this computer's calendar, so a day of 23 or 25 hours is whole. */
 const startOfDay = (day: string, days = 0): string => {
   const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
-  return new Date(year, month - 1, date + days).toISOString();
+  const at = new Date(0);
+  // Not the `Date` constructor, which reads a year below 100 as one of the 1900s.
+  at.setFullYear(year, month - 1, date + days);
+  at.setHours(0, 0, 0, 0);
+  return at.toISOString();
 };
 
-/** The stored names that are `who`, whatever their case. */
+/** A year past 9999 is written with a sign, which sorts before every stored instant: there is then no upper bound. */
+const upperBound = (instant: string): string | undefined => (instant.startsWith('+') ? undefined : instant);
+
 export const namesMatching = (callers: readonly HistoryCaller[], who: string): string[] =>
   R.pipe(
     callers,
     R.map((caller) => caller.callerName),
     R.filter(R.isNonNull),
-    R.filter((name) => name.toLocaleLowerCase() === who.toLocaleLowerCase()),
+    R.filter((name) => name.toLowerCase() === who.toLowerCase()),
     R.unique(),
   );
 
-/** `from` and `to` are both included: everything before the day after `to`. */
 export const boundsOf = ({ from, to }: Pick<ListChanges, 'from' | 'to'>): Pick<HistoryFilter, 'since' | 'before'> => ({
   since: from === undefined ? undefined : startOfDay(from),
-  before: to === undefined ? undefined : startOfDay(to, 1),
+  before: to === undefined ? undefined : upperBound(startOfDay(to, 1)),
 });
 
 export const filterOf = (input: ListChanges, callers: readonly HistoryCaller[]): HistoryFilter => ({
@@ -226,8 +227,8 @@ const countViews = (counts: readonly ChangeCount[]): CountView[] => {
   );
 };
 
-const nameIn = ({ name, names }: { name: string; names?: Record<string, string> }, locale: Locale): string =>
-  names?.[locale] ?? name;
+const nameIn = ({ name, names }: HistoryName, locale: Locale): string =>
+  localizeCategoryName(name, names, locale) ?? name;
 
 const referenceView = (reference: HistoryReference, locale: Locale) => ({
   id: reference.id,
@@ -254,10 +255,12 @@ const setView = (field: HistoryField, changes: ReferenceChanges, readingAs: Read
   return { field, ...added.listed, ...removed.listed, ...(more > 0 ? { more } : {}) };
 };
 
+const isValueEntry = (entry: HistoryFieldEntry): entry is ValueEntry => 'from' in entry || 'to' in entry;
+
 const fieldView = (entry: HistoryFieldEntry, readingAs: ReadingAs): FieldView => {
   if ('contentChanged' in entry) return entry;
-  if ('added' in entry || 'removed' in entry) return setView(entry.field, entry, readingAs);
-  const { field, from, to } = entry as { field: HistoryField; from?: HistoryValue; to?: HistoryValue };
+  if (!isValueEntry(entry)) return setView(entry.field, entry, readingAs);
+  const { field, from, to } = entry;
   return between(
     field,
     from === undefined ? undefined : valueView(from, readingAs.locale),
@@ -269,21 +272,20 @@ const changeView = (change: HistoryChange, readingAs: ReadingAs): ChangeView => 
   type: change.recordType,
   id: change.recordId,
   label: nameIn(change.label, readingAs.locale),
+  ...(change.label.eventType === undefined ? {} : { eventType: change.label.eventType }),
+  ...(change.label.asOf === undefined ? {} : { asOf: change.label.asOf }),
   change: change.change,
   ...(change.currency === null ? {} : { currency: change.currency }),
   ...(change.detail ? { detail: true as const } : {}),
   fields: change.fields.map((entry) => fieldView(entry, readingAs)),
 });
 
-/** One action as it is read. In a list its sets of references are cut; read on its own, they are whole. */
-export const actionView = ({ action, counts, changes }: ActionFacts, locale: Locale, listed: boolean): ActionView => ({
+export const actionView = ({ action, counts, changes }: ActionFacts, readingAs: ReadingAs): ActionView => ({
   id: action.id,
   at: action.at,
   caller: callerView(action),
   counts: countViews(counts),
-  changes: changes.map((change) =>
-    changeView(change, { locale, maxReferences: listed ? MAX_LISTED_REFERENCES : null }),
-  ),
+  changes: changes.map((change) => changeView(change, readingAs)),
   changeCount: R.sumBy(counts, (count) => count.count),
 });
 
@@ -295,7 +297,20 @@ export const actionViews = (
 ): ActionView[] => {
   const countsBy = R.groupBy(counts, (count) => count.actionId);
   const changesBy = R.groupBy(changes, (change) => change.actionId);
+  const listed: ReadingAs = { locale, maxReferences: MAX_LISTED_REFERENCES };
   return actions.map((action) =>
-    actionView({ action, counts: countsBy[action.id] ?? [], changes: changesBy[action.id] ?? [] }, locale, true),
+    actionView({ action, counts: countsBy[action.id] ?? [], changes: changesBy[action.id] ?? [] }, listed),
   );
+};
+
+export const firstPageCallers = (
+  { cursor }: Pick<ListChanges, 'cursor'>,
+  callers: readonly HistoryCaller[],
+): { callers?: CallerView[] } => (cursor === undefined ? { callers: callerViews(callers) } : {});
+
+/** A page out of what was read with one to spare, and the cursor after it when there was one more. */
+export const pageOf = <T>(found: readonly T[], limit: number, cursorOf: (last: T) => string) => {
+  const items = found.slice(0, limit);
+  const last = R.last(items);
+  return { items, next: found.length > limit && last ? { nextCursor: cursorOf(last) } : {} };
 };

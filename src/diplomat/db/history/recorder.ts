@@ -30,11 +30,11 @@ const noteOn =
 
 const noting = (applier: EntityApplier, entity: RecordedEntity, userId: string, note: Note): EntityApplier => ({
   insert: async (tx, model, idempotencyKey) => {
-    await note(tx, entity, entity.idOf(model, userId));
+    await note(tx, entity, entity.recordIdOf(model, userId));
     return applier.insert(tx, model, idempotencyKey);
   },
   update: async (tx, model) => {
-    await note(tx, entity, entity.idOf(model, userId));
+    await note(tx, entity, entity.recordIdOf(model, userId));
     return applier.update(tx, model);
   },
   delete: async (tx, id, version) => {

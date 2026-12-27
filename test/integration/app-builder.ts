@@ -21,7 +21,7 @@ import {
 } from '../../src/controllers/deps.js';
 import { keyLockPathForTest } from '../unit/fixtures/key-lock.js';
 
-const TEST_ENCRYPTION_KEY = 'a'.repeat(64);
+export const TEST_ENCRYPTION_KEY = 'a'.repeat(64);
 
 export type AppContext = {
   app: FastifyInstance;

@@ -79,7 +79,6 @@ const sessionRecheck = (auth: RequiredAuth): SessionRecheck => ({
   everyMs: auth.sessionRecheckMs,
 });
 
-/** The pages that only exist where a login does: sign-in, setup and what a signed-in person manages. */
 const registerAccountPages = (app: FastifyInstance, auth: RequiredAuth, tenancy: Tenancy): void => {
   registerAuthRoutes(app, auth);
   registerSetupRoutes(app, auth);

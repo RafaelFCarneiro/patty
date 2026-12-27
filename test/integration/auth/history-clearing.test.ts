@@ -1,9 +1,18 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Client } from '@libsql/client';
 import { sql } from 'drizzle-orm';
+import { ResultAsync } from 'neverthrow';
+import * as tagAdapters from '../../../src/adapters/tags.js';
+import { createTag } from '../../../src/controllers/tags.js';
+import { openDatabase } from '../../../src/diplomat/db/driver.js';
 import { describe, expect, it } from 'vitest';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { OWNER_PRINCIPAL } from '../../../src/models/auth/principal.js';
-import type { AppContext } from '../app-builder.js';
+import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
+import { TEST_ENCRYPTION_KEY, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 import {
   approveConnect,
@@ -20,8 +29,6 @@ import {
   userCodeIn,
 } from './helpers.js';
 
-/** `/ui/access/history`: the one way to remove the change history. */
-
 const createApp = useAuthApp();
 
 const PAGE = '/ui/access/history';
@@ -32,8 +39,7 @@ const signedIn = async () => {
   return { ctx, cookie: await claimOwner(ctx) };
 };
 
-/** A change the person makes in the browser. */
-const record = async (ctx: AppContext, cookie: string, name: string) => {
+const recordInBrowser = async (ctx: AppContext, cookie: string, name: string) => {
   const res = await ctx.app.inject({
     method: 'POST',
     url: '/api/tags',
@@ -55,11 +61,15 @@ const open = (ctx: AppContext, headers: Record<string, string>) =>
 const submit = (ctx: AppContext, headers: Record<string, string>, fields: Record<string, string>) =>
   ctx.app.inject({ method: 'POST', url: PAGE, headers, payload: formBody(fields) });
 
-/** The form of the page as it is now, filled in and sent. */
-const formOf = async (ctx: AppContext, cookie: string, password = PASSWORD) => {
+const filledForm = async (ctx: AppContext, cookie: string, password = PASSWORD) => {
   const upTo = UP_TO.exec((await open(ctx, { cookie })).body)?.[1];
   if (!upTo) throw new Error('the page holds no form');
   return { upTo, password };
+};
+
+const filledFormAfter = async (ctx: AppContext, cookie: string, name: string) => {
+  await recordInBrowser(ctx, cookie, name);
+  return filledForm(ctx, cookie);
 };
 
 describe('/ui/access/history', () => {
@@ -76,15 +86,15 @@ describe('/ui/access/history', () => {
   it('says how many actions will go and since when, locked down like the token page', async () => {
     const { ctx, cookie } = await signedIn();
     ctx.setClock(() => new Date('2026-12-01T12:00:00.000Z'));
-    await record(ctx, cookie, 'one');
+    await recordInBrowser(ctx, cookie, 'one');
     const first = await open(ctx, { cookie });
     ctx.setClock(() => new Date('2026-12-02T12:00:00.000Z'));
-    await record(ctx, cookie, 'two');
+    await recordInBrowser(ctx, cookie, 'two');
 
     const res = await open(ctx, { cookie });
 
-    expect(first.body).toContain('1 action will be removed, recorded on 2026-12-01.');
-    expect(res.body).toContain('2 actions will be removed, recorded since 2026-12-01.');
+    expect(first.body).toContain('1 action will be removed, recorded on December 1, 2026.');
+    expect(res.body).toContain('2 actions will be removed, recorded since December 1, 2026.');
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
@@ -108,10 +118,10 @@ describe('/ui/access/history', () => {
 
   it('removes the actions and their changes once the password is given again, and records nothing of it', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
-    await record(ctx, cookie, 'two');
+    await recordInBrowser(ctx, cookie, 'one');
+    await recordInBrowser(ctx, cookie, 'two');
 
-    const res = await submit(ctx, browserHeaders(cookie), await formOf(ctx, cookie));
+    const res = await submit(ctx, browserHeaders(cookie), await filledForm(ctx, cookie));
 
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe(PAGE);
@@ -122,11 +132,11 @@ describe('/ui/access/history', () => {
   it('keeps what was recorded after the page was opened, and a second submit removes nothing more', async () => {
     const { ctx, cookie } = await signedIn();
     ctx.setClock(() => new Date('2026-12-02T12:00:00.000Z'));
-    await record(ctx, cookie, 'counted');
-    const form = await formOf(ctx, cookie);
+    await recordInBrowser(ctx, cookie, 'counted');
+    const form = await filledForm(ctx, cookie);
     // Recorded later, although its call started earlier: it was not counted.
     ctx.setClock(() => new Date('2026-12-01T12:00:00.000Z'));
-    await record(ctx, cookie, 'later');
+    await recordInBrowser(ctx, cookie, 'later');
 
     const first = await submit(ctx, browserHeaders(cookie), form);
     const second = await submit(ctx, browserHeaders(cookie), form);
@@ -135,11 +145,83 @@ describe('/ui/access/history', () => {
     expect(await stored(ctx)).toEqual({ actions: 1, changes: 1 });
   });
 
+  it('keeps what was recorded after a stale form, even under an action that form counted', async () => {
+    const { ctx, cookie } = await signedIn();
+    const owner = ctx.scopedAs({ userId: OWNER_PRINCIPAL.userId });
+    const other = await filledFormAfter(ctx, cookie, 'earlier');
+    let stale = other;
+    // A running import, one action: the page is opened and then cleared elsewhere between its two lines.
+    await owner.runEffectsSequence(['first', 'last'], (name) => () => {
+      const line = createTag(owner.deps, name).map(tagAdapters.outcomeToDb);
+      if (name === 'first') return line;
+      return ResultAsync.fromSafePromise(
+        (async () => {
+          stale = await filledForm(ctx, cookie);
+          await submit(ctx, browserHeaders(cookie), await filledForm(ctx, cookie));
+          await recordInBrowser(ctx, cookie, 'between');
+        })(),
+      ).andThen(() => line);
+    });
+    expect(await stored(ctx)).toEqual({ actions: 2, changes: 2 });
+
+    const res = await submit(ctx, browserHeaders(cookie), stale);
+
+    expect(res.statusCode).toBe(303);
+    expect(await stored(ctx)).toEqual({ actions: 2, changes: 2 });
+  });
+
+  it("removes a running import's lines up to when the page was opened, and keeps its later ones", async () => {
+    const { ctx, cookie } = await signedIn();
+    const owner = ctx.scopedAs({ userId: OWNER_PRINCIPAL.userId });
+    let form = { upTo: '', password: PASSWORD };
+
+    await owner.runEffectsSequence(['before', 'after-1', 'after-2'], (name) => () => {
+      const line = createTag(owner.deps, name).map(tagAdapters.outcomeToDb);
+      if (name !== 'after-1') return line;
+      return ResultAsync.fromSafePromise(filledForm(ctx, cookie)).andThen((opened) => {
+        form = opened;
+        return line;
+      });
+    });
+    await submit(ctx, browserHeaders(cookie), form);
+
+    const labels = await ctx.db.all<{ label: string }>(sql`SELECT label FROM history_changes ORDER BY id`);
+    expect(labels.map((row) => JSON.parse(row.label).name)).toEqual(['after-1', 'after-2']);
+    expect(await stored(ctx)).toEqual({ actions: 1, changes: 2 });
+  });
+
+  it('counts no attempt against the person when the clearing fails for another reason', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'patty-history-busy-'));
+    const path = join(dir, 'test.db');
+    const ctx = await createApp({ dbPath: path });
+    const cookie = await claimOwner(ctx);
+    await recordInBrowser(ctx, cookie, 'one');
+    const form = await filledForm(ctx, cookie);
+    for (let n = 0; n < 4; n += 1) await submit(ctx, browserHeaders(cookie), { ...form, password: 'wrong' });
+
+    // Another process holds the write lock: the password is right and the write still fails.
+    const database = await openDatabase({
+      DB_PATH: path,
+      PATTY_DB_KEY: TEST_ENCRYPTION_KEY,
+      KEY_LOCK_PATH: keyLockPathForTest(),
+    });
+    const other = (database as unknown as { $client: Client }).$client;
+    const held = await other.transaction('write');
+    const busy = await submit(ctx, browserHeaders(cookie), form);
+    await held.rollback();
+    other.close();
+    const res = await submit(ctx, browserHeaders(cookie), form);
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(busy.statusCode).toBe(409);
+    expect(res.statusCode).toBe(303);
+  }, 30_000);
+
   it('refuses a wrong password and removes nothing', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
+    await recordInBrowser(ctx, cookie, 'one');
 
-    const res = await submit(ctx, browserHeaders(cookie), await formOf(ctx, cookie, 'not the password'));
+    const res = await submit(ctx, browserHeaders(cookie), await filledForm(ctx, cookie, 'not the password'));
 
     expect(res.statusCode).toBe(403);
     expect(res.body).toContain('That password is not right. Nothing was removed.');
@@ -148,8 +230,8 @@ describe('/ui/access/history', () => {
 
   it('refuses even the right password once the attempts are spent', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
-    const wrong = await formOf(ctx, cookie, 'not the password');
+    await recordInBrowser(ctx, cookie, 'one');
+    const wrong = await filledForm(ctx, cookie, 'not the password');
     for (let n = 0; n < 5; n += 1) await submit(ctx, browserHeaders(cookie), wrong);
 
     const res = await submit(ctx, browserHeaders(cookie), { ...wrong, password: PASSWORD });
@@ -161,8 +243,8 @@ describe('/ui/access/history', () => {
 
   it('refuses a form without its fields, and a submit from another origin', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
-    const form = await formOf(ctx, cookie);
+    await recordInBrowser(ctx, cookie, 'one');
+    const form = await filledForm(ctx, cookie);
 
     const empty = await submit(ctx, browserHeaders(cookie), {});
     const foreign = await submit(ctx, { ...browserHeaders(cookie), origin: 'http://evil.example' }, form);
@@ -183,8 +265,8 @@ describe('who cannot clear the history', () => {
 
   it('a personal access token: the page is for a browser session', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
-    const form = await formOf(ctx, cookie);
+    await recordInBrowser(ctx, cookie, 'one');
+    const form = await filledForm(ctx, cookie);
     const { token } = await mintToken(ctx, cookie);
 
     for (const res of await refusedFor(ctx, token, form)) expect(res.statusCode).toBe(303);
@@ -193,8 +275,8 @@ describe('who cannot clear the history', () => {
 
   it('a stdio sign-in', async () => {
     const { ctx, cookie } = await signedIn();
-    await record(ctx, cookie, 'one');
-    const form = await formOf(ctx, cookie);
+    await recordInBrowser(ctx, cookie, 'one');
+    const form = await filledForm(ctx, cookie);
     const { session, store } = stdioSessionFor(ctx);
     await approveConnect(ctx, cookie, userCodeIn(await session.resolve()), { access: 'write' });
     const granted = await session.resolve();
@@ -211,7 +293,7 @@ describe('who cannot clear the history', () => {
     const write = await submit(
       ctx,
       { host: LOOPBACK_HOST, 'content-type': 'application/x-www-form-urlencoded' },
-      { password: PASSWORD, upTo: 'x' },
+      { password: PASSWORD, upTo: '1' },
     );
 
     expect([read.statusCode, write.statusCode]).toEqual([404, 404]);

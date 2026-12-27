@@ -4,6 +4,7 @@ import { createTag } from '../../../../src/controllers/tags.js';
 import { PrincipalVia, type Principal } from '../../../../src/models/auth/principal.js';
 import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
 import {
+  DEFAULT_ACTION_PAGE,
   MAX_ACTION_PAGE,
   MAX_CHANGES_PER_ACTION,
   MAX_LISTED_REFERENCES,
@@ -15,6 +16,9 @@ import { startHistoryHarness, type Harness } from './helpers.js';
 /** `list_changes` and `GET /api/changes` over the product, with a clock the tests move. */
 
 let h: Harness;
+
+/** Characters of the JSON: what an assistant has to read to answer "what changed?". */
+const DEFAULT_PAGE_CEILING = 60_000;
 
 const MUSE = { via: PrincipalVia.enum.token, callerName: 'Musé', tokenId: 'token-muse' } as const;
 const BROWSER = { via: PrincipalVia.enum.session, callerName: 'rafa', sessionId: 'session-1' } as const;
@@ -108,6 +112,51 @@ describe('the filters', () => {
 
     expect(next.items).toHaveLength(1);
     expect(next).not.toHaveProperty('callers');
+  });
+
+  it('follows `who` across pages', async () => {
+    at('2026-03-24T12:00:00.000Z');
+    await tagAs('muse-again', MUSE);
+
+    const pages = await walk({ who: 'MUSÉ', limit: 1 });
+
+    expect(pages).toHaveLength((await list({ who: 'musé' })).items.length);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.every((action) => action.caller.name === 'Musé')).toBe(true);
+  });
+
+  it('lists only the matching changes of an action that holds several types', async () => {
+    at('2026-03-25T12:00:00.000Z');
+    await h.call('create_account', { name: 'Mixed bank', initialBalance: 10 });
+    at('2026-03-25T13:00:00.000Z');
+    const made = await h.call('add_account_expense', {
+      account: 'Mixed bank',
+      amount: 1,
+      date: '2026-03-25',
+      description: 'mixedshop delta',
+      category: 'Food',
+    });
+    const [whole] = (await list({ limit: 1 })).items;
+    expect(new Set(whole?.changes.map((change) => change.type)).size).toBeGreaterThan(1);
+
+    const byType = (await list({ type: 'transaction', limit: 1 })).items[0];
+    const byRecord = (await list({ record: made.transaction.id })).items[0];
+    const both = (await list({ record: made.transaction.id, type: 'transaction' })).items[0];
+    const neither = await list({ record: made.transaction.id, type: 'account' });
+
+    for (const action of [byType, byRecord, both]) {
+      expect(action?.id).toBe(whole?.id);
+      expect(action?.changes.map((change) => change.id)).toEqual([made.transaction.id]);
+      expect(action?.counts).toEqual([{ type: 'transaction', change: 'created', count: 1 }]);
+      expect(action?.changeCount).toBe(1);
+    }
+    expect(neither.items).toEqual([]);
+  });
+
+  it('includes the last day there is', async () => {
+    const page = await list({ from: '2026-03-21', to: '9999-12-31', limit: 1 });
+
+    expect(page.items).toHaveLength(1);
   });
 
   it('answers the same over MCP and REST', async () => {
@@ -225,6 +274,29 @@ describe('the pages', () => {
   });
 });
 
+describe('a record named by more than one thing', () => {
+  it('gives the symbol as the label, with the event type or the price instant beside it', async () => {
+    at('2027-05-01T12:00:00.000Z');
+    await h.call('create_account', { name: 'Parts broker', type: 'investment', initialBalance: 100 });
+    await h.call('register_asset', {
+      symbol: 'PART',
+      exchange: 'ZZX',
+      name: 'Parts',
+      assetClass: 'stock',
+      currency: 'USD',
+      pricing: 'market',
+    });
+    await h.call('open_position', { account: 'Parts broker', asset: 'PART', quantity: 1, avgCost: 10 });
+    await h.call('set_asset_prices', { prices: [{ asset: 'PART', price: 11, asOf: '2027-04-30T12:00:00.000Z' }] });
+
+    const [event] = (await list({ type: 'investment_event', limit: 1 })).items;
+    const [price] = (await list({ type: 'asset_price', limit: 1 })).items;
+
+    expect(event?.changes[0]).toMatchObject({ label: 'PART', eventType: 'opening' });
+    expect(price?.changes[0]).toMatchObject({ label: 'PART', asOf: '2027-04-30T12:00:00.000Z' });
+  });
+});
+
 describe('what a reference reads as', () => {
   it('cuts a long set in a list, says how many are left out, and keeps it whole for the action', async () => {
     at('2027-03-01T12:00:00.000Z');
@@ -270,4 +342,29 @@ describe('what a reference reads as', () => {
     });
     expect(action?.changes[0]?.fields).toContainEqual({ field: 'type', to: 'expense' });
   });
+});
+
+describe('the size of a default page', () => {
+  it('stays small after twenty imports of thirty lines', async () => {
+    const words = (n: number) => `${String.fromCharCode(97 + (n % 26))}${String.fromCharCode(97 + Math.floor(n / 26))}`;
+    await h.call('create_account', { name: 'Sized', initialBalance: 100 });
+    for (let file = 0; file < 20; file += 1) {
+      at(`2028-01-${String(file + 1).padStart(2, '0')}T12:00:00.000Z`);
+      const items = Array.from({ length: 30 }, (_, n) => ({
+        amount: n + 1,
+        date: '2028-01-01',
+        type: 'expense',
+        description: `sized ${words(file)} ${words(n)} store`,
+        category: 'Food',
+      }));
+      await h.call('import_account_statement', { account: 'Sized', items });
+    }
+
+    const page = await list();
+
+    expect(page.items).toHaveLength(DEFAULT_ACTION_PAGE);
+    expect(page.items[0]?.changes).toHaveLength(MAX_CHANGES_PER_ACTION);
+    expect(page.items[0]?.changeCount).toBeGreaterThanOrEqual(30);
+    expect(JSON.stringify(page).length).toBeLessThan(DEFAULT_PAGE_CEILING);
+  }, 60_000);
 });

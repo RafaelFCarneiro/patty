@@ -10,6 +10,8 @@ import {
   changeKeyOf,
   differenceOf,
   filterOf,
+  firstPageCallers,
+  pageOf,
   namesMatching,
   worthRecording,
 } from '../../../src/logic/history.js';
@@ -24,6 +26,7 @@ import {
   type SnapshotValues,
   type TouchedRecord,
 } from '../../../src/models/history.js';
+import type { Locale } from '../../../src/models/locale.js';
 
 const scalar = (value: string | number) => ({ kind: SnapshotKind.enum.scalar, value });
 const reference = (id: string, name: string) => ({ kind: SnapshotKind.enum.reference, ref: { id, name } });
@@ -174,6 +177,24 @@ describe('reading filters', () => {
     });
     expect(boundsOf({})).toEqual({});
   });
+
+  // West of UTC that day ends in the year 10000, which is written with a sign and sorts before every stored instant.
+  it.each(['America/Sao_Paulo', 'UTC', 'Asia/Tokyo'])('never bounds 9999-12-31 below what is stored (%s)', (zone) => {
+    const previous = process.env['TZ'];
+    process.env['TZ'] = zone;
+    try {
+      const { before } = boundsOf({ to: '9999-12-31' });
+
+      expect(before === undefined || before > '9999').toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = previous;
+    }
+  });
+
+  it('keeps a year below 100 as written', () => {
+    expect(boundsOf({ from: '0050-06-15' }).since?.slice(0, 7)).toBe('0050-06');
+  });
 });
 
 describe('cursors', () => {
@@ -213,6 +234,7 @@ describe('callerViews', () => {
 });
 
 describe('actionView', () => {
+  const listedIn = (locale: Locale) => ({ locale, maxReferences: MAX_LISTED_REFERENCES });
   const refs = (count: number) =>
     Array.from({ length: count }, (_, n) => ({ id: `r${n}`, name: 'Food', names: { pt: 'Alimentação' } }));
   const change: HistoryChange = {
@@ -235,26 +257,43 @@ describe('actionView', () => {
   };
 
   it('leaves details out of the counts but not out of the change count', () => {
-    const view = actionView(facts, 'en', true);
+    const view = actionView(facts, listedIn('en'));
 
     expect(view.counts).toEqual([{ type: 'tag', change: 'deleted', count: 1 }]);
     expect(view.changeCount).toBe(3);
   });
 
   it('counts details when there is nothing else', () => {
-    const view = actionView({ ...facts, counts: [facts.counts[1]!] }, 'en', true);
+    const view = actionView({ ...facts, counts: [facts.counts[1]!] }, listedIn('en'));
 
     expect(view.counts).toEqual([{ type: 'merchant', change: 'created', count: 2 }]);
   });
 
   it("cuts a set only in a list, and names references in the reader's language", () => {
-    const listed = actionView(facts, 'pt', true).changes[0]!.fields[0] as { removed: unknown[]; more: number };
-    const whole = actionView(facts, 'pt', false).changes[0]!.fields[0] as { removed: unknown[] };
+    const listed = actionView(facts, listedIn('pt')).changes[0]!.fields[0] as { removed: unknown[]; more: number };
+    const whole = actionView(facts, { locale: 'pt', maxReferences: null }).changes[0]!.fields[0] as {
+      removed: unknown[];
+    };
 
     expect(listed.removed).toHaveLength(MAX_LISTED_REFERENCES);
     expect(listed.more).toBe(2);
     expect(listed.removed[0]).toEqual({ id: 'r0', name: 'Alimentação' });
     expect(whole.removed).toHaveLength(MAX_LISTED_REFERENCES + 2);
     expect(whole).not.toHaveProperty('more');
+  });
+});
+
+describe('a page', () => {
+  it('is what fits, with a cursor only when one more was read', () => {
+    const cursorOf = (last: number) => `after ${last}`;
+
+    expect(pageOf([1, 2, 3], 2, cursorOf)).toEqual({ items: [1, 2], next: { nextCursor: 'after 2' } });
+    expect(pageOf([1, 2], 2, cursorOf)).toEqual({ items: [1, 2], next: {} });
+    expect(pageOf([], 2, cursorOf)).toEqual({ items: [], next: {} });
+  });
+
+  it('names the callers only when it is a first page', () => {
+    expect(firstPageCallers({}, CALLERS).callers).toHaveLength(CALLERS.length);
+    expect(firstPageCallers({ cursor: 'x' }, CALLERS)).toEqual({});
   });
 });

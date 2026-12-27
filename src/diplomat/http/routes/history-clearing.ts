@@ -6,7 +6,7 @@ import { authErrors } from '../../../models/auth/errors.js';
 import type { Principal } from '../../../models/auth/principal.js';
 import { validation } from '../../../models/error.js';
 import { ClearHistoryFormSchema } from '../../../wire/in/history.js';
-import { HISTORY_PATH, SEE_OTHER } from '../auth-paths.js';
+import { HISTORY_CLEARING_PATH, SEE_OTHER } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
 import { renderHistoryClearingPage } from '../history-pages.js';
@@ -28,8 +28,7 @@ const show = async (
   principal: Principal,
   refusal?: Refusal,
 ): Promise<FastifyReply> => {
-  const deps = tenancy.depsFor(principal);
-  const [locale, extent] = await Promise.all([deps.locale(), deps.history.extent()]);
+  const { locale, extent } = await historyController.clearingNotice(tenancy.depsFor(principal));
   const html = await renderHistoryClearingPage({ locale, extent, error: refusal?.error });
   return page(reply, refusal?.status ?? OK_STATUS, html);
 };
@@ -48,8 +47,8 @@ const submit = (context: ClearingContext) => async (req: FastifyRequest, reply: 
   if (limiter.isLimited(req.ip, userId)) {
     return show(context, reply, principal, { status: RATE_LIMITED_STATUS, error: 'rateLimited' });
   }
-  const { deps, runEffects } = scopedFor(tenancy, principal);
-  const clearingDeps = { users: auth.deps.users, secrets: auth.deps.secrets, history: deps.history };
+  const { runEffects } = scopedFor(tenancy, principal);
+  const clearingDeps = { users: auth.deps.users, secrets: auth.deps.secrets };
   const cleared = await limiter.attempt(req.ip, userId, () =>
     runEffects(() => historyController.clear(clearingDeps, principal, parsed.data)),
   );
@@ -58,7 +57,7 @@ const submit = (context: ClearingContext) => async (req: FastifyRequest, reply: 
     return show(context, reply, principal, refusalOf(cleared.error));
   }
   limiter.recordSuccess(req.ip, userId);
-  return reply.redirect(HISTORY_PATH, SEE_OTHER);
+  return reply.redirect(HISTORY_CLEARING_PATH, SEE_OTHER);
 };
 
 /**
@@ -70,13 +69,12 @@ export const registerHistoryClearingRoutes = (
   auth: AuthRoutesContext,
   tenancy: Tenancy,
 ): void => {
-  // Guessing the step-up password costs the same strikes as guessing it at /ui/login.
   const context: ClearingContext = { auth, tenancy, limiter: createAttemptLimiter() };
 
   void app.register(async (scope) => {
     addFormParser(scope);
     scope.addHook('preHandler', requireSession);
-    scope.get(HISTORY_PATH, (req, reply) => show(context, reply, req.principal!));
-    scope.post(HISTORY_PATH, { bodyLimit: FORM_BODY_LIMIT_BYTES }, submit(context));
+    scope.get(HISTORY_CLEARING_PATH, (req, reply) => show(context, reply, req.principal!));
+    scope.post(HISTORY_CLEARING_PATH, { bodyLimit: FORM_BODY_LIMIT_BYTES }, submit(context));
   });
 };

@@ -34,8 +34,7 @@ export const refers = (field: HistoryField, named: Named): ColumnRule => ({
   named,
 });
 
-/** Only that it changed: the value itself is never copied into history. */
-export const contentOnly = (field: HistoryField): ColumnRule => ({ kind: SnapshotKind.enum.content, field });
+export const comparedOnly = (field: HistoryField): ColumnRule => ({ kind: SnapshotKind.enum.content, field });
 
 const valueOf = async (
   tx: Tx,

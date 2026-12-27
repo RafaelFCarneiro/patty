@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessTokens, historyActions, users } from '../../../../src/diplomat/db/schema.js';
 import { buildApp, type AppContext } from '../../app-builder.js';
-import { useAuthApp, claimOwner, LOOPBACK_HOST } from '../../auth/helpers.js';
+import { authDepsOf, useAuthApp, claimOwner, LOOPBACK_HOST } from '../../auth/helpers.js';
 import { storedHistory } from './helpers.js';
 import { callRoute, callTool, seedTwoUsers, type Actor } from '../../tenancy/world.js';
 
@@ -22,6 +22,10 @@ describe('callers', () => {
 
   beforeAll(async () => {
     ctx = await buildApp({ auth: {}, dbPath: join(dir, 'test.db') });
+    ({ a, b } = await seedTwoUsers(ctx));
+    await ctx.db.delete(historyActions);
+    await callTool(ctx.app, a, 'create_tag', { name: 'from-mcp' });
+    await callRoute(ctx.app, b, 'POST', '/api/tags', { name: 'from-rest' });
   });
 
   afterAll(async () => {
@@ -30,12 +34,6 @@ describe('callers', () => {
   });
 
   it('records each user under their token name, over MCP and REST, and shows each only their own', async () => {
-    ({ a, b } = await seedTwoUsers(ctx));
-    await ctx.db.delete(historyActions);
-
-    await callTool(ctx.app, a, 'create_tag', { name: 'from-mcp' });
-    await callRoute(ctx.app, b, 'POST', '/api/tags', { name: 'from-rest' });
-
     const [mine, theirs] = [await storedHistory(ctx.db, a.world.userId), await storedHistory(ctx.db, b.world.userId)];
     expect(mine.actions).toEqual([
       expect.objectContaining({ via: 'token', callerName: "A's token", credentialId: 'pat-A' }),
@@ -46,11 +44,22 @@ describe('callers', () => {
   });
 
   it('keeps the name a token had when it is later renamed and revoked', async () => {
+    const reader = `ptk_reader${'x'.repeat(40)}`;
+    const [token] = await ctx.db.select().from(accessTokens).where(eq(accessTokens.id, 'pat-A'));
+    await ctx.db.insert(accessTokens).values({
+      ...token!,
+      id: 'pat-reader',
+      name: 'reader',
+      tokenHash: authDepsOf(ctx).secrets.hashSecret(reader),
+    });
     await ctx.db
       .update(accessTokens)
       .set({ name: 'Renamed', revokedAt: new Date().toISOString() })
       .where(eq(accessTokens.id, 'pat-A'));
 
+    const listed = await callRoute(ctx.app, { ...a, token: reader }, 'GET', '/api/changes');
+
+    expect(listed.payload).toMatchObject({ items: [{ caller: { via: 'token', name: "A's token" } }] });
     expect((await storedHistory(ctx.db, a.world.userId)).actions[0]?.callerName).toBe("A's token");
   });
 });

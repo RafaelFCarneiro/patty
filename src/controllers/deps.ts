@@ -113,8 +113,7 @@ export type StepUpSecrets = Pick<AuthSecrets, 'verifyPassword' | 'dummyPasswordH
 
 export type StepUpDeps = { secrets: StepUpSecrets };
 
-/** What clearing a person's history needs: their password checked, and their own history. */
-export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'secrets'> & Pick<Deps, 'history'>;
+export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'secrets'>;
 
 /** What authorizing a key export needs: the users of a database as it is (unmigrated) and the password check. */
 export type KeyExportDeps = StepUpDeps & {

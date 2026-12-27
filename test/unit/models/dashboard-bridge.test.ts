@@ -121,3 +121,7 @@ describe('BRIDGE_PROTOCOL_VERSION', () => {
     expect(Number(/var PROTOCOL_VERSION = (\d+);/.exec(core)?.[1])).toBe(BRIDGE_PROTOCOL_VERSION);
   });
 });
+
+it('lets a framed dashboard read the change history', () => {
+  expect(READ_ALLOWLIST.map((route) => route.path)).toContain('/api/changes');
+});
