@@ -302,10 +302,10 @@ change_events       (id INTEGER PK AUTOINCREMENT, user_id? — whose change the 
 history_actions     (id PK, user_id, at, via: session|token|stdio|owner, credential_id? — token or session id, no FK —,
                      caller_name?; index on (user_id, at, id); ADR-042) — one per engine call that changed something
 history_changes     (id INTEGER PK AUTOINCREMENT — the order inside an action —, action_id FK→history_actions ON DELETE
-                     CASCADE, user_id, record_type, record_id — no FK —, label: JSON `{name, names?, eventType?, asOf?}`,
-                     change: created|edited|deleted, currency?, is_detail, fields: JSON list of the changed fields;
-                     indexes on (action_id, id) and (user_id, record_type, record_id); ADR-042) — both only ever added
-                     to, except by clearing
+                     CASCADE, user_id, record_type, record_id — no FK —, label: JSON `{name, names?, eventType?,
+                     asOf?}`, change: created|edited|deleted, currency?, is_detail, fields: JSON list of the changed
+                     fields; indexes on (action_id, id) and (user_id, record_type, record_id); ADR-042) — both only ever
+                     added to, except by clearing
 
 transactions_fts    VIRTUAL TABLE fts5(description, content='transactions')
                     — kept in sync via INSERT/UPDATE/DELETE triggers

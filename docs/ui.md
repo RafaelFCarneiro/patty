@@ -252,9 +252,9 @@ every guide class against `ui/app.css`):
   § Sandboxed dashboards); the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
-  - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
-    symbols) with the UI locale as default; `opts.maximumFractionDigits` keeps up to that many digits past the
-    currency's own, as for a unit price.
+  - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and symbols) with
+    the UI locale as default; `opts.maximumFractionDigits` keeps up to that many digits after the point when that is
+    more than the currency's own, as for a unit price.
   - `formatDate` renders a `YYYY-MM-DD` day as that calendar day. A date or time component option (`year`,
     `month`, `hour`, …) replaces the default `dateStyle`/`timeStyle`; any other option (`timeZone`, `hour12`, …)
     merges over them.
@@ -500,8 +500,8 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
 `activity` shows the change history from `GET /api/changes`, newest first; it writes nothing.
 
 - **A line** has the time (today, yesterday or the date), who (the caller's name, "on this computer" for the owner) and
-  what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several are
-  counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
+  what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several
+  are counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
 - **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time. Under a type or a
   record filter it asks for the action with that filter, so it shows the changes the line counted. An action cleared in
   the meantime says that it is no longer in the history.
@@ -509,10 +509,10 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
   record's history, with a way back to the filters it left. The filters are kept in the page's address; a caller named
   there and not in `callers` stays chosen. Each day can be cleared alone.
 - **Live update**: any write is activity, so it has no tag list. Events in a row are one read of the first page, made
-  once they pause (at the latest 2 seconds after the first), never two at once; a read not answered in 15 seconds is given
-  up. If that page differs from what is on screen (an action is new, has grown or is gone), it replaces the list while no
-  line is open and no older page was loaded or is being read, and otherwise offers it with a button, so nothing the
-  person opened is lost.
+  once they pause (at the latest 2 seconds after the first), never two at once. Every read of the page is given up when
+  not answered in 15 seconds. If that page differs from what is on screen (an action is new, has grown or is gone), it
+  replaces the list while no line is open and no older page was loaded or is being read, and otherwise offers it with a
+  button, so nothing the person opened is lost.
 - **Numbers**: a unit price and a unit cost keep up to 8 digits after the point, other amounts their currency's own.
 - It says that history starts on the day PATTY was updated to a version that records it, and links to
   `/ui/access/history` to clear it (not with sign-in off, where that page does not exist).

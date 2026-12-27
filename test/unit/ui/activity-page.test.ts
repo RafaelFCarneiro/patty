@@ -370,8 +370,7 @@ describe('activity.html while a new list is on its way', () => {
   });
 });
 
-// What the page's own timer does, without waiting for it.
-const look = (fragment: Fragment) => fragment.scope.lookForNewActivity(fragment.sandbox.PATTY.current());
+const lookAsTheTimerDoes = (fragment: Fragment) => fragment.scope.lookForNewActivity(fragment.sandbox.PATTY.current());
 
 // The page's timer, run by hand.
 const heldTimers = (fragment: Fragment) => {
@@ -392,8 +391,7 @@ const heldTimers = (fragment: Fragment) => {
 
 type Answer = { resolve: (page: unknown) => void; reject: () => void };
 
-// Every request from here on waits for the test to answer it, or for its own time limit.
-const held = (fragment: Fragment) => {
+const holdRequests = (fragment: Fragment) => {
   const answers: Answer[] = [];
   fragment.sandbox.fetch = (_url: string, init?: { signal?: AbortSignal }) =>
     new Promise((resolve, reject) => {
@@ -414,7 +412,7 @@ describe('activity.html when something changes elsewhere', () => {
     const { fragment } = await opened(api);
     await prepare(fragment);
     items = [newer, ...items];
-    await look(fragment);
+    await lookAsTheTimerDoes(fragment);
     return fragment;
   };
 
@@ -469,7 +467,7 @@ describe('activity.html when something changes elsewhere', () => {
     await fragment.scope.toggleAction('act-top');
     items = change(first, second);
 
-    await look(fragment);
+    await lookAsTheTimerDoes(fragment);
 
     expect(element(fragment, 'activity-new').hidden).toBe(false);
   });
@@ -496,7 +494,7 @@ describe('activity.html when something changes elsewhere', () => {
     await fragment.scope.toggleAction('act-1');
     element(fragment, 'activity-new').hidden = true;
 
-    await look(fragment);
+    await lookAsTheTimerDoes(fragment);
 
     expect(element(fragment, 'activity-new').hidden).toBe(true);
   });
@@ -505,7 +503,7 @@ describe('activity.html when something changes elsewhere', () => {
     let items = [action()];
     const { fragment } = await opened(serving(() => pageOf(items)));
     items = [newer, ...items];
-    const pending = look(fragment);
+    const pending = lookAsTheTimerDoes(fragment);
     element(fragment, 'activity-list').innerHTML = 'replacement';
     fragment.supersede();
 
@@ -528,7 +526,7 @@ describe('activity.html when something changes elsewhere', () => {
   it('does not look again for a page replaced while it was looking', async () => {
     const { fragment } = await opened();
     const elapse = heldTimers(fragment);
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     fragment.sandbox.onAppDataChanged([]);
     await elapse();
     fragment.sandbox.onAppDataChanged([]);
@@ -581,7 +579,7 @@ describe('activity.html when something changes elsewhere', () => {
         return clocks.at(-1)!.signal;
       },
     };
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     fragment.sandbox.onAppDataChanged([]);
     await elapse();
 
@@ -598,7 +596,7 @@ describe('activity.html when something changes elsewhere', () => {
     const fragment = loadFragment('activity');
     const clock = new AbortController();
     fragment.sandbox.AbortSignal = { timeout: () => clock.signal };
-    held(fragment);
+    holdRequests(fragment);
     const loading = fragment.scope.loadActivity();
 
     clock.abort();
@@ -609,8 +607,8 @@ describe('activity.html when something changes elsewhere', () => {
 
   it('only offers what it finds while an older page is being read, which is then added', async () => {
     const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
-    const answers = held(fragment);
-    const looking = look(fragment);
+    const answers = holdRequests(fragment);
+    const looking = lookAsTheTimerDoes(fragment);
     const older = fragment.scope.loadOlder();
 
     answers[0]!.resolve(pageOf([newer, action()], { nextCursor: 'older' }));
@@ -623,20 +621,55 @@ describe('activity.html when something changes elsewhere', () => {
     expect(element(fragment, 'activity-new').hidden).toBe(false);
   });
 
+  it.each([
+    [
+      'the filters changed while an older page of the replaced list was on its way',
+      async (fragment: Fragment) => {
+        const answers = holdRequests(fragment);
+        void fragment.scope.loadOlder();
+        element(fragment, 'filter-type').value = 'tag';
+        const filtering = fragment.scope.applyFilters();
+        answers[1]!.resolve(pageOf([action()], { nextCursor: 'older' }));
+        await filtering;
+      },
+    ],
+    [
+      'an older page was refused',
+      async (fragment: Fragment) => {
+        const answers = holdRequests(fragment);
+        const older = fragment.scope.loadOlder();
+        answers[0]!.reject();
+        await older;
+      },
+    ],
+  ])('updates the list by itself after %s', async (_case, prepare) => {
+    let items = [action()];
+    const api = serving(() => pageOf(items, { nextCursor: 'older' }));
+    const { fragment } = await opened(api);
+    await prepare(fragment);
+    fragment.sandbox.fetch = api.fetch;
+    items = [newer, ...items];
+
+    await lookAsTheTimerDoes(fragment);
+
+    expect(list(fragment)).toContain('Later');
+    expect(element(fragment, 'activity-new').hidden).toBe(true);
+  });
+
   it('gives the keyboard back to the control it was on after redrawing', async () => {
     let items = [action()];
     const { fragment } = await opened(serving(() => pageOf(items)));
     const link = element(fragment, 'activity-name-act-1');
-    let focused = 0;
-    link.focus = () => void (focused += 1);
+    const focused: unknown[] = [];
+    Object.assign(link, { focus: (options: unknown) => void focused.push(options) });
     (fragment.document as unknown as { activeElement: object }).activeElement = link;
     expect(html(fragment, 'activity-list')).toContain('id="activity-name-act-1"');
     items = [newer, ...items];
 
-    await look(fragment);
+    await lookAsTheTimerDoes(fragment);
 
     expect(list(fragment)).toContain('Later');
-    expect(focused).toBe(1);
+    expect(focused).toEqual([{ preventScroll: true }]);
   });
 });
 
@@ -649,7 +682,7 @@ describe('activity.html when an answer is no longer wanted', () => {
     ['failure', (answer: Answer) => answer.reject()],
   ])('drops the %s of a load that a newer load replaced', async (_case, late) => {
     const { fragment } = await opened();
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const first = fragment.scope.loadActivity();
     const second = fragment.scope.loadActivity();
 
@@ -666,7 +699,7 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('drops an older page asked for by the list that was replaced', async () => {
     const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const older = fragment.scope.loadOlder();
     const reload = fragment.scope.loadActivity();
     answers[1]!.resolve(fresh);
@@ -680,9 +713,9 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('drops a load that answers after a look replaced the list', async () => {
     const { fragment } = await opened();
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const loading = fragment.scope.loadActivity();
-    const looking = look(fragment);
+    const looking = lookAsTheTimerDoes(fragment);
     answers[1]!.resolve(fresh);
     await looking;
 
@@ -695,8 +728,8 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('drops a look that a filter change overtook', async () => {
     const { fragment } = await opened();
-    const answers = held(fragment);
-    const looking = look(fragment);
+    const answers = holdRequests(fragment);
+    const looking = lookAsTheTimerDoes(fragment);
     element(fragment, 'filter-type').value = 'tag';
     const loading = fragment.scope.applyFilters();
     answers[1]!.resolve(fresh);
@@ -711,7 +744,7 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('says nothing when the older page of a replaced list fails', async () => {
     const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const older = fragment.scope.loadOlder();
     const reload = fragment.scope.loadActivity();
     answers[1]!.resolve(fresh);
@@ -728,7 +761,7 @@ describe('activity.html when an answer is no longer wanted', () => {
     ['failure', (answer: Answer) => answer.reject()],
   ])('keeps the %s of a line away from a page that replaced it', async (_case, late) => {
     const { fragment } = await opened();
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const opening = fragment.scope.toggleAction('act-1');
     element(fragment, 'activity-list').innerHTML = 'replacement';
     fragment.supersede();
@@ -755,7 +788,7 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('drops the changes of a line that was closed and opened again', async () => {
     const { fragment } = await opened();
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const first = fragment.scope.toggleAction('act-1');
     await fragment.scope.toggleAction('act-1');
     const second = fragment.scope.toggleAction('act-1');
@@ -771,7 +804,7 @@ describe('activity.html when an answer is no longer wanted', () => {
 
   it('keeps a reopened line open when the first request for it fails late', async () => {
     const { fragment } = await opened();
-    const answers = held(fragment);
+    const answers = holdRequests(fragment);
     const first = fragment.scope.toggleAction('act-1');
     await fragment.scope.toggleAction('act-1');
     const second = fragment.scope.toggleAction('act-1');

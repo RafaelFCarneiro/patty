@@ -217,8 +217,9 @@ there is no clearing.
   them, so another person who uses the same asset does not see them.
 - Deleting a tag appears on the tag's line, not in the history of each transaction that had it.
 - Repairs at startup are not a person's action and are not recorded.
-- A PATTY process started before the update and still running writes without history until it restarts: whether the
-  database is newer is checked at startup. The background service also checks before each write, and refuses it.
+- A PATTY process started before the update and still running writes without history until it restarts, because it
+  checks for a newer database only at startup. The background service is the exception: it also checks before each
+  write, and refuses it.
 - A name is only a name: two tokens can have the same one, and an MCP client reports its own when it signs in.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.

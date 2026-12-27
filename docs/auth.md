@@ -637,19 +637,20 @@ script) has no browser to defend.
 ## Brute-force protection
 
 Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
-and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
-15 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
+and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any 15
+minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
 connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user,
 each with its own count. No count is per username alone, so wrong guesses from another address never block yours. A
-successful login clears your address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
-People who share an address share its limits, and guesses at one username from many addresses are not capped in total:
-each address has both limits and the password check is slow.
-Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or
-20 at any names, from anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
-is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`, which lets an
-attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop count is refused at startup: Fastify cannot check that the immediate
-peer is the proxy, so it would trust no one. A proxy in front of PATTY publishes its whole origin (`/ui`, login and
-`/api` as well as `/mcp`) to everyone who can reach the proxy.
+successful login clears your address's count for that username. Failures are counted for unknown usernames too, so the
+limiter reveals nothing. People who share an address share its limits, and guesses at one username from many addresses
+are not capped in total: each address has both limits and the password check is slow. Behind a reverse proxy set
+`TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or 20 at any names, from
+anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same
+machine, which is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`,
+which lets an attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop
+count is refused at startup: Fastify cannot check that the immediate peer is the proxy, so it would trust no one. A
+proxy in front of PATTY publishes its whole origin (`/ui`, login and `/api` as well as `/mcp`) to everyone who can reach
+the proxy.
 
 ## Moving an npm install to Docker
 

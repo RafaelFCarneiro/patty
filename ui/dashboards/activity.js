@@ -63,7 +63,7 @@ let actions = [];
 let callers = [];
 let nextCursor = null;
 let hasOlderPages = false;
-let olderReads = 0;
+const olderReads = {};
 let opened = {};
 let listTicket = 0;
 let pendingCheck = null;
@@ -177,7 +177,7 @@ async function loadActivity() {
 async function loadOlder() {
     const isActiveFragment = window.PATTY.current();
     const ticket = listTicket;
-    olderReads += 1;
+    olderReads[ticket] = (olderReads[ticket] || 0) + 1;
     try {
         const page = await fetchPage({ cursor: nextCursor });
         if (!isActiveFragment() || ticket !== listTicket) return;
@@ -189,7 +189,7 @@ async function loadOlder() {
     } catch (err) {
         if (isActiveFragment() && ticket === listTicket) reportFailure(err);
     } finally {
-        olderReads -= 1;
+        olderReads[ticket] -= 1;
     }
 }
 
@@ -200,7 +200,7 @@ async function lookForNewActivity(isActiveFragment) {
         const page = await fetchPage({});
         if (!isActiveFragment() || ticket !== listTicket) return;
         if (signatureOf(page.items) === signatureOf(actions.slice(0, ACTIONS_PER_PAGE))) return;
-        if (hasOlderPages || olderReads > 0 || Object.keys(opened).length > 0) {
+        if (hasOlderPages || olderReads[ticket] > 0 || Object.keys(opened).length > 0) {
             newNotice.hidden = false;
             return;
         }
@@ -263,7 +263,7 @@ function renderKeepingFocus(fallbackId) {
     render();
     if (!focused) return;
     const control = document.getElementById(focused) || document.getElementById(fallbackId);
-    if (control) control.focus();
+    if (control) control.focus({ preventScroll: true });
 }
 
 async function loadChanges(id) {
@@ -495,7 +495,7 @@ function lineFields(change) {
         .map((entry) => fieldText(change, entry));
 }
 
-function nameHtml(change, words, linkId) {
+function nameHtml(change, linkId, words) {
     const name = labelText(change);
     const address = `?record=${encodeURIComponent(change.id)}`;
     const id = linkId ? ` id="${escapeHtml(linkId)}"` : '';
@@ -503,9 +503,9 @@ function nameHtml(change, words, linkId) {
 }
 
 function headingHtml(change, linkId) {
-    if (change.type === SETTINGS) return nameHtml(change, capitalize(text.t('changed_settings')), linkId);
+    if (change.type === SETTINGS) return nameHtml(change, linkId, capitalize(text.t('changed_settings')));
     const kind = ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
-    return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change, '', linkId)}${kind}`;
+    return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change, linkId)}${kind}`;
 }
 
 function countsText(counts) {
