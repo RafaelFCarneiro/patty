@@ -26,7 +26,7 @@ describe('MCP integration > budgets read surface locale', () => {
     await callTool(client, { name: 'set_locale', args: { locale: 'en', source: 'explicit' } });
     const budget = (await callTool(client, {
       name: 'create_budget',
-      args: { category: 'Food', currency: 'BRL', limit: 500 },
+      args: { category: 'Food', currency: 'BRL', limit: 500, startMonth: '2026-01' },
     })) as Budget;
     ensure(budget.id, 'budget id missing');
     budgetId = budget.id;

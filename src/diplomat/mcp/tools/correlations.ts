@@ -30,13 +30,13 @@ const findCorrelationsDescription =
   '|deltaPct| descending. Sub-category spend rolls up into its parent category, same as ' +
   'aggregate_spending/budgets. Per-currency — BRL and USD are never mixed. ' +
   '`budget_fit`: closes the loop between insights and budgets — read-only, apply a suggestion yourself ' +
-  'via create_budget/update_budget. `budgeted` has one line per existing budget: `baseline` (same ' +
+  'via create_budget/update_budget. `budgeted` has one line per budget applying in that month: `baseline` (same ' +
   "trailing-average definition as spending_shifts) compared to the budget's own `limit` yields a " +
   '`verdict` — "realistic" (baseline within tolerance of limit), "unrealistic" (baseline materially ' +
   'over limit — consistently over-budget, use `overPct`), or "generous" (baseline well under limit, ' +
   'use `slackPct`) — plus a `suggestedLimit` (baseline plus a small margin) you can pass straight to ' +
   'update_budget. `unbudgeted` lists categories with an established (nonzero baseline) spend pattern ' +
-  'but no budget at all, each with a `suggestedLimit` ready for create_budget. ' +
+  'but no budget in that month, each with a `suggestedLimit` ready for create_budget. ' +
   '`merchant_concentration`: within each category (or just one, via `category`), the top `topN` ' +
   'merchants by effective expense, each `share` (spent / categoryTotal, a 0-1 fraction) and ' +
   '`cumulativeShare` (running total in descending-spend order) — "where within Food is my money ' +

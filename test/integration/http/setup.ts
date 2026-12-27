@@ -35,8 +35,7 @@ export const setupHttpTest = () => {
 
   const inject = (opts: InjectOptions): Promise<LightMyRequestResponse> => ctx!.app.inject(opts);
   const injectDelete = (opts: InjectOptions): Promise<LightMyRequestResponse> => confirmDelete(inject, opts);
-  // Only needed by domains with no REST write route to seed fixtures through (e.g. budgets,
-  // whose create/update/delete tools stay MCP-only) — every other test seeds via `inject` alone.
+  // For a fixture only a controller can seed — a test seeds via `inject` when a route does it.
   const getDeps = (): Deps => ctx!.deps;
   const getRunEffects = (): RunEffects => ctx!.runEffects;
   const setClock = (clock: () => Date): (() => void) => ctx!.setClock(clock);

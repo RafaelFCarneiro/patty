@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import * as budgetAdapters from '../../../src/adapters/budgets.js';
-import { createBudget } from '../../../src/controllers/budgets.js';
-import type { CreateBudget } from '../../../src/models/budget.js';
 import { setupHttpTest } from './setup.js';
 
-const { inject, getDeps, getRunEffects, setClock } = setupHttpTest();
+const { inject, setClock } = setupHttpTest();
 
-// Budget writes stay MCP-only (no REST create route), so fixtures for these REST-read tests are
-// seeded straight through the controller rather than via `inject`, mirroring how every other
-// domain seeds its fixtures through its own REST create route.
-const seedBudget = async (input: CreateBudget) => {
-  const deps = getDeps();
-  const runEffects = getRunEffects();
-  const flow = () => createBudget(deps, input).map(budgetAdapters.outcomeToDb);
-  const result = await runEffects(flow);
-  if (result.isErr()) throw new Error(`seedBudget failed: ${JSON.stringify(result.error)}`);
-  return result.value;
+const seedBudget = async (payload: Record<string, unknown>) => {
+  const res = await inject({ method: 'POST', url: '/api/budgets', payload: { startMonth: '2026-01', ...payload } });
+  if (res.statusCode !== 201) throw new Error(`seedBudget failed: ${res.body}`);
+  return res.json();
 };
 
 describe('GET /api/budgets', () => {

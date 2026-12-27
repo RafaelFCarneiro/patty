@@ -323,14 +323,14 @@ describe('MCP integration > get_budget_status', () => {
 
       const categoryBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 1000 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 1000 },
       })) as Budget;
       ensure(categoryBudget.id, 'category budget id missing');
       createdBudgetIds.push(categoryBudget.id);
 
       const subBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { subCategory: subCategoryName, currency: 'BRL', limit: 200 },
+        args: { startMonth: '2026-01', subCategory: subCategoryName, currency: 'BRL', limit: 200 },
       })) as Budget;
       ensure(subBudget.id, 'sub-category budget id missing');
       createdBudgetIds.push(subBudget.id);
@@ -376,7 +376,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -413,7 +413,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -451,7 +451,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -500,7 +500,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -537,7 +537,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -597,7 +597,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: 'Investments', currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: 'Investments', currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -649,7 +649,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 100 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 100 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -685,7 +685,7 @@ describe('MCP integration > get_budget_status', () => {
 
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BRL', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BRL', limit: 500 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -724,7 +724,7 @@ describe('MCP integration > get_budget_status displayCurrency', () => {
       await callTool(client, { name: 'create_category', args: { name: categoryName } });
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'USD', limit: 200 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'USD', limit: 200 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);
@@ -755,13 +755,13 @@ describe('MCP integration > get_budget_status displayCurrency', () => {
 
       const usdBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: usdCategoryName, currency: 'USD', limit: 500 },
+        args: { startMonth: '2026-01', category: usdCategoryName, currency: 'USD', limit: 500 },
       })) as Budget;
       ensure(usdBudget.id, 'usd budget id missing');
       createdBudgetIds.push(usdBudget.id);
       const brlBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: brlCategoryName, currency: 'BRL', limit: 1000 },
+        args: { startMonth: '2026-01', category: brlCategoryName, currency: 'BRL', limit: 1000 },
       })) as Budget;
       ensure(brlBudget.id, 'brl budget id missing');
       createdBudgetIds.push(brlBudget.id);
@@ -818,13 +818,13 @@ describe('MCP integration > get_budget_status displayCurrency', () => {
 
       const parentBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'USD', limit: 500 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'USD', limit: 500 },
       })) as Budget;
       ensure(parentBudget.id, 'parent budget id missing');
       createdBudgetIds.push(parentBudget.id);
       const subBudget = (await callTool(client, {
         name: 'create_budget',
-        args: { subCategory: subCategoryName, currency: 'USD', limit: 200 },
+        args: { startMonth: '2026-01', subCategory: subCategoryName, currency: 'USD', limit: 200 },
       })) as Budget;
       ensure(subBudget.id, 'sub budget id missing');
       createdBudgetIds.push(subBudget.id);
@@ -865,7 +865,7 @@ describe('MCP integration > get_budget_status displayCurrency', () => {
       await callTool(client, { name: 'create_category', args: { name: categoryName } });
       const budget = (await callTool(client, {
         name: 'create_budget',
-        args: { category: categoryName, currency: 'BTC', limit: 1 },
+        args: { startMonth: '2026-01', category: categoryName, currency: 'BTC', limit: 1 },
       })) as Budget;
       ensure(budget.id, 'budget id missing');
       createdBudgetIds.push(budget.id);

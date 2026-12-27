@@ -135,7 +135,9 @@ const seedBaseline = async (
 };
 
 const createBudget = async (client: Client, args: Record<string, unknown>): Promise<string> => {
-  const budget = (await callTool(client, { name: 'create_budget', args })) as { id?: string };
+  // Since before the fixed reference period: a budget created today covers only today on.
+  const since = { startMonth: '2025-01', ...args };
+  const budget = (await callTool(client, { name: 'create_budget', args: since })) as { id?: string };
   ensure(budget.id, 'create_budget: id missing');
   createdBudgetIds.push(budget.id);
   return budget.id;

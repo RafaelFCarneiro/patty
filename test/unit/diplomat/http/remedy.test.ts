@@ -12,22 +12,14 @@ import { transactionErrors } from '../../../../src/models/transaction.js';
 const routes = buildRouteDefinitions(documentationContext('0.0.0-test'));
 
 describe('REST remedy translation', () => {
-  it.each(Remedy.options.filter((remedy) => remedy !== Remedy.enum.delete_budget))(
-    '%s maps to a route that is actually defined',
-    (remedy) => {
-      const [method, path] = (remedyRoute(remedy) ?? '').split(' ') as [string, string];
-      expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
-    },
-  );
+  it.each(Remedy.options)('%s maps to a route that is actually defined', (remedy) => {
+    const [method, path] = remedyRoute(remedy).split(' ') as [string, string];
+    expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
+  });
 
-  it('names no route for an operation REST does not offer, and drops its remedy from the body', () => {
-    expect(remedyRoute(Remedy.enum.delete_budget)).toBeUndefined();
-    const body = withRouteHint(
-      confirmationError(ConfirmationErrorCode.enum.confirmation_expired, DeleteTarget.enum.budget),
-    );
-    expect(body).not.toHaveProperty('remedy');
-    expect(body).not.toHaveProperty('hint');
-    expect(body).toMatchObject({ code: ConfirmationErrorCode.enum.confirmation_expired });
+  it('hints a refused budget confirmation with the budget delete route', () => {
+    const error = confirmationError(ConfirmationErrorCode.enum.confirmation_expired, DeleteTarget.enum.budget);
+    expect(withRouteHint(error)).toMatchObject({ hint: 'use DELETE /api/budgets/:id' });
   });
 
   it('names the route that performs the operation', () => {

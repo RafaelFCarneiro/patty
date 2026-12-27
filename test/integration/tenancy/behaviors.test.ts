@@ -152,6 +152,24 @@ describe('what PATTY has learned is the learner’s own', () => {
   });
 });
 
+describe('two people with budgets on the same shared category', () => {
+  const budgetsOf = async (actor: Actor) =>
+    (await callTool(ctx.app, actor, 'list_budgets')).payload as Array<{ id: string; currency: string; limit: number }>;
+
+  it('each creates, raises and lists their own, and the other’s id is unknown', async () => {
+    const before = await budgetsOf(a);
+
+    const created = await callTool(ctx.app, b, 'create_budget', { category: 'Food', currency: 'USD', limit: 42 });
+
+    expect(created.failed, created.text).toBe(false);
+    expect(await budgetsOf(a)).toEqual(before);
+    expect((await budgetsOf(b)).map((budget) => budget.limit)).toContain(42);
+    const stolen = await callTool(ctx.app, b, 'update_budget', { id: WORLD_A.budget.id, limit: 1 });
+    expect(stolen.text).toContain('unknown_budget');
+    expect(await budgetsOf(a)).toEqual(before);
+  });
+});
+
 describe('language and base currency are each person’s own', () => {
   const prefs = async (actor: Actor) => bodyOf(await callTool(ctx.app, actor, 'get_preferences'));
 

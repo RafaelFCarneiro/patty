@@ -203,7 +203,10 @@ export const BudgetFitLineSchema = z.object({
 export type BudgetFitLine = z.infer<typeof BudgetFitLineSchema>;
 
 export const UnbudgetedSpendSchema = z.object({
-  category: z.string().min(1).describe('Top-level category name with material spend but no budget at all'),
+  category: z
+    .string()
+    .min(1)
+    .describe('Top-level category name with material spend but no budget in the reference month'),
   currency: CurrencyCode,
   baseline: z.number().describe('Average monthly effective expense total over the preceding baselineMonths'),
   suggestedLimit: z.number().describe('A starting limit given actual spend: baseline plus a small margin'),
@@ -216,10 +219,10 @@ export const BudgetFitResultSchema = z.object({
   year: PeriodSchema.shape.year,
   budgeted: z
     .array(BudgetFitLineSchema)
-    .describe('Every existing budget, with a verdict on whether its limit matches actual spend'),
+    .describe('Each budget applying in the reference month, with a verdict on whether its limit matches actual spend'),
   unbudgeted: z
     .array(UnbudgetedSpendSchema)
-    .describe('Categories with an established (nonzero baseline) spend pattern but no budget at all'),
+    .describe('Categories with an established (nonzero baseline) spend pattern but no budget in the reference month'),
   converted: ConvertedTotalSchema.optional().describe(
     'Opt-in converted grand total of committed (effective + pending) spend matched to a budget, across every ' +
       'currency — the same measure the budget status converts; present only when displayCurrency was supplied',

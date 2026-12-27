@@ -17,12 +17,11 @@ import { fromResult, json } from '../respond.js';
 import { MUTATING, READ_ONLY } from '../annotations.js';
 
 const createBudgetDescription =
-  'Create a recurring monthly spending limit on a category or sub-category, in one currency ' +
-  '(Feature Design 015). Provide exactly one of category/subCategory — a category budget rolls up its ' +
-  "sub-categories' spend (the envelope behavior); a sub-category budget measures only its own spend, " +
-  "and also counts toward its parent's budget if one exists. Rejected for an income-kind category " +
-  '(a budget caps spending). Rejected as a duplicate if this exact (target, currency, period) already ' +
-  'has a budget — use update_budget instead. Use get_budget_status to see spend-vs-limit.';
+  'Set a monthly spending limit on a category or sub-category (exactly one), in one currency. It applies every ' +
+  'month from startMonth (default: this month) with no end; with endMonth it is for those months only and wins ' +
+  'over an open-ended one there ("December only": both 2026-12). A new open-ended budget ends the running one the ' +
+  'month before. To change a limit use update_budget. A category budget includes its sub-categories; income ' +
+  'categories are refused.';
 
 const createBudgetTool = defineTool({
   name: ToolName.enum.create_budget,
@@ -43,7 +42,10 @@ const updateBudgetTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Update budget',
-    description: "Update a budget's limit and/or period, identified by its id (from create_budget/list_budgets).",
+    description:
+      'Change a budget by id. A new limit applies from fromMonth (default: this month) and past months keep the ' +
+      'old one; the answer is the budget holding the new limit, which may have a new id. endMonth stops it ' +
+      '("stop in June": 2027-06), null removes the end; startMonth says since when it applies.',
     inputSchema: UpdateBudgetSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -57,7 +59,10 @@ const deleteBudgetTool = defineTool({
   config: {
     annotations: MUTATING,
     title: 'Delete budget',
-    description: withPreviewSteps('Delete a budget by id. Idempotent — deleting an already-absent id is not an error.'),
+    description: withPreviewSteps(
+      'Delete one budget by id, past months included. To stop a budget and keep its history, set endMonth with ' +
+        'update_budget instead. Idempotent: an absent id is not an error.',
+    ),
     inputSchema: DeleteBudgetInputSchema.shape,
   },
   handle: async (args, { deps, runEffects }) => {
@@ -71,7 +76,9 @@ const listBudgetsTool = defineTool({
   config: {
     annotations: READ_ONLY,
     title: 'List budgets',
-    description: 'List all budgets (the limits themselves, no spend) — use get_budget_status for spend-vs-limit.',
+    description:
+      'List all budgets with their months and whether each is upcoming, active or ended (no spend: use ' +
+      'get_budget_status).',
     inputSchema: {},
   },
   handle: async (_args, { deps }) => {
@@ -80,8 +87,8 @@ const listBudgetsTool = defineTool({
 });
 
 const getBudgetStatusDescription =
-  'Spend-vs-limit for every budget in a month (Feature Design 015 phase 2, measurement revised by ' +
-  "Feature Design 020) — grouped by top-level category so a category's own budget and each of its " +
+  'Spend-vs-limit for a month: at most one budget per target and currency, the one that applies then, grouped ' +
+  "by top-level category so a category's own budget and each of its " +
   "sub-categories' own budgets read as one coherent unit; no cross-currency total on the per-currency " +
   'lines themselves (BRL and USD never mixed there). Reports two measures against each limit: ' +
   '`effective` (cleared spend only) and `committed` (effective + pending — the earmark-aware view of ' +

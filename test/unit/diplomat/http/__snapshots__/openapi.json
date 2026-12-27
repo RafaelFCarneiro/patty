@@ -20960,6 +20960,24 @@
                         ],
                         "description": "How often the limit applies; monthly is the only period for now"
                       },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "ongoing",
+                          "temporary"
+                        ],
+                        "description": "temporary: created with an end month; wins over ongoing in a month both cover"
+                      },
+                      "startMonth": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                        "description": "First month it applies (YYYY-MM); absent: since always"
+                      },
+                      "endMonth": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                        "description": "Last month it applies (YYYY-MM); absent: no end"
+                      },
                       "category": {
                         "type": "string",
                         "minLength": 1,
@@ -20969,6 +20987,15 @@
                         "type": "string",
                         "minLength": 1,
                         "description": "Sub-category name, present only when this budget targets a sub-category rather than its parent"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "upcoming",
+                          "active",
+                          "ended"
+                        ],
+                        "description": "Whether it applies this month, later or no longer"
                       }
                     },
                     "required": [
@@ -20976,9 +21003,470 @@
                       "currency",
                       "limit",
                       "period",
-                      "category"
+                      "kind",
+                      "category",
+                      "status"
                     ]
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Budgets"
+        ],
+        "summary": "Create a budget; a new open-ended one ends the running one the month before",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Category name or id to budget — provide exactly one of category/subCategory"
+                  },
+                  "subCategory": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id — provide exactly one of category/subCategory"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "BRL",
+                      "MXN",
+                      "COP",
+                      "USDC",
+                      "BTC"
+                    ],
+                    "description": "Currency this limit is denominated in and measured against"
+                  },
+                  "limit": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Spending limit for the period, full units of currency"
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "monthly"
+                    ],
+                    "default": "monthly",
+                    "description": "How often the limit applies"
+                  },
+                  "startMonth": {
+                    "type": "string",
+                    "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
+                    "description": "First month, YYYY-MM (default: this month)"
+                  },
+                  "endMonth": {
+                    "type": "string",
+                    "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
+                    "description": "Last month, YYYY-MM; omit for no end"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "limit"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Budget created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Unique budget identifier"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "BRL",
+                        "MXN",
+                        "COP",
+                        "USDC",
+                        "BTC"
+                      ],
+                      "description": "Currency this limit is denominated in; spend is measured same-currency only (no implicit conversion)"
+                    },
+                    "limit": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "description": "Spending limit for the period, full units of currency"
+                    },
+                    "period": {
+                      "type": "string",
+                      "enum": [
+                        "monthly"
+                      ],
+                      "description": "How often the limit applies; monthly is the only period for now"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "ongoing",
+                        "temporary"
+                      ],
+                      "description": "temporary: created with an end month; wins over ongoing in a month both cover"
+                    },
+                    "startMonth": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                      "description": "First month it applies (YYYY-MM); absent: since always"
+                    },
+                    "endMonth": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                      "description": "Last month it applies (YYYY-MM); absent: no end"
+                    },
+                    "category": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Top-level category name — the sub-category's parent, when set"
+                    },
+                    "subCategory": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Sub-category name, present only when this budget targets a sub-category rather than its parent"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "currency",
+                    "limit",
+                    "period",
+                    "kind",
+                    "category"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
                 }
               }
             }
@@ -21110,6 +21598,24 @@
                                   ],
                                   "description": "How often the limit applies; monthly is the only period for now"
                                 },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ongoing",
+                                    "temporary"
+                                  ],
+                                  "description": "temporary: created with an end month; wins over ongoing in a month both cover"
+                                },
+                                "startMonth": {
+                                  "type": "string",
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                  "description": "First month it applies (YYYY-MM); absent: since always"
+                                },
+                                "endMonth": {
+                                  "type": "string",
+                                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                  "description": "Last month it applies (YYYY-MM); absent: no end"
+                                },
                                 "subCategory": {
                                   "type": "string",
                                   "minLength": 1,
@@ -21179,6 +21685,7 @@
                                 "currency",
                                 "limit",
                                 "period",
+                                "kind",
                                 "effective",
                                 "committed",
                                 "pending",
@@ -21366,6 +21873,861 @@
                   },
                   "required": [
                     "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budgets/{id}": {
+      "patch": {
+        "tags": [
+          "Budgets"
+        ],
+        "summary": "Update a budget; a new limit keeps the past months and may answer with a new id",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "New spending limit"
+                  },
+                  "fromMonth": {
+                    "type": "string",
+                    "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
+                    "description": "Month the new limit starts, YYYY-MM (default: this month)"
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "monthly"
+                    ],
+                    "description": "New period"
+                  },
+                  "startMonth": {
+                    "type": "string",
+                    "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
+                    "description": "New first month, YYYY-MM"
+                  },
+                  "endMonth": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^(20\\d{2}|2100)-(0[1-9]|1[0-2])$",
+                    "description": "New last month, YYYY-MM; null removes the end"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The budget holding the limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Unique budget identifier"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "BRL",
+                        "MXN",
+                        "COP",
+                        "USDC",
+                        "BTC"
+                      ],
+                      "description": "Currency this limit is denominated in; spend is measured same-currency only (no implicit conversion)"
+                    },
+                    "limit": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "description": "Spending limit for the period, full units of currency"
+                    },
+                    "period": {
+                      "type": "string",
+                      "enum": [
+                        "monthly"
+                      ],
+                      "description": "How often the limit applies; monthly is the only period for now"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "ongoing",
+                        "temporary"
+                      ],
+                      "description": "temporary: created with an end month; wins over ongoing in a month both cover"
+                    },
+                    "startMonth": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                      "description": "First month it applies (YYYY-MM); absent: since always"
+                    },
+                    "endMonth": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                      "description": "Last month it applies (YYYY-MM); absent: no end"
+                    },
+                    "category": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Top-level category name — the sub-category's parent, when set"
+                    },
+                    "subCategory": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Sub-category name, present only when this budget targets a sub-category rather than its parent"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "currency",
+                    "limit",
+                    "period",
+                    "kind",
+                    "category"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Budgets"
+        ],
+        "summary": "Delete one budget; without a confirmation, a 428 preview",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Budget deleted, or already gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean",
+                      "description": "False when there was no budget with this id"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Nothing deleted: the preview, and the confirmation that deletes exactly it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "needs_confirmation"
+                      ]
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "dryRun": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "wouldDelete": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Unique budget identifier"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "BRL",
+                            "MXN",
+                            "COP",
+                            "USDC",
+                            "BTC"
+                          ],
+                          "description": "Currency this limit is denominated in; spend is measured same-currency only (no implicit conversion)"
+                        },
+                        "limit": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMinimum": true,
+                          "description": "Spending limit for the period, full units of currency"
+                        },
+                        "period": {
+                          "type": "string",
+                          "enum": [
+                            "monthly"
+                          ],
+                          "description": "How often the limit applies; monthly is the only period for now"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ongoing",
+                            "temporary"
+                          ],
+                          "description": "temporary: created with an end month; wins over ongoing in a month both cover"
+                        },
+                        "startMonth": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "First month it applies (YYYY-MM); absent: since always"
+                        },
+                        "endMonth": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "Last month it applies (YYYY-MM); absent: no end"
+                        },
+                        "category": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Top-level category name — the sub-category's parent, when set"
+                        },
+                        "subCategory": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Sub-category name, present only when this budget targets a sub-category rather than its parent"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "currency",
+                        "limit",
+                        "period",
+                        "kind",
+                        "category"
+                      ]
+                    },
+                    "confirmation": {
+                      "type": "string",
+                      "description": "Send this back to delete exactly what the preview shows"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the confirmation stops being accepted"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "deleted",
+                    "dryRun",
+                    "wouldDelete",
+                    "confirmation",
+                    "expiresAt",
+                    "hint"
                   ]
                 }
               }
