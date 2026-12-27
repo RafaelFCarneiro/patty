@@ -240,6 +240,19 @@ describe('activity.html opens an action', () => {
     expect(html(fragment, 'activity-list')).toContain('aria-expanded="false"');
   });
 
+  it('keeps the changes already read when more of them cannot be read', async () => {
+    const { fragment, api } = await opened(serving(twoPages));
+    await fragment.scope.toggleAction('act-1');
+    api.refuse('GET', PATH.changes, STATUS.unprocessable, validation(['nope']));
+
+    await fragment.scope.loadChanges('act-1');
+    await fragment.scope.loadChanges('act-1');
+
+    expect(list(fragment)).toContain('Added Coffee (transaction)');
+    expect(list(fragment)).toContain('Load more changes (2 left)');
+    expect(messagesOf(fragment)).toEqual(['nope', 'nope']);
+  });
+
   it('closes the line and says why when its changes cannot be read', async () => {
     const { fragment, api } = await opened();
     api.refuse('GET', PATH.changes, STATUS.unprocessable, validation(['nope']));
@@ -357,6 +370,42 @@ describe('activity.html while a new list is on its way', () => {
   });
 });
 
+// What the page's own timer does, without waiting for it.
+const look = (fragment: Fragment) => fragment.scope.lookForNewActivity(fragment.sandbox.PATTY.current());
+
+// The page's timer, run by hand.
+const heldTimers = (fragment: Fragment) => {
+  const due = new Map<number, () => void>();
+  let next = 0;
+  fragment.sandbox.setTimeout = (run: () => void) => {
+    due.set(++next, run);
+    return next;
+  };
+  fragment.sandbox.clearTimeout = (id: number) => void due.delete(id);
+  return async () => {
+    const running = [...due.values()];
+    due.clear();
+    running.forEach((run) => run());
+    await later(0);
+  };
+};
+
+type Answer = { resolve: (page: unknown) => void; reject: () => void };
+
+// Every request from here on waits for the test to answer it, or for its own time limit.
+const held = (fragment: Fragment) => {
+  const answers: Answer[] = [];
+  fragment.sandbox.fetch = (_url: string, init?: { signal?: AbortSignal }) =>
+    new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      answers.push({
+        resolve: (page) => resolve({ ok: true, json: async () => page }),
+        reject: () => reject(new TypeError('Failed to fetch')),
+      });
+    });
+  return answers;
+};
+
 describe('activity.html when something changes elsewhere', () => {
   const newer = action({ id: 'act-2', caller: { via: 'token', name: 'Later' } });
   const changed = async (prepare: (fragment: Fragment) => unknown = () => undefined) => {
@@ -365,25 +414,8 @@ describe('activity.html when something changes elsewhere', () => {
     const { fragment } = await opened(api);
     await prepare(fragment);
     items = [newer, ...items];
-    await fragment.scope.lookForNewActivity();
+    await look(fragment);
     return fragment;
-  };
-
-  // The page's timer, run by hand.
-  const heldTimers = (fragment: Fragment) => {
-    const due = new Map<number, () => void>();
-    let next = 0;
-    fragment.sandbox.setTimeout = (run: () => void) => {
-      due.set(++next, run);
-      return next;
-    };
-    fragment.sandbox.clearTimeout = (id: number) => void due.delete(id);
-    return async () => {
-      const running = [...due.values()];
-      due.clear();
-      running.forEach((run) => run());
-      await later(0);
-    };
   };
 
   it('listens for every write, and looks once for several in a row', async () => {
@@ -437,7 +469,7 @@ describe('activity.html when something changes elsewhere', () => {
     await fragment.scope.toggleAction('act-top');
     items = change(first, second);
 
-    await fragment.scope.lookForNewActivity();
+    await look(fragment);
 
     expect(element(fragment, 'activity-new').hidden).toBe(false);
   });
@@ -464,14 +496,16 @@ describe('activity.html when something changes elsewhere', () => {
     await fragment.scope.toggleAction('act-1');
     element(fragment, 'activity-new').hidden = true;
 
-    await fragment.scope.lookForNewActivity();
+    await look(fragment);
 
     expect(element(fragment, 'activity-new').hidden).toBe(true);
   });
 
   it('leaves a replacement page alone when an answer arrives late', async () => {
-    const { fragment } = await opened();
-    const pending = fragment.scope.lookForNewActivity();
+    let items = [action()];
+    const { fragment } = await opened(serving(() => pageOf(items)));
+    items = [newer, ...items];
+    const pending = look(fragment);
     element(fragment, 'activity-list').innerHTML = 'replacement';
     fragment.supersede();
 
@@ -479,22 +513,134 @@ describe('activity.html when something changes elsewhere', () => {
 
     expect(html(fragment, 'activity-list')).toBe('replacement');
   });
+
+  it('asks nothing for a timer that fires after the page was replaced', async () => {
+    const { fragment, api } = await opened();
+    const elapse = heldTimers(fragment);
+    fragment.sandbox.onAppDataChanged([]);
+    fragment.supersede();
+
+    await elapse();
+
+    expect(api.sent).toHaveLength(1);
+  });
+
+  it('does not look again for a page replaced while it was looking', async () => {
+    const { fragment } = await opened();
+    const elapse = heldTimers(fragment);
+    const answers = held(fragment);
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+    fragment.supersede();
+
+    answers[0]!.resolve(pageOf([newer]));
+    await later(0);
+
+    expect(answers).toHaveLength(1);
+  });
+
+  it('looks after two seconds of writes that never pause', async () => {
+    const { fragment, api } = await opened();
+    let now = 0;
+    let due: { at: number; run: () => void } | undefined;
+    fragment.sandbox.Date = class extends Date {
+      static override now() {
+        return now;
+      }
+    };
+    fragment.sandbox.setTimeout = (run: () => void, ms: number) => void (due = { at: now + ms, run });
+    fragment.sandbox.clearTimeout = () => undefined;
+
+    const writeEvery = 300;
+    const looked: number[] = [];
+    for (; now <= 2400; now += 100) {
+      if (due && now >= due.at) {
+        due.run();
+        due = undefined;
+        looked.push(now);
+      }
+      if (now % writeEvery === 0) fragment.sandbox.onAppDataChanged([]);
+    }
+    await later(0);
+
+    expect(looked).toEqual([2000]);
+    expect(api.sent).toHaveLength(2);
+  });
+
+  it('gives a read up after a while, so that a later write is looked for again', async () => {
+    const { fragment } = await opened();
+    const elapse = heldTimers(fragment);
+    const limits: number[] = [];
+    const clocks: AbortController[] = [];
+    fragment.sandbox.AbortSignal = {
+      timeout: (ms: number) => {
+        limits.push(ms);
+        clocks.push(new AbortController());
+        return clocks.at(-1)!.signal;
+      },
+    };
+    const answers = held(fragment);
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+
+    clocks[0]!.abort();
+    await later(0);
+    fragment.sandbox.onAppDataChanged([]);
+    await elapse();
+
+    expect(limits).toEqual([15000, 15000]);
+    expect(answers).toHaveLength(2);
+  });
+
+  it('says that the first load failed when it is never answered', async () => {
+    const fragment = loadFragment('activity');
+    const clock = new AbortController();
+    fragment.sandbox.AbortSignal = { timeout: () => clock.signal };
+    held(fragment);
+    const loading = fragment.scope.loadActivity();
+
+    clock.abort();
+    await loading;
+
+    expect(textOf(fragment, 'activity-state')).toBe('Could not load the activity.');
+  });
+
+  it('only offers what it finds while an older page is being read, which is then added', async () => {
+    const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
+    const answers = held(fragment);
+    const looking = look(fragment);
+    const older = fragment.scope.loadOlder();
+
+    answers[0]!.resolve(pageOf([newer, action()], { nextCursor: 'older' }));
+    await looking;
+    answers[1]!.resolve(pageOf([action({ id: 'act-0', caller: { via: 'token', name: 'Oldest' } })]));
+    await older;
+
+    expect(list(fragment)).toContain('Oldest');
+    expect(list(fragment)).not.toContain('Later');
+    expect(element(fragment, 'activity-new').hidden).toBe(false);
+  });
+
+  it('gives the keyboard back to the control it was on after redrawing', async () => {
+    let items = [action()];
+    const { fragment } = await opened(serving(() => pageOf(items)));
+    const link = element(fragment, 'activity-name-act-1');
+    let focused = 0;
+    link.focus = () => void (focused += 1);
+    (fragment.document as unknown as { activeElement: object }).activeElement = link;
+    expect(html(fragment, 'activity-list')).toContain('id="activity-name-act-1"');
+    items = [newer, ...items];
+
+    await look(fragment);
+
+    expect(list(fragment)).toContain('Later');
+    expect(focused).toBe(1);
+  });
 });
 
 describe('activity.html when an answer is no longer wanted', () => {
-  type Answer = { resolve: (page: unknown) => void; reject: () => void };
-
-  const held = (fragment: Fragment) => {
-    const answers: Answer[] = [];
-    fragment.sandbox.fetch = () =>
-      new Promise((resolve, reject) =>
-        answers.push({
-          resolve: (page) => resolve({ ok: true, json: async () => page }),
-          reject: () => reject(new TypeError('Failed to fetch')),
-        }),
-      );
-    return answers;
-  };
   const stale = pageOf([action({ id: 'act-stale', caller: { via: 'token', name: 'Stale' } })]);
   const fresh = pageOf([action({ id: 'act-fresh', caller: { via: 'token', name: 'Fresh' } })]);
 
@@ -530,6 +676,68 @@ describe('activity.html when an answer is no longer wanted', () => {
     await older;
 
     expect(list(fragment)).not.toContain('Stale');
+  });
+
+  it('drops a load that answers after a look replaced the list', async () => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const loading = fragment.scope.loadActivity();
+    const looking = look(fragment);
+    answers[1]!.resolve(fresh);
+    await looking;
+
+    answers[0]!.resolve(stale);
+    await loading;
+
+    expect(list(fragment)).toContain('Fresh');
+    expect(list(fragment)).not.toContain('Stale');
+  });
+
+  it('drops a look that a filter change overtook', async () => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const looking = look(fragment);
+    element(fragment, 'filter-type').value = 'tag';
+    const loading = fragment.scope.applyFilters();
+    answers[1]!.resolve(fresh);
+    await loading;
+
+    answers[0]!.resolve(stale);
+    await looking;
+
+    expect(list(fragment)).toContain('Fresh');
+    expect(list(fragment)).not.toContain('Stale');
+  });
+
+  it('says nothing when the older page of a replaced list fails', async () => {
+    const { fragment } = await opened(serving(pageOf([action()], { nextCursor: 'older' })));
+    const answers = held(fragment);
+    const older = fragment.scope.loadOlder();
+    const reload = fragment.scope.loadActivity();
+    answers[1]!.resolve(fresh);
+    await reload;
+
+    answers[0]!.reject();
+    await older;
+
+    expect(messagesOf(fragment)).toEqual([]);
+  });
+
+  it.each([
+    ['changes', (answer: Answer) => answer.resolve({ items: [action()] })],
+    ['failure', (answer: Answer) => answer.reject()],
+  ])('keeps the %s of a line away from a page that replaced it', async (_case, late) => {
+    const { fragment } = await opened();
+    const answers = held(fragment);
+    const opening = fragment.scope.toggleAction('act-1');
+    element(fragment, 'activity-list').innerHTML = 'replacement';
+    fragment.supersede();
+
+    late(answers[0]!);
+    await opening;
+
+    expect(html(fragment, 'activity-list')).toBe('replacement');
+    expect(messagesOf(fragment)).toEqual([]);
   });
 
   it('does not repeat an action that an older page brings again', async () => {
@@ -652,6 +860,18 @@ describe('activity.html keeps what the person was doing', () => {
     expect(element(fragment, 'filter-from-clear').hidden).toBe(true);
   });
 
+  it('does not narrow a name from the address to one way in when another filter changes', async () => {
+    const { fragment, api } = await opened();
+    fragment.sandbox.location.search = '?who=Muse';
+    fragment.reload();
+    await later(0);
+
+    element(fragment, 'filter-type').value = 'tag';
+    await fragment.scope.applyFilters();
+
+    expect(api.sent.at(-1)?.url).toBe(`${PATH.changes}?who=Muse&type=tag&limit=20`);
+  });
+
   it('keeps a caller from the address that the history does not list', async () => {
     const { fragment, api } = await opened();
     fragment.sandbox.location.search = '?who=Ghost';
@@ -675,6 +895,21 @@ describe('activity.html words what the values do not say', () => {
     return list(fragment);
   };
 
+  it.each([
+    ['en-US', 'en', 'Changed preferences'],
+    ['pt-BR', 'pt', 'Alterou preferências'],
+    ['es', 'es', 'Cambió las preferencias'],
+  ])('words preferences as changed in %s, on the line and when opened', async (locale, _language, heading) => {
+    const changes = [change({ type: 'settings', label: '', fields: [{ field: 'language', to: 'pt' }] })];
+    const counts = [{ type: 'settings', change: 'created', count: 1 }];
+    const { fragment } = await opened(serving(pageOf([action({ changes, counts })])), locale);
+    expect(list(fragment)).toContain(`${heading}: Português`);
+
+    await fragment.scope.toggleAction('act-1');
+
+    expect(list(fragment).split(heading)).toHaveLength(3);
+  });
+
   it('shows the first preferences set', async () => {
     const fields = [
       { field: 'language', to: 'pt' },
@@ -682,7 +917,7 @@ describe('activity.html words what the values do not say', () => {
     ];
 
     expect(await single('settings', { label: '', currency: undefined, fields })).toContain(
-      'Added preferences: Português; BRL',
+      'Changed preferences: Português; BRL',
     );
   });
 

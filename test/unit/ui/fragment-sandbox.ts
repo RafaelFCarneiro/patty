@@ -343,6 +343,7 @@ export const loadFragment = (
     encodeURIComponent,
     URLSearchParams,
     Intl,
+    AbortSignal,
     setTimeout,
     clearTimeout,
     fetch: () => new Promise(() => {}),

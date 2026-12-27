@@ -244,9 +244,10 @@ const rows = res.body.items;
     errorCode, refusal, escapeHtml, toast, current, get, storage, confirm, onChange, navigate, setQuery }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
-    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
-    `formatDate` takes a `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as
-    `—`, never as `0`: pass it through unchanged instead of defaulting it.
+    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision, and
+    `{ maximumFractionDigits }` as a third argument keeps more digits, as for a unit price; `formatDate` takes a
+    `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as `—`, never as `0`: pass it
+    through unchanged instead of defaulting it.
 
     A language change reloads the dashboard, so the page needs no refresh logic and no `/api/status` call. If the
     dashboard shows any text of its own, keep it in a table with `en`, `pt` and `es` entries and bind it once:

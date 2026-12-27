@@ -22,6 +22,9 @@ const ACTIONS_PER_PAGE = 20;
 const CHANGES_PER_PAGE = 20;
 // Several writes in a row are one look for new activity.
 const CHECK_DELAY_MS = 400;
+const CHECK_MAX_WAIT_MS = 2000;
+const READ_TIMEOUT_MS = 15000;
+const LOADING_KEY = 'loading';
 // The filters that also narrow which changes of an opened action are read.
 const NARROWING_KEYS = ['type', 'record'];
 const FILTER_KEYS = ['who', 'via', 'from', 'to', 'type', 'record'];
@@ -31,6 +34,7 @@ const RECORD_TYPES = [
 ];
 const OWNER_VIA = 'owner';
 const CREATED = 'created';
+const EDITED = 'edited';
 const DELETED = 'deleted';
 const SETTINGS = 'settings';
 const MISSING = '—';
@@ -49,6 +53,8 @@ const MAIN_FIELDS = [
 const MAIN_FIELD_COUNT = 3;
 const NUMBER_FORMAT = { maximumFractionDigits: 8 };
 const CLOCK = { hour: '2-digit', minute: '2-digit' };
+const MONTH_NAMING_YEAR = 2023;
+const MONTH_NAMING_DAY = 15;
 
 let filters = {};
 let filtersBeforeRecord = {};
@@ -57,11 +63,14 @@ let actions = [];
 let callers = [];
 let nextCursor = null;
 let hasOlderPages = false;
+let olderReads = 0;
 let opened = {};
 let listTicket = 0;
 let pendingCheck = null;
+let pendingSince = null;
 let isChecking = false;
 let isCheckDue = false;
+let drawnWho = '';
 
 const listElement = document.getElementById('activity-list');
 const stateElement = document.getElementById('activity-state');
@@ -74,6 +83,7 @@ const newNotice = document.getElementById('activity-new');
 const dayInputs = { [fromInput.id]: fromInput, [toInput.id]: toInput };
 
 const toggleId = (id) => `activity-toggle-${id}`;
+const nameId = (id) => `activity-name-${id}`;
 const moreChangesId = (id) => `activity-more-changes-${id}`;
 const loadError = () => text.t('load_error');
 const hasFilters = () => Object.keys(filters).length > 0;
@@ -110,7 +120,8 @@ function wordsOf(err) {
 }
 
 async function fetchChanges(query) {
-    const res = await fetch(query ? `${CHANGES_PATH}?${query}` : CHANGES_PATH);
+    const address = query ? `${CHANGES_PATH}?${query}` : CHANGES_PATH;
+    const res = await fetch(address, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw refusal(await window.PATTY.refusal(res, { fallback: loadError() }));
     return res.json();
 }
@@ -128,14 +139,14 @@ function signatureOf(items) {
     return items.map((action) => `${action.id}:${action.changeCount}`).join(' ');
 }
 
-function showPage(page) {
+function showPage(page, draw = render) {
     actions = page.items;
     callers = page.callers || callers;
     nextCursor = page.nextCursor || null;
     hasOlderPages = false;
     opened = {};
     newNotice.hidden = true;
-    render();
+    draw();
 }
 
 function showState(message) {
@@ -146,7 +157,7 @@ function showState(message) {
 async function loadActivity() {
     const isActiveFragment = window.PATTY.current();
     const ticket = ++listTicket;
-    showState(text.t('loading'));
+    showState(text.t(LOADING_KEY));
     // The cursor on screen belongs to the list being replaced.
     nextCursor = null;
     olderButton.hidden = true;
@@ -166,6 +177,7 @@ async function loadActivity() {
 async function loadOlder() {
     const isActiveFragment = window.PATTY.current();
     const ticket = listTicket;
+    olderReads += 1;
     try {
         const page = await fetchPage({ cursor: nextCursor });
         if (!isActiveFragment() || ticket !== listTicket) return;
@@ -176,49 +188,53 @@ async function loadOlder() {
         render();
     } catch (err) {
         if (isActiveFragment() && ticket === listTicket) reportFailure(err);
+    } finally {
+        olderReads -= 1;
     }
 }
 
 // Something changed. The list is replaced only while nothing the person opened or loaded would be lost.
-async function lookForNewActivity() {
-    const isActiveFragment = window.PATTY.current();
+async function lookForNewActivity(isActiveFragment) {
     const ticket = listTicket;
     try {
         const page = await fetchPage({});
         if (!isActiveFragment() || ticket !== listTicket) return;
         if (signatureOf(page.items) === signatureOf(actions.slice(0, ACTIONS_PER_PAGE))) return;
-        if (hasOlderPages || Object.keys(opened).length > 0) {
+        if (hasOlderPages || olderReads > 0 || Object.keys(opened).length > 0) {
             newNotice.hidden = false;
             return;
         }
         listTicket += 1;
-        showPage(page);
+        showPage(page, renderKeepingFocus);
     } catch (err) {
         console.error('Could not look for new activity:', err);
     }
 }
 
 // One look at a time: what changes while one is on its way asks for another after it.
-async function checkForNewActivity() {
+async function checkForNewActivity(isActiveFragment) {
     if (isChecking) {
         isCheckDue = true;
         return;
     }
     isChecking = true;
-    await lookForNewActivity();
+    await lookForNewActivity(isActiveFragment);
     isChecking = false;
-    if (isCheckDue) {
+    if (isCheckDue && isActiveFragment()) {
         isCheckDue = false;
-        await checkForNewActivity();
+        await checkForNewActivity(isActiveFragment);
     }
 }
 
 function scheduleCheck() {
     const isActiveFragment = window.PATTY.current();
     clearTimeout(pendingCheck);
+    if (pendingSince === null) pendingSince = Date.now();
+    const longest = pendingSince + CHECK_MAX_WAIT_MS - Date.now();
     pendingCheck = setTimeout(() => {
-        if (isActiveFragment()) checkForNewActivity();
-    }, CHECK_DELAY_MS);
+        pendingSince = null;
+        if (isActiveFragment()) checkForNewActivity(isActiveFragment);
+    }, Math.max(0, Math.min(CHECK_DELAY_MS, longest)));
 }
 
 function changesQuery(id, cursor) {
@@ -263,8 +279,11 @@ async function loadChanges(id) {
         renderKeepingFocus(toggleId(id));
     } catch (err) {
         if (!isStillOpen()) return;
-        delete opened[id];
-        render();
+        if (entry.isLoaded) entry.isLoading = false;
+        else {
+            delete opened[id];
+            render();
+        }
         reportFailure(err);
     }
 }
@@ -316,8 +335,13 @@ function clearDay(inputId) {
     return applyFilters();
 }
 
+function callerFilters({ who, via }) {
+    return Object.assign(who ? { who } : {}, via ? { via } : {});
+}
+
 function applyFilters() {
-    const chosen = whoSelect.value ? JSON.parse(whoSelect.value) : {};
+    // The option drawn for an address may say more than the address did.
+    const chosen = whoSelect.value === drawnWho ? callerFilters(filters) : JSON.parse(whoSelect.value || '{}');
     const next = Object.assign(
         filters.record ? { record: filters.record } : {},
         chosen,
@@ -364,7 +388,8 @@ function renderFilters() {
             .concat(asked || [])
             .map((caller) => optionHtml(callerValue(caller), callerLabel(caller), caller === selected))
             .join('');
-    whoSelect.value = selected ? callerValue(selected) : '';
+    drawnWho = selected ? callerValue(selected) : '';
+    whoSelect.value = drawnWho;
     typeSelect.innerHTML =
         optionHtml('', text.t('filter_all_types'), !filters.type) +
         RECORD_TYPES.map((type) => optionHtml(type, capitalize(text.t(`record_${type}_many`)), type === filters.type)).join('');
@@ -414,6 +439,11 @@ function currencyOf(change, side) {
     return (currency && currency[side]) || change.currency;
 }
 
+function monthText(month) {
+    const day = `${MONTH_NAMING_YEAR}-${String(month).padStart(2, '0')}-${MONTH_NAMING_DAY}`;
+    return window.PATTY.formatDate(day, { month: 'long' });
+}
+
 function valueText(change, entry, side) {
     const value = entry[side];
     const field = entry.field;
@@ -429,7 +459,7 @@ function valueText(change, entry, side) {
     if (NUMBER_FIELDS.includes(field)) return window.PATTY.formatNumber(value, NUMBER_FORMAT);
     if (DAY_FIELDS.includes(field)) return window.PATTY.formatDate(value);
     if (INSTANT_FIELDS.includes(field)) return window.PATTY.formatDateTime(value);
-    if (field === 'month') return window.PATTY.formatDate(`2023-${String(value).padStart(2, '0')}-15`, { month: 'long' });
+    if (field === 'month') return monthText(value);
     if (ENUM_FIELDS.includes(field)) return enumText(field, value);
     return String(value);
 }
@@ -453,7 +483,7 @@ function fieldText(change, entry) {
 }
 
 function lineFields(change) {
-    if (change.change === 'edited') {
+    if (change.change === EDITED) {
         const named = (entry) => `${text.t(`field_${entry.field}`).toLowerCase()}: ${fieldText(change, entry)}`;
         // "content changed" already names its field.
         return change.fields.map((entry) => (entry.contentChanged ? fieldText(change, entry) : named(entry)));
@@ -465,16 +495,17 @@ function lineFields(change) {
         .map((entry) => fieldText(change, entry));
 }
 
-function nameHtml(change) {
+function nameHtml(change, words, linkId) {
     const name = labelText(change);
     const address = `?record=${encodeURIComponent(change.id)}`;
-    return `<a class="activity-name" href="${escapeHtml(address)}" data-action="show-record" data-id="${escapeHtml(change.id)}" data-name="${escapeHtml(name)}">${escapeHtml(name)}</a>`;
+    const id = linkId ? ` id="${escapeHtml(linkId)}"` : '';
+    return `<a class="activity-name"${id} href="${escapeHtml(address)}" data-action="show-record" data-id="${escapeHtml(change.id)}" data-name="${escapeHtml(name)}">${escapeHtml(words || name)}</a>`;
 }
 
-function headingHtml(change) {
-    const kind =
-        change.type === SETTINGS ? '' : ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
-    return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change)}${kind}`;
+function headingHtml(change, linkId) {
+    if (change.type === SETTINGS) return nameHtml(change, capitalize(text.t('changed_settings')), linkId);
+    const kind = ` <span class="activity-kind">(${escapeHtml(text.t(`record_${change.type}_one`))})</span>`;
+    return `${escapeHtml(text.t(`change_${change.change}`))} ${nameHtml(change, '', linkId)}${kind}`;
 }
 
 function countsText(counts) {
@@ -491,7 +522,7 @@ function summaryHtml(action) {
     const [change] = action.changes;
     if (total !== 1 || !change) return escapeHtml(countsText(action.counts));
     const fields = lineFields(change);
-    return headingHtml(change) + (fields.length > 0 ? `: ${escapeHtml(fields.join('; '))}` : '');
+    return headingHtml(change, nameId(action.id)) + (fields.length > 0 ? `: ${escapeHtml(fields.join('; '))}` : '');
 }
 
 function changeHtml(change) {
@@ -510,7 +541,7 @@ function detailsHtml(id) {
         ? `<button type="button" class="btn-action-secondary activity-more" id="${escapeHtml(moreChangesId(id))}" data-action="more-changes" data-id="${escapeHtml(id)}">${escapeHtml(text.fill('btn_more_changes', { n: left }))}</button>`
         : '';
     const state = (key) => `<p class="state">${escapeHtml(text.t(key))}</p>`;
-    const loading = entry.isLoaded ? '' : state('loading');
+    const loading = entry.isLoaded ? '' : state(LOADING_KEY);
     const gone = entry.isGone ? state('action_gone') : '';
     return `<div class="activity-details">${loading}${entry.changes.map(changeHtml).join('')}${gone}${more}</div>`;
 }
