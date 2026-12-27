@@ -52,7 +52,6 @@ export type RecordDescription = {
   read: (tx: Tx, userId: string, recordId: string) => Promise<RecordSnapshot | null>;
 };
 
-/** A table's row, by its columns' names; the values are decoded where they are used. */
 type RowOf<Table extends SQLiteTable> = Record<keyof Table['_']['columns'] & string, unknown>;
 
 type Members<Table extends SQLiteTable> = (tx: Tx, userId: string, row: RowOf<Table>) => Promise<SnapshotValues>;
@@ -351,7 +350,8 @@ export const bill = recordOf({
   recordType: HistoryRecordType.enum.bill,
   own: { table: bills, rules: BILL_COLUMNS },
   find: ownedRow(bills),
-  label: (row, values) => names.billOf(referencedName(values, F.creditCard).name, Number(row.month), Number(row.year)),
+  label: (row, values) =>
+    names.billName(referencedName(values, F.creditCard).name, Number(row.month), Number(row.year)),
 });
 
 export const budget = recordOf({
@@ -374,7 +374,7 @@ export const category = recordOf({
   recordType: HistoryRecordType.enum.category,
   own: { table: categories, rules: CATEGORY_COLUMNS },
   find: ownedRow(categories),
-  label: (row) => names.categoryOf(row.name, row.names),
+  label: (row) => names.categoryName(row.name, row.names),
   members: merchantsOfCategory,
 });
 

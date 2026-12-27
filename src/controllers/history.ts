@@ -15,6 +15,7 @@ import {
   type HistoryFilter,
   type HistoryPage,
   type ListChanges,
+  type ReadAction,
 } from '../models/history.js';
 import type { Locale } from '../models/locale.js';
 import { confirmedUser } from './auth/step-up.js';
@@ -37,8 +38,9 @@ const listActions = (deps: Deps, input: ListChanges, filter: HistoryFilter) =>
     return ok<HistoryPage, AppError>({ items: historyLogic.actionViews(actions, counts, changes, locale), ...next });
   });
 
-const readAction = (deps: Deps, input: ListChanges, actionId: string, filter: HistoryFilter) =>
+const readAction = (deps: Deps, input: ReadAction, filter: HistoryFilter) =>
   safeTry(async function* () {
+    const actionId = input.action;
     const key = yield* historyLogic.changeKeyOf(input.cursor, actionId);
     const [action] = await deps.history.page(filter, null, 1);
     if (!action) return ok<HistoryPage, AppError>({ items: [] });
@@ -58,13 +60,13 @@ export const list = (deps: Deps, input: ListChanges): ResultAsync<HistoryPage, A
   safeTry(async function* () {
     const callers = await gatherCallers(deps, input);
     const filter = historyLogic.filterOf(input, callers);
-    const read = input.action
-      ? yield* readAction(deps, input, input.action, filter)
+    const { action } = input;
+    const read = action
+      ? yield* readAction(deps, { ...input, action }, filter)
       : yield* listActions(deps, input, filter);
     return ok({ ...read, ...historyLogic.firstPageCallers(input, callers) });
   });
 
-/** What the page that clears the history announces, in the person's language. */
 export const clearingNotice = async (
   deps: Pick<Deps, 'history' | 'locale'>,
 ): Promise<{ locale: Locale; extent: HistoryExtent | null }> => {
@@ -72,7 +74,6 @@ export const clearingNotice = async (
   return { locale, extent };
 };
 
-/** Removes what the page announced: every change recorded up to `upTo`. Asked for again, it removes nothing. */
 export const clear = (
   deps: HistoryClearingDeps,
   principal: Principal,

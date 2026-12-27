@@ -1,5 +1,7 @@
 import {
+  ChangeCountSchema,
   HistoryActionSchema,
+  HistoryCallerSchema,
   HistoryChangeSchema,
   type ChangeCount,
   type HistoryAction,
@@ -9,8 +11,6 @@ import {
   type RecordedChange,
 } from '../models/history.js';
 import {
-  HistoryCallerRowSchema,
-  HistoryCountRowSchema,
   HistoryExtentRowSchema,
   type HistoryActionRow,
   type HistoryChangeRow,
@@ -41,9 +41,9 @@ export const dbToChange = (row: HistoryChangeRow): HistoryChange =>
     fields: JSON.parse(row.fields),
   });
 
-export const dbToCount = (row: unknown): ChangeCount => HistoryCountRowSchema.parse(row);
+export const dbToCount = (row: unknown): ChangeCount => ChangeCountSchema.parse(row);
 
-export const dbToCaller = (row: unknown): HistoryCaller => HistoryCallerRowSchema.parse(row);
+export const dbToCaller = (row: unknown): HistoryCaller => HistoryCallerSchema.parse(row);
 
 export const dbToExtent = (row: unknown): HistoryExtent | null => {
   const { count, since, lastChangeId } = HistoryExtentRowSchema.parse(row);

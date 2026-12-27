@@ -184,7 +184,6 @@ export type SnapshotValue =
   | { kind: typeof SnapshotKind.enum.set; refs: HistoryReference[] }
   | { kind: typeof SnapshotKind.enum.content; content: string };
 
-/** An empty value is absent, never null. */
 export type SnapshotValues = Partial<Record<HistoryField, SnapshotValue>>;
 
 export type RecordSnapshot = { label: HistoryName; currency: string | null; values: SnapshotValues };
@@ -197,10 +196,8 @@ export type TouchedRecord = {
   after: RecordSnapshot | null;
 };
 
-/** Whether a change was made on the way to another one. */
 export type DetailRule = (change: HistoryChangeKind, snapshot: RecordSnapshot) => boolean;
 
-/** One field's entry between two snapshots, or null when it did not change. */
 export type EntryOf = (
   field: HistoryField,
   before: SnapshotValue | undefined,
@@ -258,7 +255,7 @@ export const ChangeCursorSchema = z.strictObject({
   detail: z.boolean(),
   id: z.number().int(),
 });
-export type ChangeKey = { detail: boolean; id: number };
+export type ChangeKey = Pick<z.infer<typeof ChangeCursorSchema>, 'detail' | 'id'>;
 
 export const historyErrors = {
   invalidCursor: {
@@ -278,17 +275,23 @@ export type HistoryFilter = {
   recordId?: string;
 };
 
+export type RecordFilter = HistoryFilter & { recordId: string };
+
+export type ReadAction = ListChanges & { action: string };
+
 export type StoredChange = HistoryChange & { id: number };
 
-export type ChangeCount = {
-  actionId: string;
-  type: HistoryRecordType;
-  change: HistoryChangeKind;
-  detail: boolean;
-  count: number;
-};
+export const ChangeCountSchema = z.object({
+  actionId: z.string(),
+  type: HistoryRecordType,
+  change: HistoryChangeKind,
+  detail: z.boolean(),
+  count: z.number().int(),
+});
+export type ChangeCount = z.infer<typeof ChangeCountSchema>;
 
-export type HistoryCaller = Pick<HistoryAction, 'via' | 'callerName'>;
+export const HistoryCallerSchema = HistoryActionSchema.pick({ via: true, callerName: true });
+export type HistoryCaller = z.infer<typeof HistoryCallerSchema>;
 
 export type HistoryExtent = { count: number; since: string; lastChangeId: number };
 
@@ -301,7 +304,7 @@ export type ActionFacts = {
   changes: readonly HistoryChange[];
 };
 
-export type ReferenceChanges = { added?: HistoryReference[]; removed?: HistoryReference[] };
+export type ReferenceChanges = Pick<z.infer<typeof SetEntrySchema>, 'added' | 'removed'>;
 
 export type ReadingAs = { locale: Locale; maxReferences: number | null };
 

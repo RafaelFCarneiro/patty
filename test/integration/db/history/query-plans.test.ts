@@ -35,7 +35,7 @@ const planOf = async (query: () => Promise<unknown>): Promise<string[]> => {
   return plans.flatMap((plan) => plan.rows.map((row) => String(row['detail'])));
 };
 
-const EVERY_CHANGE = [/^SCAN history_changes/, /history_changes_record \(user_id=\?\)/];
+const EVERY_CHANGE = [/^SCAN history_changes/, /history_changes_record \(user_id=\?( AND record_type=\?)?\)/];
 
 const FILTERS: HistoryFilter[] = [
   {},

@@ -28,6 +28,7 @@ import {
   type HistoryCaller,
   type HistoryExtent,
   type HistoryFilter,
+  type RecordFilter,
   type StoredChange,
 } from '../../../models/history.js';
 import type { HistoryChangeRow } from '../../../wire/db/history.js';
@@ -69,8 +70,8 @@ const ofAction = ({ action, via, callerNames, since, before }: HistoryFilter): S
 ];
 
 /** A record's actions are found from the record; the type is listed so that the record index is used whole. */
-const actionsOfRecord = ({ db, userId }: RepoScope, recordId: string, filter: HistoryFilter): SQL => {
-  const types = filter.recordType === undefined ? HistoryRecordType.options : [filter.recordType];
+const actionsOfRecord = ({ db, userId }: RepoScope, { recordId, recordType }: RecordFilter): SQL => {
+  const types = recordType === undefined ? HistoryRecordType.options : [recordType];
   const actionIds = db
     .select({ id: historyChanges.actionId })
     .from(historyChanges)
@@ -85,7 +86,8 @@ const actionsOfRecord = ({ db, userId }: RepoScope, recordId: string, filter: Hi
 };
 
 const withMatchingChange = (scope: RepoScope, filter: HistoryFilter): SQL[] => {
-  if (filter.recordId !== undefined) return [actionsOfRecord(scope, filter.recordId, filter)];
+  const { recordId } = filter;
+  if (recordId !== undefined) return [actionsOfRecord(scope, { ...filter, recordId })];
   if (filter.recordType === undefined) return [];
   const match = scope.db
     .select({ one: sql`1` })
@@ -140,7 +142,7 @@ const leading = async (
   const rows = await db
     .select()
     .from(historyChanges)
-    .where(inArray(historyChanges.id, first))
+    .where(and(inArray(historyChanges.id, first), ownOfAction(userId)))
     .orderBy(asc(historyChanges.actionId), asc(historyChanges.isDetail), asc(historyChanges.id));
   return rows.map(toStored);
 };

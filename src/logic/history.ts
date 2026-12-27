@@ -238,7 +238,6 @@ const referenceView = (reference: HistoryReference, locale: Locale) => ({
 const valueView = (value: HistoryValue, locale: Locale) =>
   typeof value === 'object' ? referenceView(value, locale) : value;
 
-/** One side of a set as read, and how many of it were left out. */
 const cut = (side: keyof ReferenceChanges, changes: ReferenceChanges, { locale, maxReferences }: ReadingAs) => {
   const references = changes[side];
   if (!references) return { listed: {}, more: 0 };

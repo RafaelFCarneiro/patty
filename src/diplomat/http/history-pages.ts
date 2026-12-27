@@ -17,7 +17,6 @@ const textFor =
   (key, values = {}) =>
     escapeHtml(historyText(locale, key, { product: PRODUCT_NAME, ...values }));
 
-/** How much goes and since when, by the day of this computer's calendar. */
 const announcement = (text: Text, locale: Locale, extent: HistoryExtent): string =>
   text(extent.count === 1 ? 'oneAction' : 'manyActions', {
     count: extent.count,
