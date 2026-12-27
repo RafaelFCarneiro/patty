@@ -6,6 +6,7 @@ import {
   FRAGMENT_SHAPE,
   RenameDashboardSchema,
   SaveDashboardSchema,
+  BUILT_IN_PAGE_ATTRIBUTE,
 } from '../../../models/dashboard.js';
 import { FRAME_API_RULES, READ_WITH_PATTY_GET } from '../../../models/dashboard-bridge.js';
 import * as dashboardAdapters from '../../../adapters/dashboards.js';
@@ -28,7 +29,8 @@ const saveDashboardDescription =
   `frame with no network, cookie or storage of its own: ${blockedNames} do not work there; ` +
   `use ${replacementCalls} instead. Rejected (validation error) if the content is empty, still ` +
   'carries a full <!doctype>/<html> document root, an external <script src> reference (the shell already loads ' +
-  'Chart.js once — a fragment carries zero external references of its own), an inline <script> has a syntax ' +
+  'Chart.js once — a fragment carries zero external references of its own), is a copy of a built-in page (a tag ' +
+  `carrying ${BUILT_IN_PAGE_ATTRIBUTE}), an inline <script> has a syntax ` +
   'error, or a script visibly uses one of the names above (the error names the call that replaces it) — fix the ' +
   'reported issue and save again.';
 

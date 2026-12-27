@@ -145,6 +145,8 @@ network: Tailscale Serve in front of PATTY, on the person's computer or a small 
   the second factor first.
 - **The per-username login lockout:** the proxy listener has no login page, and the real fix comes with the second
   factor.
+  > **Revised 2026-12-25:** done ahead of the second factor. Failures are now counted by username and IP together
+  > (ADR-033 §2), so guesses from many addresses are not capped in total.
 - **Sandboxed dashboards:** ADR-041.
 
 ## Consequences

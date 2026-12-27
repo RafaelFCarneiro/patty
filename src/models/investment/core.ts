@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
 import type { Account, AccountEntity, MovementParts } from '../account.js';
-import { AssetClass, AssetPricing, type Asset, type AssetPrice, type PriceStalenessThresholds } from './asset.js';
+import {
+  ASSET_REF_DESCRIPTION,
+  AssetClass,
+  AssetPricing,
+  type Asset,
+  type AssetPrice,
+  type PriceStalenessThresholds,
+} from './asset.js';
 import { type CurrencyRate, type StalenessThresholds } from '../currency-rate.js';
 import { IsoDate } from '../date.js';
 import { UtcTimestamp } from '../timestamp.js';
@@ -10,12 +17,17 @@ import { ConfirmationValue, type Deletion } from '../deletion.js';
 import { Id } from '../id.js';
 import { CurrencyCode, Money, type DecimalsFor } from '../money.js';
 import { DISCRIMINATOR_DESCRIPTION } from '../transaction.js';
+import { PRODUCT_NAME } from '../package.js';
+
+const HOST_COMPUTER = `on the computer running ${PRODUCT_NAME}`;
+export const TODAY_NOTE = `"Today" is the date ${HOST_COMPUTER} (its time zone)`;
 
 export const INVESTMENT_EVENT_ENTITY_TAG = 'investment_event';
 
 const COST_BASIS_DESCRIPTION = 'quantity × avgCost, in the asset currency';
 const ASSET_LABEL_DESCRIPTION = 'EXCHANGE:SYMBOL';
 const NOTE_DESCRIPTION = 'Free-text note';
+const TRADE_ACCOUNT_DESCRIPTION = 'Name or id of the investment account that holds the position';
 const SPLIT_RATIO = 'Split ratio from:to';
 
 export const INVESTMENTS_CATEGORY = 'Investments';
@@ -67,8 +79,8 @@ const AVG_COST_DESCRIPTION = 'Average cost of one unit in the asset currency';
 const REFERENCE_DATE_DESCRIPTION = 'YYYY-MM-DD; defaults to today';
 
 export const OpenPositionSchema = z.object({
-  account: z.string().min(1).describe('Name of the investment account that holds the position'),
-  asset: z.string().min(1).describe('Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" (e.g. "NYSE:NU") when ambiguous'),
+  account: z.string().min(1).describe(TRADE_ACCOUNT_DESCRIPTION),
+  asset: z.string().min(1).describe(ASSET_REF_DESCRIPTION),
   quantity: z.number().positive().describe(QUANTITY_DESCRIPTION),
   avgCost: z
     .number()
@@ -91,16 +103,15 @@ export const OpenPositionSchema = z.object({
 export type OpenPositionInput = z.infer<typeof OpenPositionSchema>;
 
 export const ListInvestmentEventsSchema = z.object({
-  account: z.string().min(1).optional().describe('Only events of this investment account (by name)'),
+  account: z.string().min(1).optional().describe('Only events of this investment account (name or id)'),
   asset: z.string().min(1).optional().describe('Only events of this asset (symbol or "EXCHANGE:SYMBOL")'),
 });
 export type ListInvestmentEventsInput = z.infer<typeof ListInvestmentEventsSchema>;
 
-const TRADE_ACCOUNT_DESCRIPTION = 'Name of the investment account that holds the position';
 const TRADE_ASSET_DESCRIPTION = 'Asset symbol (e.g. "NU"), or "EXCHANGE:SYMBOL" when ambiguous';
 const PRICE_DESCRIPTION = 'Price of one unit in the asset currency';
 const FEES_DESCRIPTION = 'Fees and taxes of the trade, in the asset currency; default 0';
-const CASH_ACCOUNT_DESCRIPTION = `Cash account the trade settles on (${CASH_CURRENCY_NOTE}); default: the investment account itself`;
+const CASH_ACCOUNT_DESCRIPTION = `Name or id of the cash account the trade settles on (${CASH_CURRENCY_NOTE}); default: the investment account itself`;
 const RATIO_FROM_DESCRIPTION = `${SPLIT_RATIO} — units before the split, a positive integer (a 1:2 split doubles the units)`;
 const RATIO_TO_DESCRIPTION = `${SPLIT_RATIO} — units after the split, a positive integer`;
 
@@ -128,7 +139,10 @@ export const RecordSplitSchema = z.object({
 export type RecordSplitInput = z.infer<typeof RecordSplitSchema>;
 
 export const RecordDividendSchema = z.object({
-  cashAccount: z.string().min(1).describe(`Account the dividend was paid into (${CASH_CURRENCY_NOTE})`),
+  cashAccount: z
+    .string()
+    .min(1)
+    .describe(`Name or id of the account the dividend was paid into (${CASH_CURRENCY_NOTE})`),
   asset: z.string().min(1).describe(TRADE_ASSET_DESCRIPTION),
   amount: Money.describe('Amount received, in full units of the asset currency'),
   date: IsoDate.describe('YYYY-MM-DD the dividend was paid'),
@@ -334,7 +348,7 @@ export const PortfolioViewSchema = z.object({
 export type PortfolioView = z.infer<typeof PortfolioViewSchema>;
 
 export const GetPortfolioSchema = z.object({
-  account: z.string().min(1).optional().describe('Only this investment account (by name); omit for every account'),
+  account: z.string().min(1).optional().describe('Only this investment account (name or id); omit for every account'),
 });
 export type GetPortfolioInput = z.infer<typeof GetPortfolioSchema>;
 
@@ -386,6 +400,10 @@ export const investmentErrors = {
   noopSplit: (asset: string): InvestmentError => ({
     code: 'validation',
     issues: [`a split of ${asset} with the same units before and after changes nothing`],
+  }),
+  futureOpening: (date: string): InvestmentError => ({
+    code: 'validation',
+    issues: [`an opening cannot be dated after today ${HOST_COMPUTER}: ${date} is in the future`],
   }),
   unknownEvent: (id: string): InvestmentError => ({ code: 'unknown_investment_event', query: id, candidates: [] }),
   precedesOpening: (asset: string, earlier: Precedence): InvestmentError => ({
@@ -594,6 +612,7 @@ export type EditFacts = {
   asset: Asset;
   events: readonly InvestmentEvent[];
   cash: AccountEntity | undefined;
+  today: string;
 };
 
 export type DecidedSettlement = Settlement & { cash?: AccountEntity };

@@ -7,6 +7,8 @@ import { isDeletePreview } from '../../../src/models/deletion.js';
 type JsonObject = Record<string, unknown>;
 export type ToolCallOptions = { name: string; args?: JsonObject };
 
+export const SHORT_RETRY_PRELOADS = ['--import', 'tsx', '--import', './test/integration/fixtures/short-port-retry.ts'];
+
 export const mcpUrl = process.env.MCP_URL ?? 'http://127.0.0.1:3001/mcp';
 export const preferredAccount = process.env.MCP_SMOKE_ACCOUNT;
 

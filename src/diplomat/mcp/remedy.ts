@@ -20,6 +20,8 @@ const REMEDY_TOOL = {
   delete_tag: ToolName.enum.delete_tag,
   delete_dashboard: ToolName.enum.delete_dashboard,
   delete_investment_event: ToolName.enum.delete_investment_event,
+  delete_asset: ToolName.enum.delete_asset,
+  delete_asset_price: ToolName.enum.delete_asset_price,
 } as const satisfies Record<Remedy, ToolName>;
 
 export const remedyHint = (remedy: Remedy): string => `use ${REMEDY_TOOL[remedy]}`;

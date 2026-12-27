@@ -64,6 +64,7 @@ describe('GET /ui/events when the session check itself fails', () => {
       req.principal = OWNER_PRINCIPAL;
     });
     registerUiRoutes(app, () => () => {}, {
+      version: 'test',
       authControls: false,
       session: {
         isActive: async () => {
@@ -92,7 +93,7 @@ describe('GET /ui/events without a principal', () => {
   it('opens no stream at all — a handler that reaches for a user without one fails closed, to nobody', async () => {
     const app = Fastify();
     const subscribed = vi.fn(() => () => {});
-    registerUiRoutes(app, subscribed, { authControls: false });
+    registerUiRoutes(app, subscribed, { version: 'test', authControls: false });
     const res = await app.inject({ method: 'GET', url: '/ui/events' });
     await app.close();
 

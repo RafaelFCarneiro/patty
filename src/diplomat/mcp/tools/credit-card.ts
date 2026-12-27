@@ -72,7 +72,7 @@ const importCardStatementTool = defineTool({
 const addCardPurchaseDescription =
   "Record a credit-card purchase, joining the cycle bill (fatura) — the credit-card aggregate's " +
   'purchase entry point (ADR-016). Resolves the card and category by ' +
-  'name; when category is omitted, classifies via learned merchant→category associations and returns ' +
+  'name or id; when category is omitted, classifies via learned merchant→category associations and returns ' +
   'method + confidence (confirm with the user when confidence < 0.6). Idempotent automatically — a ' +
   'repeat call with the same card/description/date/amount is deduped; pass discriminator to record a ' +
   'genuinely separate transaction that would otherwise look identical. Currency always comes from the ' +

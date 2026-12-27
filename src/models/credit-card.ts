@@ -19,6 +19,7 @@ import {
   type ValidationError,
 } from './error.js';
 import { Remedy } from './remedy.js';
+import { CARD_REF_DESCRIPTION } from './resolution.js';
 
 // `.describe()` is domain information — it states what each field is and represents.
 // Defaults split by intent: integrity defaults (a value that must exist for the entity to be
@@ -53,7 +54,7 @@ export const CreateCreditCardSchema = CreditCardSchema.omit({
   accountId: true,
   paymentAccountId: true,
 }).extend({
-  paymentAccount: z.string().min(1).optional().describe('Default paying account name for bill payment'),
+  paymentAccount: z.string().min(1).optional().describe('Default paying account name or id for bill payment'),
 });
 export type CreateCreditCard = z.infer<typeof CreateCreditCardSchema>;
 
@@ -71,6 +72,7 @@ export const UpdateCreditCardSchema = CreditCardSchema.omit({
 })
   .partial({ closingDay: true, dueDay: true })
   .extend({
+    name: CreditCardSchema.shape.name.describe(CARD_REF_DESCRIPTION),
     currency: CreditCardSchema.shape.currency
       .optional()
       .describe(
@@ -79,7 +81,7 @@ export const UpdateCreditCardSchema = CreditCardSchema.omit({
           'the currency is changeable',
       ),
     newName: z.string().min(1).optional().describe('New card name'),
-    paymentAccount: z.string().min(1).optional().describe('New default paying account name for bill payment'),
+    paymentAccount: z.string().min(1).optional().describe('New default paying account name or id for bill payment'),
   });
 export type UpdateCreditCard = z.infer<typeof UpdateCreditCardSchema>;
 
@@ -93,7 +95,7 @@ export type UpdateCreditCard = z.infer<typeof UpdateCreditCardSchema>;
  *  have it silently stripped. */
 export const AddCardPurchaseSchema = z.strictObject(
   CreateTransactionSchema.extend({
-    card: z.string().min(1).describe('Credit card name — joins the cycle bill'),
+    card: z.string().min(1).describe(`${CARD_REF_DESCRIPTION} — joins the cycle bill`),
     billMonth: BillQuerySchema.shape.month
       .optional()
       .describe(
@@ -126,7 +128,10 @@ export type ImportCardStatementItem = z.infer<typeof ImportCardStatementItemSche
  *  `create_transactions_bulk`'s per-line card routing entirely (a statement can't carry a
  *  conflicting per-line owner by construction). */
 export const ImportCardStatementSchema = z.object({
-  card: z.string().min(1).describe('Credit card name — every item in this statement is a purchase on this one card'),
+  card: z
+    .string()
+    .min(1)
+    .describe(`${CARD_REF_DESCRIPTION} — every item in this statement is a purchase on this one card`),
   items: z.array(ImportCardStatementItemSchema).min(1).max(200).describe(STATEMENT_ITEMS_DESCRIPTION),
   rawInput: z.string().optional().describe(STATEMENT_RAW_INPUT_DESCRIPTION),
 });
@@ -222,7 +227,7 @@ export const CreditCardDeletionPreviewSchema = z.object({
 export type CreditCardDeletionPreview = z.infer<typeof CreditCardDeletionPreviewSchema>;
 
 export const DeleteCreditCardInputSchema = z.object({
-  card: z.string().min(1).describe('Card name'),
+  card: z.string().min(1).describe(CARD_REF_DESCRIPTION),
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteCreditCardInput = z.infer<typeof DeleteCreditCardInputSchema>;

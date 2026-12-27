@@ -1,8 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Result } from 'neverthrow';
+import * as R from 'remeda';
 import type { z } from 'zod';
 import { httpStatus, STATUS, type AppError } from '../../common/errors.js';
-import { IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { AssetParamSchema, AssetPriceParamSchema } from '../../wire/in/assets.js';
+import { IdParamSchema, NameOrIdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { SubCategoryParamSchema } from '../../wire/in/categories.js';
 import { DeleteConfirmationBodySchema } from '../../wire/in/deletion.js';
 import { isDeletePreview } from '../../models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../wire/out/errors.js';
@@ -44,6 +47,8 @@ export const parseBody = <Shape extends z.ZodRawShape>(
   reply: FastifyReply,
 ) => parse(schema.strict(), body, reply);
 
+type PathParamKey = 'name' | 'id' | 'asset' | 'asOf';
+
 const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
 
 /**
@@ -52,11 +57,12 @@ const unrecognizedKeyIssue = (key: string) => `Unrecognized key: "${key}"`;
  */
 export const parseBodyWithParam = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
-  param: { key: 'name' | 'id'; value: string },
+  param: { key: PathParamKey; value: string },
   body: unknown,
   reply: FastifyReply,
 ) => {
-  const sent = (body ?? {}) as Record<string, unknown>;
+  const sent = body ?? {};
+  if (!R.isPlainObject(sent)) return parseBody(schema, sent, reply);
   if (Object.hasOwn(sent, param.key)) {
     unprocessable(reply, [unrecognizedKeyIssue(param.key)]);
     return null;
@@ -91,8 +97,7 @@ export const sendUpsert = <T extends { created: boolean }>(reply: FastifyReply, 
     (e) => replyError(reply, e),
   );
 
-/** A route's `:name` / `:id` path parameter. */
-export const pathParam = (req: FastifyRequest, key: 'name' | 'id'): string =>
+export const pathParam = (req: FastifyRequest, key: PathParamKey): string =>
   (req.params as Record<typeof key, string>)[key];
 
 /** A delete's answer: the preview is a 428, so a client that expected a plain delete fails loudly, never silently. */
@@ -116,7 +121,11 @@ export const withPreviewSummary = (summary: string): string => `${summary}; with
 export const previewResponse = <S extends z.ZodType>(preview: S) =>
   okResponse('Nothing deleted: the preview, and the confirmation that deletes exactly it', preview);
 export const nameParam = NameParamSchema;
+export const nameOrIdParam = NameOrIdParamSchema;
+export const subCategoryParam = SubCategoryParamSchema;
 export const idParam = IdParamSchema;
+export const assetParam = AssetParamSchema;
+export const assetPriceParam = AssetPriceParamSchema;
 export const confirmationBody = DeleteConfirmationBodySchema;
 
 // Shared by /ui/:name (routes/dashboard.ts) and /api/openapi.json (routes.ts) — both must never

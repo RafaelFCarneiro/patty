@@ -100,8 +100,14 @@ const isRecordedAgain = (facts: OpeningFacts): boolean => {
 const conflictsWithExisting = (facts: OpeningFacts): boolean =>
   existingOf(facts) !== undefined && !isRecordedAgain(facts);
 
+const isDatedAhead = (facts: OpeningFacts): boolean =>
+  investmentEvents.isFutureOpening({ type: InvestmentEventType.enum.opening, date: dateOf(facts) }, facts.today);
+
+const refuseDatedAhead = (facts: OpeningFacts): InvestmentError => investmentErrors.futureOpening(dateOf(facts));
+
 const RULES: readonly OpeningRule[] = [
   [trades.isNotInvestmentAccount, trades.refuseNotInvestmentAccount],
+  [isDatedAhead, refuseDatedAhead],
   [conflictsWithExisting, refuseExists],
 ];
 

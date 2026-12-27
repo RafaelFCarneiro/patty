@@ -348,7 +348,7 @@ describe('comparative.html live update', () => {
 type Listener = (event: unknown) => void;
 
 describe('comparative.html document listeners', () => {
-  it('registers one per load and removes the one of a replaced page on its first event', () => {
+  it('registers one per load and removes the one of a replaced page at once', () => {
     const { fragment } = loadPage('comparative', 'en-US', apiOfEntries([]));
     const listeners: { type: string; listener: Listener }[] = [];
     fragment.document.addEventListener = (type: string, listener: Listener) => void listeners.push({ type, listener });
@@ -359,10 +359,9 @@ describe('comparative.html document listeners', () => {
       );
     fragment.reload();
     fragment.reload();
-    expect(listeners.map((entry) => entry.type)).toEqual(['click', 'click']);
+    expect(listeners.map((entry) => entry.type)).toEqual(['click']);
 
     fragment.supersede();
-    [...listeners].forEach((entry) => entry.listener({ target: {} }));
     expect(listeners).toHaveLength(0);
   });
 });

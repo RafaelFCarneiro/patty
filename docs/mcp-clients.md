@@ -274,9 +274,10 @@ installed skills never arrive. PATTY makes everything it offers beyond tools rea
 | `patty://categories`, `accounts`, `tags`, `credit-cards`, `exchange-rates`, `assets`, `currencies`, `merchants/top` | `list_categories`, `list_accounts`, `list_tags`, `list_credit_cards`, `list_exchange_rates`, `list_assets`, `list_currencies`, `list_top_merchants` |
 
 A dashboard can be built from such a session: `get_dashboard_guide`, `get_api_contract`, `save_dashboard`. The holdings
-have REST reads for it (`/api/portfolio`, `/api/assets`, `/api/investment-events`) and REST writes for the trades (`POST
-/api/investment-events/{buy,sell,split}`, `POST /api/dividends`, `PATCH` and `DELETE /api/investment-events/:id`).
-`open_position`, `register_asset` and `set_asset_prices` are MCP-only.
+have REST reads for it (`/api/portfolio`, `/api/assets`, `/api/investment-events`) and REST writes (`POST
+/api/investment-events/{open,buy,sell,split}`, `POST /api/dividends`, `PATCH` and `DELETE /api/investment-events/:id`,
+`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE
+/api/assets/:asset/prices/:asOf`).
 
 **Skills in a Claude account (Desktop, claude.ai, Cowork).** `setup` cannot reach an account's skills. To get the same
 pointers there, add `skills/dashboard-building/SKILL.md` and `skills/patty-tour/SKILL.md` from the package (or the
@@ -298,10 +299,15 @@ npm run dev
 npx @rfc0/patty@latest
 ```
 
-Set `PATTY_HTTP=false` if you want stdio-only with nothing bound at all. If the sidecar's port is already
-taken, it logs an actionable message to stderr and skips starting instead of failing the whole process —
-**stdio MCP keeps working regardless**; this is a resilience fallback, not the normal state, and the same chat
-session can then help you find and free the port (see `docs/architecture.md` § HTTP sidecar).
+Set `PATTY_HTTP=false` if you want stdio-only with nothing bound at all.
+
+**If the dashboards don't open**, ask your AI, once you are signed in: `get_status` says whether PATTY's web page is
+open and, if not, why. When the port is taken by another PATTY or program, PATTY keeps trying and opens the page as soon
+as the port is free, with no restart; if that other program is another PATTY, the dashboards may already be open there.
+A program that isn't PATTY and keeps the port blocks the page until it lets go, or you change `PORT` and restart. With
+the [background service](setup.md#run-as-a-background-service) installed with that port as its main or proxy port (or
+its manifest unreadable), PATTY leaves the port to the service; if the dashboards don't open then, the service may not be running.
+**stdio MCP keeps working** throughout.
 
 The sidecar binds `127.0.0.1` by default (`HOST` overrides it, e.g. `0.0.0.0` inside a container whose port is published on host loopback only) — never the LAN unless you override it. With the default bind it is
 not reachable from other devices on your network, only from this machine (and it needs a login unless `PATTY_AUTH=disabled`); setting `HOST` to a wildcard (`0.0.0.0`/`::`) outside a loopback-only port publish exposes it to the whole network. Use `127.0.0.1` in the URL, not

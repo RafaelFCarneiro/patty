@@ -20,6 +20,7 @@ import {
 import { authErrors } from '../../../models/auth/errors.js';
 import { CACHE_CONTROL_NO_CACHE, replyError } from '../respond.js';
 import { CSP_HEADER, SEVERED_OPENER, SHELL_POLICY } from '../security-headers.js';
+import { escapeHtml } from '../auth-pages.js';
 import { bridgeConfig } from '../bridge-config.js';
 import { renderVendorHead } from '../vendor-head.js';
 import { registerVendorRoutes } from './ui-vendor.js';
@@ -54,6 +55,7 @@ const SSE_SESSION_RECHECK_MS = 30_000;
 // Where ui/shell.html reserves room for controls that only exist when sessions do (ADR-033).
 const AUTH_CONTROLS_MARKER = '<!--patty:auth-controls-->';
 const VENDOR_HEAD_MARKER = '<!--patty:vendor-head-->';
+const VERSION_MARKER = '<!--patty:version-->';
 const TOKENS_CONTROL =
   `<a href="${TOKENS_PATH}" class="sidebar-more-btn sidebar-tokens" aria-label="Access tokens" title="Access tokens">` +
   '<i class="fa-solid fa-key"></i></a>';
@@ -178,7 +180,7 @@ export type SessionRecheck = { isActive: (req: FastifyRequest) => Promise<boolea
 export const registerUiRoutes = (
   app: FastifyInstance,
   subscribeToChanges: ChangeBus<ChangeEvent>['subscribe'],
-  options: { authControls: boolean; session?: SessionRecheck } = { authControls: false },
+  options: { version: string; authControls: boolean; session?: SessionRecheck },
 ): void => {
   // Another site that embeds the shell could navigate the dashboard frame inside it and take the bridge's port, and
   // one that opened it could be sent what a dashboard reads.
@@ -186,7 +188,8 @@ export const registerUiRoutes = (
     const shell = await readCached(SHELL_PATH);
     const html = shell
       .replace(AUTH_CONTROLS_MARKER, options.authControls ? `${TOKENS_CONTROL}${LOGOUT_CONTROL}` : '')
-      .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }));
+      .replace(VENDOR_HEAD_MARKER, renderVendorHead({ deferScripts: true }))
+      .replace(VERSION_MARKER, `<meta name="patty-version" content="${escapeHtml(options.version)}" />`);
     return reply
       .header('cache-control', CACHE_CONTROL_NO_CACHE)
       .header(CSP_HEADER, SHELL_POLICY)

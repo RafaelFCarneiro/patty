@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
+import { fromAcceptLanguage } from '../../logic/locale.js';
 import { authErrors } from '../../models/auth/errors.js';
+import type { Locale } from '../../models/locale.js';
 import { CSP_HEADER, NO_SNIFF, NO_STORE, REFERRER_POLICY_HEADER, SEVERED_OPENER } from './security-headers.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
 
@@ -51,6 +53,9 @@ export const page = (
     .headers({ ...PAGE_HEADERS, ...overrides })
     .type(HTML_CONTENT_TYPE)
     .send(html);
+
+/** The language of a page served before the person's own is known: the browser's. */
+export const localeOf = (req: FastifyRequest): Locale => fromAcceptLanguage(req.headers['accept-language']);
 
 // An urlencoded body is only parsed in the scopes that call `addFormParser` — never app-wide, so `/api` keeps
 // rejecting it.
