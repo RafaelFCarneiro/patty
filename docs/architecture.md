@@ -333,7 +333,8 @@ Accounts, cards, categories and sub-categories take an id or a name (`logic/reso
 name (exact, then partial; a category also by its translated names). A UUID-shaped query stops at the id, so a stale id
 never reaches the name that sits inside it. A sub-category is also accepted as `Name (Parent)`, the form its
 `ambiguous_sub_category`/`unknown_sub_category` candidates take (`logic/category.ts`'s `resolveSubCategory`);
-parentheses that name no parent are never dropped to reach a shorter name. Assets keep their own rule.
+when the parentheses name no parent, `Name (Something)` matches only that full name (or the id), never a shorter or
+longer one. Assets keep their own rule.
 
 **Classification** reads the shared `rule` edges plus the caller's own `history` edges, each ranked on its own
 (Invariant 5); a correction writes a `history` edge for the caller.

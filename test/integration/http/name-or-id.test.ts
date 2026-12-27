@@ -186,6 +186,15 @@ describe('a sub-category name that two parents share', () => {
     expect(await written()).toBe(before);
   });
 
+  it('refuses a full name whose parent does not exist, though a longer name ends in it', async () => {
+    const weekly = await subCategory('Weekly Groceries (Cabin)', 'cat-food');
+    const before = await written();
+    const error = await refused('add_account_expense', expense({ subCategory: 'Groceries (Cabin)' }));
+    expect(error.code).toBe('unknown_sub_category');
+    expect(await written()).toBe(before);
+    expect(await addExpenseOverMcp('Weekly Groceries (Cabin)')).toBe(weekly.id);
+  });
+
   it('refuses an update the same way, leaving the sub-category it had, over MCP and REST', async () => {
     const { transaction } = await call<{ transaction: Tx }>('add_account_expense', expense({ subCategory: 'Bakery' }));
     const url = `/api/accounts/transactions/${transaction.id}`;

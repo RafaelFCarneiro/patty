@@ -257,6 +257,8 @@ describe('resolveSubCategory', () => {
     ['Gym (monthly)', 'gym'],
     ['Gym (monthly) (Home)', 'gym'],
     ['monthly)', 'gym'],
+    ['(monthly)', 'gym'],
+    ['  GYM (Mônthly)  ', 'gym'],
     ['Fresh (Food)', 'fresh'],
     ['Bake', 'bakery'],
     ['g-home', 'g-home'],
@@ -282,6 +284,25 @@ describe('resolveSubCategory', () => {
     const owned = [sub('plain', 'Groceries', 'food'), sub('long', 'Groceries (Home) deliveries', 'food')];
     const result = resolveSubCategory(owned, [category('food', 'Food')], 'Groceries (Home)', 'en');
     expect(result).toMatchObject({ kind: 'none' });
+  });
+
+  describe('a full name whose parent does not exist', () => {
+    const food = [category('food', 'Food')];
+    const weekly = sub('weekly', 'Weekly Groceries (Home)', 'food');
+    const both = [sub('plain', 'Groceries', 'food'), weekly];
+    const kindOf = (owned: SubCategory[], query: string) => resolveSubCategory(owned, food, query, 'en').kind;
+
+    it.each(['Groceries (Home)', '  GRÓCERIES (hóme) ', 'Groceries(Home)', 'ly Groceries (Home)'])(
+      'refuses %s, never a longer name ending in it',
+      (query) => {
+        expect(kindOf(both, query)).toBe('none');
+        expect(kindOf([weekly], query)).toBe('none');
+      },
+    );
+
+    it.each(['Weekly Groceries (Home)', ' weekly grocéries (HOME) ', 'weekly'])('still finds it by %s', (query) => {
+      expect(resolveSubCategory(both, food, query, 'en')).toEqual({ kind: 'found', entity: weekly });
+    });
   });
 
   it('lists a label without stray spaces, which is accepted back', () => {
