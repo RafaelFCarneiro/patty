@@ -564,6 +564,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -1255,6 +1297,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -1691,6 +1775,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -2051,6 +2177,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -2986,6 +3154,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -3815,6 +4025,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -5261,6 +5513,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -5786,6 +6080,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -6381,6 +6717,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -6945,6 +7323,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -7307,6 +7727,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -7753,6 +8215,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -8688,6 +9192,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -10108,6 +10654,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -10563,6 +11151,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -10930,6 +11560,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -11690,6 +12362,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -12180,6 +12894,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -12652,6 +13408,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -13339,6 +14137,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -13864,6 +14704,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -15697,6 +16579,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -16300,6 +17224,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -16745,6 +17711,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -17270,6 +18278,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -17987,6 +19037,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -18305,6 +19397,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -18580,6 +19714,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -19300,6 +20476,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -19746,6 +20964,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -20413,6 +21673,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -21258,48 +22560,6 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "type": "string",
-                              "enum": [
-                                "duplicate_budget"
-                              ]
-                            },
-                            "category": {
-                              "type": "string"
-                            },
-                            "subCategory": {
-                              "type": "string"
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "period": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "type": "string",
-                              "description": "The budget already there"
-                            },
-                            "startMonth": {
-                              "type": "string",
-                              "description": "Its first month; absent: since always"
-                            },
-                            "endMonth": {
-                              "type": "string",
-                              "description": "Its last month; absent: no end"
-                            }
-                          },
-                          "required": [
-                            "code",
-                            "category",
-                            "currency",
-                            "period",
-                            "id"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
                               "type": "string"
                             },
                             "query": {
@@ -21338,6 +22598,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -22158,48 +23460,6 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "type": "string",
-                              "enum": [
-                                "duplicate_budget"
-                              ]
-                            },
-                            "category": {
-                              "type": "string"
-                            },
-                            "subCategory": {
-                              "type": "string"
-                            },
-                            "currency": {
-                              "type": "string"
-                            },
-                            "period": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "type": "string",
-                              "description": "The budget already there"
-                            },
-                            "startMonth": {
-                              "type": "string",
-                              "description": "Its first month; absent: since always"
-                            },
-                            "endMonth": {
-                              "type": "string",
-                              "description": "Its last month; absent: no end"
-                            }
-                          },
-                          "required": [
-                            "code",
-                            "category",
-                            "currency",
-                            "period",
-                            "id"
-                          ]
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
                               "type": "string"
                             },
                             "query": {
@@ -22238,6 +23498,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -22520,6 +23822,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -23349,6 +24693,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -24072,6 +25458,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -24528,6 +25956,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -24888,6 +26358,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -25412,6 +26924,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -26401,6 +27955,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -26826,6 +28422,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -27476,6 +29114,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -28144,6 +29824,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -28772,6 +30494,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
@@ -29576,6 +31340,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -30054,6 +31860,48 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "in_use"
                               ]
                             },
@@ -30345,6 +32193,48 @@
                             "code",
                             "entity",
                             "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_budget"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            },
+                            "subCategory": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "period": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string",
+                              "description": "The budget already there"
+                            },
+                            "startMonth": {
+                              "type": "string",
+                              "description": "Its first month; absent: since always"
+                            },
+                            "endMonth": {
+                              "type": "string",
+                              "description": "Its last month; absent: no end"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category",
+                            "currency",
+                            "period",
+                            "id"
                           ]
                         },
                         {
