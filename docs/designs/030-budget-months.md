@@ -73,24 +73,37 @@ decision rests on and the batch does not write are checked in the same batch, an
 of the same budget.
 
 **Surface.** `create_budget` takes `startMonth` (default: the current month) and `endMonth`; `update_budget` takes
-`limit`, `fromMonth`, `startMonth` and `endMonth` (`null` removes the end). `list_budgets` adds `kind`, `startMonth`,
-`endMonth` and `status` (`upcoming`, `active`, `ended`); status lines add the first three. REST gains
-`POST /api/budgets`, `PATCH /api/budgets/:id` and `DELETE /api/budgets/:id`. No new tool, setting or dependency.
+`limit`, `fromMonth`, `startMonth`, `endMonth` (`null` removes the end) and `period`, which both tools keep so the
+contract does not break. `list_budgets` adds `kind`, `startMonth`, `endMonth` and `status` (`upcoming`, `active`,
+`ended`); status lines add the first three. Only `list_budgets` has `status`: it depends on today's month, and in a
+delete preview it would get the confirmation refused when the month changes. REST gains `POST /api/budgets` (201),
+`PATCH /api/budgets/:id` and `DELETE /api/budgets/:id`. No new tool, setting or dependency.
+
+**An update** applies the new months first, then the new limit. A limit equal to the current one never splits; a split
+answers with the new budget, under a new id. Refused as `validation`: `fromMonth` without `limit` or after the end, an
+end before the start, removing a temporary budget's end. `duplicate_budget` names the budget in the way and its months.
+
+**Delete or stop.** `delete_budget` removes one row, past months included; setting `endMonth` stops a budget and keeps
+its history.
 
 ## Options considered
 
 - **One row per period (chosen)**, the rows being the history.
 - A map of month to limit inside one budget: rejected, hard to validate, edit and explain, and every reader would need
   to open it.
-- Splitting a budget around a temporary one: rejected, raising the limit later would have to find and change every piece.
+- Splitting a budget around a temporary one: rejected, raising the limit later would have to find and change every
+  piece.
 - A separate history table: rejected, the rows already are the history.
 
 ## Known limits
 
 - PATTY doesn't know when the budgets that existed before this change were created.
 - Deleting a budget doesn't bring back the one it replaced.
-- Two creates at the same moment, with different start months and no running budget before them, can both be saved.
-  The rule still picks one limit per month, so no status counts anything twice.
+- A create at the same moment as another create, or as a change that removes or moves the end of an ended budget of
+  the target, can leave two ongoing budgets overlapping. The rule still picks one limit per month, so no status counts
+  anything twice.
+- A stopped budget with a later one scheduled comes back when the later one starts: an update never touches another
+  budget, so the later one is deleted separately.
 - Raising the longer of two overlapping temporary budgets from a later month makes its new part the most recently
   started, so it wins from then on.
 - Every budget of a category, ended ones included, must be deleted before the category can be.

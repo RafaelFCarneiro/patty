@@ -448,10 +448,12 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     same kind carrying on to the old end, in one batch; `fromMonth` after the end is refused. **Ongoing budgets of one
     target do not overlap:** a create ends the running one the month before and is refused (`duplicate_budget`) when
     one starting that month or later overlaps; a temporary one is a duplicate only of exactly the same months; an
-    update never ends another budget. Two creates at the same moment with different start months and no running budget
-    before them can both be saved; the month rule still picks one. `list_budgets` reports each budget's `status`
-    (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase 2, `get_budget_status(month, year)`,
-    revised by Feature Design 020 from effective-only to effective+committed, and by ADR-028 from a
+    update never ends another budget. A `duplicate_budget` names the budget in the way and its months. A create at the
+    same moment as another create, or as a change that removes or moves the end of an ended budget of the target, can
+    leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports each
+    budget's `status` (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase 2,
+    `get_budget_status(month, year)`, revised by Feature Design 020 from effective-only to effective+committed, and by
+    ADR-028 from a
     fused repo join to controller-orchestrated correlation):** `transactionsRepo.spendByCategory`
     owns one aggregation over **its own** dimensions — `type = 'expense'`, dated in the month, split
     by `currency`/`category_id`/`subcategory_id`, with two conditional sums per row: **`effective`**
@@ -498,9 +500,9 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     `logic/correlations.ts`'s `shapeBudgetFitLines`, which reuses `logic/budget.ts`'s
     `isSubCategoryRow`/`resolveTargetNames`/`matchesTarget` (exported for this one reason) rather
     than re-deriving the same top-level-rollup/sub-category-match rule a second time — one matching
-    rule, two consumers. The `budgeted`/`unbudgeted` response contract is unchanged; `unbudgeted`
-    still reuses `correlationsRepo.spendingShifts` (a category-only, budget-unaware read — out of
-    ADR-028's scope).
+    rule, two consumers. `unbudgeted` leaves out every category and currency with a budget in the
+    reference month, this month or later, and reuses `correlationsRepo.spendingShifts` (a category-only, budget-unaware
+    read — out of ADR-028's scope).
 
 23. **The owner is created by migration and claimed — never created — by setup; every other user is created by an invite, and only by an invite.**
     Migration `0018_auth_identity` inserts one `users` row (`OWNER_USER_ID`, role `admin`, no username, no
@@ -875,20 +877,21 @@ the MCP tools run (`createAccount`, `createCreditCard`, `addAccountExpense`/`Inc
 `payBill`/`revertBillPayment`, `createRecurring`/`applyDueRecurring`, `createBudget`, `createTag`, `setExchangeRate`,
 `setLocale`/`setBaseCurrency`) with one runner and the clock set to each step's date (`min(date, today)`); a handler table
 `satisfies` a mapped type over `DemoStepKind`, so a new kind without a handler fails typecheck. There is no demo-only
-write path and no raw SQL: bills, idempotency keys, classification and merchant learning behave as in real use. Rules the
-plan encodes: budgets are sized against the last full month's spend (some blown, some comfortable); every bill whose due
-date has passed is paid, the secondary card's latest is paid and then reverted (so it ends `closed`), the rest stay
-`open`; the trip is untagged, spans five categories and four funding sources, and names its destination in each
-description; salary, rent and subscriptions are recurring rules materialized last; items dated after today are
-`pending`. `seedDemo` marks the database first (`controllers/instance.ts`'s `markDemoInstance`, an `instance_settings`
-update run through the auth runner), fills it, and as its very last step records completion (`completeDemoSeed`, the same
-kind of update, writing `demo_seeded_at` and `demo_country`). It returns a `DemoSeedReport` whose `status` (`DemoSeedStatus`) comes from the
-pure `logic/demo/plan.ts`'s `demoSeedStart(facts)`: `seeded` (it ran), `present` (a demo with the completion marker: running it
-again adds nothing), `interrupted` (a demo with data but no marker — a seed that stopped partway; nothing is written) or
-`not_demo` (a database that holds data and is not marked a demo; nothing is written). An empty database, marked or not,
-is `fresh` and seeded. A failing step is the `Err` track (`demoErrors.stepFailed`). `adapters/demo.ts` composes every
-entity's `outcomeToDb`, applied once per flow, as `adapters/auth.ts` does for the identity flows. `logic/demo/plan.ts` also
-holds `resolveDemoCountry`, the OS-locale → country default (`es-CO` → `co`, `es` → `mx`, `pt` → `br`, else `us`).
+write path and no raw SQL: bills, idempotency keys, classification and merchant learning behave as in real use. Rules
+the plan encodes: budgets start with the data and are sized against the last full month's spend (some blown, some
+comfortable); every bill whose due date has passed is paid, the secondary card's latest is paid and then reverted (so it
+ends `closed`), the rest stay `open`; the trip is untagged, spans five categories and four funding sources, and names
+its destination in each description; salary, rent and subscriptions are recurring rules materialized last; items dated
+after today are `pending`. `seedDemo` marks the database first (`controllers/instance.ts`'s `markDemoInstance`, an
+`instance_settings` update run through the auth runner), fills it, and as its very last step records completion
+(`completeDemoSeed`, the same kind of update, writing `demo_seeded_at` and `demo_country`). It returns a
+`DemoSeedReport` whose `status` (`DemoSeedStatus`) comes from the pure `logic/demo/plan.ts`'s `demoSeedStart(facts)`:
+`seeded` (it ran), `present` (a demo with the completion marker: running it again adds nothing), `interrupted` (a demo
+with data but no marker — a seed that stopped partway; nothing is written) or `not_demo` (a database that holds data and
+is not marked a demo; nothing is written). An empty database, marked or not, is `fresh` and seeded. A failing step is
+the `Err` track (`demoErrors.stepFailed`). `adapters/demo.ts` composes every entity's `outcomeToDb`, applied once per
+flow, as `adapters/auth.ts` does for the identity flows. `logic/demo/plan.ts` also holds `resolveDemoCountry`, the
+OS-locale → country default (`es-CO` → `co`, `es` → `mx`, `pt` → `br`, else `us`).
 
 **The `demo` command** (Feature Design 022 §1–§3; `diplomat/cli/commands/demo.ts`, the `DemoShell` port in `diplomat/cli/io.ts`,
 `composition/demo/shell.ts`). The constants are `models/demo/core.ts`'s `DEMO_DB_KEY` (a fixed, published 64-hex key: the data is fake
@@ -930,7 +933,7 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 ## Tool surface
 
-76 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — `list_budgets`/`get_budget_status` (Feature Design 015) now have REST parity (`GET /api/budgets`, `GET /api/budgets/status`); `create_budget`/`update_budget`/`delete_budget` too (`POST /api/budgets`, `PATCH`/`DELETE /api/budgets/:id`); `find_correlations` (Feature Design 016) is MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
+76 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — the budget tools (Feature Designs 015 and 030) have full REST parity (`GET`/`POST /api/budgets`, `GET /api/budgets/status`, `PATCH`/`DELETE /api/budgets/:id`); `find_correlations` (Feature Design 016) is MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
 
 **Deletes:** every delete tool and its REST route (and `revert_bill_payment` / `POST /api/bills/revert`) answers a preview until called with its confirmation (invariant 25); a REST call without one is `428 Precondition Required` with the preview as its body, the confirmation going in the JSON body. Records removed outside this mechanism, on purpose: sessions, grants, invites and tokens (session-only user and credential management, never a tool) and the CLI's `service remove` and `setup --remove*` (changes to this computer, not records).
 

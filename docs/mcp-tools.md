@@ -367,16 +367,16 @@ this mode never writes.
 - `slackPct` (default `20`): how far below the limit the baseline can sit before the verdict is `"generous"`
 - `overPct` (default `20`): how far above the limit the baseline can sit before the verdict is `"unrealistic"`
 
-**Computation:** `budgeted` has one line per budget that applies in the reference month (one per target and currency) — `baseline` is measured against the budget's own
-target the same way `get_budget_status` measures `spent` (a category budget rolls up its sub-categories; a
-sub-category budget measures only its own spend), split into a current-month/trailing-baseline pair like
-`spending_shifts`. `verdict` compares `baseline` to `limit`: `"realistic"` (within `[1 - slackPct%, 1 + overPct%]`
-of the limit), `"unrealistic"` (baseline materially over the limit — consistently over-budget), or `"generous"`
-(baseline well under the limit). Every line also carries a `suggestedLimit` (`baseline` plus a 10% margin, not
-the bare average, since a limit set exactly at the average would be exceeded by any normal month-to-month
-variance) — pass it straight to `update_budget`. `unbudgeted` lists top-level categories with an established
-(nonzero) baseline spend pattern and no budget covering them at all (whether directly or via a sub-category
-budget), each with a `suggestedLimit` ready for `create_budget`. A one-off current-month blip with no baseline
+**Computation:** `budgeted` has one line per budget that applies in the reference month (one per target and currency) —
+`baseline` is measured against the budget's own target the same way `get_budget_status` measures `spent` (a category
+budget rolls up its sub-categories; a sub-category budget measures only its own spend), split into a
+current-month/trailing-baseline pair like `spending_shifts`. `verdict` compares `baseline` to `limit`: `"realistic"`
+(within `[1 - slackPct%, 1 + overPct%]` of the limit), `"unrealistic"` (baseline materially over the limit —
+consistently over-budget), or `"generous"` (baseline well under the limit). Every line also carries a `suggestedLimit`
+(`baseline` plus a 10% margin, not the bare average, since a limit set exactly at the average would be exceeded by any
+normal month-to-month variance) — pass it straight to `update_budget`. `unbudgeted` lists top-level categories with an
+established (nonzero) baseline spend pattern and no budget, directly or via a sub-category, in the reference month, this
+month or later, each with a `suggestedLimit` ready for `create_budget`. A one-off current-month blip with no baseline
 track record is never suggested. Per-currency throughout — a BRL budget is measured only against BRL spend.
 
 **Output:**
@@ -576,7 +576,7 @@ TransactionView includes `subCategoryId` and `subCategoryName` when a sub-catego
 
 `delete_sub_category`: `name` (required: a name, `Name (Parent)` when two share it, or an id), `confirmation?`. Same block-if-in-use semantics and preview for sub-categories.
 
-**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` on MCP when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. `budgets` counts ended ones too. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
+**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` (REST: `use DELETE /api/budgets/:id`) when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. `budgets` counts ended ones too. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
 
 ## create_tag / list_tags / delete_tag
 
@@ -614,21 +614,25 @@ the computer running PATTY.
   period for now), `startMonth?` (default: this month), `endMonth?` (not before the start). A **category** budget rolls
   up its sub-categories' spend (the envelope behavior): sub-category transactions carry the parent's `category_id`. A
   **sub-category** budget measures only its own spend, and also counts toward its parent's budget if one exists.
-  Creating an open-ended budget ends a running one of the same target and currency the month before. Returns
+  Creating an `ongoing` budget ends a running `ongoing` one of the same target and currency the month before;
+  `temporary` budgets are untouched by a create. Returns
   `{ id, category, subCategory?, currency, limit, period, kind, startMonth?, endMonth? }` — `subCategory` is present
   only when the budget targets a sub-category.
   Errors: `unknown_category`/`ambiguous_category`/`unknown_sub_category`/`ambiguous_sub_category` (name
   resolution), `validation` (neither or both of `category`/`subCategory` given, or an end before the start),
-  `not_expense_category` (an income-kind category can't be budgeted — a budget caps spending), `duplicate_budget` (an
-  open-ended budget already starts that month or later, or a temporary one has exactly the same months).
+  `not_expense_category` (an income-kind category can't be budgeted — a budget caps spending), `duplicate_budget` (for
+  `ongoing`: one already starts that month or later and overlaps; for `temporary`: one has exactly the same months).
+  `duplicate_budget` carries `category`, `subCategory?`, `currency`, `period` and the budget in the way: its `id`,
+  `startMonth?` and `endMonth?`.
 - `update_budget`: `id` (required, from `create_budget`/`list_budgets`), and any of `limit`, `fromMonth`,
   `startMonth`, `endMonth` (`null` removes the end), `period`. New months are applied first, then the new limit, which
   applies from `fromMonth` (default: this month): a budget starting then or later is changed in place, otherwise it ends
   the month before and a new one carries the limit to the old end. It returns the budget holding the limit, **which may
   have a new id**. A limit equal to the current one never splits. The target and currency are fixed at creation.
+  It never touches another budget: a later one of the same target stays, and is deleted separately.
   Errors: `unknown_budget`, `validation` (`fromMonth` without `limit` or after the budget's end, an end before the
-  start, removing a temporary budget's end), `duplicate_budget` (two open-ended budgets would overlap, or two temporary
-  ones cover the same months; an update never ends another budget).
+  start, removing a temporary budget's end), `duplicate_budget` (two `ongoing` budgets would overlap, or two of one
+  kind would cover the same months; same fields as on create).
 - `delete_budget`: `id` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm),
   `wouldDelete` being the budget as `create_budget` returns it. Removes one row, past months included, and does not
   bring back a budget it replaced; to stop a budget and keep its history, set `endMonth`. **Idempotent** — an
@@ -636,21 +640,20 @@ the computer running PATTY.
 - `list_budgets`: no input — returns all budgets (the limits themselves, no spend) as `{ id, category,
   subCategory?, currency, limit, period, kind, startMonth?, endMonth?, status }`, `status` being `upcoming`, `active`
   or `ended` this month.
-- `get_budget_status`: `month` (1–12), `year` — spend-vs-limit for the budget that applies in that month to each
-  target and currency, on two measures
-  `effective` (cleared
-  spend, `status = 'effective'`) and `committed` (effective + pending, `status IN ('effective', 'pending')`) —
-  the earmark-aware view of what's already spoken for against the cap. Both are `expense`-typed (never
-  `income` or `transfer` — a `both`-kind category is budgetable, so income booked to one is excluded rather than
-  inflating the cap), same-currency. Returns `{ period: { month, year }, categories: [{ category, lines: [{ id,
-  subCategory?, currency, limit, period, kind, startMonth?, endMonth?, effective: { amount, pct }, committed: { amount, pct },
-  pending: { amount, pct }, remaining }] }] }` — grouped by top-level category name, so a category's own budget
-  and each of its sub-categories' own budgets read as one coherent unit; per-currency lines are never combined
-  (the lines are never combined across currencies — a converted total is only the opt-in top-level `converted` block below). `pending`
-  (committed.amount − effective.amount) is derived for convenience; `remaining` (limit − committed.amount) is
-  the single top-level headroom figure, reported against `committed`; each measure's `pct` is `amount / limit`.
-  Any of these can go negative / exceed 1 when over budget — over-budget is reported, never an error. A month
-  with no matching transactions reports `amount: 0` for every measure of every budget.
+- `get_budget_status`: `month` (1–12), `year` — spend-vs-limit of every budget that applies in that month (at most one
+  per target and currency; none → `categories: []`), on two measures: `effective` (cleared spend, `status =
+  'effective'`) and `committed` (effective + pending, `status IN ('effective', 'pending')`) — the earmark-aware view of
+  what's already spoken for against the cap. Both are `expense`-typed (never `income` or `transfer` — a `both`-kind
+  category is budgetable, so income booked to one is excluded rather than inflating the cap), same-currency. Returns `{
+  period: { month, year }, categories: [{ category, lines: [{ id, subCategory?, currency, limit, period, kind,
+  startMonth?, endMonth?, effective: { amount, pct }, committed: { amount, pct }, pending: { amount, pct }, remaining }]
+  }] }` — grouped by top-level category name, so a category's own budget and each of its sub-categories' own budgets
+  read as one coherent unit; per-currency lines are never combined (the lines are never combined across currencies — a
+  converted total is only the opt-in top-level `converted` block below). `pending` (committed.amount − effective.amount)
+  is derived for convenience; `remaining` (limit − committed.amount) is the single top-level headroom figure, reported
+  against `committed`; each measure's `pct` is `amount / limit`. Any of these can go negative / exceed 1 when over
+  budget — over-budget is reported, never an error. A month with no matching transactions reports `amount: 0` for every
+  measure of every budget.
 
 **Optional `displayCurrency`:** a `CurrencyCode`
 that adds a top-level `converted` block — `{ displayCurrency, total, stale, asOf, excluded }` — a read-time

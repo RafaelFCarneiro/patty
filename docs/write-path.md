@@ -242,8 +242,8 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   violation → `VersionConflict`), and `record_dividend` puts a version check of the asset it read first in its batch.
 - **Secondary-`UNIQUE` appliers.** `billApplier` (`diplomat/db/repos/bills.ts`; a bill is created by
   upsert-on-cycle, `UNIQUE(creditCardId, month, year)`), `tagApplier` (`tags.name`), `dashboardApplier`
-  (`dashboards.name`), and `budgetApplier` (`UNIQUE(category_id, currency, period, kind, start_month, end_month)`) are wrapped in
-  `uniqueViolationAsConflict` (`diplomat/db/effects.ts`, which covers `insert` and `update`) so an
+  (`dashboards.name`), and `budgetApplier` (`UNIQUE(category_id, currency, period, kind, start_month, end_month)`)
+  are wrapped in `uniqueViolationAsConflict` (`diplomat/db/effects.ts`, which covers `insert` and `update`) so an
   `isUniqueConstraintViolation` is rethrown as `VersionConflict` and the flow retries; the retry's own domain
   check then returns the clean error (`duplicate_name`, `duplicate_budget`) or touches the winning row.
   The `update` wrap matters for a dashboard rename and a username claim. `delete` stays plain.
@@ -351,11 +351,12 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   resolve through), guards it is expense-eligible, reads every budget of that target, currency and period with its
   version (`budgetsRepo.listByTarget`) and hands the month and those siblings to the pure `planCreate`
   (`logic/budget.ts`): an `insert`, plus an `update` ending each running ongoing budget the month before, or
-  `duplicate_budget`. `updateBudget` reads the budget, then its siblings, and `planUpdate` applies the new months, then
-  the limit: a version-guarded `update`, or an `update` ending the budget plus an `insert` carrying the new limit; a
-  patch that changes nothing persists nothing. In both, the siblings the decision rested on and the batch does not
-  write are listed first as `check`s; two creates of one budget meet at the unique index, and the re-run answers
-  `duplicate_budget`. `deleteBudget` removes one row behind its preview and is idempotent like `deleteTag`.
+  `duplicate_budget`. `updateBudget` reads the budget only to learn its target, then decides from the one read of that
+  target's budgets (the budget itself included), and `planUpdate` applies the new months, then the limit: a
+  version-guarded `update`, or an `update` ending the budget plus an `insert` carrying the new limit; a patch that
+  changes nothing persists nothing. In both, the siblings the decision rested on and the batch does not write are listed
+  first as `check`s; two creates of one budget meet at the unique index, and the re-run answers `duplicate_budget`.
+  `deleteBudget` removes one row behind its preview and is idempotent like `deleteTag`.
 - **Cascades live in the schema or the domain, never the applier.** `merchant_category.category_id` and
   `transaction_tags.transaction_id` are `ON DELETE CASCADE` in the schema (association rows with no independent
   meaning once their owner is gone). The credit-card cascade is a **domain decision**: `deleteCreditCard`
