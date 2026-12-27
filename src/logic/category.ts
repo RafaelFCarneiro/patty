@@ -75,7 +75,7 @@ export const buildSynonyms = (rawCategories: readonly Category[]): ((cat: Catego
 
 const formatParent = (name: string): string => `(${name.trim()})`;
 
-const NAME_WITH_PARENTHESES = /^[^(]+\(.*\)$/;
+const NAME_WITH_PARENTHESES = /^\s*\S[^(]*\(.*\)$/;
 
 const isFullNameWithParent = (query: string): boolean => NAME_WITH_PARENTHESES.test(query);
 

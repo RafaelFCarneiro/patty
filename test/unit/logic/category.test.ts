@@ -303,6 +303,34 @@ describe('resolveSubCategory', () => {
     it.each(['Weekly Groceries (Home)', ' weekly grocéries (HOME) ', 'weekly'])('still finds it by %s', (query) => {
       expect(resolveSubCategory(both, food, query, 'en')).toEqual({ kind: 'found', entity: weekly });
     });
+
+    describe('when the name itself starts with parentheses', () => {
+      const bulk = sub('bulk', '(Bulk) Groceries', 'food');
+      const long = sub('long', 'Weekly (Bulk) Groceries (Cabin)', 'food');
+
+      it.each([
+        ['(Bulk) Groceries (Cabin)', long],
+        ['(A) (Cabin)', sub('pair', 'Weekly (A) (Cabin)', 'food')],
+        ['((Bulk)) (Cabin)', sub('doubled', 'Weekly ((Bulk)) (Cabin)', 'food')],
+        ['(Bulk) Groceries (Cabin (old))', sub('old', 'Weekly (Bulk) Groceries (Cabin (old))', 'food')],
+        ['Groceries (Cabin (old))', sub('plain-old', 'Weekly Groceries (Cabin (old))', 'food')],
+      ])('refuses %s, never a longer name ending in it', (query, longer) => {
+        expect(kindOf([bulk, longer], query)).toBe('none');
+        expect(kindOf([longer], query)).toBe('none');
+      });
+
+      it.each([
+        ['(Bulk) Groceries', bulk],
+        ['Weekly (Bulk) Groceries (Cabin)', long],
+        ['(Bulk) Groceries (Food)', bulk],
+      ])('still finds %s', (query, entity) => {
+        expect(resolveSubCategory([bulk, long], food, query, 'en')).toEqual({ kind: 'found', entity });
+      });
+    });
+
+    it('refuses a long run of opening parentheses without backtracking over it', () => {
+      expect(kindOf(both, '('.repeat(5_000))).toBe('none');
+    });
   });
 
   it('lists a label without stray spaces, which is accepted back', () => {
