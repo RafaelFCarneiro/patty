@@ -146,7 +146,9 @@ Read scope. One tool and one route over the same controller, which returns a pag
   `changeCount` says how many there are. With `type` or `record`, they are the matching ones.
 - With `action`, `items` holds that action alone, and `limit` and `cursor` page through its changes. A cursor from one
   kind of page is refused on the other.
-- A set longer than `MAX_LISTED_REFERENCES` is cut in a list, with `more` saying by how many; with `action` it is whole.
+- A set longer than `MAX_LISTED_REFERENCES` is cut in a list (`added` and `removed` each), with `more` saying by how
+  many in all; with `action` it is whole.
+- `callers` is on every page asked without a `cursor`, and names every way in that made an action, whatever the filters.
 - An unknown `action` or `record` is an empty page, not an error: another person's id must look like one that never
   existed.
 - The tool's description ends with the untrusted-records notice. Values are raw (`2026-12-27`, `expense`); references
@@ -172,7 +174,8 @@ shared money and date formatting.
 `/ui/access/history`, a signed-in browser page next to the token page, linked from the Activity page. It says how many
 actions will go away and since when, and asks for the password again, with the same attempt limit as the token page.
 
-It removes what it announced: the form carries the newest action it counted, and later actions stay. The clearing is a
+It removes what it announced: the form carries the last action recorded among those it counted, and whatever is
+recorded after it stays (the order of recording, not the start times of the calls). The clearing is a
 write like any other (one persistable, one scoped applier), and is not itself recorded.
 
 It speaks the person's language, like the setup page. With sign-in turned off there is no session and no password, so
@@ -206,6 +209,8 @@ there is no clearing.
 - A name is only a name: two tokens can have the same one, and an MCP client reports its own when it signs in.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.
+- An import still running when its action is counted for clearing adds its later lines to that action, so they are
+  cleared with it.
 - History is part of the database file, so a backup made before clearing still has it.
 
 ## Implementation prompt

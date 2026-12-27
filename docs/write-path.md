@@ -167,6 +167,13 @@ preview, a refusal and an edit without a difference need no rule. `records.ts` d
 its table is a field or `internal`, references are resolved to names (scoped to the user) and compared by id, a
 dashboard's HTML is only compared, never copied.
 
+Clearing the history is the one write that touches these tables outside the recorder: `controllers/history.ts`'s
+`clear` returns one `delete` of the `history` entity, naming the last action the page counted (and nothing once that
+action is gone, so a repeated submit is a no-op). Its applier (`historyClearingApplier`) removes the user's actions
+recorded no later than that one, in the order they were inserted, and their changes go with them by cascade.
+`composition/runtime.ts` registers it beside the recorded appliers, outside the recorder; `history` is not a
+`DomainEntityTag`.
+
 ### Reading without writing — the read-version check
 
 A flow whose decision rests on a row it does not change (the admin acting, the admins left standing, the settings row a

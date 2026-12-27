@@ -18,10 +18,10 @@ let b: Person;
 
 const dir = mkdtempSync(join(tmpdir(), 'patty-history-tenancy-'));
 
-const list = async (person: Person, args: Record<string, string> = {}): Promise<HistoryPage> => {
+const list = async (person: Person, args: Record<string, unknown> = {}): Promise<HistoryPage> => {
   const res = await ctx.app.inject({
     method: 'GET',
-    url: `/api/changes?${new URLSearchParams(args)}`,
+    url: `/api/changes?${new URLSearchParams(args as Record<string, string>)}`,
     headers: { host: LOOPBACK_HOST, ...bearer(person.token) },
   });
   if (res.statusCode !== 200) throw new Error(res.body);

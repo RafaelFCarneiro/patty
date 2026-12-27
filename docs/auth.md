@@ -581,6 +581,22 @@ return the same document, with no credential:
 
 Send `Authorization: Bearer ptk_…` — see [`mcp-clients.md`](mcp-clients.md#docker-container-http-on-12700151737) for each client.
 
+## Change history
+
+PATTY records what was added, edited and deleted in your records, when and by whom; you read it with `list_changes`
+([`mcp-tools.md`](mcp-tools.md#list_changes)) or `GET /api/changes`, and you see only what you did. Any credential with
+read access reads all of it, including what other clients did.
+
+Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser:
+
+- The page says how many actions will be removed and since when. It asks for your **login password again**, with the
+  same [rate limit](#brute-force-protection) rules as creating a token. A wrong password is `403`.
+- It removes what it announced. What is recorded after the page was opened stays, and sending the same form again
+  removes nothing more. Your records are not touched, and clearing is not itself recorded.
+- A bearer token, a stdio sign-in and an MCP client cannot reach it: there is no `/api` route and no tool.
+- With `PATTY_AUTH=disabled` there is no password and no session, so there is no way to clear it.
+- The history is part of the database file: a backup made before clearing still has it.
+
 ## The public surface
 
 Without a session, in `required` mode, exactly these answer:
@@ -621,7 +637,7 @@ script) has no browser to defend.
 Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
 and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
 15 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
-connect approval, user administration) are limited the same way, by IP and by IP and user, each with its own count. No
+connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user, each with its own count. No
 count is per username alone, so wrong guesses from another address never block yours. A successful login clears your
 address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
 People who share an address share its limits, and guesses at one username from many addresses are not capped in total:

@@ -80,6 +80,8 @@ const rows = res.body.items;
      it costs an extra query and every other page already omits it. Other list endpoints (`list_accounts`,
      `list_categories`, `list_tags`, `list_credit_cards`, `list_recurring`, a bill's `transactions`) are plain
      arrays — the envelope is specifically the signal that a collection can page.
+   - **`list_changes` / `GET /api/changes`** (what was added, edited and deleted) pages the same way:
+     `{ items, nextCursor? }`, newest first. Names and values in it are the person's records: escape them.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
      and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (`/api/transactions`
      rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive**
