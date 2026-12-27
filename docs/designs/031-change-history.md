@@ -5,8 +5,8 @@ PATTY-76. ADR-042 holds the decision about the write path; this document holds t
 
 ## Context
 
-A person who lets an AI write from another device must be able to see what it changed and notice a wrong change
-quickly. Example: "Today 14:02 · Muse edited *Uber*: amount 15.27 → 51.27".
+A person who lets an AI write from another device must be able to see what it changed and notice a wrong change quickly.
+Example: "Today 14:02 · Muse edited *Uber*: amount 15.27 → 51.27".
 
 The rules agreed for it:
 
@@ -55,11 +55,12 @@ Index `(user_id, at, id)`.
 
 Indexes `(action_id, id)` and `(user_id, record_type, record_id)`.
 
-A **name** is `{ name, names? }`; `names` is a built-in category's translations, so the reader's language is used when it
-is read. A **reference** is a name with an `id`. A field entry is one of:
+A **name** is `{ name, names?, eventType?, asOf? }`; `names` is a built-in category's translations, so the reader's
+language is used when it is read, and `eventType` and `asOf` are the other parts of an investment event's and a price's
+name, kept apart so that each reader words them. A **reference** is a name with an `id`. A field entry is one of:
 
-- `{ field, from?, to? }`: a scalar (text, number, boolean) or a reference. A create has only `to`, a delete only `from`.
-  An empty value is left out, never written as null.
+- `{ field, from?, to? }`: a scalar (text, number, boolean) or a reference. A create has only `to`, a delete only
+  `from`. An empty value is left out, never written as null.
 - `{ field, added?, removed? }`: a set of references (tags, or the transactions a deleted tag was on).
 - `{ field, contentChanged: true }`: a dashboard's HTML, never copied.
 
@@ -99,8 +100,8 @@ runEffectsFor(principal)(flow)
 | `tag` | `tag` | name | Its transactions are part of the snapshot, so a delete names them |
 | `category` | `category` | name | Its own learned merchants are part of the snapshot, so a delete names them |
 | `recurring` | `recurring_rule` | description | |
-| `investment_event` | `investment_event` | event type and symbol | |
-| `asset`, `asset_price` | the same | symbol; symbol and time | Shared: recorded for whoever made the change |
+| `investment_event` | `investment_event` | symbol, with the event type apart | |
+| `asset`, `asset_price` | the same | symbol; symbol, with the time apart | Shared: recorded for whoever made the change |
 | `currency_rate` | `currency_rate` | `USD → BRL` | Shared, as above |
 | `dashboard` | `dashboard` | name | HTML: only that it changed |
 | `userSettings` | `settings` | none | Language and base currency |
@@ -112,8 +113,8 @@ The entity tags above are today's constants; the code uses the constants, never 
 merchants is not recorded: nothing the person would recognise changed. Any other batch with only details is recorded.
 
 **Internal fields**, never in history: versions, idempotency keys, owner ids, classification method and confidence, raw
-input, a transaction's `source`, a dashboard's `updatedAt`, `source` and `path`, an account's `cashBeforeHoldings`, an
-edge's weight and origin and last-seen time, a card's internal account id, a category's
+input, a transaction's `source`, a dashboard's `updatedAt`, `source` and `path`, an account's `cashBeforeHoldings`, the
+settings' `localeSource`, an edge's weight and origin and last-seen time, a card's internal account id, a category's
 translations (they are in its label), and record ids.
 
 **Cascades.** The only cascades between a person's records are `transaction_tags` (from a transaction or a tag) and
@@ -126,7 +127,7 @@ Read scope. One tool and one route over the same controller, which returns a pag
 ```
 { items: [{ id, at, caller: { via, name? },
             counts: [{ type, change, count }],     // details left out, unless there is nothing else
-            changes: [{ type, id, label, change, currency?, detail?, fields }],
+            changes: [{ type, id, label, eventType?, asOf?, change, currency?, detail?, fields }],
             changeCount }],
   callers?: [{ via, name? }],                       // first page only: who can be filtered by
   nextCursor? }
@@ -139,13 +140,17 @@ Read scope. One tool and one route over the same controller, which returns a pag
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type |
 | `record` | a record's id: that record's own history |
-| `action` | one action, with its changes paged |
+| `action` | one action, with its changes paged; the other arguments still apply |
 | `limit`, `cursor` | page size with a named maximum, and the next page |
 
 - An action in a list carries its first `MAX_CHANGES_PER_ACTION` changes, those that are not details first, and
   `changeCount` says how many there are. With `type` or `record`, they are the matching ones.
+- A default page is small on purpose, since an assistant reads it whole: `DEFAULT_ACTION_PAGE` actions of at most
+  `MAX_CHANGES_PER_ACTION` changes (31,000 characters after twenty imports of thirty lines, held under 60,000 by a
+  test). The tool's description says to read the rest with `action`.
 - With `action`, `items` holds that action alone, and `limit` and `cursor` page through its changes. A cursor from one
-  kind of page is refused on the other.
+  kind of page, or from another action, is refused.
+- The queries that read changes name their actions or their record, so none walks every change the person has.
 - A set longer than `MAX_LISTED_REFERENCES` is cut in a list (`added` and `removed` each), with `more` saying by how
   many in all; with `action` it is whole.
 - `callers` is on every page asked without a `cursor`, and names every way in that made an action, whatever the filters.
@@ -161,7 +166,10 @@ shared money and date formatting.
 
 - One line per action: when, who, and what. A single change is a sentence with its old and new values; several are
   counts ("120 transactions added, 1 bill edited"). A line opens to its changes, loading more on demand.
-- Filters: who, dates, type of record. Choosing a record's name shows that record's history, with a way back.
+- Filters: who, dates (each can be cleared alone), type of record. Choosing a record's name shows that record's history,
+  with a way back. Under a type or a record filter, an opened line shows the changes that matched.
+- The page asks for its own page sizes. Several change events in a row are one read, and reads never overlap. An action
+  cleared elsewhere says so when opened.
 - It says that history starts on the day PATTY was updated to a version that records it.
 - Who: the name; for the owner, "on this computer". A deleted record keeps its line and its values.
 - Every record type, change, field name and stored enum value has a text in the three languages, and a test compares
@@ -174,9 +182,11 @@ shared money and date formatting.
 `/ui/access/history`, a signed-in browser page next to the token page, linked from the Activity page. It says how many
 actions will go away and since when, and asks for the password again, with the same attempt limit as the token page.
 
-It removes what it announced: the form carries the last action recorded among those it counted, and whatever is
-recorded after it stays (the order of recording, not the start times of the calls). The clearing is a
-write like any other (one persistable, one scoped applier), and is not itself recorded.
+It removes what it announced. The form carries the number of the last change among those it counted (a number that is
+never given out twice); the person's changes up to it are removed, then their actions left with none. Whatever is
+recorded after the page was opened stays, including the later lines of an action that was still running and was cleared
+halfway, or that another tab had already cleared. The clearing is a write like any other (one persistable, one scoped
+applier), and is not itself recorded.
 
 It speaks the person's language, like the setup page. With sign-in turned off there is no session and no password, so
 there is no clearing.
@@ -197,20 +207,18 @@ there is no clearing.
 - **Recording the tool or route as "what was done".** It would name an import as an import. But it is edge vocabulary,
   the shell does not have it, and a retry or a REST call would read differently for the same change. The counts say what
   happened.
-- **Showing a removed tag on each transaction's own history too.** One tag can be on thousands of transactions. The tag's
-  line names them.
+- **Showing a removed tag on each transaction's own history too.** One tag can be on thousands of transactions. The
+  tag's line names them.
 
 ## Limits
 
-- An asset, a price and an exchange rate are shared by every user. Their changes are in the history of whoever made them,
-  so another person who uses the same asset does not see them.
+- An asset, a price and an exchange rate are shared by every user. Their changes are in the history of whoever made
+  them, so another person who uses the same asset does not see them.
 - Deleting a tag appears on the tag's line, not in the history of each transaction that had it.
 - Repairs at startup are not a person's action and are not recorded.
 - A name is only a name: two tokens can have the same one, and an MCP client reports its own when it signs in.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.
-- An import still running when its action is counted for clearing adds its later lines to that action, so they are
-  cleared with it.
 - History is part of the database file, so a backup made before clearing still has it.
 
 ## Implementation prompt

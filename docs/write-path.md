@@ -168,11 +168,12 @@ its table is a field or `internal`, references are resolved to names (scoped to 
 dashboard's HTML is only compared, never copied.
 
 Clearing the history is the one write that touches these tables outside the recorder: `controllers/history.ts`'s
-`clear` returns one `delete` of the `history` entity, naming the last action the page counted (and nothing once that
-action is gone, so a repeated submit is a no-op). Its applier (`historyClearingApplier`) removes the user's actions
-recorded no later than that one, in the order they were inserted, and their changes go with them by cascade.
-`composition/runtime.ts` registers it beside the recorded appliers, outside the recorder; `history` is not a
-`DomainEntityTag`.
+`clear` returns one `delete` of the `history` entity, whose id is the number of the last change the page counted
+(`history_changes.id` is `AUTOINCREMENT`, never given out twice). Its applier (`historyClearingApplier`) removes the
+user's changes up to that number, then the user's actions left with no change; both statements are scoped to the user.
+An action cleared halfway keeps its later lines, and a repeated submit finds nothing, which the applier reports as
+applied so that it is not a conflict. `composition/runtime.ts` registers it beside the recorded appliers, outside the
+recorder; `history` is not a `DomainEntityTag`.
 
 ### Reading without writing — the read-version check
 

@@ -749,9 +749,9 @@ Arguments, all optional:
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type: `transaction`, `account`, `credit_card`, `bill`, `budget`, `tag`, `category`, `recurring_rule`, `investment_event`, `asset`, `asset_price`, `currency_rate`, `dashboard`, `settings`, `merchant`, `merchant_rule` |
 | `record` | a record's id: that record's own history |
-| `action` | one action, whole, with its changes paged |
-| `limit` | actions per page, or changes per page with `action` (default 20, max 100) |
-| `cursor` | the previous page's `nextCursor`; one from a list is refused with `action`, and the reverse |
+| `action` | one action, whole, with its changes paged; the other arguments still apply |
+| `limit` | actions per page, or changes per page with `action` (default 10, max 100) |
+| `cursor` | the previous page's `nextCursor`; one from a list is refused with `action`, and the reverse, as is one from another action |
 
 ```jsonc
 // list_changes({ "type": "transaction", "limit": 1 })
@@ -783,8 +783,11 @@ Arguments, all optional:
 - One action is one tool call or request that changed something. A duplicate, a preview, a refusal and an edit without
   a difference leave none. `counts` leave out details (changes made on the way, such as a learned merchant; marked
   `detail: true`) unless there is nothing else.
-- In a list, `changes` holds the first 20 of each action, details last, and `changeCount` says how many there are; with
-  `type` or `record`, both count only the matching ones. Pass `action` for the rest.
+- In a list, `changes` holds the first 5 of each action, details last, and `changeCount` says how many there are; with
+  `type` or `record`, both count only the matching ones. To see the rest, pass the item's `id` as `action` and follow
+  `nextCursor`.
+- `label` is what the person calls the record. For an investment event and an asset price it is the symbol, with
+  `eventType` or `asOf` beside it.
 - A field is `{ field, from?, to? }` (a create has only `to`, a delete only `from`), `{ field, added?, removed?, more? }`
   for a set of references, or `{ field, contentChanged: true }` (a dashboard's HTML is never copied). Values are raw;
   a reference is `{ id, name }`, the name as it was, in the person's language. In a list a set is cut at 20, with `more`
@@ -792,8 +795,8 @@ Arguments, all optional:
 - `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
 - An unknown `action` or `record`, or another person's, is an empty page, not an error.
 
-**Errors:** `validation` (a date that is not one, `limit` out of range, a malformed cursor or one from the other kind of
-page).
+**Errors:** `validation` (a date that is not one, `limit` out of range, a malformed cursor, or one from the other kind
+of page or from another action).
 
 REST mirror: `GET /api/changes`, the same arguments as query parameters.
 

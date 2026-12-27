@@ -591,8 +591,9 @@ Only you can clear it, at **`/ui/access/history`** (auth `required` only), signe
 
 - The page says how many actions will be removed and since when. It asks for your **login password again**, with the
   same [rate limit](#brute-force-protection) rules as creating a token. A wrong password is `403`.
-- It removes what it announced. What is recorded after the page was opened stays, and sending the same form again
-  removes nothing more. Your records are not touched, and clearing is not itself recorded.
+- It removes what it announced. What is recorded after the page was opened stays, including the later lines of an
+  import that was still running, and sending the same form again removes nothing more. Your records are not touched, and
+  clearing is not itself recorded.
 - A bearer token, a stdio sign-in and an MCP client cannot reach it: there is no `/api` route and no tool.
 - With `PATTY_AUTH=disabled` there is no password and no session, so there is no way to clear it.
 - The history is part of the database file: a backup made before clearing still has it.

@@ -501,12 +501,16 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
 - **A line** has the time (today, yesterday or the date), who (the caller's name, "on this computer" for the owner) and
   what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several are
   counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
-- **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time.
+- **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time. Under a type or a
+  record filter it asks for the action with that filter, so it shows the changes the line counted. An action cleared in
+  the meantime says that it is no longer in the history.
 - **Filters**: who (from the answer's `callers`), from and to days, record type. Choosing a record's name shows that
-  record's history, with a way back to the filters it left. The filters are kept in the page's address.
-- **Live update**: any write is activity, so it has no tag list. On an event it reads the first page again: if the
-  history moved, it replaces the list while no line is open and no older page was loaded, and otherwise offers it with a
-  button, so nothing the person opened is lost.
+  record's history, with a way back to the filters it left. The filters are kept in the page's address; a caller named
+  there and not in `callers` stays chosen. Each day can be cleared alone.
+- **Live update**: any write is activity, so it has no tag list. Events in a row are one read of the first page, made
+  once they pause, never two at once. If any action of that page is new or has grown, it replaces the list while no line
+  is open and no older page was loaded, and otherwise offers it with a button, so nothing the person opened is lost.
+- **Numbers**: a unit price and a unit cost keep up to 8 digits after the point, other amounts their currency's own.
 - It says that history starts on the day PATTY was updated to a version that records it, and links to
   `/ui/access/history` to clear it (not with sign-in off, where that page does not exist).
 - Every record type, change kind, field, way in and stored enum value has a text in en, pt and es
