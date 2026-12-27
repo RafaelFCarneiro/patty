@@ -763,7 +763,7 @@ No input. Returns `{ name: "patty", version, db, locale, demo, webPage }`:
 |---|---|
 | `open` | the page is served |
 | `waiting` | another program has the port (PATTY opens the page by itself once it is free), or the page is being opened |
-| `off` | turned off (`PATTY_HTTP=false`), the held port is left to the installed background service (its own port, or its manifest cannot be read), or it failed (the reason is in PATTY's log) |
+| `off` | turned off (`PATTY_HTTP=false`), the held port is left to the installed background service (its main or proxy port, or its manifest cannot be read), or it failed (the reason is in PATTY's log) |
 
 ```json
 { "name": "patty", "version": "4.0.0", "db": "ok", "locale": "en", "demo": false,

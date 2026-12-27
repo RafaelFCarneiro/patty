@@ -68,7 +68,7 @@ flowchart TD
     OH -- yes --> P[Bind HTTP]
     P --> Q{Bound successfully?}
     Q -- no --> R[No setup code issued yet<br/>the process that owns the port keeps its own]
-    R -- "stdio: port in use, not the service's: retried until it binds" --> S
+    R -- "stdio: port in use, not one of the service's: retried until it binds" --> S
     R -- "stdio: left to the background service, or another failure" --> RS
     Q -- yes --> S{Owner unclaimed?}
     S -- no --> T[Ready: login required]

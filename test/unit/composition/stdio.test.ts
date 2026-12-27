@@ -276,12 +276,15 @@ describe('runStdio — startup', () => {
   });
 
   const installedOn = (port: number) => () => serviceStore(serviceDirectory).writeManifest(manifestWith({ port }));
+  const proxiedOn = (proxyPort: number) => () =>
+    serviceStore(serviceDirectory).writeManifest(manifestWith({ proxyPort }));
   const unreadable = async () => writeFileSync(join(serviceDirectory, 'manifest.json'), 'not JSON');
 
   it.each([
     ['no service', async () => undefined, false],
     ['a service on this port', installedOn(51737), true],
-    ['a service on another port', installedOn(51739), false],
+    ['a service with its proxy listener on this port', proxiedOn(51737), true],
+    ['a service on other ports', installedOn(51739), false],
     ['a service whose manifest cannot be read', unreadable, true],
   ])('with %s, answers from the manifest whether the held port is left to it', async (_case, install, left) => {
     await install();
@@ -305,26 +308,38 @@ describe('runStdio — startup', () => {
     expect(await sidecarOptions().isPortLeftToService()).toBe(false);
   });
 
-  it.each([
-    ['never answers', () => new Promise<never>(() => undefined)],
-    ['fails', () => Promise.reject(new Error('systemctl is gone'))],
-  ])('opens the page once the port is free while the full service observation %s', async (_case, observation) => {
+  /** `runStdio` with the real sidecar, on a port another server holds until `release`. */
+  const startOnHeldPort = async (install: (port: number) => Promise<unknown> = async () => undefined) => {
     const holder = new Server();
     await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
     const release = () => new Promise((resolve) => holder.close(resolve));
     const { port } = holder.address() as AddressInfo;
+    await install(port);
     const announce = booted(undefined);
     connection();
-    runtime.service.mockImplementation(observation);
     Object.assign(runtime, { changeBus: { subscribe: vi.fn() } });
     const real = await vi.importActual<typeof httpComposition>('../../../src/composition/http.js');
     mocks.startHttpSidecar.mockImplementation((...args) =>
       real.startHttpSidecar(...(args as Parameters<typeof real.startHttpSidecar>)),
     );
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const stop = async () => {
+      if (holder.listening) await release();
+      handlers['stdin:end']?.();
+      await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+    };
+    return { port, announce, release, stop, start: () => runStdio(configWith({ PATTY_HTTP: true, PORT: port })) };
+  };
+
+  it.each([
+    ['never answers', () => new Promise<never>(() => undefined)],
+    ['fails', () => Promise.reject(new Error('systemctl is gone'))],
+  ])('opens the page once the port is free while the full service observation %s', async (_case, observation) => {
+    const { port, announce, release, stop, start } = await startOnHeldPort();
+    runtime.service.mockImplementation(observation);
 
     try {
-      await runStdio(configWith({ PATTY_HTTP: true, PORT: port }));
+      await start();
       await vi.waitFor(() => expect(webPage.read()).toBe(WebPageCause.enum.port_in_use));
       await release();
       await vi.waitFor(() =>
@@ -334,9 +349,24 @@ describe('runStdio — startup', () => {
       expect(webPage.read()).toBe(WebPageCause.enum.open);
       expect(runtime.service).not.toHaveBeenCalled();
     } finally {
-      if (holder.listening) await release();
-      handlers['stdin:end']?.();
-      await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+      await stop();
+    }
+  });
+
+  it("leaves a held port that is the service's proxy port to it, and does not open once it is free", async () => {
+    const { announce, release, stop, start } = await startOnHeldPort(async (held) => proxiedOn(held)());
+
+    try {
+      await start();
+      await vi.waitFor(() => expect(webPage.read()).toBe(WebPageCause.enum.background_service));
+      await release();
+      // Many times the shortened wait between attempts.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(webPage.read()).toBe(WebPageCause.enum.background_service);
+      expect(announce).not.toHaveBeenCalled();
+    } finally {
+      await stop();
     }
   });
 

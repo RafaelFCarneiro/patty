@@ -62,10 +62,10 @@ export const standingOf = (observation: ServiceObservation): ServiceState => {
   return observation.waiting ? ServiceState.enum.waiting_for_newer : ServiceState.enum.running;
 };
 
-/** The service binds only its manifest's port; an unreadable manifest may name any. */
+/** The service binds its manifest's main and proxy ports; an unreadable manifest may name any. */
 export const isInstalledOn = (read: ManifestRead, port: number): boolean =>
   read.kind === ManifestReadKind.enum.found
-    ? read.manifest.port === port
+    ? [read.manifest.port, read.manifest.proxyPort].includes(port)
     : read.kind === ManifestReadKind.enum.unreadable;
 
 /** The npm check the unit gets: the person's choice, else on, except for the Windows task, which does not restart
