@@ -13,7 +13,10 @@ const baseline = z.array(z.string()).parse(JSON.parse(readFileSync(join(ROOT, BA
 
 const INVESTMENT_ACCOUNT_TYPE = '"investment" names the account type a trade requires, not the investment module';
 
+const SUB_CATEGORY_TERM = '"sub-category" is the domain term, not the category module repeated';
+
 const ALLOWED_TERMS: Record<string, string> = {
+  'src/logic/category.ts#resolveSubCategory': SUB_CATEGORY_TERM,
   'src/logic/investment/trades.ts#isNotInvestmentAccount': INVESTMENT_ACCOUNT_TYPE,
   'src/logic/investment/trades.ts#refuseNotInvestmentAccount': INVESTMENT_ACCOUNT_TYPE,
 };

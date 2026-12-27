@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { IsoDate } from './date.js';
 import { Id } from './id.js';
 import { CurrencyCode, Money } from './money.js';
+import { ACCOUNT_REF_DESCRIPTION, CATEGORY_REF_DESCRIPTION } from './resolution.js';
 import { withPersistenceMeta, type Persistable } from '@rfc0/effect-runner';
 import type { LabelMap } from './locale.js';
 import { MovementType, type MerchantMatch, type TransactionView } from './transaction.js';
@@ -53,8 +54,8 @@ export const CreateRecurringSchema = z.object({
   type: MovementType.describe('expense | income'),
   period: RecurringPeriod.describe('How often the rule fires'),
   startDate: IsoDate.describe('First due date (YYYY-MM-DD)'),
-  account: z.string().optional().describe('Account name (resolved by name match)'),
-  category: z.string().optional().describe('Category name (resolved by name match)'),
+  account: z.string().optional().describe(ACCOUNT_REF_DESCRIPTION),
+  category: z.string().optional().describe(CATEGORY_REF_DESCRIPTION),
   currency: CurrencyCode.optional().describe('Currency (resolved from account if omitted)'),
   merchant: z
     .string()

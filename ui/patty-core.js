@@ -174,7 +174,8 @@
           Object.hasOwn(words, error.code) &&
           typeof words[error.code] === 'function'
         ) {
-          return words[error.code](error);
+          var ownWords = words[error.code](error);
+          if (ownWords !== undefined) return ownWords;
         }
         var shellWords = confirmationRefusal(error.code, language);
         if (shellWords !== undefined) return shellWords;

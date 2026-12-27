@@ -4,7 +4,8 @@ import * as R from 'remeda';
 import type { z } from 'zod';
 import { httpStatus, STATUS, type AppError } from '../../common/errors.js';
 import { AssetParamSchema, AssetPriceParamSchema } from '../../wire/in/assets.js';
-import { IdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { IdParamSchema, NameOrIdParamSchema, NameParamSchema } from '../../wire/in/common.js';
+import { SubCategoryParamSchema } from '../../wire/in/categories.js';
 import { DeleteConfirmationBodySchema } from '../../wire/in/deletion.js';
 import { isDeletePreview } from '../../models/deletion.js';
 import { ConflictErrorOut, NotFoundErrorOut, ValidationErrorOut } from '../../wire/out/errors.js';
@@ -120,6 +121,8 @@ export const withPreviewSummary = (summary: string): string => `${summary}; with
 export const previewResponse = <S extends z.ZodType>(preview: S) =>
   okResponse('Nothing deleted: the preview, and the confirmation that deletes exactly it', preview);
 export const nameParam = NameParamSchema;
+export const nameOrIdParam = NameOrIdParamSchema;
+export const subCategoryParam = SubCategoryParamSchema;
 export const idParam = IdParamSchema;
 export const assetParam = AssetParamSchema;
 export const assetPriceParam = AssetPriceParamSchema;

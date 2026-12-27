@@ -37,7 +37,7 @@ const confirmTransactionTool = defineTool({
 
 const searchTransactionsDescription =
   'Search transactions by period (month/year or from/to), type (including transfers), ' +
-  'category/account name, or free text. With an account filter this is the full account ' +
+  'category/account name or id, or free text. With an account filter this is the full account ' +
   'statement (extrato): expenses, income, and transfers in either direction. Returns a page ' +
   '`{ items, nextCursor?, total? }` (ADR-014) — pass the previous `nextCursor` back as `cursor` ' +
   'to keep walking; `nextCursor` is absent on the last page. `sort`/`dir` must stay the same ' +

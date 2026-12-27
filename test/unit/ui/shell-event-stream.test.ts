@@ -186,9 +186,9 @@ describe('shell event stream (ui/app.js)', () => {
 
   it('does not reconnect while the browser retries, and resyncs when it reopens', async () => {
     const { calls, fetchStatus } = await boot(200);
-    const before = statusChecks(fetchStatus);
     FakeSource.all[0]?.onopen?.();
     expect(calls).toEqual([]);
+    const before = statusChecks(fetchStatus);
     FakeSource.all[0]?.onerror?.();
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS * 2);
     expect(FakeSource.all).toHaveLength(1);

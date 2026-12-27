@@ -86,7 +86,7 @@ export const FindCorrelationsSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('merchant_concentration: restrict to a single category by name (default: every category)'),
+    .describe('merchant_concentration: restrict to a single category by name or id (default: every category)'),
   topN: z
     .number()
     .int()

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ConfirmationValue, type Deletion } from './deletion.js';
-import type { CategoryKind } from './category.js';
+import { SUB_CATEGORY_DESCRIPTION, type CategoryKind } from './category.js';
 import { Id } from './id.js';
 import { CurrencyCode } from './money.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
@@ -67,12 +67,12 @@ export const CreateBudgetSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Category name to budget — provide exactly one of category/subCategory'),
+    .describe('Category name or id to budget — provide exactly one of category/subCategory'),
   subCategory: z
     .string()
     .min(1)
     .optional()
-    .describe('Sub-category name to budget — provide exactly one of category/subCategory'),
+    .describe(`${SUB_CATEGORY_DESCRIPTION} — provide exactly one of category/subCategory`),
   currency: CurrencyCode.describe('Currency this limit is denominated in and measured against'),
   limit: z.number().positive().describe('Spending limit for the period, full units of currency'),
   period: BudgetPeriod.describe('How often the limit applies'),

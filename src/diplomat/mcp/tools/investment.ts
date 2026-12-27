@@ -380,7 +380,7 @@ const getPortfolioTool = defineTool({
       '`noRate`. `stale` is `priceStale` or `rateStale` (the price or the rate to the base currency is old), with ' +
       '`priceAsOf` and `rateAsOf` beside them; fiat rates and market prices age by weekday hours. A position with no price or no exchange rate is listed with null values — never 0 — and named in ' +
       '`totals.excluded`. Also totals in the base currency and the allocation by asset class and by currency. ' +
-      'Optionally one account by name.',
+      'Optionally one account by name or id.',
     inputSchema: GetPortfolioSchema.shape,
   },
   handle: async (args, { deps }) => fromResult(await getPortfolio(deps, args)),
