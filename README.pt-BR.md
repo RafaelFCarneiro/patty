@@ -16,7 +16,7 @@ O PATTY aproveita o que a IA já faz bem na integração homem-máquina: a conve
 
 ## Veja o seu dinheiro com clareza
 
-Dez dashboards embutidos transformam a conversa em imagens. Os que você vai usar todo dia:
+Onze dashboards embutidos transformam a conversa em imagens. Os que você vai usar todo dia:
 
 - 📅 **Seu mês num calendário** — receitas, despesas e transferências dia a dia, para você ver *quando* o dinheiro se move, não só quanto. Clique num dia para ver os lançamentos.
 - ⏳ **O que ainda está pendente** — receitas e contas esperadas que ainda não caíram, com o líquido projetado do mês. Quando uma se confirma, confirme com um toque (ou só avise a sua IA).
@@ -24,6 +24,7 @@ Dez dashboards embutidos transformam a conversa em imagens. Os que você vai usa
 - 🎯 **Orçamento × realidade** — limites mensais por categoria que já contam o que está comprometido e pendente, mais uma previsão de receitas planejadas contra despesas orçadas. "Estourei o orçamento?" continua honesto no meio do mês.
 - 🔮 **Seis meses à frente** — contas recorrentes e parcelas projetadas nos próximos seis meses: um mapa de calor por categoria e curvas de receita/despesa/líquido, para conferir se os meses que vêm ficam no azul antes de chegarem.
 - 🏦 **Tudo o que você tem, num número só** — contas correntes e poupança, contas de investimento com posições precificadas por cotação, cripto (BTC, USDC…) e saldos em várias moedas, consolidados num patrimônio líquido na sua moeda principal — com cada conta mostrando a própria moeda, nunca convertida pelas suas costas.
+- 🧾 **O que mudou, e quem mudou** — cada registro incluído, editado ou excluído, por você ou por uma IA, com os valores antigos e novos, para uma alteração errada saltar aos olhos.
 
 | Calendário do mês | Transações pendentes |
 |---|---|

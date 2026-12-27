@@ -587,7 +587,7 @@ PATTY records what was added, edited and deleted in your records, when and by wh
 ([`mcp-tools.md`](mcp-tools.md#list_changes)) or `GET /api/changes`, and you see only what you did. Any credential with
 read access reads all of it, including what other clients did.
 
-Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser:
+Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser (the Activity page links to it):
 
 - The page says how many actions will be removed and since when. It asks for your **login password again**, with the
   same [rate limit](#brute-force-protection) rules as creating a token. A wrong password is `403`.

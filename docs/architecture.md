@@ -1066,7 +1066,7 @@ discriminator (default dashboards are git-versioned `.html` files under `ui/dash
 `<name>.js` beside the markup; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
-fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table
+fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. One of the built-in dashboards, `activity`, is where the person reads the change history (Feature Design 031) through `GET /api/changes`. The `dashboards` table
 shape is in § Relational schema; decisions + rationale are in ADR-013 and ADR-027.
 
 **Sandbox as built (ADR-041, step 1).** An agent-saved (`inline`) dashboard runs only in `<iframe sandbox="allow-scripts">`
@@ -1238,5 +1238,5 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
   versioned `postMessage` contract (reads only, no write bridge; only `inline` dashboards are framed, bundled ones stay
   in the shell), revising ADR-027; only this computer saves a scripted dashboard (`save_dashboard` of one is refused
   through the proxy listener)
-- ADR-042 (proposed): every write records its history in its own transaction, from the shell — two append-only owned tables, two decorators over the engine's ports; revises nothing in ADR-022/023 (Feature Design 031; recording, reading and clearing built; the Activity page not built)
+- ADR-042 (proposed): every write records its history in its own transaction, from the shell — two append-only owned tables, two decorators over the engine's ports; revises nothing in ADR-022/023 (Feature Design 031; recording, reading, clearing and the Activity page built)
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; steps 1 — holdings, prices, valuation, net worth, `refresh_quotes` — and 2 — buy, sell, split, cash legs, dividends — done; step 3, performance and reconciliation, next)

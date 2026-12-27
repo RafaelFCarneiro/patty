@@ -1,6 +1,6 @@
 # Feature Design 031: Change history
 
-**Type:** Feature design · **Design status:** Proposed · **Implementation status:** In progress · **Date:** 2026-12-27 ·
+**Type:** Feature design · **Design status:** Proposed · **Implementation status:** Done · **Date:** 2026-12-27 ·
 PATTY-76. ADR-042 holds the decision about the write path; this document holds the feature.
 
 ## Context
