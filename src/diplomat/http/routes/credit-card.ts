@@ -45,7 +45,7 @@ import {
   confirmationBody,
   idParam,
   parseConfirmation,
-  nameParam,
+  nameOrIdParam,
   notFound404,
   parse,
   parseBody,
@@ -156,7 +156,7 @@ const updateCreditCardRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
   summary: 'Update credit card',
-  request: { params: nameParam, body: jsonBody(wireInCreditCards.UpdateCreditCardSchema.omit({ name: true })) },
+  request: { params: nameOrIdParam, body: jsonBody(wireInCreditCards.UpdateCreditCardSchema.omit({ name: true })) },
   responses: {
     200: okResponse('Credit card updated', CreditCardSchema),
     404: notFound404,
@@ -186,7 +186,7 @@ const deleteCreditCardRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   tags: [CREDIT_CARDS_TAG],
   summary: withPreviewSummary('Delete a credit card with its account, bills and transactions'),
-  request: { params: nameParam, body: jsonBody(confirmationBody) },
+  request: { params: nameOrIdParam, body: jsonBody(confirmationBody) },
   responses: {
     200: okResponse('Deleted', CreditCardDeletedOut),
     428: previewResponse(CreditCardDeletionPreviewOut),

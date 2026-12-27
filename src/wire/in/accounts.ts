@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CurrencyCode } from '../../models/money.js';
 import * as modelAccount from '../../models/account.js';
+import { SINGLE_ACCOUNT_DESCRIPTION } from '../../models/resolution.js';
 import { IsoDateQuerySchema } from './coerce.js';
 
 // The boundary owns quality-of-life defaults; the domain keeps these fields required (not-null).
@@ -35,7 +36,7 @@ export const AccountsQuerySchema = z.object({ type: modelAccount.AccountType.opt
 export type AccountsQuery = z.infer<typeof AccountsQuerySchema>;
 
 export const AccountBalancesQuerySchema = z.object({
-  account: z.string().optional(),
+  account: z.string().optional().describe(SINGLE_ACCOUNT_DESCRIPTION),
   type: modelAccount.AccountType.optional(),
   projectedAsOf: IsoDateQuerySchema.optional(),
 });

@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { ConfirmationValue, type DeletePreview } from './deletion.js';
-import { LocalizedNamesSchema, type CategoryKind } from './category.js';
+import {
+  LocalizedNamesSchema,
+  NAME_WITH_PARENT_OR_ID,
+  SUB_CATEGORY_DESCRIPTION,
+  type CategoryKind,
+} from './category.js';
+import { ACCOUNT_FILTER_DESCRIPTION, CATEGORY_FILTER_DESCRIPTION, CATEGORY_REF_DESCRIPTION } from './resolution.js';
 import { IsoDate, PeriodSchema, RangeFrom, RangeTo } from './date.js';
 import { Id } from './id.js';
 import { CurrencyCode, Money } from './money.js';
@@ -172,8 +178,8 @@ export type RawTransactionView = z.infer<typeof RawTransactionViewSchema>;
  * in models/category.ts).
  */
 export const CategoryFieldsSchema = z.object({
-  category: z.string().min(1).optional().describe('Category name'),
-  subCategory: z.string().min(1).optional().describe('Sub-category name (implies its parent category)'),
+  category: z.string().min(1).optional().describe(CATEGORY_REF_DESCRIPTION),
+  subCategory: z.string().min(1).optional().describe(`${SUB_CATEGORY_DESCRIPTION} (implies its parent category)`),
 });
 export type CategoryFields = z.infer<typeof CategoryFieldsSchema>;
 
@@ -195,10 +201,10 @@ export const CreateTransactionSchema = z.object({
   // explicit category/subCategory below override just the .describe() for this create context.
   ...CategoryFieldsSchema.shape,
   category: CategoryFieldsSchema.shape.category.describe(
-    'Category name; omit to auto-classify. Must match transaction type kind',
+    `${CATEGORY_REF_DESCRIPTION}; omit to auto-classify. Must match transaction type kind`,
   ),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    'Sub-category name (implies its parent — do not set both)',
+    `${SUB_CATEGORY_DESCRIPTION} (implies its parent — do not set both)`,
   ),
   currency: CurrencyCode.optional().describe('Transaction currency; resolved from account/card when omitted'),
   discriminator: z.string().min(1).optional().describe(DISCRIMINATOR_DESCRIPTION),
@@ -232,10 +238,10 @@ export const UpdateTransactionSchema = z.object({
   date: IsoDate.optional().describe('Updated date (YYYY-MM-DD)'),
   ...CategoryFieldsSchema.shape,
   category: CategoryFieldsSchema.shape.category.describe(
-    'New category name (user correction). Do not set with subCategory',
+    'New category name or id (user correction). Do not set with subCategory',
   ),
   subCategory: CategoryFieldsSchema.shape.subCategory.describe(
-    'New sub-category name (implies parent; do not set with category)',
+    `New sub-category name, ${NAME_WITH_PARENT_OR_ID} (implies parent; do not set with category)`,
   ),
   note: z
     .string()
@@ -281,9 +287,11 @@ export const SearchTransactionsSchema = z.object({
   type: TransactionType.optional().describe('Filter by type (expense/income/transfer)'),
   status: TransactionStatus.optional().describe('"pending" to list scheduled transactions; omit for all'),
   ...CategoryFieldsSchema.shape,
-  category: CategoryFieldsSchema.shape.category.describe('Filter by category name'),
-  subCategory: CategoryFieldsSchema.shape.subCategory.describe('Filter to transactions with this sub-category'),
-  account: z.string().min(1).optional().describe('Filter by account name'),
+  category: CategoryFieldsSchema.shape.category.describe(CATEGORY_FILTER_DESCRIPTION),
+  subCategory: CategoryFieldsSchema.shape.subCategory.describe(
+    `Filter to transactions with this sub-category: its name, ${NAME_WITH_PARENT_OR_ID}`,
+  ),
+  account: z.string().min(1).optional().describe(ACCOUNT_FILTER_DESCRIPTION),
   text: z.string().optional().describe('Free-text search in description'),
   tags: z.array(z.string().min(1)).optional().describe('Filter to transactions having any of these tags'),
   ...PageRequestSchema.shape,

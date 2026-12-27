@@ -25,6 +25,7 @@ import {
   type ValidationError,
 } from './error.js';
 import { Remedy } from './remedy.js';
+import { ACCOUNT_REF_DESCRIPTION } from './resolution.js';
 import type { LabelMap } from './locale.js';
 
 export const AccountType = z.enum(['checking', 'savings', 'wallet', 'investment', 'credit']);
@@ -79,6 +80,7 @@ export const UpdateAccountSchema = AccountSchema.omit({ id: true, typeLabel: tru
   // zod 4 applies a default inside `.partial()`, so an update that omits the balance would reset it to 0:
   // the balance is restated as plainly optional (an omitted field means "leave it as it is").
   .extend({
+    name: AccountSchema.shape.name.describe(ACCOUNT_REF_DESCRIPTION),
     initialBalance: z.number().optional().describe(INITIAL_BALANCE_DESCRIPTION),
     newName: z.string().min(1).optional().describe('New account name'),
   });
@@ -139,7 +141,7 @@ export type AccountBalancesResult = z.infer<typeof AccountBalancesResultSchema>;
  *  here should get a validation error, not have them silently stripped. */
 export const AddAccountMovementSchema = z.strictObject(
   CreateTransactionSchema.extend({
-    account: z.string().min(1).optional().describe('Account name, e.g. "Nubank"'),
+    account: z.string().min(1).optional().describe(`${ACCOUNT_REF_DESCRIPTION}, e.g. "Nubank"`),
   }).omit({ type: true }).shape,
 );
 export type AddAccountMovement = z.infer<typeof AddAccountMovementSchema>;
@@ -169,7 +171,7 @@ export const ImportAccountStatementSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      'Account name — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements',
+      `${ACCOUNT_REF_DESCRIPTION} — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements`,
     ),
   items: z.array(ImportAccountStatementItemSchema).min(1).max(200).describe(STATEMENT_ITEMS_DESCRIPTION),
   rawInput: z.string().optional().describe(STATEMENT_RAW_INPUT_DESCRIPTION),
@@ -182,7 +184,7 @@ export type ImportAccountStatement = z.infer<typeof ImportAccountStatementSchema
  *  `z.strictObject`: same REST-boundary-only reasoning as `AddAccountMovementSchema` above. */
 export const UpdateAccountTransactionSchema = z.strictObject(
   UpdateTransactionSchema.extend({
-    account: z.string().min(1).optional().describe('New account name'),
+    account: z.string().min(1).optional().describe('New account name or id'),
   }).shape,
 );
 export type UpdateAccountTransaction = z.infer<typeof UpdateAccountTransactionSchema>;
@@ -193,8 +195,8 @@ export type UpdateAccountTransaction = z.infer<typeof UpdateAccountTransactionSc
  *  reasoning as `AddAccountMovementSchema` above. */
 export const CreateTransferSchema = z.strictObject(
   z.object({
-    from: z.string().min(1).describe('Source account name'),
-    to: z.string().min(1).describe('Destination account name'),
+    from: z.string().min(1).describe('Source account name or id'),
+    to: z.string().min(1).describe('Destination account name or id'),
     amount: Money.describe('Transfer amount in full units'),
     status: TransactionStatus.optional().describe('pending | effective; omit for date-aware default'),
     date: IsoDate.optional().describe('YYYY-MM-DD; defaults to today'),
@@ -345,7 +347,7 @@ export const AccountDeletionPreviewSchema = z.object({
 export type AccountDeletionPreview = z.infer<typeof AccountDeletionPreviewSchema>;
 
 export const DeleteAccountInputSchema = z.object({
-  name: z.string().min(1).describe('Account name'),
+  name: z.string().min(1).describe(ACCOUNT_REF_DESCRIPTION),
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteAccountInput = z.infer<typeof DeleteAccountInputSchema>;
