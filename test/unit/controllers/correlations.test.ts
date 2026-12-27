@@ -247,6 +247,7 @@ const budgetViewRow = (overrides: Partial<BudgetViewRow> = {}): BudgetViewRow =>
   currency: CurrencyCode.enum.BRL,
   limit: 300,
   period: BudgetPeriod.enum.monthly,
+  kind: 'ongoing',
   targetId: 'cat-food',
   nodeName: 'Food',
   nodeParentId: null,

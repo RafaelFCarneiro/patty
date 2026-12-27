@@ -1,5 +1,5 @@
 import { isNonNullish } from 'remeda';
-import type { DateRange, NullableDateRange, Period, PeriodInput } from '../models/date.js';
+import type { DateRange, NullableDateRange, Period, PeriodInput, YearMonth } from '../models/date.js';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -10,6 +10,21 @@ export const periodRange = ({ month, year }: Period): DateRange => {
 };
 
 export const toIsoDate = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+const YEAR_MONTH_LENGTH = 'YYYY-MM'.length;
+
+export const yearMonthOf = ({ month, year }: Period): YearMonth => `${year}-${pad(month)}`;
+
+/** The month a `YYYY-MM-DD` date is in. */
+export const monthOfDate = (date: string): YearMonth => date.slice(0, YEAR_MONTH_LENGTH);
+
+/** The month `d` falls in on this computer, never UTC. */
+export const toYearMonth = (d: Date): YearMonth => monthOfDate(toIsoDate(d));
+
+export const previousMonth = (yearMonth: YearMonth): YearMonth => {
+  const [year = 0, month = 0] = yearMonth.split('-').map(Number);
+  return month === 1 ? yearMonthOf({ month: 12, year: year - 1 }) : yearMonthOf({ month: month - 1, year });
+};
 
 /** `date` (`YYYY-MM-DD`) moved by `days`, calendar arithmetic with no time zone in it. */
 export const addDays = (date: string, days: number): string => {

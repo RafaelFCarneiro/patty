@@ -13,6 +13,10 @@ import {
   periodBounds,
   periodRange,
   resolveDateRange,
+  monthOfDate,
+  previousMonth,
+  toYearMonth,
+  yearMonthOf,
 } from '../../../src/logic/period.js';
 
 describe('periodRange', () => {
@@ -251,5 +255,22 @@ describe('latestDate', () => {
     expect(latestDate('2026-11-18', '2026-12-01')).toBe('2026-12-01');
     expect(latestDate('2026-12-01', '2026-11-18')).toBe('2026-12-01');
     expect(latestDate('2026-11-18', '2026-11-18')).toBe('2026-11-18');
+  });
+});
+
+describe('year months', () => {
+  it('writes a period and a date as YYYY-MM', () => {
+    expect(yearMonthOf({ month: 3, year: 2026 })).toBe('2026-03');
+    expect(monthOfDate('2026-03-31')).toBe('2026-03');
+  });
+
+  it('steps back a month, across a year too', () => {
+    expect(previousMonth('2026-03')).toBe('2026-02');
+    expect(previousMonth('2026-01')).toBe('2025-12');
+  });
+
+  it('takes this computer’s month, never UTC’s, at both ends of a month', () => {
+    expect(toYearMonth(new Date(2026, 0, 1, 0, 0))).toBe('2026-01');
+    expect(toYearMonth(new Date(2026, 0, 31, 23, 59))).toBe('2026-01');
   });
 });

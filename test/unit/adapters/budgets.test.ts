@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUDGET_ENTITY_TAG, BudgetPeriod, type BudgetEntity } from '../../../src/models/budget.js';
+import { BUDGET_ENTITY_TAG, BudgetKind, BudgetPeriod, type BudgetEntity } from '../../../src/models/budget.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { INITIAL_VERSION, PersistOp, type Persistable } from '@rfc0/effect-runner';
 import type { BudgetRow } from '../../../src/wire/db/budgets.js';
@@ -11,6 +11,9 @@ const row: BudgetRow = {
   currency: CurrencyCode.enum.BRL,
   limitAmount: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
+  startMonth: '0000-00',
+  endMonth: '9999-99',
   version: 3,
 };
 
@@ -22,6 +25,7 @@ describe('dbToModel', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
   });
 });
@@ -34,6 +38,7 @@ describe('dbToEntity', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       version: 3,
     });
   });
@@ -45,6 +50,7 @@ const entity: BudgetEntity = {
   currency: CurrencyCode.enum.BRL,
   limit: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   version: 3,
 };
 
@@ -56,8 +62,27 @@ describe('modelToDb', () => {
       currency: CurrencyCode.enum.BRL,
       limitAmount: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
+      startMonth: '0000-00',
+      endMonth: '9999-99',
       version: 3,
     });
+  });
+});
+
+describe('month columns', () => {
+  it('turns the stored sentinels into absent months and back', () => {
+    const model = budgetAdapters.dbToModel(row);
+    expect(model).not.toHaveProperty('startMonth');
+    expect(model).not.toHaveProperty('endMonth');
+    expect(budgetAdapters.modelToDb({ ...model, version: 3 })).toEqual(row);
+  });
+
+  it('keeps real months both ways', () => {
+    const stored: BudgetRow = { ...row, kind: BudgetKind.enum.temporary, startMonth: '2026-12', endMonth: '2027-01' };
+    const model = budgetAdapters.dbToEntity(stored);
+    expect(model).toMatchObject({ kind: BudgetKind.enum.temporary, startMonth: '2026-12', endMonth: '2027-01' });
+    expect(budgetAdapters.modelToDb(model)).toEqual(stored);
   });
 });
 
@@ -72,6 +97,7 @@ describe('persistableToDb (budgets) — model→row adaptation lives at the dipl
         currency: CurrencyCode.enum.BRL,
         limit: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
       },
     };
     expect(budgetAdapters.persistableToDb(p)).toEqual({
@@ -83,6 +109,9 @@ describe('persistableToDb (budgets) — model→row adaptation lives at the dipl
         currency: CurrencyCode.enum.BRL,
         limitAmount: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
+        startMonth: '0000-00',
+        endMonth: '9999-99',
         version: INITIAL_VERSION,
       },
     });

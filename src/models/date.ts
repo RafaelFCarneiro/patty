@@ -7,11 +7,23 @@ export type IsoDate = z.infer<typeof IsoDate>;
 export const RangeFrom = IsoDate.optional().describe('Start date (inclusive, YYYY-MM-DD) — alternative to month/year');
 export const RangeTo = IsoDate.optional().describe('End date (exclusive, YYYY-MM-DD) — alternative to month/year');
 
+const MIN_YEAR = 2000;
+const MAX_YEAR = 2100;
+
 export const PeriodSchema = z.object({
   month: z.number().int().min(1).max(12).describe('Month (1–12)'),
-  year: z.number().int().min(2000).max(2100).describe('Calendar year'),
+  year: z.number().int().min(MIN_YEAR).max(MAX_YEAR).describe('Calendar year'),
 });
 export type Period = z.infer<typeof PeriodSchema>;
+
+const YEAR_MONTH_FORMAT = 'expected YYYY-MM';
+
+/** A real month of any year, as stored: the month before the first accepted one is still a month. */
+export const YearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, YEAR_MONTH_FORMAT);
+export type YearMonth = z.infer<typeof YearMonth>;
+
+/** A month a caller may name: the years `PeriodSchema` takes. */
+export const InputYearMonth = z.string().regex(/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/, YEAR_MONTH_FORMAT);
 
 export type DateRange = { from: string; to: string };
 export type NullableDateRange = { from: string | null; to: string | null };

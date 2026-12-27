@@ -9,8 +9,11 @@ import {
 import type { Deps } from '../../../src/controllers/deps.js';
 import {
   BUDGET_ENTITY_TAG,
+  BudgetKind,
   BudgetPeriod,
+  BudgetMonthStatus,
   type BudgetEntity,
+  type BudgetListItem,
   type BudgetView,
   type BudgetViewInput,
 } from '../../../src/models/budget.js';
@@ -37,7 +40,7 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   accounts: {} as Deps['accounts'],
   bills: {} as Deps['bills'],
   budgets: {
-    findByTarget: async () => false,
+    listByTarget: async () => [],
     findById: async () => null,
     list: async () => [],
   } as unknown as Deps['budgets'],
@@ -72,6 +75,7 @@ const budgetEntity = (overrides: Partial<BudgetEntity> = {}): BudgetEntity => ({
   currency: CurrencyCode.enum.BRL,
   limit: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   version: 2,
   ...overrides,
 });
@@ -99,6 +103,8 @@ describe('createBudget — functional core', () => {
           currency: CurrencyCode.enum.BRL,
           limit: 500,
           period: BudgetPeriod.enum.monthly,
+          kind: BudgetKind.enum.ongoing,
+          startMonth: '2026-07',
         },
       },
     ]);
@@ -108,6 +114,8 @@ describe('createBudget — functional core', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
+      startMonth: '2026-07',
     } satisfies BudgetView);
   });
 
@@ -133,6 +141,8 @@ describe('createBudget — functional core', () => {
           currency: CurrencyCode.enum.BRL,
           limit: 200,
           period: BudgetPeriod.enum.monthly,
+          kind: BudgetKind.enum.ongoing,
+          startMonth: '2026-07',
         },
       },
     ]);
@@ -143,6 +153,8 @@ describe('createBudget — functional core', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 200,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
+      startMonth: '2026-07',
     } satisfies BudgetView);
   });
 
@@ -201,7 +213,9 @@ describe('createBudget — functional core', () => {
   });
 
   it('rejects a duplicate (target, currency, period)', async () => {
-    const deps = makeDeps({ budgets: { findByTarget: async () => true } as unknown as Deps['budgets'] });
+    const deps = makeDeps({
+      budgets: { listByTarget: async () => [budgetEntity({ startMonth: '2026-07' })] } as unknown as Deps['budgets'],
+    });
     const result = await createBudget(deps, {
       category: 'Food',
       currency: CurrencyCode.enum.BRL,
@@ -222,7 +236,10 @@ describe('createBudget — functional core', () => {
 describe('updateBudget — functional core', () => {
   it('returns a version-guarded update Persistable when the limit changes', async () => {
     const deps = makeDeps({
-      budgets: { findById: async () => budgetEntity() } as unknown as Deps['budgets'],
+      budgets: {
+        findById: async () => budgetEntity({ startMonth: '2026-07' }),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
     });
 
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 700 });
@@ -233,7 +250,7 @@ describe('updateBudget — functional core', () => {
       {
         op: PersistOp.enum.update,
         entity: BUDGET_ENTITY_TAG,
-        model: { ...budgetEntity(), limit: 700 },
+        model: { ...budgetEntity({ startMonth: '2026-07' }), limit: 700 },
       },
     ]);
     expect(outcome.response).toEqual({
@@ -242,6 +259,8 @@ describe('updateBudget — functional core', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 700,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
+      startMonth: '2026-07',
     } satisfies BudgetView);
   });
 
@@ -253,7 +272,10 @@ describe('updateBudget — functional core', () => {
       names: { pt: 'Comida' },
     };
     const deps = makeDeps({
-      budgets: { findById: async () => budgetEntity() } as unknown as Deps['budgets'],
+      budgets: {
+        findById: async () => budgetEntity({ startMonth: '2026-07' }),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
       categories: { list: async () => [foodCategoryPt, salaryCategory] } as unknown as Deps['categories'],
       locale: async () => Locale.enum.pt,
     });
@@ -266,7 +288,10 @@ describe('updateBudget — functional core', () => {
 
   it('no-ops when nothing actually changes', async () => {
     const deps = makeDeps({
-      budgets: { findById: async () => budgetEntity() } as unknown as Deps['budgets'],
+      budgets: {
+        findById: async () => budgetEntity({ startMonth: '2026-07' }),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
     });
 
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 500 });
@@ -286,7 +311,10 @@ describe('updateBudget — functional core', () => {
     // Can't happen under the FK-enforced invariant (a stored categoryId always references a live
     // node) — this only exercises describeCategoryTarget's own mapped-error fallback.
     const deps = makeDeps({
-      budgets: { findById: async () => budgetEntity({ categoryId: 'cat-ghost' }) } as unknown as Deps['budgets'],
+      budgets: {
+        findById: async () => budgetEntity({ categoryId: 'cat-ghost' }),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
     });
     const result = await updateBudget(deps, { id: 'budget-existing', limit: 700 });
     expect(result.isErr()).toBe(true);
@@ -297,7 +325,10 @@ describe('updateBudget — functional core', () => {
 describe('deleteBudget — functional core', () => {
   it('returns a version-guarded remove Persistable when the budget exists', async () => {
     const deps = makeDeps({
-      budgets: { findById: async () => budgetEntity() } as unknown as Deps['budgets'],
+      budgets: {
+        findById: async () => budgetEntity({ startMonth: '2026-07' }),
+        listByTarget: async () => [],
+      } as unknown as Deps['budgets'],
     });
 
     const result = await confirmedDelete((input) => deleteBudget(deps, input), { id: 'budget-existing' });
@@ -326,6 +357,7 @@ const budgetViewRow = (overrides: Partial<BudgetViewInput> = {}): BudgetViewInpu
   currency: CurrencyCode.enum.BRL,
   limit: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   targetId: 'cat-food',
   nodeName: 'Food',
   nodeNames: null,
@@ -350,8 +382,10 @@ describe('listBudgets', () => {
         currency: CurrencyCode.enum.BRL,
         limit: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
+        status: BudgetMonthStatus.enum.active,
       },
-    ] satisfies BudgetView[]);
+    ] satisfies BudgetListItem[]);
   });
 });
 
@@ -390,6 +424,7 @@ describe('getBudgetStatus', () => {
               currency: CurrencyCode.enum.BRL,
               limit: 500,
               period: BudgetPeriod.enum.monthly,
+              kind: BudgetKind.enum.ongoing,
               subCategory: undefined,
               effective: { amount: 200, pct: 0.4 },
               committed: { amount: 200, pct: 0.4 },

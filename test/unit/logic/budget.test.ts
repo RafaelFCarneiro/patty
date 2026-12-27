@@ -3,13 +3,27 @@ import {
   budgetedCommittedByCurrency,
   groupStatusByCategory,
   hasExactlyOneTarget,
+  pickForMonth,
+  planCreate,
+  planUpdate,
+  statusIn,
   isExpenseEligible,
   rowToView,
-  rowsToViews,
+  rowsToListItems,
   toView,
 } from '../../../src/logic/budget.js';
 import { CategoryKind } from '../../../src/models/category.js';
-import { BudgetPeriod, type Budget, type BudgetViewInput } from '../../../src/models/budget.js';
+import {
+  budgetErrors,
+  BudgetKind,
+  BudgetMonthStatus,
+  BudgetPeriod,
+  type Budget,
+  type BudgetEntity,
+  type BudgetViewInput,
+  type CreateBudget,
+  type UpdateBudget,
+} from '../../../src/models/budget.js';
 import { Locale } from '../../../src/models/locale.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import type { CategorySpend } from '../../../src/models/transaction.js';
@@ -53,6 +67,7 @@ describe('toView', () => {
     currency: CurrencyCode.enum.BRL,
     limit: 500,
     period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
   };
 
   it('combines the budget with a top-level category target, omitting subCategory', () => {
@@ -61,6 +76,7 @@ describe('toView', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       category: 'Food',
       subCategory: undefined,
     });
@@ -72,6 +88,7 @@ describe('toView', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       category: 'Food',
       subCategory: 'Restaurants',
     });
@@ -84,6 +101,7 @@ describe('rowToView', () => {
     currency: CurrencyCode.enum.BRL,
     limit: 500,
     period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
     targetId: 'cat-food',
     nodeName: 'Food',
     nodeNames: { pt: 'Comida', es: 'Comida' },
@@ -99,6 +117,7 @@ describe('rowToView', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       category: 'Comida',
       subCategory: undefined,
     });
@@ -126,6 +145,7 @@ describe('rowToView', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       category: 'Comida',
       subCategory: 'Restaurants',
     });
@@ -136,7 +156,7 @@ describe('rowToView', () => {
   });
 });
 
-describe('rowsToViews', () => {
+describe('rowsToListItems', () => {
   it('sorts by the localized category, not the raw repo order', () => {
     const rows: BudgetViewInput[] = [
       {
@@ -144,6 +164,7 @@ describe('rowsToViews', () => {
         currency: CurrencyCode.enum.BRL,
         limit: 100,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
         targetId: 'cat-transport',
         nodeName: 'Transport',
         nodeNames: { pt: 'Alimentação' },
@@ -156,6 +177,7 @@ describe('rowsToViews', () => {
         currency: CurrencyCode.enum.BRL,
         limit: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
         targetId: 'cat-food',
         nodeName: 'Food',
         nodeNames: { pt: 'Zoológico' },
@@ -165,7 +187,10 @@ describe('rowsToViews', () => {
       },
     ];
     // Raw-name order would be Food, Transport; pt-localized order flips it.
-    expect(rowsToViews(rows, Locale.enum.pt).map((v) => v.category)).toEqual(['Alimentação', 'Zoológico']);
+    expect(rowsToListItems(rows, Locale.enum.pt, '2026-07').map((v) => v.category)).toEqual([
+      'Alimentação',
+      'Zoológico',
+    ]);
   });
 });
 
@@ -176,6 +201,7 @@ describe('groupStatusByCategory', () => {
     currency: CurrencyCode.enum.BRL,
     limit: 500,
     period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
     targetId: 'cat-food',
     nodeName: 'Food',
     nodeNames: null,
@@ -256,6 +282,7 @@ describe('groupStatusByCategory', () => {
               currency: CurrencyCode.enum.BRL,
               limit: 500,
               period: BudgetPeriod.enum.monthly,
+              kind: BudgetKind.enum.ongoing,
               subCategory: undefined,
               effective: { amount: 200, pct: 0.4 },
               committed: { amount: 200, pct: 0.4 },
@@ -452,6 +479,7 @@ describe('budgetedCommittedByCurrency', () => {
     currency: CurrencyCode.enum.BRL,
     limit: 500,
     period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
     targetId: 'cat-food',
     nodeName: 'Food',
     nodeNames: null,
@@ -531,5 +559,244 @@ describe('budgetedCommittedByCurrency', () => {
 
   it('returns an empty array when there is no spend', () => {
     expect(budgetedCommittedByCurrency([budgetRow()], [])).toEqual([]);
+  });
+});
+
+const { ongoing, temporary } = BudgetKind.enum;
+
+type Span = { kind?: BudgetKind; startMonth?: string; endMonth?: string };
+
+const dated = (id: string, limit: number, span: Span = {}): BudgetViewInput => ({
+  id,
+  currency: CurrencyCode.enum.BRL,
+  limit,
+  period: BudgetPeriod.enum.monthly,
+  kind: ongoing,
+  targetId: 'cat-food',
+  nodeName: 'Food',
+  nodeNames: null,
+  nodeParentId: null,
+  parentName: null,
+  parentNames: null,
+  ...span,
+});
+
+const limitsIn = (rows: BudgetViewInput[], month: string) => pickForMonth(rows, month).map((row) => row.limit);
+
+describe('pickForMonth', () => {
+  const open = dated('open', 1500, { startMonth: '2026-01' });
+  const december = dated('dec', 3000, { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
+
+  it('picks nothing for a month no budget covers', () => {
+    expect(limitsIn([open, december], '2025-12')).toEqual([]);
+  });
+
+  it('picks the one budget that covers a month, its end month included', () => {
+    expect(limitsIn([dated('a', 10, { endMonth: '2026-06' })], '2026-06')).toEqual([10]);
+    expect(limitsIn([dated('a', 10, { endMonth: '2026-06' })], '2026-07')).toEqual([]);
+    expect(limitsIn([open], '2026-01')).toEqual([1500]);
+  });
+
+  it('prefers a temporary budget to an ongoing one, even one that started later', () => {
+    const later = dated('later', 1800, { startMonth: '2026-12' });
+    expect(limitsIn([open, later, december], '2026-12')).toEqual([3000]);
+    expect(limitsIn([open, december], '2027-01')).toEqual([1500]);
+  });
+
+  it('between two temporary ones prefers the latest start, then the earliest end', () => {
+    const season = dated('season', 2000, { kind: temporary, startMonth: '2026-11', endMonth: '2027-02' });
+    const short = dated('short', 2500, { kind: temporary, startMonth: '2026-12', endMonth: '2027-01' });
+    expect(limitsIn([season, december], '2026-12')).toEqual([3000]);
+    expect(limitsIn([december, season], '2026-11')).toEqual([2000]);
+    expect(limitsIn([short, december], '2026-12')).toEqual([3000]);
+    expect(limitsIn([december, short], '2027-01')).toEqual([2500]);
+  });
+
+  it('puts a budget with no end after one that ends, at the same start', () => {
+    const ending = dated('ending', 5, { startMonth: '2026-01', endMonth: '2026-03' });
+    expect(limitsIn([open, ending], '2026-02')).toEqual([5]);
+    expect(limitsIn([ending, open], '2026-02')).toEqual([5]);
+  });
+
+  it('picks one per target and currency', () => {
+    const usd = { ...open, id: 'usd', currency: CurrencyCode.enum.USD, limit: 7 };
+    const sub = { ...open, id: 'sub', targetId: 'sub-x', limit: 9 };
+    expect(limitsIn([open, usd, sub, december], '2026-12').sort((x, y) => x - y)).toEqual([7, 9, 3000]);
+  });
+});
+
+describe('statusIn', () => {
+  it.each([
+    ['2026-02', BudgetMonthStatus.enum.upcoming],
+    ['2026-03', BudgetMonthStatus.enum.active],
+    ['2026-04', BudgetMonthStatus.enum.active],
+    ['2026-05', BudgetMonthStatus.enum.ended],
+  ])('reads a March to April budget in %s as %s', (month, status) => {
+    expect(statusIn({ startMonth: '2026-03', endMonth: '2026-04' }, month)).toBe(status);
+  });
+});
+
+const stored = (id: string, span: Span & { limit?: number } = {}): BudgetEntity => ({
+  id,
+  categoryId: 'cat-food',
+  currency: CurrencyCode.enum.BRL,
+  limit: 1500,
+  period: BudgetPeriod.enum.monthly,
+  kind: ongoing,
+  version: 1,
+  ...span,
+});
+
+const target = { category: 'Food' };
+const duplicate = budgetErrors.duplicate(target, CurrencyCode.enum.BRL, BudgetPeriod.enum.monthly);
+
+const create = (siblings: BudgetEntity[], input: Partial<CreateBudget> = {}, startMonth = '2026-04') =>
+  planCreate({
+    id: 'new',
+    categoryId: 'cat-food',
+    target,
+    startMonth: input.startMonth ?? startMonth,
+    siblings,
+    input: { currency: CurrencyCode.enum.BRL, limit: 1800, period: BudgetPeriod.enum.monthly, ...input },
+  });
+
+describe('planCreate', () => {
+  it('ends every running ongoing budget the month before and leaves an ended one checked only', () => {
+    const running = stored('running', { startMonth: '2026-01' });
+    const other = stored('other', {});
+    const ended = stored('ended', { startMonth: '2025-01', endMonth: '2025-06' });
+
+    const change = create([running, other, ended])._unsafeUnwrap();
+
+    expect(change.updated).toEqual([
+      { ...running, endMonth: '2026-03' },
+      { ...other, endMonth: '2026-03' },
+    ]);
+    expect(change.checked).toEqual([ended]);
+    expect(change.answer).toMatchObject({ id: 'new', kind: ongoing, startMonth: '2026-04' });
+    expect(change.answer).not.toHaveProperty('endMonth');
+  });
+
+  it.each(['2026-04', '2026-09'])('refuses an ongoing one over one that starts in %s', (startMonth) => {
+    expect(create([stored('later', { startMonth })])._unsafeUnwrapErr()).toEqual(duplicate);
+  });
+
+  it('refuses a temporary one only for exactly the same months, and never ends anything', () => {
+    const running = stored('running', {});
+    const december = stored('dec', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
+    const months = { startMonth: '2026-12', endMonth: '2026-12' };
+
+    expect(create([running, december], months)._unsafeUnwrapErr()).toEqual(duplicate);
+    const wider = create([running, december], { startMonth: '2026-11', endMonth: '2026-12' })._unsafeUnwrap();
+    expect(wider).toMatchObject({ updated: [], checked: [december], answer: { kind: temporary } });
+  });
+
+  it('refuses an end before the start', () => {
+    expect(create([], { endMonth: '2026-03' })._unsafeUnwrapErr()).toEqual(budgetErrors.endBeforeStart);
+  });
+});
+
+const update = (
+  existing: BudgetEntity,
+  input: Omit<UpdateBudget, 'id'>,
+  siblings: BudgetEntity[] = [],
+  fromMonth = '2026-04',
+) =>
+  planUpdate({
+    existing,
+    input: { id: existing.id, ...input },
+    target,
+    fromMonth: input.fromMonth ?? fromMonth,
+    newId: 'new',
+    siblings: [existing, ...siblings],
+  });
+
+describe('planUpdate', () => {
+  const running = stored('a', { startMonth: '2026-01' });
+
+  it('ends the budget the month before and carries a new one of the same kind to the old end', () => {
+    const season = stored('a', { kind: temporary, startMonth: '2026-01', endMonth: '2026-06' });
+    const change = update(season, { limit: 1800 })._unsafeUnwrap();
+    expect(change.updated).toEqual([{ ...season, endMonth: '2026-03' }]);
+    expect(change.inserted).toEqual([expect.objectContaining({ id: 'new', limit: 1800, kind: temporary })]);
+    expect(change.answer).toMatchObject({ startMonth: '2026-04', endMonth: '2026-06' });
+  });
+
+  it.each(['2026-04', '2026-05'])('changes a budget starting in %s in place', (startMonth) => {
+    const change = update(stored('a', { startMonth }), { limit: 1800 })._unsafeUnwrap();
+    expect(change.updated).toEqual([stored('a', { startMonth, limit: 1800 })]);
+    expect(change.inserted).toEqual([]);
+  });
+
+  it('never splits for the limit it already has, and writes nothing when nothing changes', () => {
+    const change = update(running, { limit: 1500 })._unsafeUnwrap();
+    expect(change).toMatchObject({ updated: [], inserted: [], checked: [], answer: running });
+  });
+
+  it('applies new months first, then the new limit', () => {
+    const change = update(stored('a'), { startMonth: '2026-02', limit: 1800 })._unsafeUnwrap();
+    expect(change.updated).toEqual([stored('a', { startMonth: '2026-02', endMonth: '2026-03' })]);
+    expect(change.inserted).toEqual([expect.objectContaining({ startMonth: '2026-04', limit: 1800 })]);
+  });
+
+  it('removes the end of an ongoing budget with null', () => {
+    const change = update(stored('a', { endMonth: '2026-06' }), { endMonth: null })._unsafeUnwrap();
+    expect(change.updated).toEqual([stored('a')]);
+    expect(change.updated[0]).not.toHaveProperty('endMonth');
+  });
+
+  it.each([
+    ['fromMonth without a limit', running, { fromMonth: '2026-05' }, budgetErrors.fromMonthWithoutLimit],
+    ['an end before the start', running, { endMonth: '2025-12' }, budgetErrors.endBeforeStart],
+    [
+      'removing a temporary budget’s end',
+      stored('a', { kind: temporary, startMonth: '2026-01', endMonth: '2026-06' }),
+      { endMonth: null },
+      budgetErrors.temporaryNeedsEnd,
+    ],
+    [
+      'a limit from after the end',
+      stored('a', { endMonth: '2026-02' }),
+      { limit: 1800 },
+      budgetErrors.endsBefore('2026-02'),
+    ],
+    [
+      'a limit from after the end given with it',
+      running,
+      { limit: 1800, endMonth: '2026-04', fromMonth: '2026-05' },
+      budgetErrors.endsBefore('2026-04'),
+    ],
+  ])('refuses %s', (_case, existing, input, error) => {
+    expect(update(existing, input)._unsafeUnwrapErr()).toEqual(error);
+  });
+
+  it('refuses months that reach into another ongoing budget, and ends none', () => {
+    const next = stored('b', { startMonth: '2026-07' });
+    const first = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
+    expect(update(first, { endMonth: null }, [next])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(first, { endMonth: '2026-07' }, [next])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(first, { startMonth: '2025-01' }, [next])._unsafeUnwrap().checked).toEqual([next]);
+  });
+
+  it('still raises one of two ongoing budgets that already overlap', () => {
+    const other = stored('b', { startMonth: '2026-03' });
+    expect(update(running, { limit: 1800 }, [other])._unsafeUnwrap().inserted).toHaveLength(1);
+  });
+
+  it('refuses a split that would take the exact months of another budget', () => {
+    const season = stored('a', { kind: temporary, startMonth: '2026-01', endMonth: '2026-06' });
+    const later = stored('b', { kind: temporary, startMonth: '2026-04', endMonth: '2026-06' });
+    const earlier = stored('c', { kind: temporary, startMonth: '2026-01', endMonth: '2026-03' });
+    expect(update(season, { limit: 1800 }, [later])._unsafeUnwrapErr()).toEqual(duplicate);
+    expect(update(season, { limit: 1800 }, [earlier])._unsafeUnwrapErr()).toEqual(duplicate);
+    const twin = stored('d', { startMonth: '2026-04' });
+    expect(update(running, { limit: 1800 }, [twin])._unsafeUnwrapErr()).toEqual(duplicate);
+  });
+
+  it('refuses a temporary budget moved onto another’s months', () => {
+    const december = stored('a', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
+    const january = stored('b', { kind: temporary, startMonth: '2027-01', endMonth: '2027-01' });
+    const moved = update(december, { startMonth: '2027-01', endMonth: '2027-01' }, [january]);
+    expect(moved._unsafeUnwrapErr()).toEqual(duplicate);
   });
 });

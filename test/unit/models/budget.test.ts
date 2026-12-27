@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   budgetErrors,
+  BudgetKind,
   BudgetPeriod,
+  NO_END_MONTH,
+  SINCE_ALWAYS_MONTH,
   BudgetSchema,
   BudgetViewSchema,
   CreateBudgetSchema,
@@ -17,6 +20,7 @@ describe('BudgetSchema', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
     expect(result.success).toBe(true);
   });
@@ -29,6 +33,7 @@ describe('BudgetSchema', () => {
         currency: CurrencyCode.enum.BRL,
         limit: 0,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
       }).success,
     ).toBe(false);
   });
@@ -54,6 +59,7 @@ describe('BudgetViewSchema', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
     expect(result.success).toBe(true);
   });
@@ -66,6 +72,7 @@ describe('BudgetViewSchema', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
     expect(result.success).toBe(true);
   });
@@ -77,6 +84,7 @@ describe('BudgetViewSchema', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
     expect('categoryId' in parsed).toBe(false);
   });
@@ -123,6 +131,31 @@ describe('UpdateBudgetSchema', () => {
 
   it('rejects a non-positive limit', () => {
     expect(UpdateBudgetSchema.safeParse({ id: 'budget-1', limit: -5 }).success).toBe(false);
+  });
+});
+
+describe('budget months', () => {
+  const input = { category: 'Food', currency: CurrencyCode.enum.BRL, limit: 1, period: BudgetPeriod.enum.monthly };
+
+  it('takes only the years a period takes as input, while a stored month may be any real month', () => {
+    expect(CreateBudgetSchema.safeParse({ ...input, startMonth: '2000-01', endMonth: '2100-12' }).success).toBe(true);
+    expect(CreateBudgetSchema.safeParse({ ...input, startMonth: '1999-12' }).success).toBe(false);
+    expect(CreateBudgetSchema.safeParse({ ...input, startMonth: '2101-01' }).success).toBe(false);
+    expect(BudgetSchema.shape.endMonth.safeParse('1999-12').success).toBe(true);
+  });
+
+  it('accepts neither sentinel as a month, and both sort outside every real month', () => {
+    for (const sentinel of [SINCE_ALWAYS_MONTH, NO_END_MONTH, '2026-13']) {
+      expect(BudgetSchema.shape.startMonth.safeParse(sentinel).success).toBe(false);
+      expect(CreateBudgetSchema.safeParse({ ...input, startMonth: sentinel }).success).toBe(false);
+    }
+    expect(SINCE_ALWAYS_MONTH < '0000-01').toBe(true);
+    expect(NO_END_MONTH > '9999-12').toBe(true);
+  });
+
+  it('lets an update remove the end with null, not the start', () => {
+    expect(UpdateBudgetSchema.safeParse({ id: 'budget-1', endMonth: null }).success).toBe(true);
+    expect(UpdateBudgetSchema.safeParse({ id: 'budget-1', startMonth: null }).success).toBe(false);
   });
 });
 

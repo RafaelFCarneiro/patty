@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import type { budgets } from '../../diplomat/db/schema.js';
-import { BudgetPeriod } from '../../models/budget.js';
+import { BudgetKind, BudgetPeriod, NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../models/budget.js';
 import { CurrencyCode } from '../../models/money.js';
 import { parseCategoryNames } from './categories.js';
 import type { WithoutOwner } from './tenancy.js';
 
 // Budget row from a Drizzle select — derived from schema.ts (single source of truth).
 export type BudgetRow = WithoutOwner<typeof budgets.$inferSelect>;
+
+/** The two month columns as a model holds them: a sentinel becomes an absent field. */
+export const fromStoredMonths = (startMonth: string, endMonth: string) => ({
+  ...(startMonth !== SINCE_ALWAYS_MONTH && { startMonth }),
+  ...(endMonth !== NO_END_MONTH && { endMonth }),
+});
 
 /** Shared shape of the budget-with-target self-join row (`diplomat/db/repos/budgets.ts`) — stays a
  *  hand schema like `SubCategoryRowSchema` (`wire/db/categories.ts`) until the raw reads are
@@ -19,6 +25,9 @@ const budgetTargetRowShape = {
   currency: CurrencyCode,
   limit_amount: z.number(),
   period: BudgetPeriod,
+  kind: BudgetKind,
+  start_month: z.string(),
+  end_month: z.string(),
   target_id: z.string(),
   node_name: z.string(),
   node_names: z.string().nullable().default(null),
@@ -29,6 +38,8 @@ const budgetTargetRowShape = {
 
 const shapeTargetRow = <T extends Record<string, unknown>>({
   limit_amount,
+  start_month,
+  end_month,
   target_id,
   node_name,
   node_names,
@@ -38,6 +49,8 @@ const shapeTargetRow = <T extends Record<string, unknown>>({
   ...rest
 }: T & {
   limit_amount: number;
+  start_month: string;
+  end_month: string;
   target_id: string;
   node_name: string;
   node_names: string | null;
@@ -47,6 +60,7 @@ const shapeTargetRow = <T extends Record<string, unknown>>({
 }) => ({
   ...rest,
   limit: limit_amount,
+  ...fromStoredMonths(start_month, end_month),
   targetId: target_id,
   nodeName: node_name,
   nodeNames: parseCategoryNames(node_names),
