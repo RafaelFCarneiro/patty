@@ -66,8 +66,7 @@ Show `wouldDelete` to the person and ask them; only after their explicit yes, ca
 the operation, the record and its version, what `wouldDelete` showed, the caller (user and credential: token, grant or
 session) and its expiry, five minutes after the preview. Any process on the same database accepts it. A confirmed call
 answers the tool's usual result. A refused one deletes nothing and answers one error, each with
-`hint: "use <the same tool>"` to preview again (over REST the hint names the route, and none for the MCP-only
-`delete_budget`):
+`hint: "use <the same tool>"` to preview again (over REST the hint names the route):
 
 | Code | When | HTTP |
 | --- | --- | --- |
@@ -368,7 +367,7 @@ this mode never writes.
 - `slackPct` (default `20`): how far below the limit the baseline can sit before the verdict is `"generous"`
 - `overPct` (default `20`): how far above the limit the baseline can sit before the verdict is `"unrealistic"`
 
-**Computation:** `budgeted` has one line per existing budget — `baseline` is measured against the budget's own
+**Computation:** `budgeted` has one line per budget that applies in the reference month (one per target and currency) — `baseline` is measured against the budget's own
 target the same way `get_budget_status` measures `spent` (a category budget rolls up its sub-categories; a
 sub-category budget measures only its own spend), split into a current-month/trailing-baseline pair like
 `spending_shifts`. `verdict` compares `baseline` to `limit`: `"realistic"` (within `[1 - slackPct%, 1 + overPct%]`
@@ -394,7 +393,7 @@ track record is never suggested. Per-currency throughout — a BRL budget is mea
   ] }
 ```
 
-No REST mirror yet (MCP-only, mirrors the budget tools).
+No REST mirror yet (MCP-only).
 
 **Errors:** `validation` (missing `month`/`year`).
 
@@ -577,7 +576,7 @@ TransactionView includes `subCategoryId` and `subCategoryName` when a sub-catego
 
 `delete_sub_category`: `name` (required: a name, `Name (Parent)` when two share it, or an id), `confirmation?`. Same block-if-in-use semantics and preview for sub-categories.
 
-**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` on MCP when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
+**`in_use` error shape**: `{ code: "in_use", entity: "category" | "sub_category", name, references: { transactions, recurring, subCategories, budgets } }`, plus `hint: "use delete_budget"` on MCP when a budget targets it (`update_budget` cannot move a budget to another category). HTTP status: 409 Conflict. Only blocking (user-record) references are listed; merchant rules are not. `budgets` counts ended ones too. The preview call already refuses this way, so a budgeted category never reaches the confirm call.
 
 ## create_tag / list_tags / delete_tag
 
@@ -591,37 +590,60 @@ Attach tags at write time via the `tags` array on `add_card_purchase` / `add_acc
 
 ## create_budget / update_budget / delete_budget / list_budgets / get_budget_status
 
-A recurring monthly spending limit on a category or sub-category, in one currency.
+A monthly spending limit on a category or sub-category, in one currency, over a span of months.
 `list_budgets`/`get_budget_status` (including the latter's grouping key) locale-resolve `category`/
 `subCategory` via `localizeCategoryName`, same as `aggregate_spending`/`find_correlations`. So does
 `create_budget`/`update_budget` for a top-level-category target; for a sub-category target, the reported
 parent category name is still the raw, unlocalized one (tracked in #169).
 
+**Months** are `YYYY-MM` (years 2000–2100 as input), inclusive. `kind` is `ongoing` (created without `endMonth`) or
+`temporary` (created with one) and never changes. An answer leaves `startMonth` out for "since always" (a budget from
+before months existed) and `endMonth` out for "no end". In a month, at most one budget per target and currency applies:
+of those covering it, a temporary one first, then the latest start, then the earliest end. "This month" is the month on
+the computer running PATTY.
+
+| You say | Call |
+| --- | --- |
+| "Food budget of 1,500 from January" | `create_budget` with `startMonth: "2026-01"` |
+| "Raise it to 1,800" | `update_budget` with `limit: 1800`: past months keep 1,500 |
+| "In December, 3,000 only" | `create_budget` with `startMonth` and `endMonth` `"2026-12"` |
+| "Stop this budget in June" | `update_budget` with `endMonth: "2027-06"` |
+
 - `create_budget`: exactly one of `category`/`subCategory` (required — resolved by name or id like every other
   category reference), `currency`, `limit` (positive), `period` (optional, defaults to `monthly` — the only
-  period for now). A **category** budget rolls up its sub-categories' spend (the envelope behavior): sub-category
-  transactions carry the parent's `category_id`. A **sub-category** budget measures only its own spend, and also
-  counts toward its parent's budget if one exists. Returns `{ id, category, subCategory?, currency, limit,
-  period }` — `subCategory` is present only when the budget targets a sub-category.
+  period for now), `startMonth?` (default: this month), `endMonth?` (not before the start). A **category** budget rolls
+  up its sub-categories' spend (the envelope behavior): sub-category transactions carry the parent's `category_id`. A
+  **sub-category** budget measures only its own spend, and also counts toward its parent's budget if one exists.
+  Creating an open-ended budget ends a running one of the same target and currency the month before. Returns
+  `{ id, category, subCategory?, currency, limit, period, kind, startMonth?, endMonth? }` — `subCategory` is present
+  only when the budget targets a sub-category.
   Errors: `unknown_category`/`ambiguous_category`/`unknown_sub_category`/`ambiguous_sub_category` (name
-  resolution), `validation` (neither or both of `category`/`subCategory` given), `not_expense_category` (an
-  income-kind category can't be budgeted — a budget caps spending), `duplicate_budget` (a budget already exists
-  for this exact target/currency/period — use `update_budget` instead).
-- `update_budget`: `id` (required, from `create_budget`/`list_budgets`), `limit`/`period` (optional — only
-  provided fields change). The target and currency are fixed at creation and can't be changed. Error:
-  `unknown_budget`.
+  resolution), `validation` (neither or both of `category`/`subCategory` given, or an end before the start),
+  `not_expense_category` (an income-kind category can't be budgeted — a budget caps spending), `duplicate_budget` (an
+  open-ended budget already starts that month or later, or a temporary one has exactly the same months).
+- `update_budget`: `id` (required, from `create_budget`/`list_budgets`), and any of `limit`, `fromMonth`,
+  `startMonth`, `endMonth` (`null` removes the end), `period`. New months are applied first, then the new limit, which
+  applies from `fromMonth` (default: this month): a budget starting then or later is changed in place, otherwise it ends
+  the month before and a new one carries the limit to the old end. It returns the budget holding the limit, **which may
+  have a new id**. A limit equal to the current one never splits. The target and currency are fixed at creation.
+  Errors: `unknown_budget`, `validation` (`fromMonth` without `limit` or after the budget's end, an end before the
+  start, removing a temporary budget's end), `duplicate_budget` (two open-ended budgets would overlap, or two temporary
+  ones cover the same months; an update never ends another budget).
 - `delete_budget`: `id` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm),
-  `wouldDelete` being the budget as `list_budgets` shows it. **Idempotent** — an already-absent id is not an error,
-  returns `{ deleted: false }` (same shape as `delete_tag`).
+  `wouldDelete` being the budget as `create_budget` returns it. Removes one row, past months included, and does not
+  bring back a budget it replaced; to stop a budget and keep its history, set `endMonth`. **Idempotent** — an
+  already-absent id is not an error, returns `{ deleted: false }` (same shape as `delete_tag`).
 - `list_budgets`: no input — returns all budgets (the limits themselves, no spend) as `{ id, category,
-  subCategory?, currency, limit, period }`.
-- `get_budget_status`: `month` (1–12), `year` — spend-vs-limit for every budget in that month, on two measures
+  subCategory?, currency, limit, period, kind, startMonth?, endMonth?, status }`, `status` being `upcoming`, `active`
+  or `ended` this month.
+- `get_budget_status`: `month` (1–12), `year` — spend-vs-limit for the budget that applies in that month to each
+  target and currency, on two measures
   `effective` (cleared
   spend, `status = 'effective'`) and `committed` (effective + pending, `status IN ('effective', 'pending')`) —
   the earmark-aware view of what's already spoken for against the cap. Both are `expense`-typed (never
   `income` or `transfer` — a `both`-kind category is budgetable, so income booked to one is excluded rather than
   inflating the cap), same-currency. Returns `{ period: { month, year }, categories: [{ category, lines: [{ id,
-  subCategory?, currency, limit, period, effective: { amount, pct }, committed: { amount, pct },
+  subCategory?, currency, limit, period, kind, startMonth?, endMonth?, effective: { amount, pct }, committed: { amount, pct },
   pending: { amount, pct }, remaining }] }] }` — grouped by top-level category name, so a category's own budget
   and each of its sub-categories' own budgets read as one coherent unit; per-currency lines are never combined
   (the lines are never combined across currencies — a converted total is only the opt-in top-level `converted` block below). `pending`
@@ -645,7 +667,9 @@ contributing rate is stale (fiat 24h / crypto 1h); `asOf` is the oldest contribu
 boundary (422 over REST).
 
 REST mirror: `GET /api/budgets` (`list_budgets`), `GET /api/budgets/status?month&year&displayCurrency=USD`
-(`get_budget_status`). `create_budget`/`update_budget`/`delete_budget` have no REST mirror yet (MCP-only).
+(`get_budget_status`), `POST /api/budgets` (`create_budget`, answers `201`), `PATCH /api/budgets/:id`
+(`update_budget`), `DELETE /api/budgets/:id` (`delete_budget`, `428` preview then confirm), with the same inputs and
+answers.
 
 ## save_dashboard / list_dashboards / delete_dashboard / rename_dashboard
 
