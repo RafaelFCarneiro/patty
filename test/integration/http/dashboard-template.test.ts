@@ -5,12 +5,13 @@ import { setupHttpTest } from './setup.js';
 
 const { inject } = setupHttpTest();
 
-// The ten default dashboards, each a file-backed fragment under ui/dashboards/ (ADR-027 Phase 2).
+// The eleven default dashboards, each a file-backed fragment under ui/dashboards/ (ADR-027 Phase 2).
 // Kept as a literal list (not read off disk) so an added/removed default fails the drift check below
 // instead of silently expanding or shrinking what this suite covers.
 const DEFAULT_DASHBOARD_NAMES = [
   'overview',
   'accounts',
+  'activity',
   'budget',
   'cards',
   'categories',

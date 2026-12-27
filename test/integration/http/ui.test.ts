@@ -60,6 +60,7 @@ describe('GET /ui/assets/dashboards/:file', () => {
     'comparative',
     'projections',
     'budget',
+    'activity',
   ])('serves the script of %s with the type and caching of the shell client', async (name) => {
     const res = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
     const shell = await inject({ method: 'GET', url: '/ui/assets/app.js' });

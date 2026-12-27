@@ -365,7 +365,7 @@ export const loadFragment = (
   if (sessionStorage) sandbox.sessionStorage = sessionStorage;
   sandbox.window = sandbox;
   sandbox.location = { pathname: `/ui/${name}`, search: '' };
-  sandbox.history = { pushState() {} };
+  sandbox.history = { pushState() {}, replaceState() {} };
   sandbox.__appCurrencies = currencyMetadata;
   // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag), current() — a function that
   // stays true while the load that took it is the one on screen — and the shell's own i18n, escapeHtml and toast.

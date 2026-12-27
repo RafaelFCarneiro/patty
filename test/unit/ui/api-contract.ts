@@ -13,6 +13,7 @@ const ROUTES: RouteDefinition[] = buildRouteDefinitions(documentationContext('0.
 /** The routes the page tests share, as the route definitions spell them. */
 export const PATH = {
   accounts: '/api/accounts',
+  changes: '/api/changes',
   balances: '/api/accounts/balances',
   accountTx: '/api/accounts/transactions/:id',
   accountExpenses: '/api/accounts/expenses',

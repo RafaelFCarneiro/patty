@@ -103,8 +103,9 @@ describe('bundled dashboards live-update listeners', () => {
     expect(tags).toEqual(expect.arrayContaining([...expected]));
   });
 
+  // The activity page has no list of tags: every write is activity (activity-page.test.ts).
   it('covers every bundled dashboard', () => {
-    expect(Object.keys(EXPECTED_TAGS).sort()).toEqual([...DASHBOARDS].sort());
+    expect([...Object.keys(EXPECTED_TAGS), 'activity'].sort()).toEqual([...DASHBOARDS].sort());
   });
 
   describe('the shell resync list (ALL_ENTITY_TAGS)', () => {
