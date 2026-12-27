@@ -218,6 +218,7 @@ describe('findHtmlValidationIssues on a copy of a built-in page', () => {
     ]),
     ['an unquoted value holding "="', '<p title=x=data-patty-page></p>'],
     ['its own paging with data-page', '<section data-page="2"><button data-page="3">3</button></section>'],
+    ['a prefixed attribute name', '<p _data-patty-page="x" @data-patty-page="x"></p>'],
     ['a longer attribute name', '<p data-patty-page-size="3"></p>'],
   ])('accepts the words in %s', (_case, html) => {
     expect(findHtmlValidationIssues(html)).toEqual([]);

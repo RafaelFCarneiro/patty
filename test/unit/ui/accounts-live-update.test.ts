@@ -80,15 +80,13 @@ describe('accounts.html onAppDataChanged', () => {
     expect(listeners.map((entry) => entry.type).sort()).toEqual(['click', 'keydown']);
   });
 
-  it('removes the listeners of a replaced page on their first event, so navigating back and forth stacks none', () => {
+  it('removes the listeners of a replaced page at once, so navigating back and forth stacks none', () => {
     const { fragment, listeners } = loadRecording();
     fragment.reload();
     fragment.reload();
-    expect(listeners).toHaveLength(6);
+    expect(listeners).toHaveLength(2);
 
     fragment.supersede();
-    [...listeners].forEach((entry) => entry.listener({ key: 'a', target: {} }));
-
     expect(listeners).toHaveLength(0);
   });
 

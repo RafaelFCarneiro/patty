@@ -82,7 +82,7 @@ export const SKIPPED_SCRIPT_TYPES = ['application/json', 'application/ld+json', 
 
 export const SCRIPT_TAG_PATTERN = /<script((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script>/gi;
 
-export const ATTRIBUTE_PATTERN = /([a-zA-Z][-\w:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g;
+export const ATTRIBUTE_PATTERN = /([^\s"'>/=]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g;
 
 export type ScriptTag = { attributes: string; body: string };
 

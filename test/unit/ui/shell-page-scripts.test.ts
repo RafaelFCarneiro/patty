@@ -310,16 +310,16 @@ describe('PATTY.delegate and PATTY.listenWhileOnScreen (ui/app.js)', () => {
     const before = shell.documentListeners.length;
     await shell.visit('tags');
     await shell.arrive('tags', start);
-    for (const name of ['budget', 'tags', 'budget', 'tags', 'budget', 'tags', 'budget', 'tags']) {
+    for (const name of ['budget', 'tags', 'budget', 'tags', 'budget', 'tags', 'budget']) {
       await shell.visit(name);
     }
-    const fire = () => shell.documentListeners.slice(before).forEach(({ listener }) => listener({}));
-    fire();
-    heard.length = 0;
-    fire();
-
+    await shell.visit('tags');
     expect(visits).toBe(5);
     expect(shell.documentListeners.slice(before)).toHaveLength(1);
+    shell.documentListeners.slice(before).forEach(({ listener }) => listener({}));
     expect(heard).toEqual([5]);
+
+    await shell.visit('budget');
+    expect(shell.documentListeners).toHaveLength(before);
   });
 });

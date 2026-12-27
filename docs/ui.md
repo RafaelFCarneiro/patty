@@ -82,14 +82,14 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   goes to the diagnostic box and leaves the page as it is. The shell runs no `<script>` found in a fragment: one
   inserted with `innerHTML` is inert.
 - **A tab left open during an update.** The shell page carries the version that served it (`<meta name="patty-version">`,
-  filled in by `routes/ui.ts`). `/api/status`, asked at load and after the event stream reconnects, may answer another
+  filled in by `routes/ui.ts`). `/api/status`, asked at load and each time the event stream opens, may answer another
   one, and from then on the next change of page
   (the menu, Back or Forward, a framed dashboard's `PATTY.navigate`) is a full load of that address, query included,
   instead of a swap. It never reloads while the person stays: a language change then redraws the menu and reaches the
   page as an ordinary `userSettings` event. A failed call or a reply without a version changes nothing, and while
   signing out it never loads a page in full. What it does not catch, each fixed by a manual reload:
   - a tab opened on a version that did not do this;
-  - a change of page in the few seconds before the stream reconnects and the status call answers, which still swaps;
+  - a change of page in the few seconds before the stream opens again and the status call answers, which still swaps;
   - a source checkout updated without its version string changing.
 - **`ui/money.js`** (ADR-026 Phase 1) — shell-provided `window.formatMoney(value, currencyCode, opts?)`, loaded
   before `app.js` so it's ready before the first fragment script runs. ISO fiat (BRL/USD/MXN/COP) formats via
@@ -273,7 +273,7 @@ every guide class against `ui/app.css`):
     reads the control's values from its `data-*`. A page's roots must not be nested in one another, or one event would
     run a handler in each. A disabled control runs nothing.
   - `window.PATTY.listenWhileOnScreen(type, handler)` listens on `document` for what no element of the page hears
-    (Escape, a click outside a menu); the first event after the page was replaced removes the listener.
+    (Escape, a click outside a menu); the shell removes the listener as soon as another page starts to load.
   - `window.PATTY.i18n(table)` returns `{ t(key), fill(key, values), translate(root = document) }` bound to that
     table and to the shell language at the call (`en`, `pt` or `es`, `en` when the table has none). `t` returns the
     key itself for a key the table lacks; `fill` replaces each `{name}` of the text with its value, verbatim (`$&`

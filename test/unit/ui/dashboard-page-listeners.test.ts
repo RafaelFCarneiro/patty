@@ -301,8 +301,6 @@ const recordDocumentListeners = (document: { addEventListener: unknown; removeEv
   };
   return {
     types: () => listeners.map((entry) => entry.type).sort(),
-    fireAll: () =>
-      [...listeners].forEach((entry) => entry.listener({ type: entry.type, target: { closest: () => null } })),
   };
 };
 
@@ -389,12 +387,9 @@ describe.each(Object.keys(DOCUMENT_LISTENERS))('%s document listeners', (page) =
     expect(listeners.types()).toEqual(DOCUMENT_LISTENERS[page]);
 
     [2, 3, 4, 5].forEach(() => fragment.reload());
-    // The first event after a page was replaced removes what that visit registered.
-    listeners.fireAll();
     expect(listeners.types()).toEqual(DOCUMENT_LISTENERS[page]);
 
     fragment.supersede();
-    listeners.fireAll();
     expect(listeners.types()).toEqual([]);
   });
 });
@@ -492,7 +487,6 @@ describe.each(PAGES.filter((page) => !(page in DOCUMENT_LISTENERS)))('%s on the 
     fragment.reload();
     const oneVisit = listeners.types();
     [2, 3, 4, 5].forEach(() => fragment.reload());
-    listeners.fireAll();
 
     expect(listeners.types()).toEqual(oneVisit);
   });

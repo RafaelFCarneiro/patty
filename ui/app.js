@@ -38,7 +38,7 @@
       if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
         // A frame left open, or one still loading, could save a value again while the sign-out is on its way.
         isSigningOut = true;
-        loadTicket += 1;
+        supersedePage();
         closeFrame();
         clearSessionState();
       }
@@ -193,6 +193,8 @@
   var settingsRefresh = Promise.resolve();
   var shellIsReady = false;
   var loadTicket = 0;
+  // What the page on screen listens for on `document`; the next load removes them.
+  var pageDocumentListeners = [];
   var isSigningOut = false;
   // The version that served this shell, so an update landing while the page loads is noticed too.
   var versionTag = document.querySelector('meta[name="patty-version"]');
@@ -239,6 +241,16 @@
 
   function noteServerVersion(version) {
     if (loadedVersion && version) isOutdated = version !== loadedVersion;
+  }
+
+  function checkServerVersion() {
+    return fetchJson(Api.status)
+      .then(function (status) {
+        noteServerVersion(status && status.version);
+      })
+      .catch(function (err) {
+        console.error('Could not check the server version:', err);
+      });
   }
 
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.
@@ -288,15 +300,22 @@
     });
   }
 
-  // For what only `document` hears. The listener lives as long as the load that registered it: the first event after
-  // the page was replaced removes it, so navigating back and forth never stacks handlers.
+  // For what only `document` hears.
   function listenWhileOnScreen(type, handler) {
-    var isOnScreen = window.PATTY.current();
-    var listener = function (event) {
-      if (!isOnScreen()) return document.removeEventListener(type, listener);
-      handler(event);
-    };
-    document.addEventListener(type, listener);
+    document.addEventListener(type, handler);
+    pageDocumentListeners.push({ type: type, handler: handler });
+  }
+
+  function removePageDocumentListeners() {
+    pageDocumentListeners.splice(0).forEach(function (each) {
+      document.removeEventListener(each.type, each.handler);
+    });
+  }
+
+  function supersedePage() {
+    removePageDocumentListeners();
+    loadTicket += 1;
+    return loadTicket;
   }
 
   // Every member reads the current locale and base currency when called, so a reference a fragment holds stays
@@ -542,7 +561,7 @@
     closeFrame();
     container.classList.remove(PattyBridge.FRAME_HOST_CLASS);
     setLoading(container, 'Loading dashboard…');
-    var ticket = ++loadTicket;
+    var ticket = supersedePage();
     return fetchJson(Api.dashboard(name) + '?t=' + Date.now())
       .then(function (dashboard) {
         if (ticket !== loadTicket) return;
@@ -759,7 +778,8 @@
     var source = new EventSource(EVENTS_PATH);
     eventSource = source;
     source.onopen = function () {
-      if (!streamErrored) return;
+      // The server may have been updated between the status call at load and this first open.
+      if (!streamErrored) return checkServerVersion();
       streamErrored = false;
       forwardEntities(ALL_ENTITY_TAGS.slice()); // a copy: fragments receive the array and may mutate it
     };

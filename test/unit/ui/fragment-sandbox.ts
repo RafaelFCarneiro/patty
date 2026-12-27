@@ -171,6 +171,15 @@ const toastOf = (element: StubElement): Toast => ({
   kind: element.className.replace('toast ', ''),
 });
 
+// A function of ui/app.js's own scope, as it is written there.
+const shellFunctionSource = (name: string): string => {
+  const source = new RegExp(`^  function ${name}\\([\\s\\S]*?^  \\}$`, 'm').exec(
+    readFileSync(APP_JS_PATH, 'utf-8'),
+  )?.[0];
+  if (source === undefined) throw new Error(`ui/app.js defines no ${name}`);
+  return source;
+};
+
 // The helpers the shell hands every dashboard (i18n, escapeHtml, toast) are the ones of the real ui/app.js, booted
 // once per language against stubbed endpoints, so a page is tested against the shell it ships with.
 export const bootShellHelpers = async (
@@ -412,10 +421,21 @@ export const loadFragment = (
   };
 
   vm.createContext(sandbox);
-  // The shell's own function, rebound to this window so that it uses this page's document and load.
-  Object.assign(sandbox.PATTY as object, {
-    listenWhileOnScreen: vm.runInContext(`(${String(helpers.listenWhileOnScreen)})`, sandbox) as unknown,
-  });
+  // The shell's own functions, rebound to this window so that they use this page's document.
+  const pageListeners = vm.runInContext(
+    `(() => {
+      const pageDocumentListeners = [];
+      ${shellFunctionSource('listenWhileOnScreen')}
+      ${shellFunctionSource('removePageDocumentListeners')}
+      return { listenWhileOnScreen, removePageDocumentListeners };
+    })()`,
+    sandbox,
+  ) as { listenWhileOnScreen: ShellHelpers['listenWhileOnScreen']; removePageDocumentListeners: () => void };
+  Object.assign(sandbox.PATTY as object, { listenWhileOnScreen: pageListeners.listenWhileOnScreen });
+  const supersede = () => {
+    pageListeners.removePageDocumentListeners();
+    loadTicket += 1;
+  };
   vm.runInContext(readFileSync(MONEY_JS_PATH, 'utf-8'), sandbox, { filename: MONEY_JS_PATH });
   if (baseCurrency) (sandbox.setBaseCurrency as (code: string) => void)(baseCurrency);
 
@@ -461,12 +481,12 @@ export const loadFragment = (
     markupNodes,
     toasts,
     reload: () => {
-      loadTicket += 1;
+      supersede();
       run(name);
     },
-    supersede: () => void (loadTicket += 1),
+    supersede,
     replaceWith: (other) => {
-      loadTicket += 1;
+      supersede();
       const own = evaluate;
       run(other);
       evaluate = own;

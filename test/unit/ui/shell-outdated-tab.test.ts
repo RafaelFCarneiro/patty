@@ -63,6 +63,11 @@ const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
     source?.onopen?.();
     await later(10);
   };
+  const openStream = async (answer: Status) => {
+    status = answer;
+    source?.onopen?.();
+    await later(10);
+  };
   const click = async (container: string, name: string) => {
     const link = { getAttribute: () => `/ui/${name}` };
     elementHandlers[container]?.click?.({ preventDefault() {}, target: { closest: () => link } });
@@ -82,7 +87,7 @@ const boot = async (first: Status = { version: OLD, locale: 'en' }) => {
     shell.documentListeners.filter(({ type }) => type === 'submit').forEach(({ listener }) => listener(event));
   };
   const loaded = (name: string) => fetched.some((url) => url.startsWith(`/api/dashboards/${name}?`));
-  return { ...shell, reconnect, click, back, navigateFromFrame, signOut, loaded, loads, pushed, fetched };
+  return { ...shell, reconnect, openStream, click, back, navigateFromFrame, signOut, loaded, loads, pushed, fetched };
 };
 
 describe('a tab left open during an update (ui/app.js)', () => {
@@ -156,6 +161,23 @@ describe('a tab left open during an update (ui/app.js)', () => {
     await shell.click('dashboard-menu', 'tags');
 
     expect(shell.loads.assigned).toEqual(['/ui/tags']);
+  });
+
+  it('loads the page in full when the update landed before the event stream first opened', async () => {
+    const shell = await boot();
+    await shell.openStream({ version: NEW });
+    await shell.click('dashboard-menu', 'tags');
+
+    expect(shell.loads.assigned).toEqual(['/ui/tags']);
+  });
+
+  it('swaps the page as usual when the status call of the first stream open fails', async () => {
+    const shell = await boot();
+    await shell.openStream('failed');
+    await shell.click('dashboard-menu', 'tags');
+
+    expect(shell.loads).toEqual({ assigned: [], reloads: 0 });
+    expect(shell.loaded('tags')).toBe(true);
   });
 
   it('keeps knowing it is outdated when a later status call fails', async () => {
