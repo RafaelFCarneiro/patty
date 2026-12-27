@@ -30,7 +30,7 @@ describe('MCP surface contract', () => {
 
 // An agent reads only the descriptions, and the id is its way out where two names cannot be told apart.
 // Candidates go by the shape of their name, so a new input is caught without being listed here.
-const REFERENCE_NAME = /(accounts?|cards?|category|categories)$|^(name|from|to)$/i;
+const REFERENCE_NAME = /(accounts?|cards?|category|categories)(names?)?$|^(names?|from|to)$/i;
 const SAYS_ID_WORKS = /\bor id\b/i;
 const NOT_A_REFERENCE = [
   // creates something, or sets its display name
@@ -141,6 +141,11 @@ describe('MCP input references', () => {
         { row: { properties: { account: silent, children: { items: { $ref: '#/$defs/row' } } } } },
       ),
       madeUpTool('delete_something', { name: silent }),
+      madeUpTool('named_after', {
+        accountName: silent,
+        categoryNames: { items: {}, description: 'Category names' },
+        names: { items: {}, description: 'Names' },
+      }),
       madeUpTool('negated', { card: { description: 'Card name, not an id' } }),
       madeUpTool('correct', {
         account: { anyOf: [{ description: 'Account name or id' }, {}] },
@@ -150,6 +155,9 @@ describe('MCP input references', () => {
 
     expect(listSilentReferences(tools)).toEqual([
       'delete_something.name',
+      'named_after.accountName',
+      'named_after.categoryNames',
+      'named_after.names',
       'negated.card',
       'new_batch.rows.account',
       'new_parent.parentCategory',
