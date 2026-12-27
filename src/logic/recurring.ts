@@ -1,5 +1,4 @@
 import { purry } from 'remeda';
-import { pickClassification } from './classify.js';
 import { localizeRecurringPeriod } from './localize.js';
 import * as merchant from './merchant.js';
 import { resolveCurrency } from './money.js';
@@ -64,7 +63,7 @@ export const ruleMerchantKey = (
   candidates: readonly MerchantMatch[],
 ): string | undefined => {
   if (input.merchant) return merchant.keyOf(input.merchant);
-  return pickClassification(candidates).merchantKey ?? merchant.keyOf(input.description);
+  return merchant.nameOf(input.description, candidates);
 };
 
 export const newRule = (facts: RuleFacts): RecurringRule => ({

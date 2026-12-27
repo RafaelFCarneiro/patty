@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 
@@ -48,21 +49,29 @@ describe('GET /ui/assets/app.js', () => {
 });
 
 describe('GET /ui/assets/dashboards/:file', () => {
-  it.each(['tags', 'dashboards', 'categories', 'comparative', 'projections', 'budget'])(
-    'serves the script of %s with the type and caching of the shell client',
-    async (name) => {
-      const res = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
-      const shell = await inject({ method: 'GET', url: '/ui/assets/app.js' });
-      expect(res.statusCode).toBe(200);
-      expect(res.headers['content-type']).toBe(shell.headers['content-type']);
-      expect(res.headers['cache-control']).toBe(shell.headers['cache-control']);
-      expect(res.body).toContain(`window.PATTY.definePage('${name}'`);
-    },
-  );
+  it.each([
+    'overview',
+    'pending',
+    'accounts',
+    'cards',
+    'tags',
+    'dashboards',
+    'categories',
+    'comparative',
+    'projections',
+    'budget',
+  ])('serves the script of %s with the type and caching of the shell client', async (name) => {
+    const res = await inject({ method: 'GET', url: `/ui/assets/dashboards/${name}.js` });
+    const shell = await inject({ method: 'GET', url: '/ui/assets/app.js' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(shell.headers['content-type']);
+    expect(res.headers['cache-control']).toBe(shell.headers['cache-control']);
+    expect(res.body).toContain(`window.PATTY.definePage('${name}'`);
+  });
 
   it.each([
     'unknown.js',
-    'overview.js',
+    'overview.html',
     'tags.html',
     'tags',
     '..%2Fapp.js',
@@ -82,6 +91,20 @@ describe('GET /ui/assets/money.js', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('javascript');
     expect(res.body).toContain('window.formatMoney');
+  });
+});
+
+describe('GET the icons', () => {
+  it.each([
+    ['favicon.ico', 'image/x-icon'],
+    ['patty-icon-180.png', 'image/png'],
+  ])('serves %s as it is shipped, with the caching of the stylesheet', async (file, type) => {
+    const res = await inject({ method: 'GET', url: `/ui/assets/${file}` });
+    const css = await inject({ method: 'GET', url: '/ui/assets/app.css' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe(type);
+    expect(res.headers['cache-control']).toBe(css.headers['cache-control']);
+    expect(res.rawPayload.equals(readFileSync(`ui/icons/${file}`))).toBe(true);
   });
 });
 

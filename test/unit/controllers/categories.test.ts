@@ -160,6 +160,7 @@ describe('shared defaults are read-only', () => {
   it('refuses to delete a default sub-category the same way', async () => {
     const deps = makeDeps({
       categories: {
+        list: async () => [],
         findRawById: async () => ({ id: 'sub-bus', version: 1, shared: true }),
       } as unknown as Deps['categories'],
     });
@@ -225,6 +226,7 @@ describe('deleteSubCategory — functional core (ADR-021 phase 3a)', () => {
   it('returns a version-guarded remove Persistable, reading version off the shared categories table', async () => {
     const deps = makeDeps({
       categories: {
+        list: async () => [],
         findRawById: async () => ({ id: 'sub-bus', version: 1, shared: false }),
       } as unknown as Deps['categories'],
     });

@@ -4,6 +4,7 @@ import { Id } from './id.js';
 import type { Ambiguous, DuplicateName, InUse, NotFound, ValidationError } from './error.js';
 import type { LabelMap } from './locale.js';
 import { Remedy } from './remedy.js';
+import { CATEGORY_REF_DESCRIPTION } from './resolution.js';
 
 export const CategoryKind = z.enum(['expense', 'income', 'both']);
 export type CategoryKind = z.infer<typeof CategoryKind>;
@@ -107,15 +108,20 @@ export const CategoryDeletionPreviewSchema = z.object({
 });
 export type CategoryDeletionPreview = z.infer<typeof CategoryDeletionPreviewSchema>;
 
+export const NAME_WITH_PARENT_OR_ID = '"Name (Parent)" when two share it, or id';
+export const SUB_CATEGORY_DESCRIPTION = `Sub-category name, ${NAME_WITH_PARENT_OR_ID}`;
+
 export const DeleteCategoryInputSchema = z.strictObject({
-  name: z.string().min(1).describe('Category name'),
+  name: z.string().min(1).describe(CATEGORY_REF_DESCRIPTION),
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteCategoryInput = z.infer<typeof DeleteCategoryInputSchema>;
 export const DeleteSubCategoryInputSchema = z.strictObject({
   ...DeleteCategoryInputSchema.shape,
-  name: z.string().min(1).describe('Sub-category name'),
+  name: z.string().min(1).describe(SUB_CATEGORY_DESCRIPTION),
 });
+
+export type WrittenParent = { parentId: string; childName: string };
 
 /** A category or sub-category, as its delete previews it. */
 export type CategoryNode = { id: string; name: string; kind: CategoryKind };

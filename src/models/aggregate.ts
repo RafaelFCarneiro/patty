@@ -3,6 +3,7 @@ import { ConvertedTotalSchema } from './currency-rate.js';
 import { PeriodSchema, RangeFrom, RangeTo } from './date.js';
 import type { ValidationError } from './error.js';
 import { CurrencyCode } from './money.js';
+import { ACCOUNT_FILTER_DESCRIPTION, CATEGORY_FILTER_DESCRIPTION } from './resolution.js';
 import { MovementType } from './transaction.js';
 import type { Locale } from './locale.js';
 
@@ -22,8 +23,8 @@ export const AggregateSpendingSchema = z.object({
   year: PeriodSchema.shape.year.optional(),
   from: RangeFrom,
   to: RangeTo,
-  account: z.string().min(1).optional().describe('Filter by account name'),
-  category: z.string().min(1).optional().describe('Filter by category name'),
+  account: z.string().min(1).optional().describe(ACCOUNT_FILTER_DESCRIPTION),
+  category: z.string().min(1).optional().describe(CATEGORY_FILTER_DESCRIPTION),
   type: MovementType.optional().describe('Filter by movement type: expense or income'),
   tags: z.array(z.string().min(1)).optional().describe('Filter to transactions having any of these tags'),
   limit: z.number().int().min(1).max(100).optional().describe('Return only the top-N rows per currency'),

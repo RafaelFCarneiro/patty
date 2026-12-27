@@ -131,7 +131,14 @@ describe('createRecurring — functional core (ADR-021 phase 3b)', () => {
     const deps = makeDeps({
       merchants: {
         matchCandidates: async () => [
-          { merchantKey: 'netflix', categoryId: 'cat-1', categoryName: 'Subscriptions', weight: 3, origin: 'rule' },
+          {
+            merchantKey: 'netflix',
+            categoryId: 'cat-1',
+            categoryName: 'Subscriptions',
+            weight: 3,
+            origin: 'rule',
+            isBrand: true,
+          },
         ],
       } as unknown as Deps['merchants'],
     });
@@ -150,7 +157,14 @@ describe('createRecurring — functional core (ADR-021 phase 3b)', () => {
 
   it('an explicit merchant is stored as-is, without consulting matchCandidates', async () => {
     const matchCandidates = vi.fn(async () => [
-      { merchantKey: 'other-key', categoryId: 'cat-1', categoryName: 'Subscriptions', weight: 3, origin: 'rule' },
+      {
+        merchantKey: 'other-key',
+        categoryId: 'cat-1',
+        categoryName: 'Subscriptions',
+        weight: 3,
+        origin: 'rule',
+        isBrand: false,
+      },
     ]);
     const deps = makeDeps({ merchants: { matchCandidates } as unknown as Deps['merchants'] });
 

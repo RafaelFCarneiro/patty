@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupHttpTest } from './setup.js';
 import { version } from '../../../src/common/build-version.js';
+import { WEB_PAGE_BY_CAUSE } from '../../../src/models/web-page.js';
 
 const { inject } = setupHttpTest();
 
@@ -21,5 +22,7 @@ describe('GET /api/status', () => {
     expect(body).toHaveProperty('db', 'ok');
     expect(body).toHaveProperty('locale');
     expect(body).toHaveProperty('demo', false);
+    // This app is built with no page holder, which reads as turned off.
+    expect(body).toHaveProperty('webPage', WEB_PAGE_BY_CAUSE.turned_off);
   });
 });

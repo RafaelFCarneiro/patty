@@ -16,6 +16,7 @@ import {
   updateAccountTransaction,
 } from '../../../controllers/account/transaction.js';
 import { AccountType, DeleteAccountInputSchema } from '../../../models/account.js';
+import { SINGLE_ACCOUNT_DESCRIPTION } from '../../../models/resolution.js';
 import { DIVIDEND_MOVE_NOTE } from '../../../models/investment/core.js';
 import { DeleteTransactionSchema, TransactionSource } from '../../../models/transaction.js';
 import {
@@ -43,7 +44,7 @@ import { MUTATING, READ_ONLY } from '../annotations.js';
  *  is being recorded. */
 const addAccountMovementDescription = (movement: 'expense' | 'income'): string =>
   `Record ${movement === 'expense' ? 'an expense from' : 'income into'} a bank account / wallet — the ` +
-  "account aggregate's movement entry point (ADR-016). Resolves the account and category by name; " +
+  "account aggregate's movement entry point (ADR-016). Resolves the account and category by name or id; " +
   'when category is omitted, classifies via learned merchant→category associations and returns method + ' +
   'confidence (confirm with the user when confidence < 0.6). Idempotent automatically — a repeat call with ' +
   'the same account/description/date/amount/currency is deduped; pass discriminator to record a genuinely ' +
@@ -181,7 +182,7 @@ const getAccountBalancesDescription =
   'stale/priceStale/rateStale/asOf) and total — and ' +
   'consolidatedNetWorth includes the holdings; a position with no price or no rate is named in ' +
   'holdings.excluded instead of counted as zero. Accounts without positions answer as before. ' +
-  'Optionally filter by account name or type.';
+  'Optionally filter by account name or id, or type.';
 
 const getAccountBalancesTool = defineTool({
   name: ToolName.enum.get_account_balances,
@@ -190,7 +191,7 @@ const getAccountBalancesTool = defineTool({
     title: 'Get account balances',
     description: getAccountBalancesDescription,
     inputSchema: {
-      account: z.string().optional().describe('Single account by name'),
+      account: z.string().optional().describe(SINGLE_ACCOUNT_DESCRIPTION),
       type: AccountType.optional(),
       projectedAsOf: z
         .string()
@@ -244,7 +245,7 @@ const updateAccountTool = defineTool({
 });
 
 const deleteAccountDescription =
-  'Delete a bank account by name. Blocked if any transactions, transfers, recurring rules, or credit cards ' +
+  'Delete a bank account by name or id. Blocked if any transactions, transfers, recurring rules, or credit cards ' +
   'reference it — returns an in_use error with reference counts ' +
   'so you can guide the user to clear them first. ' +
   'Credit accounts (card-managed) are rejected — use delete_credit_card instead.';

@@ -4,19 +4,20 @@ import { DefaultCategoryId } from './categories.js';
 const D = DefaultCategoryId.enum;
 
 /**
- * A seed merchant rule maps a normalized merchant **key** (matched as a substring of the
+ * A seed merchant rule maps a normalized merchant **key** (matched as whole words of the
  * normalized transaction description) to a canonical category **slug**. Identity is the slug —
  * never a localized name — so the rules are language-independent in their target; only the
  * *keys* vary by language.
  *
- * Authoring rules (matching is `description LIKE '%key%'`, ties broken by longer key):
+ * Authoring rules (the longest matching key wins):
  * - Keys must be normalized: lowercase, accent-free, letters + single spaces only (mirror
- *   `logic/merchant.ts#normalizeMerchant`). They are re-normalized at seed time, so authoring
- *   them already-normalized is belt-and-suspenders, not required.
- * - Prefer distinctive keys of 4+ characters. Avoid short tokens that embed in unrelated words
- *   (`gas` ⊂ `gasolina`, `tax` ⊂ `taxi`, `bar` ⊂ `embarque`) — they misfire.
- * - When a longer, more specific key should win over a generic one (e.g. `uber eats`→food over
- *   `uber`→transport), add both: the length tiebreak resolves it.
+ *   `logic/merchant.ts#normalizeMerchant`).
+ * - A key never matches inside a longer word: a plural or a joined spelling (`hoteis`,
+ *   `amazonprime`) needs its own key.
+ * - A brand names the merchant of every description that holds it. A generic word only suggests
+ *   a category; the shop keeps its own name.
+ * - When a longer, more specific key should win over a shorter one (e.g. `uber eats`→food over
+ *   `uber`→transport), add both.
  */
 export const MerchantRule = z.object({
   key: z.string().min(1),
@@ -26,10 +27,10 @@ export type MerchantRule = z.infer<typeof MerchantRule>;
 
 // ─── Language-agnostic brands ──────────────────────────────────────────────────
 // Recognised regardless of locale, so a mixed statement (a Brazilian with Uber, Netflix
-// and iFood) classifies out of the box. Longer-first where a brand must beat a generic key.
+// and iFood) classifies out of the box.
 const brandRules: MerchantRule[] = [
   // Ride-hailing & mobility
-  { key: 'uber eats', category: D['cat-food'] }, // longer than 'uber' → wins the tiebreak
+  { key: 'uber eats', category: D['cat-food'] }, // longer than 'uber' → wins
   { key: 'uber', category: D['cat-transport'] },
   { key: 'lyft', category: D['cat-transport'] },
   { key: 'cabify', category: D['cat-transport'] },
@@ -52,9 +53,12 @@ const brandRules: MerchantRule[] = [
 
   // Marketplaces & retail
   { key: 'amazon prime', category: D['cat-subscriptions'] }, // longer than 'amazon' → wins
+  { key: 'amazonprime', category: D['cat-subscriptions'] },
+  { key: 'disneyplus', category: D['cat-subscriptions'] },
   { key: 'amazon', category: D['cat-shopping'] },
   { key: 'mercado livre', category: D['cat-shopping'] }, // longer than 'mercado' (food) → wins
   { key: 'mercado libre', category: D['cat-shopping'] },
+  { key: 'mercadolivre', category: D['cat-shopping'] },
   { key: 'aliexpress', category: D['cat-shopping'] },
   { key: 'shopee', category: D['cat-shopping'] },
   { key: 'walmart', category: D['cat-shopping'] },
@@ -63,6 +67,10 @@ const brandRules: MerchantRule[] = [
   { key: 'airbnb', category: D['cat-travel'] },
   { key: 'booking com', category: D['cat-travel'] },
   { key: 'latam', category: D['cat-travel'] },
+
+  // Leisure
+  { key: 'cinemark', category: D['cat-leisure'] },
+  { key: 'cinepolis', category: D['cat-leisure'] },
 ];
 
 // ─── English keyword pack ───────────────────────────────────────────────────────
@@ -73,7 +81,7 @@ const enRules: MerchantRule[] = [
   { key: 'bakery', category: D['cat-food'] },
   { key: 'coffee', category: D['cat-food'] },
 
-  // Transport (avoid bare 'gas' — it embeds in 'gasoline'; use specific keys)
+  // Transport
   { key: 'gas station', category: D['cat-transport'] },
   { key: 'gasoline', category: D['cat-transport'] },
   { key: 'fuel', category: D['cat-transport'] },
@@ -84,6 +92,7 @@ const enRules: MerchantRule[] = [
   { key: 'mortgage', category: D['cat-housing'] },
 
   { key: 'electric', category: D['cat-utilities'] },
+  { key: 'electricity', category: D['cat-utilities'] },
   { key: 'water bill', category: D['cat-utilities'] },
   { key: 'internet', category: D['cat-utilities'] },
   { key: 'mobile', category: D['cat-utilities'] },
@@ -107,22 +116,27 @@ const enRules: MerchantRule[] = [
   { key: 'salary', category: D['cat-salary'] },
   { key: 'payroll', category: D['cat-salary'] },
 
-  // Taxes (avoid bare 'tax' — it embeds in 'taxi')
+  // Taxes
   { key: 'income tax', category: D['cat-taxes'] },
 ];
 
 // ─── Portuguese (BR/PT) keyword pack ────────────────────────────────────────────
 const ptRules: MerchantRule[] = [
   { key: 'restaurante', category: D['cat-food'] },
+  { key: 'restaurantes', category: D['cat-food'] },
   { key: 'lanchonete', category: D['cat-food'] },
   { key: 'padaria', category: D['cat-food'] },
   { key: 'mercado', category: D['cat-food'] },
   { key: 'supermercado', category: D['cat-food'] },
+  { key: 'supermercados', category: D['cat-food'] },
+  { key: 'hipermercado', category: D['cat-food'] },
+  { key: 'minimercado', category: D['cat-food'] },
   { key: 'acougue', category: D['cat-food'] },
   { key: 'hortifruti', category: D['cat-food'] },
 
-  // Transporte (sem 'gas' isolado — colide com 'gasolina')
+  // Transporte
   { key: 'posto', category: D['cat-transport'] },
+  { key: 'autoposto', category: D['cat-transport'] },
   { key: 'gasolina', category: D['cat-transport'] },
   { key: 'combustivel', category: D['cat-transport'] },
   { key: 'estacionamento', category: D['cat-transport'] },
@@ -134,12 +148,16 @@ const ptRules: MerchantRule[] = [
 
   { key: 'conta de luz', category: D['cat-utilities'] },
   { key: 'energia', category: D['cat-utilities'] },
+  { key: 'energias', category: D['cat-utilities'] },
   { key: 'conta de agua', category: D['cat-utilities'] },
   { key: 'internet', category: D['cat-utilities'] },
   { key: 'telefone', category: D['cat-utilities'] },
+  { key: 'telefonica', category: D['cat-utilities'] },
 
   { key: 'farmacia', category: D['cat-health'] },
+  { key: 'farmacias', category: D['cat-health'] },
   { key: 'drogaria', category: D['cat-health'] },
+  { key: 'drogarias', category: D['cat-health'] },
   { key: 'medico', category: D['cat-health'] },
   { key: 'dentista', category: D['cat-health'] },
   { key: 'hospital', category: D['cat-health'] },
@@ -155,6 +173,7 @@ const ptRules: MerchantRule[] = [
 
   { key: 'hotel', category: D['cat-travel'] },
   { key: 'pousada', category: D['cat-travel'] },
+  { key: 'hoteis', category: D['cat-travel'] },
   { key: 'passagem', category: D['cat-travel'] },
 
   { key: 'salario', category: D['cat-salary'] },
@@ -174,7 +193,7 @@ const esRules: MerchantRule[] = [
   { key: 'mercado', category: D['cat-food'] },
   { key: 'carniceria', category: D['cat-food'] },
 
-  // Transporte (sin 'gas' suelto — colisiona con 'gasolina')
+  // Transporte
   { key: 'gasolinera', category: D['cat-transport'] },
   { key: 'gasolina', category: D['cat-transport'] },
   { key: 'combustible', category: D['cat-transport'] },
@@ -225,3 +244,8 @@ const esRules: MerchantRule[] = [
  * appending a new pack here.
  */
 export const DEFAULT_MERCHANT_RULES: MerchantRule[] = [...brandRules, ...enRules, ...ptRules, ...esRules];
+
+const keysOf = (rules: readonly MerchantRule[]): ReadonlySet<string> => new Set(rules.map(({ key }) => key));
+
+export const BRAND_KEYS = keysOf(brandRules);
+export const BUILT_IN_KEYS = keysOf(DEFAULT_MERCHANT_RULES);

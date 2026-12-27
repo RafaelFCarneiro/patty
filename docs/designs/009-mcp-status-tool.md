@@ -47,6 +47,9 @@ reports is wrong:
 4. **Protocol-native stays primary.** This tool *complements* — it doesn't replace — `serverInfo`/`ping`; it
    just makes the same facts reachable by a tools-only caller (the agent/user). Documented as such.
 
+The payload also says whether the web page is open (`webPage`); its contract is in
+[mcp-tools.md](../mcp-tools.md#get_status).
+
 ## Scope / out of scope
 
 - **In:** version sourced from `package.json` into `serverInfo`; `get_status` MCP tool (`{name, version, db,

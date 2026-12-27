@@ -3,7 +3,7 @@ import type { FlowOutcome } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import { okOr } from '../../common/result.js';
 import { approvalOf } from '../../logic/auth/grant.js';
-import { isSetupCodeUsable, normalizeSetupCode } from '../../logic/auth/owner.js';
+import { isSetupCodeUsable } from '../../logic/auth/owner.js';
 import * as persistence from '../../logic/persistence.js';
 import { CLIENT_GRANT_ENTITY_TAG } from '../../models/auth/entity.js';
 import { authErrors } from '../../models/auth/errors.js';
@@ -13,7 +13,7 @@ import type { ClaimOwnerInput } from '../../models/auth/password.js';
 import type { StartedSession } from '../../models/auth/session.js';
 import type { AuthDeps } from '../deps.js';
 import { findConsent } from './grants.js';
-import { claimOwner } from './owner.js';
+import { claimOwner, setupCodeHashOf } from './owner.js';
 import { readSignInCap, requireAnswerable } from './pending-grant.js';
 
 /** The page for a setup code still usable, with the request `userCode` names while it is answerable; else null. */
@@ -22,7 +22,7 @@ export const findOpenedSetup = async (
   code: string,
   userCode: string | undefined,
 ): Promise<OpenedSetup | null> => {
-  const stored = await deps.setupCodes.findByHash(deps.secrets.hashSecret(normalizeSetupCode(code)));
+  const stored = await deps.setupCodes.findByHash(setupCodeHashOf(deps, code));
   if (!isSetupCodeUsable(stored, deps.clock())) return null;
   return { consent: userCode === undefined ? null : await findConsent(deps, OWNER_USER_ID, userCode) };
 };

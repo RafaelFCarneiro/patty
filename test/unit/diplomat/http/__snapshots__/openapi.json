@@ -94,6 +94,27 @@
                     "demo": {
                       "type": "boolean",
                       "description": "True when this database is a demo: sample data, not the person's finances"
+                    },
+                    "webPage": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "waiting",
+                            "off"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Why the web page is not open, in plain words; absent when it is"
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "description": "Whether this PATTY's web page (the dashboards) is open"
                     }
                   },
                   "required": [
@@ -101,7 +122,8 @@
                     "version",
                     "db",
                     "locale",
-                    "demo"
+                    "demo",
+                    "webPage"
                   ]
                 }
               }
@@ -743,9 +765,11 @@
         "parameters": [
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "description": "Single account by name or id"
             },
             "required": false,
+            "description": "Single account by name or id",
             "name": "account",
             "in": "query"
           },
@@ -1433,9 +1457,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -1865,9 +1891,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -2352,12 +2380,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -2397,7 +2425,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name, e.g. \"Nubank\""
+                    "description": "Account name or id, e.g. \"Nubank\""
                   }
                 },
                 "required": [
@@ -3189,12 +3217,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -3234,7 +3262,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name, e.g. \"Nubank\""
+                    "description": "Account name or id, e.g. \"Nubank\""
                   }
                 },
                 "required": [
@@ -4002,7 +4030,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account name — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements"
+                    "description": "Account name or id — every item in this statement belongs to this one account; omit for unattached (e.g. cash) movements"
                   },
                   "items": {
                     "type": "array",
@@ -4044,7 +4072,7 @@
                         "category": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                          "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                         },
                         "currency": {
                           "type": "string",
@@ -4909,12 +4937,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New category name (user correction). Do not set with subCategory"
+                    "description": "New category name or id (user correction). Do not set with subCategory"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name (implies parent; do not set with category)"
+                    "description": "New sub-category name, \"Name (Parent)\" when two share it, or id (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -4932,7 +4960,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New account name"
+                    "description": "New account name or id"
                   }
                 },
                 "additionalProperties": false
@@ -7119,9 +7147,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -7563,9 +7593,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name, \"Name (Parent)\" when two share it, or id"
             },
             "required": true,
+            "description": "Name, \"Name (Parent)\" when two share it, or id",
             "name": "name",
             "in": "path"
           }
@@ -8044,12 +8076,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                    "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Sub-category name (implies its parent — do not set both)"
+                    "description": "Sub-category name, \"Name (Parent)\" when two share it, or id (implies its parent — do not set both)"
                   },
                   "currency": {
                     "type": "string",
@@ -8089,7 +8121,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name — joins the cycle bill"
+                    "description": "Credit card name or id — joins the cycle bill"
                   },
                   "billMonth": {
                     "type": "integer",
@@ -8871,7 +8903,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name — every item in this statement is a purchase on this one card"
+                    "description": "Credit card name or id — every item in this statement is a purchase on this one card"
                   },
                   "items": {
                     "type": "array",
@@ -8913,7 +8945,7 @@
                         "category": {
                           "type": "string",
                           "minLength": 1,
-                          "description": "Category name; omit to auto-classify. Must match transaction type kind"
+                          "description": "Category name or id; omit to auto-classify. Must match transaction type kind"
                         },
                         "currency": {
                           "type": "string",
@@ -9871,7 +9903,7 @@
                   "paymentAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Default paying account name for bill payment"
+                    "description": "Default paying account name or id for bill payment"
                   }
                 },
                 "required": [
@@ -10278,9 +10310,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -10329,7 +10363,7 @@
                   "paymentAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New default paying account name for bill payment"
+                    "description": "New default paying account name or id for bill payment"
                   }
                 },
                 "additionalProperties": false
@@ -10729,9 +10763,11 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Name or id"
             },
             "required": true,
+            "description": "Name or id",
             "name": "name",
             "in": "path"
           }
@@ -11180,10 +11216,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Credit card name"
+              "description": "Credit card name or id"
             },
             "required": true,
-            "description": "Credit card name",
+            "description": "Credit card name or id",
             "name": "card",
             "in": "query"
           },
@@ -11861,7 +11897,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name"
+                    "description": "Credit card name or id"
                   },
                   "month": {
                     "type": "integer",
@@ -11884,7 +11920,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Paying account name (overrides card default)"
+                    "description": "Paying account name or id (overrides card default)"
                   },
                   "paymentDate": {
                     "type": "string",
@@ -12351,7 +12387,7 @@
                   "card": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Credit card name"
+                    "description": "Credit card name or id"
                   },
                   "month": {
                     "type": "integer",
@@ -12967,12 +13003,12 @@
                   "category": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New category name (user correction). Do not set with subCategory"
+                    "description": "New category name or id (user correction). Do not set with subCategory"
                   },
                   "subCategory": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "New sub-category name (implies parent; do not set with category)"
+                    "description": "New sub-category name, \"Name (Parent)\" when two share it, or id (implies parent; do not set with category)"
                   },
                   "note": {
                     "type": "string",
@@ -15128,12 +15164,12 @@
                   "from": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Source account name"
+                    "description": "Source account name or id"
                   },
                   "to": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Destination account name"
+                    "description": "Destination account name or id"
                   },
                   "amount": {
                     "type": "number",
@@ -16008,11 +16044,11 @@
                   },
                   "account": {
                     "type": "string",
-                    "description": "Account name (resolved by name match)"
+                    "description": "Account name or id"
                   },
                   "category": {
                     "type": "string",
-                    "description": "Category name (resolved by name match)"
+                    "description": "Category name or id"
                   },
                   "currency": {
                     "type": "string",
@@ -17520,10 +17556,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by category name"
+              "description": "Filter by category name or id"
             },
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name or id",
             "name": "category",
             "in": "query"
           },
@@ -17531,10 +17567,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter to transactions with this sub-category"
+              "description": "Filter to transactions with this sub-category: its name, \"Name (Parent)\" when two share it, or id"
             },
             "required": false,
-            "description": "Filter to transactions with this sub-category",
+            "description": "Filter to transactions with this sub-category: its name, \"Name (Parent)\" when two share it, or id",
             "name": "subCategory",
             "in": "query"
           },
@@ -17542,10 +17578,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by account name"
+              "description": "Filter by account name or id"
             },
             "required": false,
-            "description": "Filter by account name",
+            "description": "Filter by account name or id",
             "name": "account",
             "in": "query"
           },
@@ -20000,10 +20036,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by account name"
+              "description": "Filter by account name or id"
             },
             "required": false,
-            "description": "Filter by account name",
+            "description": "Filter by account name or id",
             "name": "account",
             "in": "query"
           },
@@ -20011,10 +20047,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Filter by category name"
+              "description": "Filter by category name or id"
             },
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name or id",
             "name": "category",
             "in": "query"
           },
@@ -21371,10 +21407,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Only this investment account (by name); omit for every account"
+              "description": "Only this investment account (name or id); omit for every account"
             },
             "required": false,
-            "description": "Only this investment account (by name); omit for every account",
+            "description": "Only this investment account (name or id); omit for every account",
             "name": "account",
             "in": "query"
           }
@@ -22296,6 +22332,2819 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Register an asset (idempotent on symbol and exchange)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "symbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                  },
+                  "exchange": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Display name, e.g. \"Nu Holdings\""
+                  },
+                  "assetClass": {
+                    "type": "string",
+                    "enum": [
+                      "stock",
+                      "etf",
+                      "reit",
+                      "bdr",
+                      "fixed_income"
+                    ],
+                    "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "BRL",
+                      "MXN",
+                      "COP",
+                      "USDC",
+                      "BTC"
+                    ],
+                    "description": "Quote currency: the price of one unit is expressed in this currency"
+                  },
+                  "pricing": {
+                    "type": "string",
+                    "enum": [
+                      "market",
+                      "manual"
+                    ],
+                    "description": "market (a public quote exists) | manual (the agent posts the value)"
+                  }
+                },
+                "required": [
+                  "symbol",
+                  "exchange",
+                  "name",
+                  "assetClass",
+                  "currency",
+                  "pricing"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asset": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Unique asset identifier"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                        },
+                        "exchange": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Display name, e.g. \"Nu Holdings\""
+                        },
+                        "assetClass": {
+                          "type": "string",
+                          "enum": [
+                            "stock",
+                            "etf",
+                            "reit",
+                            "bdr",
+                            "fixed_income"
+                          ],
+                          "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "BRL",
+                            "MXN",
+                            "COP",
+                            "USDC",
+                            "BTC"
+                          ],
+                          "description": "Quote currency: the price of one unit is expressed in this currency"
+                        },
+                        "pricing": {
+                          "type": "string",
+                          "enum": [
+                            "market",
+                            "manual"
+                          ],
+                          "description": "market (a public quote exists) | manual (the agent posts the value)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "symbol",
+                        "exchange",
+                        "name",
+                        "assetClass",
+                        "currency",
+                        "pricing"
+                      ]
+                    },
+                    "created": {
+                      "type": "boolean",
+                      "description": "False when the symbol and exchange were already registered"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Fields of the request that differ from what is registered"
+                    }
+                  },
+                  "required": [
+                    "asset",
+                    "created"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Asset registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asset": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Unique asset identifier"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                        },
+                        "exchange": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Display name, e.g. \"Nu Holdings\""
+                        },
+                        "assetClass": {
+                          "type": "string",
+                          "enum": [
+                            "stock",
+                            "etf",
+                            "reit",
+                            "bdr",
+                            "fixed_income"
+                          ],
+                          "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "BRL",
+                            "MXN",
+                            "COP",
+                            "USDC",
+                            "BTC"
+                          ],
+                          "description": "Quote currency: the price of one unit is expressed in this currency"
+                        },
+                        "pricing": {
+                          "type": "string",
+                          "enum": [
+                            "market",
+                            "manual"
+                          ],
+                          "description": "market (a public quote exists) | manual (the agent posts the value)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "symbol",
+                        "exchange",
+                        "name",
+                        "assetClass",
+                        "currency",
+                        "pricing"
+                      ]
+                    },
+                    "created": {
+                      "type": "boolean",
+                      "description": "False when the symbol and exchange were already registered"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Fields of the request that differ from what is registered"
+                    }
+                  },
+                  "required": [
+                    "asset",
+                    "created"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset}": {
+      "patch": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Update an asset; its currency cannot change",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
+            },
+            "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
+            "name": "asset",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "symbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                  },
+                  "exchange": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Display name, e.g. \"Nu Holdings\""
+                  },
+                  "assetClass": {
+                    "type": "string",
+                    "enum": [
+                      "stock",
+                      "etf",
+                      "reit",
+                      "bdr",
+                      "fixed_income"
+                    ],
+                    "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                  },
+                  "pricing": {
+                    "type": "string",
+                    "enum": [
+                      "market",
+                      "manual"
+                    ],
+                    "description": "market (a public quote exists) | manual (the agent posts the value)"
+                  },
+                  "currency": {
+                    "nullable": true,
+                    "description": "Cannot be changed: any value is refused. An unused asset can be deleted and registered again"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Asset updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Unique asset identifier"
+                    },
+                    "symbol": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                    },
+                    "exchange": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Display name, e.g. \"Nu Holdings\""
+                    },
+                    "assetClass": {
+                      "type": "string",
+                      "enum": [
+                        "stock",
+                        "etf",
+                        "reit",
+                        "bdr",
+                        "fixed_income"
+                      ],
+                      "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "BRL",
+                        "MXN",
+                        "COP",
+                        "USDC",
+                        "BTC"
+                      ],
+                      "description": "Quote currency: the price of one unit is expressed in this currency"
+                    },
+                    "pricing": {
+                      "type": "string",
+                      "enum": [
+                        "market",
+                        "manual"
+                      ],
+                      "description": "market (a public quote exists) | manual (the agent posts the value)"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "symbol",
+                    "exchange",
+                    "name",
+                    "assetClass",
+                    "currency",
+                    "pricing"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Delete an asset and its prices; without a confirmation, a 428 preview",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
+            },
+            "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
+            "name": "asset",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Asset deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Nothing deleted: the preview, and the confirmation that deletes exactly it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "needs_confirmation"
+                      ]
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "dryRun": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "wouldDelete": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Unique asset identifier"
+                            },
+                            "symbol": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Ticker or product code, e.g. NU, KNCR11, TESOURO-SELIC-2031"
+                            },
+                            "exchange": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Where it is quoted, e.g. NYSE, B3; unique together with the symbol"
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Display name, e.g. \"Nu Holdings\""
+                            },
+                            "assetClass": {
+                              "type": "string",
+                              "enum": [
+                                "stock",
+                                "etf",
+                                "reit",
+                                "bdr",
+                                "fixed_income"
+                              ],
+                              "description": "stock | etf | reit (FII) | bdr | fixed_income"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ],
+                              "description": "Quote currency: the price of one unit is expressed in this currency"
+                            },
+                            "pricing": {
+                              "type": "string",
+                              "enum": [
+                                "market",
+                                "manual"
+                              ],
+                              "description": "market (a public quote exists) | manual (the agent posts the value)"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "symbol",
+                            "exchange",
+                            "name",
+                            "assetClass",
+                            "currency",
+                            "pricing"
+                          ]
+                        },
+                        "prices": {
+                          "type": "integer",
+                          "description": "Saved prices that are deleted with the asset"
+                        },
+                        "firstPriceAsOf": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "The oldest of those prices; null with none"
+                        },
+                        "lastPriceAsOf": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "The newest of those prices; null with none"
+                        }
+                      },
+                      "required": [
+                        "asset",
+                        "prices",
+                        "firstPriceAsOf",
+                        "lastPriceAsOf"
+                      ]
+                    },
+                    "confirmation": {
+                      "type": "string",
+                      "description": "Send this back to delete exactly what the preview shows"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the confirmation stops being accepted"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "deleted",
+                    "dryRun",
+                    "wouldDelete",
+                    "confirmation",
+                    "expiresAt",
+                    "hint"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset}/prices/{asOf}": {
+      "delete": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Delete one price of an asset; without a confirmation, a 428 preview",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
+            },
+            "required": true,
+            "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous",
+            "name": "asset",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)"
+            },
+            "required": true,
+            "description": "The `asOf` of the price, in any offset (`priceAsOf` of the asset list as it is)",
+            "name": "asOf",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "The confirmation value this delete’s preview returned. Without it nothing is deleted and the answer is the preview of what would be."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Price deleted, or not on file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Nothing deleted: the preview, and the confirmation that deletes exactly it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "needs_confirmation"
+                      ]
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "dryRun": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "wouldDelete": {
+                      "type": "object",
+                      "properties": {
+                        "price": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "description": "EXCHANGE:SYMBOL of the priced asset"
+                            },
+                            "price": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMinimum": true
+                            },
+                            "asOf": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "source": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "asset",
+                            "price",
+                            "asOf"
+                          ]
+                        },
+                        "isCurrent": {
+                          "type": "boolean",
+                          "description": "True when this is the newest price of the asset"
+                        },
+                        "becomesCurrent": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "description": "EXCHANGE:SYMBOL of the priced asset"
+                            },
+                            "price": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMinimum": true
+                            },
+                            "asOf": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "source": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "asset",
+                            "price",
+                            "asOf"
+                          ],
+                          "description": "Present when isCurrent: the price that becomes current, or null when the asset is left with none"
+                        }
+                      },
+                      "required": [
+                        "price",
+                        "isCurrent"
+                      ]
+                    },
+                    "confirmation": {
+                      "type": "string",
+                      "description": "Send this back to delete exactly what the preview shows"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the confirmation stops being accepted"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "deleted",
+                    "dryRun",
+                    "wouldDelete",
+                    "confirmation",
+                    "expiresAt",
+                    "hint"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/asset-prices/bulk": {
+      "post": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Set asset prices (bulk upsert, partial success)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "asset": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
+                        },
+                        "price": {
+                          "type": "number",
+                          "minimum": 0,
+                          "exclusiveMinimum": true,
+                          "description": "Price of ONE unit in the asset currency, as of `asOf`"
+                        },
+                        "asOf": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601 timestamp this price was observed/sourced"
+                        },
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Free-text provenance, e.g. \"B3 close\", \"yahoo\""
+                        }
+                      },
+                      "required": [
+                        "asset",
+                        "price",
+                        "asOf"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "prices"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bulk upsert result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ok"
+                                ]
+                              },
+                              "price": {
+                                "type": "object",
+                                "properties": {
+                                  "asset": {
+                                    "type": "string",
+                                    "description": "EXCHANGE:SYMBOL of the priced asset"
+                                  },
+                                  "price": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true
+                                  },
+                                  "asOf": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "asset",
+                                  "price",
+                                  "asOf"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "price"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "error"
+                                ]
+                              },
+                              "asset": {
+                                "type": "string"
+                              },
+                              "error": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "asset",
+                              "error"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/investment-events/open": {
+      "post": {
+        "tags": [
+          "Investments"
+        ],
+        "summary": "Open a position: convert an account’s cash into a holding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "account": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Name or id of the investment account that holds the position"
+                  },
+                  "asset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Asset symbol (e.g. \"NU\"), or \"EXCHANGE:SYMBOL\" (e.g. \"NYSE:NU\") when ambiguous"
+                  },
+                  "quantity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Units held; fractional shares allowed"
+                  },
+                  "avgCost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Average cost of one unit in the asset currency; omit to start P&L from the latest price, split-adjusted to the opening date (a warning says so)"
+                  },
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "YYYY-MM-DD; defaults to today"
+                  },
+                  "remainingCash": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The account cash balance after the conversion; the starting balance is set in the same write so the balance equals it whatever activity the account already has. Default 0"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Free-text note"
+                  }
+                },
+                "required": [
+                  "account",
+                  "asset",
+                  "quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The same record already existed (idempotent replay)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "account": {
+                      "type": "string",
+                      "description": "Account name"
+                    },
+                    "asset": {
+                      "type": "string",
+                      "description": "EXCHANGE:SYMBOL"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "opening",
+                        "buy",
+                        "sell",
+                        "split"
+                      ]
+                    },
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "quantity": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Units; null on a split"
+                    },
+                    "avgCost": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Unit cost in the asset currency: the average cost of an opening, the price of a buy or sell; null on a split"
+                    },
+                    "fees": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Fees of a buy or sell; null otherwise"
+                    },
+                    "cashAccount": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Name of the account a buy or sell settles on; null otherwise"
+                    },
+                    "ratioFrom": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units before a split; null otherwise"
+                    },
+                    "ratioTo": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units after a split; null otherwise"
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "costBasis": {
+                      "type": "number",
+                      "description": "quantity × avgCost, in the asset currency"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Things the caller should know, e.g. P&L starting at the latest price"
+                    },
+                    "created": {
+                      "type": "boolean",
+                      "description": "False when the same opening was already recorded: the id is then the stored event’s, nothing changed"
+                    },
+                    "existingActivity": {
+                      "type": "object",
+                      "properties": {
+                        "transactions": {
+                          "type": "integer",
+                          "description": "Transactions already on the account"
+                        },
+                        "net": {
+                          "type": "number",
+                          "description": "Their net movement (income − expenses ± transfers), in the account currency"
+                        }
+                      },
+                      "required": [
+                        "transactions",
+                        "net"
+                      ],
+                      "description": "What the account already held in activity: the cash was set so the balance still equals remainingCash"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "account",
+                    "asset",
+                    "type",
+                    "date",
+                    "quantity",
+                    "avgCost",
+                    "fees",
+                    "cashAccount",
+                    "ratioFrom",
+                    "ratioTo",
+                    "note",
+                    "costBasis",
+                    "warnings",
+                    "created",
+                    "existingActivity"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Position opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "account": {
+                      "type": "string",
+                      "description": "Account name"
+                    },
+                    "asset": {
+                      "type": "string",
+                      "description": "EXCHANGE:SYMBOL"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "opening",
+                        "buy",
+                        "sell",
+                        "split"
+                      ]
+                    },
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "quantity": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Units; null on a split"
+                    },
+                    "avgCost": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Unit cost in the asset currency: the average cost of an opening, the price of a buy or sell; null on a split"
+                    },
+                    "fees": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Fees of a buy or sell; null otherwise"
+                    },
+                    "cashAccount": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Name of the account a buy or sell settles on; null otherwise"
+                    },
+                    "ratioFrom": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units before a split; null otherwise"
+                    },
+                    "ratioTo": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Units after a split; null otherwise"
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "costBasis": {
+                      "type": "number",
+                      "description": "quantity × avgCost, in the asset currency"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Things the caller should know, e.g. P&L starting at the latest price"
+                    },
+                    "created": {
+                      "type": "boolean",
+                      "description": "False when the same opening was already recorded: the id is then the stored event’s, nothing changed"
+                    },
+                    "existingActivity": {
+                      "type": "object",
+                      "properties": {
+                        "transactions": {
+                          "type": "integer",
+                          "description": "Transactions already on the account"
+                        },
+                        "net": {
+                          "type": "number",
+                          "description": "Their net movement (income − expenses ± transfers), in the account currency"
+                        }
+                      },
+                      "required": [
+                        "transactions",
+                        "net"
+                      ],
+                      "description": "What the account already held in activity: the cash was set so the balance still equals remainingCash"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "account",
+                    "asset",
+                    "type",
+                    "date",
+                    "quantity",
+                    "avgCost",
+                    "fees",
+                    "cashAccount",
+                    "ratioFrom",
+                    "ratioTo",
+                    "note",
+                    "costBasis",
+                    "warnings",
+                    "created",
+                    "existingActivity"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_transaction"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "id"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unknown_bill"
+                              ]
+                            },
+                            "card": {
+                              "type": "string"
+                            },
+                            "month": {
+                              "type": "number"
+                            },
+                            "year": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "card",
+                            "month",
+                            "year"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "query",
+                            "candidates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "duplicate_name"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "in_use"
+                              ]
+                            },
+                            "entity": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "entity",
+                            "name",
+                            "references"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "record_changed"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "validation"
+                              ]
+                            },
+                            "issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "issues"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "category_kind_mismatch"
+                              ]
+                            },
+                            "transactionType": {
+                              "type": "string"
+                            },
+                            "categoryName": {
+                              "type": "string"
+                            },
+                            "categoryKind": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "transactionType",
+                            "categoryName",
+                            "categoryKind",
+                            "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "confirmation_invalid",
+                                "confirmation_expired",
+                                "confirmation_other_record"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/investment-events": {
@@ -22309,10 +25158,10 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "Only events of this investment account (by name)"
+              "description": "Only events of this investment account (name or id)"
             },
             "required": false,
-            "description": "Only events of this investment account (by name)",
+            "description": "Only events of this investment account (name or id)",
             "name": "account",
             "in": "query"
           },
@@ -22746,7 +25595,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -22777,7 +25626,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
                   },
                   "discriminator": {
                     "type": "string",
@@ -23396,7 +26245,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -23427,7 +26276,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself"
                   },
                   "discriminator": {
                     "type": "string",
@@ -24056,7 +26905,7 @@
                   "account": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Name of the investment account that holds the position"
+                    "description": "Name or id of the investment account that holds the position"
                   },
                   "asset": {
                     "type": "string",
@@ -24692,7 +27541,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Account the dividend was paid into (its currency must equal the asset currency)"
+                    "description": "Name or id of the account the dividend was paid into (its currency must equal the asset currency)"
                   },
                   "asset": {
                     "type": "string",
@@ -25520,7 +28369,7 @@
                   "cashAccount": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)"
+                    "description": "Name or id of the cash account the trade settles on (its currency must equal the asset currency); default: the investment account itself (buy, sell)"
                   },
                   "ratioFrom": {
                     "type": "integer",

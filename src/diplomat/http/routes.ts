@@ -84,6 +84,7 @@ export const registerRoutes = (
 
   const authRequired = auth.mode === AuthMode.enum.required;
   registerUiRoutes(app, subscribeToChanges, {
+    version: ctx.version,
     authControls: authRequired,
     session: authRequired ? sessionRecheck(auth) : undefined,
   });

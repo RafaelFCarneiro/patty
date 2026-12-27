@@ -38,7 +38,7 @@
       if (event.target && event.target.classList && event.target.classList.contains(LOGOUT_FORM_CLASS)) {
         // A frame left open, or one still loading, could save a value again while the sign-out is on its way.
         isSigningOut = true;
-        loadTicket += 1;
+        supersedePage();
         closeFrame();
         clearSessionState();
       }
@@ -97,8 +97,7 @@
     pt: 'o script da página não carregou',
     es: 'el script de la página no se cargó',
   };
-  var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-page="([\w-]+)"/i;
-  var HAS_SCRIPT = /<script[\s>]/i;
+  var PAGE_NAME_ATTRIBUTE = /<[a-z][^>]*\sdata-patty-page="([\w-]+)"/i;
   var JSON_ACCEPT = Object.freeze({ accept: 'application/json' });
   var UI_PATH_PREFIX = '/ui/';
   var EVENTS_PATH = '/ui/events';
@@ -194,7 +193,13 @@
   var settingsRefresh = Promise.resolve();
   var shellIsReady = false;
   var loadTicket = 0;
+  // What the page on screen listens for on `document`; the next load removes them.
+  var pageDocumentListeners = [];
   var isSigningOut = false;
+  // The version that served this shell, so an update landing while the page loads is noticed too.
+  var versionTag = document.querySelector('meta[name="patty-version"]');
+  var loadedVersion = versionTag && versionTag.getAttribute('content');
+  var isOutdated = false;
   // The dashboards the sidebar was last drawn from, so a language change can redraw its tooltips and labels.
   var menuDashboards = null;
   var activeFrameHost = null;
@@ -234,11 +239,27 @@
     PattyCore.syncLanguage(htmlLang());
   }
 
+  function noteServerVersion(version) {
+    // Stays set until a full load: an answer from before the update can arrive after the one that showed it.
+    if (loadedVersion && version && version !== loadedVersion) isOutdated = true;
+  }
+
+  function checkServerVersion() {
+    return fetchJson(Api.status)
+      .then(function (status) {
+        noteServerVersion(status && status.version);
+      })
+      .catch(function (err) {
+        console.error('Could not check the server version:', err);
+      });
+  }
+
   // The status call resolves the effective locale (configuration override included); a failure keeps the last one.
   function refreshLocale() {
     return fetchJson(Api.status)
       .then(function (status) {
         if (status && status.locale) currentLocale = status.locale;
+        noteServerVersion(status && status.version);
       })
       .catch(function (err) {
         console.error('Could not refresh the locale:', err);
@@ -274,20 +295,28 @@
       root.addEventListener(type, function (event) {
         var control = event.target.closest('[data-action]');
         var handler = control && actions[type][control.dataset.action];
-        if (handler && root.contains(control)) handler(control, event);
+        // A click on an icon inside a disabled button still reaches the root in some browsers.
+        if (handler && !control.disabled && root.contains(control)) handler(control, event);
       });
     });
   }
 
-  // For what only `document` hears. The listener lives as long as the load that registered it: the first event after
-  // the page was replaced removes it, so navigating back and forth never stacks handlers.
+  // For what only `document` hears.
   function listenWhileOnScreen(type, handler) {
-    var isOnScreen = window.PATTY.current();
-    var listener = function (event) {
-      if (!isOnScreen()) return document.removeEventListener(type, listener);
-      handler(event);
-    };
-    document.addEventListener(type, listener);
+    document.addEventListener(type, handler);
+    pageDocumentListeners.push({ type: type, handler: handler });
+  }
+
+  function removePageDocumentListeners() {
+    pageDocumentListeners.splice(0).forEach(function (each) {
+      document.removeEventListener(each.type, each.handler);
+    });
+  }
+
+  function supersedePage() {
+    removePageDocumentListeners();
+    loadTicket += 1;
+    return loadTicket;
   }
 
   // Every member reads the current locale and base currency when called, so a reference a fragment holds stays
@@ -406,38 +435,14 @@
     return decodeURIComponent(href.slice(UI_PATH_PREFIX.length));
   }
 
-  // A fragment's <script> tags are inert once injected via innerHTML — replacing each with a
-  // freshly created <script> element is what actually triggers execution once it lands back in
-  // the live document. The fragment's own script runs its init synchronously at this point (it
-  // can't rely on DOMContentLoaded, which only ever fires once for the whole shell page).
-  function executeScripts(container) {
-    container.querySelectorAll('script').forEach(function (oldScript) {
-      // save_dashboard already rejects a src= script server-side (fragments carry zero external
-      // references — the shell owns Chart.js now), but a row saved before that check existed
-      // could still carry one; never execute it client-side either.
-      if (oldScript.hasAttribute('src')) {
-        oldScript.remove();
-        return;
-      }
-      var newScript = document.createElement('script');
-      for (var i = 0; i < oldScript.attributes.length; i++) {
-        var attr = oldScript.attributes[i];
-        newScript.setAttribute(attr.name, attr.value);
-      }
-      newScript.textContent = oldScript.textContent;
-      oldScript.replaceWith(newScript);
-    });
-  }
-
   function renderFragment(container, html) {
-    // The slot is cleared when a load starts (loadDashboard) and again here: a fragment whose own script errors
-    // before it registers gets no live update rather than the previous fragment's.
+    // The slot is cleared when a load starts (loadDashboard) and again here: a page whose start errors before it sets
+    // the hook gets no live update rather than the previous page's.
     window.onAppDataChanged = null;
     clearNode(container);
     var temp = document.createElement('div');
     temp.innerHTML = html;
     while (temp.firstChild) container.appendChild(temp.firstChild);
-    executeScripts(container);
   }
 
   // A script file arrives after the person may have moved on, so it only registers its page (PATTY.definePage) and the
@@ -468,7 +473,6 @@
     return loadPageScript(markupPageName ? markupPageName[1] : dashboard.name).then(function (start) {
       if (ticket !== loadTicket) return;
       renderFragment(container, dashboard.html);
-      // Reported as an inline script's own error would be: the page stays as it is.
       try {
         start();
       } catch (err) {
@@ -558,16 +562,13 @@
     closeFrame();
     container.classList.remove(PattyBridge.FRAME_HOST_CLASS);
     setLoading(container, 'Loading dashboard…');
-    var ticket = ++loadTicket;
+    var ticket = supersedePage();
     return fetchJson(Api.dashboard(name) + '?t=' + Date.now())
       .then(function (dashboard) {
         if (ticket !== loadTicket) return;
         document.title = demoTitlePrefix() + 'PATTY — ' + dashboard.name;
         if (dashboard.source === FRAMED_SOURCE) return renderFrame(container, dashboard, ticket);
-        if (dashboard.source === BUNDLED_SOURCE && !HAS_SCRIPT.test(dashboard.html)) {
-          return renderPage(container, dashboard, ticket);
-        }
-        renderFragment(container, dashboard.html);
+        return renderPage(container, dashboard, ticket);
       })
       .catch(function (err) {
         if (ticket === loadTicket) setError(container, err.message);
@@ -681,8 +682,12 @@
     });
   }
 
+  // After an update the shell and the page scripts in this tab are the old ones, so the next change of page loads its
+  // address in full. Never while signing out: a page load would cancel the sign-out.
   function navigate(name, push, search) {
-    if (push) window.history.pushState(null, '', UI_PATH_PREFIX + encodeURIComponent(name) + (search || ''));
+    var address = UI_PATH_PREFIX + encodeURIComponent(name) + (search || '');
+    if (isOutdated && !isSigningOut) return push ? window.location.assign(address) : window.location.reload();
+    if (push) window.history.pushState(null, '', address);
     updateActiveMenuLink(name);
     return loadDashboard(name);
   }
@@ -729,13 +734,14 @@
     if (entities.indexOf('userSettings') === -1) return forward();
     // A locale or base-currency change updates the shell before the fragment sees it. A language change reloads
     // the dashboard, so a fragment reads its language once at render and never refreshes in place; a base-currency
-    // change is forwarded as an ordinary event.
+    // change is forwarded as an ordinary event, and so is a language change in an outdated tab.
     settingsRefresh = settingsRefresh.then(function () {
       var languageBefore = currentLocale;
       return refreshSettings()
         .then(function () {
           if (currentLocale === languageBefore) return forward();
           if (menuDashboards) renderMenu(menuDashboards, currentDashboardName());
+          if (isOutdated) return forward();
           return loadDashboard(currentDashboardName());
         })
         .catch(function (err) {
@@ -773,7 +779,8 @@
     var source = new EventSource(EVENTS_PATH);
     eventSource = source;
     source.onopen = function () {
-      if (!streamErrored) return;
+      // The server may have been updated between the status call at load and this first open.
+      if (!streamErrored) return checkServerVersion();
       streamErrored = false;
       forwardEntities(ALL_ENTITY_TAGS.slice()); // a copy: fragments receive the array and may mutate it
     };
@@ -840,6 +847,7 @@
         if (status && status.locale) {
           currentLocale = status.locale;
         }
+        noteServerVersion(status && status.version);
       })
       .catch(function () {
         // Fallback to English silently

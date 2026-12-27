@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <link rel="icon" href="/ui/assets/favicon.ico" />
+    <link rel="apple-touch-icon" href="/ui/assets/patty-icon-180.png" />
+    <link rel="stylesheet" href="{{stylesheet}}" />
+  </head>
+  <body>
+    <main class="auth-card">
+      <h1>{{heading}}</h1>
+      <p class="auth-error" role="alert">{{message}}</p>
+      <form class="auth-form" method="post" action="{{action}}">
+        <button type="submit">{{retry}}</button>
+      </form>
+      <p><a href="{{home}}">{{back}}</a></p>
+    </main>
+  </body>
+</html>

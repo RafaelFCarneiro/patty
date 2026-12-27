@@ -692,7 +692,7 @@ describe('projections.html live update', () => {
 type Listener = (event: unknown) => void;
 
 describe('projections.html document listeners', () => {
-  it('registers a click and a key listener per load, and drops those of a replaced page on first event', () => {
+  it('registers a click and a key listener per load, and drops those of a replaced page at once', () => {
     const { fragment } = loadPage('projections', 'en-US', apiOfEntries([]));
     const listeners: { type: string; listener: Listener }[] = [];
     fragment.document.addEventListener = (type: string, listener: Listener) => void listeners.push({ type, listener });
@@ -703,10 +703,9 @@ describe('projections.html document listeners', () => {
       );
     fragment.reload();
     fragment.reload();
-    expect(listeners.map((each) => each.type)).toEqual(['click', 'keydown', 'click', 'keydown']);
+    expect(listeners.map((each) => each.type)).toEqual(['click', 'keydown']);
 
     fragment.supersede();
-    [...listeners].forEach((each) => each.listener({ target: {}, key: 'x' }));
     expect(listeners).toHaveLength(0);
   });
 });

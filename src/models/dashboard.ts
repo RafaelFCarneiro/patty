@@ -82,11 +82,20 @@ export const SKIPPED_SCRIPT_TYPES = ['application/json', 'application/ld+json', 
 
 export const SCRIPT_TAG_PATTERN = /<script((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script>/gi;
 
-export const ATTRIBUTE_PATTERN = /([a-zA-Z][-\w:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+export const ATTRIBUTE_PATTERN = /([^\s"'>/=]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g;
 
 export type ScriptTag = { attributes: string; body: string };
 
 export const EXTERNAL_SCRIPT_ISSUE = `no external <script src> allowed in a fragment — the shell already loads Chart.js once; ${READ_WITH_PATTY_GET} instead`;
+
+export const BUILT_IN_PAGE_ATTRIBUTE = 'data-patty-page';
+
+export const BUILT_IN_PAGE_ISSUE = `this is a built-in page saved without its script (it carries ${BUILT_IN_PAGE_ATTRIBUTE}): build a new one from the dashboard guide`;
+
+// A comment or a raw-text element is consumed whole, so only the attributes of real start tags are captured. A tag
+// left unfinished runs to the end of the text, so a match never fails part way and rescans it.
+export const START_TAG_PATTERN =
+  /<!--[\s\S]*?(?:-->|$)|<(?<rawTag>script|style|textarea|title|noscript|xmp|iframe|noembed|noframes|plaintext)(?![-\w])(?<rawTagAttributes>(?:[^>"']|"[^"]*"|'[^']*')*)>[\s\S]*?(?:<\/\k<rawTag>\s*>|$)|<[a-z][^\s/>]*(?![^\s/>])(?<attributes>(?:[^>"']|"[^"]*(?:"|$)|'[^']*(?:'|$))*)(?:>|$)/gi;
 
 /** What deleting a dashboard removes: the saved dashboard, by name. */
 export const DashboardDeletionPreviewSchema = z.object({ dashboard: z.string() });
