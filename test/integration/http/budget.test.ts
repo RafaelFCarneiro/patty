@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ValidationErrorOut } from '../../../src/wire/out/errors.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject, setClock } = setupHttpTest();
@@ -192,6 +193,23 @@ describe('GET /api/budgets/status', () => {
     it('rejects an unknown displayCurrency (422)', async () => {
       const res = await inject({ method: 'GET', url: '/api/budgets/status?month=7&year=2026&displayCurrency=EUR' });
       expect(res.statusCode).toBe(422);
+    });
+  });
+});
+
+describe('POST /api/budgets', () => {
+  it('refuses an income category with the 422 shape it declares', async () => {
+    await inject({ method: 'POST', url: '/api/categories', payload: { name: 'Budget Pay', kind: 'income' } });
+
+    const res = await inject({
+      method: 'POST',
+      url: '/api/budgets',
+      payload: { category: 'Budget Pay', currency: 'USD', limit: 1 },
+    });
+
+    expect(res.statusCode).toBe(422);
+    expect(ValidationErrorOut.parse(res.json())).toEqual({
+      error: { code: 'not_expense_category', category: 'Budget Pay' },
     });
   });
 });

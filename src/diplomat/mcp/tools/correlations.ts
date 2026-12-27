@@ -35,7 +35,8 @@ const findCorrelationsDescription =
   '`verdict` — "realistic" (baseline within tolerance of limit), "unrealistic" (baseline materially ' +
   'over limit — consistently over-budget, use `overPct`), or "generous" (baseline well under limit, ' +
   'use `slackPct`) — plus a `suggestedLimit` (baseline plus a small margin) you can pass straight to ' +
-  'update_budget. `unbudgeted` lists categories with an established (nonzero baseline) spend pattern ' +
+  'update_budget (one ended since that month is refused: use the current one from list_budgets). `unbudgeted` ' +
+  'lists categories with an established (nonzero baseline) spend pattern ' +
   'but no budget in that month, now or later, each with a `suggestedLimit` ready for create_budget. ' +
   '`merchant_concentration`: within each category (or just one, via `category`), the top `topN` ' +
   'merchants by effective expense, each `share` (spent / categoryTotal, a 0-1 fraction) and ' +

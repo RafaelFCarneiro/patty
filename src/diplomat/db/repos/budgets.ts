@@ -30,8 +30,6 @@ export type BudgetsRepo = {
    *  repo join (ADR-028). */
   list: () => Promise<BudgetViewRow[]>;
   listByTarget: (categoryId: string, currency: CurrencyCode, period: BudgetPeriod) => Promise<BudgetEntity[]>;
-  /** Version-carrying read — for `updateBudget`/`deleteBudget`, which need it to build a
-   *  version-guarded `Persistable`. */
   findById: (id: string) => Promise<BudgetEntity | null>;
 };
 

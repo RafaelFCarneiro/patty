@@ -129,7 +129,7 @@ const duplicateOf = (
   colliding: Budget,
 ): BudgetError => budgetErrors.duplicate(target, currency, period, colliding);
 
-const buildRow = ({ id, target, input, startMonth }: NewBudgetFacts): Budget => ({
+const buildBudget = ({ id, target, input, startMonth }: NewBudgetFacts): Budget => ({
   id,
   categoryId: target.id,
   currency: input.currency,
@@ -164,7 +164,7 @@ const planOngoing = (
 };
 
 export const planCreate = (facts: NewBudgetFacts): Result<BudgetChange, BudgetError> => {
-  const budget = buildRow(facts);
+  const budget = buildBudget(facts);
   if (!isNotAfter(budget.startMonth, budget.endMonth)) return err(budgetErrors.endBeforeStart);
   const same = facts.siblings.filter((sibling) => sibling.kind === budget.kind);
   const plan = budget.kind === BudgetKind.enum.temporary ? planTemporary : planOngoing;

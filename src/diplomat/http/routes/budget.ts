@@ -63,7 +63,7 @@ const createBudgetRoute: RouteDefinition = {
   scope: WRITE_SCOPE,
   path: '/api/budgets',
   tags: [BUDGETS_TAG],
-  summary: 'Create a budget; a new open-ended one ends the running one the month before',
+  summary: 'Create a budget; a new ongoing one (no endMonth) ends the running one the month before',
   request: { body: jsonBody(CreateBudgetSchema) },
   responses: {
     201: okResponse('Budget created', BudgetViewSchema),

@@ -362,6 +362,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -574,10 +592,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -738,6 +767,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -1307,10 +1354,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -1471,6 +1529,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -1785,10 +1861,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -1949,6 +2036,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -2195,10 +2300,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -2359,6 +2475,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -3164,10 +3298,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -3328,6 +3473,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -4043,10 +4206,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -4207,6 +4381,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -5086,6 +5278,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -5523,10 +5733,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -5687,6 +5908,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -6098,10 +6337,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -6262,6 +6512,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -6727,10 +6995,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -6891,6 +7170,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -7060,6 +7357,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -7333,10 +7648,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -7497,6 +7823,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -7745,10 +8089,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -7909,6 +8264,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -8233,10 +8606,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -8397,6 +8781,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -9210,10 +9612,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -9374,6 +9787,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -10266,6 +10697,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -10664,10 +11113,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -10828,6 +11288,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -11161,10 +11639,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -11325,6 +11814,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -11578,10 +12085,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -11742,6 +12260,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -12372,10 +12908,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -12536,6 +13083,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -12904,10 +13469,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -13068,6 +13644,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -13426,10 +14020,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -13590,6 +14195,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -14147,10 +14770,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -14311,6 +14945,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -14722,10 +15374,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -14886,6 +15549,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -15457,6 +16138,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -15764,6 +16463,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -15971,6 +16688,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -16589,10 +17324,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -16753,6 +17499,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -17234,10 +17998,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -17398,6 +18173,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -17729,10 +18522,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -17893,6 +18697,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -18296,10 +19118,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -18460,6 +19293,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -19047,10 +19898,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -19211,6 +20073,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -19407,10 +20287,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -19571,6 +20462,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -19732,10 +20641,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -19896,6 +20816,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -20181,6 +21119,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -20486,10 +21442,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -20650,6 +21617,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -20982,10 +21967,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -21146,6 +22142,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -21691,10 +22705,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -21855,6 +22880,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -22186,6 +23229,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -22320,7 +23381,7 @@
         "tags": [
           "Budgets"
         ],
-        "summary": "Create a budget; a new open-ended one ends the running one the month before",
+        "summary": "Create a budget; a new ongoing one (no endMonth) ends the running one the month before",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22616,10 +23677,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -22780,6 +23852,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -23195,6 +24285,24 @@
                             "code": {
                               "type": "string",
                               "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
                                 "confirmation_invalid",
                                 "confirmation_expired",
                                 "confirmation_other_record"
@@ -23516,10 +24624,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -23680,6 +24799,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -23840,10 +24977,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -24004,6 +25152,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -24703,10 +25869,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -24867,6 +26044,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -25106,6 +26301,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -25468,10 +26681,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -25632,6 +26856,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -25966,10 +27208,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -26130,6 +27383,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -26376,10 +27647,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -26540,6 +27822,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -26942,10 +28242,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -27106,6 +28417,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -27469,6 +28798,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -27965,10 +29312,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -28129,6 +29487,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -28440,10 +29816,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -28604,6 +29991,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -29132,10 +30537,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -29296,6 +30712,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -29834,10 +31268,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -29998,6 +31443,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -30512,10 +31975,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -30676,6 +32150,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -31350,10 +32842,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -31514,6 +33017,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -31870,10 +33391,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -32034,6 +33566,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
@@ -32211,10 +33761,21 @@
                               "type": "string"
                             },
                             "currency": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "BRL",
+                                "MXN",
+                                "COP",
+                                "USDC",
+                                "BTC"
+                              ]
                             },
                             "period": {
-                              "type": "string"
+                              "type": "string",
+                              "enum": [
+                                "monthly"
+                              ]
                             },
                             "id": {
                               "type": "string",
@@ -32375,6 +33936,24 @@
                             "categoryName",
                             "categoryKind",
                             "hint"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_expense_category"
+                              ]
+                            },
+                            "category": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "category"
                           ]
                         },
                         {
