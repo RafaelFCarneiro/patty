@@ -21,6 +21,7 @@ import { currenciesRepo } from '../diplomat/db/repos/currencies.js';
 import { currencyRateApplier, currencyRatesRepo } from '../diplomat/db/repos/currency-rates.js';
 import { dashboardApplier, dashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import { healthRepo } from '../diplomat/db/repos/health.js';
+import { historyClearingApplier, historyRepo } from '../diplomat/db/repos/history.js';
 import { instanceRepo } from '../diplomat/db/repos/instance.js';
 import { confirmationKeyOn } from '../diplomat/db/repos/instance-settings.js';
 import * as confirmations from '../diplomat/auth/confirmations.js';
@@ -33,7 +34,7 @@ import { isClaimed } from '../logic/auth/owner.js';
 import * as historyLogic from '../logic/history.js';
 import type { AppError } from '../common/errors.js';
 import type { Principal } from '../models/auth/principal.js';
-import type { DomainEntityTag } from '../models/history.js';
+import { HISTORY_CLEARING_ENTITY_TAG, type DomainEntityTag } from '../models/history.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { subCategoriesRepo } from '../diplomat/db/repos/sub-categories.js';
 import { tagApplier, tagsRepo } from '../diplomat/db/repos/tags.js';
@@ -109,6 +110,7 @@ const reposFor = (db: Db, userId: string) => ({
   correlations: correlationsRepo(db, userId),
   creditCards: creditCardsRepo(db, userId),
   dashboards: dashboardsRepo(db, userId),
+  history: historyRepo(db, userId),
   investments: investmentsRepo(db, userId),
   merchants: merchantsRepo(db, userId),
   recurring: recurringRepo(db, userId),
@@ -124,14 +126,16 @@ const publishOn =
 
 type Engine = EngineContext<Tx, AppError>;
 
-/** What one engine call runs on: with a clock, its writes are recorded as one action of the caller's. */
+/** What one engine call runs on: with a clock, its writes are recorded as one action of the caller's. Clearing sits
+ *  beside the recorded appliers, outside the recorder. */
 const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
   const appliers = applierRegistryFor(principal.userId);
-  if (clock === null) return { context: engineContext, registry: appliers };
+  const clearing = { [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId) };
+  if (clock === null) return { context: engineContext, registry: { ...appliers, ...clearing } };
   const recording = recordingFor(historyLogic.actionOf(principal, randomUUID(), clock()), principal.userId);
   return {
     context: { ...engineContext, runner: recording.runner(engineContext.runner) },
-    registry: recording.registry(appliers),
+    registry: { ...recording.registry(appliers), ...clearing },
   };
 };
 

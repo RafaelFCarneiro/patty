@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { historyRepo } from '../../../../src/diplomat/db/repos/history.js';
 import { accessTokens, users } from '../../../../src/diplomat/db/schema.js';
 import { buildApp, type AppContext } from '../../app-builder.js';
 import { useAuthApp, claimOwner, LOOPBACK_HOST } from '../../auth/helpers.js';
+import { storedHistory } from './helpers.js';
 import { callRoute, callTool, seedTwoUsers, type Actor } from '../../tenancy/world.js';
 
 /** Who a change is recorded as, over the real edges with real credentials, and who can read it. */
@@ -35,13 +35,13 @@ describe('callers', () => {
     await callTool(ctx.app, a, 'create_tag', { name: 'from-mcp' });
     await callRoute(ctx.app, b, 'POST', '/api/tags', { name: 'from-rest' });
 
-    const [mine, theirs] = [historyRepo(ctx.db, a.world.userId), historyRepo(ctx.db, b.world.userId)];
-    expect(await mine.actions()).toEqual([
+    const [mine, theirs] = [await storedHistory(ctx.db, a.world.userId), await storedHistory(ctx.db, b.world.userId)];
+    expect(mine.actions).toEqual([
       expect.objectContaining({ via: 'token', callerName: "A's token", credentialId: 'pat-A' }),
     ]);
-    expect((await mine.changes()).map((change) => change.label.name)).toEqual(['from-mcp']);
-    expect((await theirs.actions()).map((action) => action.callerName)).toEqual(["B's token"]);
-    expect((await theirs.changes()).map((change) => change.label.name)).toEqual(['from-rest']);
+    expect(mine.changes.map((change) => change.label.name)).toEqual(['from-mcp']);
+    expect(theirs.actions.map((action) => action.callerName)).toEqual(["B's token"]);
+    expect(theirs.changes.map((change) => change.label.name)).toEqual(['from-rest']);
   });
 
   it('keeps the name a token had when it is later renamed and revoked', async () => {
@@ -50,7 +50,7 @@ describe('callers', () => {
       .set({ name: 'Renamed', revokedAt: new Date().toISOString() })
       .where(eq(accessTokens.id, 'pat-A'));
 
-    expect((await historyRepo(ctx.db, a.world.userId).actions())[0]?.callerName).toBe("A's token");
+    expect((await storedHistory(ctx.db, a.world.userId)).actions[0]?.callerName).toBe("A's token");
   });
 });
 
@@ -67,7 +67,7 @@ describe('a signed-in browser', () => {
     });
 
     const [owner] = await ctx.db.select().from(users);
-    expect(await historyRepo(ctx.db, owner!.id).actions()).toEqual([
+    expect((await storedHistory(ctx.db, owner!.id)).actions).toEqual([
       expect.objectContaining({ via: 'session', callerName: owner!.username }),
     ]);
   });

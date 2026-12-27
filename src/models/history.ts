@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { IsoDate } from './date.js';
+import type { ValidationError } from './error.js';
 import type { ACCOUNT_ENTITY_TAG } from './account.js';
 import { PrincipalVia } from './auth/principal.js';
 import type { BILL_ENTITY_TAG } from './bill.js';
@@ -9,8 +11,9 @@ import type { CURRENCY_RATE_ENTITY_TAG } from './currency-rate.js';
 import type { DASHBOARD_ENTITY_TAG } from './dashboard.js';
 import type { ASSET_ENTITY_TAG, ASSET_PRICE_ENTITY_TAG } from './investment/asset.js';
 import type { INVESTMENT_EVENT_ENTITY_TAG } from './investment/core.js';
-import type { USER_SETTINGS_ENTITY_TAG } from './locale.js';
+import type { Locale, USER_SETTINGS_ENTITY_TAG } from './locale.js';
 import type { MERCHANT_CATEGORY_ENTITY_TAG, MERCHANT_ENTITY_TAG } from './merchant.js';
+import { CURSOR_VERSION } from './page.js';
 import type { RECURRING_ENTITY_TAG } from './recurring.js';
 import type { TAG_ENTITY_TAG } from './tag.js';
 import type { TRANSACTION_ENTITY_TAG } from './transaction.js';
@@ -186,3 +189,169 @@ export type TouchedRecord = {
   before: RecordSnapshot | null;
   after: RecordSnapshot | null;
 };
+
+/** Clearing is a write of its own: not a `DomainEntityTag`, so nothing records it. */
+export const HISTORY_CLEARING_ENTITY_TAG = 'history';
+
+export const DEFAULT_ACTION_PAGE = 20;
+export const MAX_ACTION_PAGE = 100;
+export const MAX_CHANGES_PER_ACTION = 20;
+export const MAX_LISTED_REFERENCES = 20;
+
+const Day = IsoDate.pipe(z.iso.date());
+
+export const ListChangesSchema = z.object({
+  who: z.string().min(1).optional().describe("The caller's name, exact, ignoring case"),
+  via: PrincipalVia.optional().describe(
+    'How the caller connected; `owner` is this computer without sign-in, which has no name',
+  ),
+  from: Day.optional().describe('First day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
+  to: Day.optional().describe('Last day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
+  type: HistoryRecordType.optional().describe('Only changes to this type of record'),
+  record: z.string().min(1).optional().describe("A record's id: only that record's own history"),
+  action: z.string().min(1).optional().describe('One action, whole, with its changes paged by `limit` and `cursor`'),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_ACTION_PAGE)
+    .describe(`Actions per page (changes per page with \`action\`), at most ${MAX_ACTION_PAGE}`),
+  cursor: z.string().min(1).optional().describe('`nextCursor` of the previous page of the same kind'),
+});
+export type ListChanges = z.infer<typeof ListChangesSchema>;
+
+export const HistoryCursorKind = z.enum(['actions', 'changes']);
+
+export const ActionCursorSchema = z.strictObject({
+  v: z.literal(CURSOR_VERSION),
+  kind: z.literal(HistoryCursorKind.enum.actions),
+  at: z.string(),
+  id: z.string(),
+});
+/** The last action of a page. */
+export type ActionKey = Pick<HistoryAction, 'at' | 'id'>;
+
+export const ChangeCursorSchema = z.strictObject({
+  v: z.literal(CURSOR_VERSION),
+  kind: z.literal(HistoryCursorKind.enum.changes),
+  action: z.string(),
+  detail: z.boolean(),
+  id: z.number().int(),
+});
+/** The last change of a page of one action's changes: details come last, then in the order they were made. */
+export type ChangeKey = { detail: boolean; id: number };
+
+export const historyErrors = {
+  invalidCursor: {
+    code: 'validation',
+    issues: ['cursor is malformed, stale, or does not match the requested page — start a fresh first page'],
+  } satisfies ValidationError,
+};
+
+/** Which actions, and which of their changes, a reading asks for. An absent field filters nothing. */
+export type HistoryFilter = {
+  action?: string;
+  via?: PrincipalVia;
+  /** Names exactly as stored; none matches no action. */
+  callerNames?: readonly string[];
+  since?: string;
+  before?: string;
+  recordType?: HistoryRecordType;
+  recordId?: string;
+};
+
+export type StoredChange = HistoryChange & { id: number };
+
+export type ChangeCount = {
+  actionId: string;
+  type: HistoryRecordType;
+  change: HistoryChangeKind;
+  detail: boolean;
+  count: number;
+};
+
+export type HistoryCaller = Pick<HistoryAction, 'via' | 'callerName'>;
+
+/** What a person is told before clearing: how much, since when, and the last action recorded among them. */
+export type HistoryExtent = { count: number; since: string; lastId: string };
+
+export type ClearHistory = { password: string; upTo: string };
+
+/** One action with what was read of its changes. */
+export type ActionFacts = {
+  action: HistoryAction;
+  counts: readonly ChangeCount[];
+  changes: readonly HistoryChange[];
+};
+
+export type ReferenceChanges = { added?: HistoryReference[]; removed?: HistoryReference[] };
+
+/** How a change is read: in which language, and where a set of references is cut (null: nowhere). */
+export type ReadingAs = { locale: Locale; maxReferences: number | null };
+
+const ReferenceViewSchema = z.object({ id: z.string(), name: z.string() });
+const ValueViewSchema = z.union([HistoryScalar, ReferenceViewSchema]);
+
+const FieldViewSchema = z.union([
+  z.strictObject({
+    field: HistoryField,
+    contentChanged: z.literal(true).describe('It changed; the content itself is not kept'),
+  }),
+  z.strictObject({
+    field: HistoryField,
+    added: z.array(ReferenceViewSchema).optional(),
+    removed: z.array(ReferenceViewSchema).optional(),
+    more: z
+      .number()
+      .int()
+      .optional()
+      .describe('How many more were added or removed than listed; read the `action` to get them all'),
+  }),
+  z.strictObject({
+    field: HistoryField,
+    from: ValueViewSchema.optional().describe('Absent on a create, or when there was no value'),
+    to: ValueViewSchema.optional().describe('Absent on a delete, or when the value was removed'),
+  }),
+]);
+export type FieldView = z.infer<typeof FieldViewSchema>;
+
+const ChangeViewSchema = z.object({
+  type: HistoryRecordType,
+  id: z.string().describe("The record's id; it may no longer exist"),
+  label: z.string().describe('What the person calls the record, copied when the change was made'),
+  change: HistoryChangeKind,
+  currency: z.string().optional().describe("The currency of the record's amounts"),
+  detail: z.literal(true).optional().describe('A change made on the way to another one'),
+  fields: z.array(FieldViewSchema),
+});
+export type ChangeView = z.infer<typeof ChangeViewSchema>;
+
+const CallerViewSchema = z.object({
+  via: PrincipalVia,
+  name: z.string().optional().describe('Absent for `owner`, who has no name'),
+});
+export type CallerView = z.infer<typeof CallerViewSchema>;
+
+const CountViewSchema = z.object({ type: HistoryRecordType, change: HistoryChangeKind, count: z.number().int() });
+export type CountView = z.infer<typeof CountViewSchema>;
+
+const ActionViewSchema = z.object({
+  id: z.string(),
+  at: z.string().describe('When the call started, ISO 8601'),
+  caller: CallerViewSchema,
+  counts: z
+    .array(CountViewSchema)
+    .describe('Changes by type and kind; details are left out unless there is nothing else'),
+  changes: z
+    .array(ChangeViewSchema)
+    .describe(`In a list, the first ${MAX_CHANGES_PER_ACTION}, details last; with \`action\`, a page of all of them`),
+  changeCount: z.number().int().describe('How many changes the action has (that match `type` and `record`)'),
+});
+export type ActionView = z.infer<typeof ActionViewSchema>;
+
+export const HistoryPageSchema = z.object({
+  items: z.array(ActionViewSchema).describe('Newest first'),
+  callers: z.array(CallerViewSchema).optional().describe('First page only: who can be filtered by'),
+  nextCursor: z.string().optional().describe('Opaque cursor for the next page; absent on the last page'),
+});
+export type HistoryPage = z.infer<typeof HistoryPageSchema>;

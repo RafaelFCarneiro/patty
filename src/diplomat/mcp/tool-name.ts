@@ -47,6 +47,7 @@ export const ToolName = z.enum([
   'list_assets',
   'list_budgets',
   'list_categories',
+  'list_changes',
   'list_credit_cards',
   'list_currencies',
   'list_dashboards',

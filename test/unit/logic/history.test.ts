@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { actionOf, differenceOf, worthRecording } from '../../../src/logic/history.js';
+import {
+  actionCursor,
+  actionKeyOf,
+  actionOf,
+  actionView,
+  boundsOf,
+  callerViews,
+  changeCursor,
+  changeKeyOf,
+  differenceOf,
+  filterOf,
+  namesMatching,
+  worthRecording,
+} from '../../../src/logic/history.js';
 import { OWNER_PRINCIPAL } from '../../../src/models/auth/principal.js';
 import {
+  historyErrors,
   HistoryRecordType,
+  MAX_LISTED_REFERENCES,
   SnapshotKind,
+  type HistoryChange,
   type RecordSnapshot,
   type SnapshotValues,
   type TouchedRecord,
@@ -131,5 +147,114 @@ describe('actionOf', () => {
 
   it('has no credential and no name for the owner', () => {
     expect(actionOf(OWNER_PRINCIPAL, 'a1', at)).toMatchObject({ credentialId: null, callerName: null });
+  });
+});
+
+const CALLERS = [
+  { via: 'token', callerName: 'Muse' },
+  { via: 'session', callerName: 'muse' },
+  { via: 'owner', callerName: null },
+] as const;
+
+describe('reading filters', () => {
+  it('matches a caller name whatever its case, and keeps every stored spelling of it', () => {
+    expect(namesMatching(CALLERS, 'MUSE')).toEqual(['Muse', 'muse']);
+    expect(namesMatching(CALLERS, 'mus')).toEqual([]);
+  });
+
+  it('filters by no name at all when none matches, and not by name when none is asked', () => {
+    expect(filterOf({ who: 'nobody', limit: 1 }, CALLERS).callerNames).toEqual([]);
+    expect(filterOf({ limit: 1 }, CALLERS).callerNames).toBeUndefined();
+  });
+
+  it('covers `to` whole, up to the next local midnight', () => {
+    expect(boundsOf({ from: '2026-12-31', to: '2026-12-31' })).toEqual({
+      since: new Date(2026, 11, 31).toISOString(),
+      before: new Date(2027, 0, 1).toISOString(),
+    });
+    expect(boundsOf({})).toEqual({});
+  });
+});
+
+describe('cursors', () => {
+  const action = { at: '2026-12-27T10:00:00.000Z', id: 'a1' };
+
+  it('give back the key they were made from', () => {
+    expect(actionKeyOf(actionCursor(action))._unsafeUnwrap()).toEqual(action);
+    expect(changeKeyOf(changeCursor('a1', { detail: true, id: 7 }), 'a1')._unsafeUnwrap()).toEqual({
+      detail: true,
+      id: 7,
+    });
+    expect(actionKeyOf(undefined)._unsafeUnwrap()).toBeNull();
+    expect(changeKeyOf(undefined, 'a1')._unsafeUnwrap()).toBeNull();
+  });
+
+  it('are refused on the other kind of page, on another action, and when malformed', () => {
+    const change = changeCursor('a1', { detail: false, id: 7 });
+    for (const result of [
+      actionKeyOf(change),
+      changeKeyOf(actionCursor(action), 'a1'),
+      changeKeyOf(change, 'a2'),
+      actionKeyOf('garbage'),
+    ]) {
+      expect(result._unsafeUnwrapErr()).toEqual(historyErrors.invalidCursor);
+    }
+  });
+});
+
+describe('callerViews', () => {
+  it('leaves the name out for the owner and sorts by how they connected', () => {
+    expect(callerViews(CALLERS)).toEqual([
+      { via: 'owner' },
+      { via: 'session', name: 'muse' },
+      { via: 'token', name: 'Muse' },
+    ]);
+  });
+});
+
+describe('actionView', () => {
+  const refs = (count: number) =>
+    Array.from({ length: count }, (_, n) => ({ id: `r${n}`, name: 'Food', names: { pt: 'Alimentação' } }));
+  const change: HistoryChange = {
+    actionId: 'a1',
+    recordType: 'tag',
+    recordId: 't1',
+    label: { name: 'trip' },
+    change: 'deleted',
+    currency: null,
+    detail: false,
+    fields: [{ field: 'transactions', removed: refs(MAX_LISTED_REFERENCES + 2) }],
+  };
+  const facts = {
+    action: { id: 'a1', at: 'now', via: 'owner' as const, credentialId: null, callerName: null },
+    counts: [
+      { actionId: 'a1', type: 'tag' as const, change: 'deleted' as const, detail: false, count: 1 },
+      { actionId: 'a1', type: 'merchant' as const, change: 'created' as const, detail: true, count: 2 },
+    ],
+    changes: [change],
+  };
+
+  it('leaves details out of the counts but not out of the change count', () => {
+    const view = actionView(facts, 'en', true);
+
+    expect(view.counts).toEqual([{ type: 'tag', change: 'deleted', count: 1 }]);
+    expect(view.changeCount).toBe(3);
+  });
+
+  it('counts details when there is nothing else', () => {
+    const view = actionView({ ...facts, counts: [facts.counts[1]!] }, 'en', true);
+
+    expect(view.counts).toEqual([{ type: 'merchant', change: 'created', count: 2 }]);
+  });
+
+  it("cuts a set only in a list, and names references in the reader's language", () => {
+    const listed = actionView(facts, 'pt', true).changes[0]!.fields[0] as { removed: unknown[]; more: number };
+    const whole = actionView(facts, 'pt', false).changes[0]!.fields[0] as { removed: unknown[] };
+
+    expect(listed.removed).toHaveLength(MAX_LISTED_REFERENCES);
+    expect(listed.more).toBe(2);
+    expect(listed.removed[0]).toEqual({ id: 'r0', name: 'Alimentação' });
+    expect(whole.removed).toHaveLength(MAX_LISTED_REFERENCES + 2);
+    expect(whole).not.toHaveProperty('more');
   });
 });

@@ -155,6 +155,7 @@ const READ_TOOLS = [
   ToolName.enum.list_assets,
   ToolName.enum.list_budgets,
   ToolName.enum.list_categories,
+  ToolName.enum.list_changes,
   ToolName.enum.list_credit_cards,
   ToolName.enum.list_currencies,
   ToolName.enum.list_dashboards,

@@ -1,8 +1,31 @@
+import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { AccountType } from '../models/account.js';
 import type { Principal } from '../models/auth/principal.js';
+import type { ValidationError } from '../models/error.js';
 import {
+  ActionCursorSchema,
+  ChangeCursorSchema,
   HistoryChangeKind,
+  HistoryCursorKind,
+  historyErrors,
+  MAX_LISTED_REFERENCES,
+  type ActionFacts,
+  type ActionKey,
+  type ActionView,
+  type CallerView,
+  type ChangeCount,
+  type ChangeKey,
+  type ChangeView,
+  type CountView,
+  type FieldView,
+  type HistoryCaller,
+  type HistoryChange,
+  type HistoryFilter,
+  type HistoryValue,
+  type ListChanges,
+  type ReadingAs,
+  type ReferenceChanges,
   HistoryRecordType,
   SnapshotKind,
   type HistoryAction,
@@ -15,6 +38,8 @@ import {
   type SnapshotValue,
   type TouchedRecord,
 } from '../models/history.js';
+import type { Locale } from '../models/locale.js';
+import { CURSOR_VERSION, decodeCursor, encodeCursor } from '../models/page.js';
 
 /** Learned on the way to something else: never a change the person made. */
 const LEARNED_TYPES: readonly HistoryRecordType[] = [
@@ -122,3 +147,155 @@ export const actionOf = (principal: Principal, id: string, at: Date): HistoryAct
   credentialId: principal.tokenId ?? principal.sessionId ?? null,
   callerName: principal.callerName ?? null,
 });
+
+/** Local midnight of the day `days` after `day`, on this computer's calendar: a day of 23 or 25 hours included. */
+const startOfDay = (day: string, days = 0): string => {
+  const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
+  return new Date(year, month - 1, date + days).toISOString();
+};
+
+/** The stored names that are `who`, whatever their case. */
+export const namesMatching = (callers: readonly HistoryCaller[], who: string): string[] =>
+  R.pipe(
+    callers,
+    R.map((caller) => caller.callerName),
+    R.filter(R.isNonNull),
+    R.filter((name) => name.toLocaleLowerCase() === who.toLocaleLowerCase()),
+    R.unique(),
+  );
+
+/** `from` and `to` are both included: everything before the day after `to`. */
+export const boundsOf = ({ from, to }: Pick<ListChanges, 'from' | 'to'>): Pick<HistoryFilter, 'since' | 'before'> => ({
+  since: from === undefined ? undefined : startOfDay(from),
+  before: to === undefined ? undefined : startOfDay(to, 1),
+});
+
+export const filterOf = (input: ListChanges, callers: readonly HistoryCaller[]): HistoryFilter => ({
+  action: input.action,
+  via: input.via,
+  callerNames: input.who === undefined ? undefined : namesMatching(callers, input.who),
+  ...boundsOf(input),
+  recordType: input.type,
+  recordId: input.record,
+});
+
+export const actionKeyOf = (cursor: string | undefined): Result<ActionKey | null, ValidationError> => {
+  if (cursor === undefined) return ok(null);
+  const decoded = decodeCursor(ActionCursorSchema, cursor);
+  return decoded ? ok({ at: decoded.at, id: decoded.id }) : err(historyErrors.invalidCursor);
+};
+
+export const changeKeyOf = (cursor: string | undefined, action: string): Result<ChangeKey | null, ValidationError> => {
+  if (cursor === undefined) return ok(null);
+  const decoded = decodeCursor(ChangeCursorSchema, cursor);
+  return decoded?.action === action ? ok({ detail: decoded.detail, id: decoded.id }) : err(historyErrors.invalidCursor);
+};
+
+export const actionCursor = ({ at, id }: ActionKey): string =>
+  encodeCursor({ v: CURSOR_VERSION, kind: HistoryCursorKind.enum.actions, at, id });
+
+export const changeCursor = (action: string, { detail, id }: ChangeKey): string =>
+  encodeCursor({ v: CURSOR_VERSION, kind: HistoryCursorKind.enum.changes, action, detail, id });
+
+const callerView = ({ via, callerName }: HistoryCaller): CallerView => ({
+  via,
+  ...(callerName === null ? {} : { name: callerName }),
+});
+
+export const callerViews = (callers: readonly HistoryCaller[]): CallerView[] =>
+  R.pipe(
+    callers,
+    R.map(callerView),
+    R.sortBy(
+      (caller) => caller.via,
+      (caller) => caller.name ?? '',
+    ),
+  );
+
+const countViews = (counts: readonly ChangeCount[]): CountView[] => {
+  const shown = counts.filter((count) => !count.detail);
+  return R.pipe(
+    shown.length > 0 ? shown : counts,
+    R.groupBy((count) => JSON.stringify([count.type, count.change])),
+    R.values(),
+    R.map((group) => ({ type: group[0].type, change: group[0].change, count: R.sumBy(group, (count) => count.count) })),
+    R.sortBy(
+      (count) => HistoryRecordType.options.indexOf(count.type),
+      (count) => HistoryChangeKind.options.indexOf(count.change),
+    ),
+  );
+};
+
+const nameIn = ({ name, names }: { name: string; names?: Record<string, string> }, locale: Locale): string =>
+  names?.[locale] ?? name;
+
+const referenceView = (reference: HistoryReference, locale: Locale) => ({
+  id: reference.id,
+  name: nameIn(reference, locale),
+});
+
+const valueView = (value: HistoryValue, locale: Locale) =>
+  typeof value === 'object' ? referenceView(value, locale) : value;
+
+/** One side of a set as read, and how many of it were left out. */
+const cut = (side: keyof ReferenceChanges, changes: ReferenceChanges, { locale, maxReferences }: ReadingAs) => {
+  const references = changes[side];
+  if (!references) return { listed: {}, more: 0 };
+  const listed = references.slice(0, maxReferences ?? references.length);
+  return {
+    listed: { [side]: listed.map((reference) => referenceView(reference, locale)) },
+    more: references.length - listed.length,
+  };
+};
+
+const setView = (field: HistoryField, changes: ReferenceChanges, readingAs: ReadingAs): FieldView => {
+  const [added, removed] = [cut('added', changes, readingAs), cut('removed', changes, readingAs)];
+  const more = added.more + removed.more;
+  return { field, ...added.listed, ...removed.listed, ...(more > 0 ? { more } : {}) };
+};
+
+const fieldView = (entry: HistoryFieldEntry, readingAs: ReadingAs): FieldView => {
+  if ('contentChanged' in entry) return entry;
+  if ('added' in entry || 'removed' in entry) return setView(entry.field, entry, readingAs);
+  const { field, from, to } = entry as { field: HistoryField; from?: HistoryValue; to?: HistoryValue };
+  return between(
+    field,
+    from === undefined ? undefined : valueView(from, readingAs.locale),
+    to === undefined ? undefined : valueView(to, readingAs.locale),
+  );
+};
+
+const changeView = (change: HistoryChange, readingAs: ReadingAs): ChangeView => ({
+  type: change.recordType,
+  id: change.recordId,
+  label: nameIn(change.label, readingAs.locale),
+  change: change.change,
+  ...(change.currency === null ? {} : { currency: change.currency }),
+  ...(change.detail ? { detail: true as const } : {}),
+  fields: change.fields.map((entry) => fieldView(entry, readingAs)),
+});
+
+/** One action as it is read. In a list its sets of references are cut; read on its own, they are whole. */
+export const actionView = ({ action, counts, changes }: ActionFacts, locale: Locale, listed: boolean): ActionView => ({
+  id: action.id,
+  at: action.at,
+  caller: callerView(action),
+  counts: countViews(counts),
+  changes: changes.map((change) =>
+    changeView(change, { locale, maxReferences: listed ? MAX_LISTED_REFERENCES : null }),
+  ),
+  changeCount: R.sumBy(counts, (count) => count.count),
+});
+
+export const actionViews = (
+  actions: readonly HistoryAction[],
+  counts: readonly ChangeCount[],
+  changes: readonly HistoryChange[],
+  locale: Locale,
+): ActionView[] => {
+  const countsBy = R.groupBy(counts, (count) => count.actionId);
+  const changesBy = R.groupBy(changes, (change) => change.actionId);
+  return actions.map((action) =>
+    actionView({ action, counts: countsBy[action.id] ?? [], changes: changesBy[action.id] ?? [] }, locale, true),
+  );
+};

@@ -20,6 +20,8 @@ export {
 // (including `tokens`), so token management must live outside it.
 export const TOKENS_PATH = `${UI_ROOT_PATH}/access/tokens`;
 export const TOKEN_REVOKE_PATH = `${TOKENS_PATH}/:id/revoke`;
+// Clearing the change history: session-only, beside the token pages.
+export const HISTORY_PATH = `${UI_ROOT_PATH}/access/history`;
 // User management: admin-only pages, two segments under /ui/access for the same reason as the token pages.
 export const USERS_PATH = `${UI_ROOT_PATH}/access/users`;
 export const USERS_CAP_PATH = `${USERS_PATH}/sign-in-cap`;

@@ -27,7 +27,7 @@ The split is pinned by a unit test (`test/unit/diplomat/mcp/scopes.test.ts`), so
 
 | Scope | Tools |
 |---|---|
-| `patty:read` (`readOnlyHint: true`) | `aggregate_spending`, `check_hosting`, `find_correlations`, `get_account_balances`, `get_api_contract`, `get_bill`, `get_budget_status`, `get_dashboard_guide`, `get_portfolio`, `get_preferences`, `get_spending_summary`, `get_status`, `get_workflow`, `list_accounts`, `list_assets`, `list_budgets`, `list_categories`, `list_credit_cards`, `list_currencies`, `list_dashboards`, `list_exchange_rates`, `list_investment_events`, `list_recurring`, `list_sub_categories`, `list_tags`, `list_top_merchants`, `search_transactions` |
+| `patty:read` (`readOnlyHint: true`) | `aggregate_spending`, `check_hosting`, `find_correlations`, `get_account_balances`, `get_api_contract`, `get_bill`, `get_budget_status`, `get_dashboard_guide`, `get_portfolio`, `get_preferences`, `get_spending_summary`, `get_status`, `get_workflow`, `list_accounts`, `list_assets`, `list_budgets`, `list_categories`, `list_changes`, `list_credit_cards`, `list_currencies`, `list_dashboards`, `list_exchange_rates`, `list_investment_events`, `list_recurring`, `list_sub_categories`, `list_tags`, `list_top_merchants`, `search_transactions` |
 | `patty:write` (`readOnlyHint: false`) | `add_account_expense`, `add_account_income`, `add_card_purchase`, `apply_due_recurring`, `buy_asset`, `confirm_transaction`, `create_account`, `create_budget`, `create_category`, `create_credit_card`, `create_recurring`, `create_sub_category`, `create_tag`, `create_transfer`, `delete_account`, `delete_account_transaction`, `delete_asset`, `delete_asset_price`, `delete_budget`, `delete_card_transaction`, `delete_category`, `delete_credit_card`, `delete_dashboard`, `delete_investment_event`, `delete_sub_category`, `delete_tag`, `import_account_statement`, `import_card_statement`, `open_position`, `pay_bill`, `record_dividend`, `record_split`, `register_asset`, `rename_dashboard`, `revert_bill_payment`, `save_dashboard`, `sell_asset`, `set_asset_prices`, `set_base_currency`, `set_exchange_rate`, `set_exchange_rates`, `set_locale`, `update_account`, `update_account_transaction`, `update_asset`, `update_budget`, `update_card_transaction`, `update_credit_card`, `update_investment_event` |
 
 **Whose data a tool sees.** Every tool, resource and prompt acts as the authenticated user: it reads only that user's own rows plus the shared defaults, and writes only that user's rows. Another user's id or name is reported exactly as one that does not exist (`unknown_*`, or `{ deleted: false }` for the idempotent deletes) — never "forbidden" — and the candidate lists in not-found/ambiguous errors name only your own rows and the defaults. The **shared defaults** — the seeded categories, the bundled dashboards — are the same for everyone and **read-only**: `delete_category`, `delete_sub_category`'s targets, `delete_dashboard` and `rename_dashboard` on one answer a `validation` error with one message. Names and idempotency keys are unique **per user**, so two users may each have an account called "Checking", and the same statement imports for each of them. `set_exchange_rate(s)` writes shared market data.
@@ -733,6 +733,70 @@ Example (reversible): on an account whose `initialBalance` is 5000, `open_positi
 
 Example: `open_position({ account: "Nu Holdings", asset: "NU", quantity: 120, avgCost: 9.4, remainingCash: 85 })` on a USD investment account → `{ id: "…", account: "Nu Holdings", asset: "NYSE:NU", type: "opening", date: "2026-11-18", quantity: 120, avgCost: 9.4, note: null, costBasis: 1128, warnings: [], created: true, existingActivity: { transactions: 0, net: 0 } }`; then `get_portfolio({})` → a position `{ asset: "NYSE:NU", quantity: 120, price: 13.2, marketValue: 1584, unrealized: 456, … }` valued in the base currency.
 
+## list_changes
+
+The change history: what was added, edited and deleted in the person's records, when and by whom. Read only
+(`patty:read`). Each person sees only the actions they made; an asset, a price or an exchange rate is shared, and its
+change is in the history of whoever made it. History starts when PATTY began to record it. There is no tool that edits
+or clears it: the person clears it in the browser ([`auth.md`](auth.md#change-history)).
+
+Arguments, all optional:
+
+| Argument | Meaning |
+|---|---|
+| `who` | the caller's name, exact, ignoring case |
+| `via` | how they connected: `session`, `token`, `stdio` or `owner` (this computer without sign-in, which has no name) |
+| `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
+| `type` | record type: `transaction`, `account`, `credit_card`, `bill`, `budget`, `tag`, `category`, `recurring_rule`, `investment_event`, `asset`, `asset_price`, `currency_rate`, `dashboard`, `settings`, `merchant`, `merchant_rule` |
+| `record` | a record's id: that record's own history |
+| `action` | one action, whole, with its changes paged |
+| `limit` | actions per page, or changes per page with `action` (default 20, max 100) |
+| `cursor` | the previous page's `nextCursor`; one from a list is refused with `action`, and the reverse |
+
+```jsonc
+// list_changes({ "type": "transaction", "limit": 1 })
+{
+  "items": [
+    {
+      "id": "0b6d…",
+      "at": "2026-12-27T17:02:11.000Z",
+      "caller": { "via": "token", "name": "Muse" },
+      "counts": [{ "type": "transaction", "change": "edited", "count": 1 }],
+      "changes": [
+        {
+          "type": "transaction",
+          "id": "7f31…",
+          "label": "Uber",
+          "change": "edited",
+          "currency": "BRL",
+          "fields": [{ "field": "amount", "from": 15.27, "to": 51.27 }]
+        }
+      ],
+      "changeCount": 1
+    }
+  ],
+  "callers": [{ "via": "token", "name": "Muse" }],
+  "nextCursor": "eyJ2IjoxLCJraW5kIjoiYWN0aW9ucyIs…"   // absent on the last page
+}
+```
+
+- One action is one tool call or request that changed something. A duplicate, a preview, a refusal and an edit without
+  a difference leave none. `counts` leave out details (changes made on the way, such as a learned merchant; marked
+  `detail: true`) unless there is nothing else.
+- In a list, `changes` holds the first 20 of each action, details last, and `changeCount` says how many there are; with
+  `type` or `record`, both count only the matching ones. Pass `action` for the rest.
+- A field is `{ field, from?, to? }` (a create has only `to`, a delete only `from`), `{ field, added?, removed?, more? }`
+  for a set of references, or `{ field, contentChanged: true }` (a dashboard's HTML is never copied). Values are raw;
+  a reference is `{ id, name }`, the name as it was, in the person's language. In a list a set is cut at 20, with `more`
+  saying how many were left out; with `action` it is whole.
+- `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
+- An unknown `action` or `record`, or another person's, is an empty page, not an error.
+
+**Errors:** `validation` (a date that is not one, `limit` out of range, a malformed cursor or one from the other kind of
+page).
+
+REST mirror: `GET /api/changes`, the same arguments as query parameters.
+
 ## get_api_contract / get_dashboard_guide / get_workflow / list_currencies / list_top_merchants
 
 Tools for clients that only receive tools (a remote agent behind a bridge): prompts, resources and installed skills never arrive, so each has a tool that returns the same content from the same source (Feature Design 024). All read-only (`patty:read`); no write path, no new error codes beyond `validation`.
@@ -766,7 +830,7 @@ REST mirror: `GET /api/status` returns the same payload (and, over HTTP with aut
 The MCP server `instructions` (after what PATTY is for, or after the demo notice for a demo database), and the
 description of every tool whose result holds stored record text
 (`search_transactions`, `get_bill`, `list_top_merchants`, `list_tags`, `aggregate_spending`, `find_correlations`,
-`list_recurring`, `list_investment_events`, `import_account_statement`, `import_card_statement`, and every write whose
+`list_recurring`, `list_investment_events`, `list_changes`, `import_account_statement`, `import_card_statement`, and every write whose
 result holds a transaction, investment event or recurring rule: `add_account_expense`, `add_account_income`,
 `add_card_purchase`, `confirm_transaction`, `update_account_transaction`, `update_card_transaction`,
 `delete_account_transaction`, `delete_card_transaction`, `create_transfer`, `apply_due_recurring`, `create_recurring`,

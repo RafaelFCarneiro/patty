@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { historyRepo } from '../../../../src/diplomat/db/repos/history.js';
+import { asc, desc, eq } from 'drizzle-orm';
+import * as historyAdapters from '../../../../src/adapters/history.js';
+import type { Db } from '../../../../src/diplomat/db/driver.js';
+import { historyActions, historyChanges } from '../../../../src/diplomat/db/schema.js';
 import { GateKind } from '../../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../../src/diplomat/mcp/server.js';
 import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
@@ -26,6 +29,21 @@ export type Harness = {
   close: () => Promise<void>;
 };
 
+/** Everything stored for one user: actions newest first, changes in the order they were made. */
+export const storedHistory = async (db: Db, userId: string): Promise<Recorded> => {
+  const actions = await db
+    .select()
+    .from(historyActions)
+    .where(eq(historyActions.userId, userId))
+    .orderBy(desc(historyActions.at), desc(historyActions.id));
+  const changes = await db
+    .select()
+    .from(historyChanges)
+    .where(eq(historyChanges.userId, userId))
+    .orderBy(asc(historyChanges.id));
+  return { actions: actions.map(historyAdapters.dbToAction), changes: changes.map(historyAdapters.dbToChange) };
+};
+
 /** The product over its own database, acting as the owner through the real MCP tools. */
 export const startHistoryHarness = async (): Promise<Harness> => {
   const dir = mkdtempSync(join(tmpdir(), 'patty-history-'));
@@ -33,10 +51,7 @@ export const startHistoryHarness = async (): Promise<Harness> => {
   const gate = async () => ({ kind: GateKind.enum.granted, principal: OWNER_PRINCIPAL });
   const { client, close } = await connectInProcess(buildMcpServer(ctx.runtime, ctx.version, { gate }));
 
-  const history = async (userId = OWNER_USER_ID): Promise<Recorded> => {
-    const repo = historyRepo(ctx.db, userId);
-    return { actions: await repo.actions(), changes: await repo.changes() };
-  };
+  const history = (userId = OWNER_USER_ID) => storedHistory(ctx.db, userId);
 
   return {
     ctx,
