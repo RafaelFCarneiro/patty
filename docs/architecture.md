@@ -450,10 +450,10 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     one starting that month or later overlaps; a temporary one is a duplicate only of exactly the same months; an
     update never ends another budget. A `duplicate_budget` names the budget in the way and its months. A create at the
     same moment as another create, or as a change that removes or moves the end of a budget that ends before the new one
-    starts, can leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports each
-    budget's `status` (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase 2,
-    `get_budget_status(month, year)`, revised by Feature Design 020 from effective-only to effective+committed, and by
-    ADR-028 from a
+    starts, can leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports
+    each budget's `status` (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase
+    2, `get_budget_status(month, year)`, revised by Feature Design 020 from effective-only to effective+committed, and
+    by ADR-028 from a
     fused repo join to controller-orchestrated correlation):** `transactionsRepo.spendByCategory`
     owns one aggregation over **its own** dimensions — `type = 'expense'`, dated in the month, split
     by `currency`/`category_id`/`subcategory_id`, with two conditional sums per row: **`effective`**

@@ -375,10 +375,10 @@ current-month/trailing-baseline pair like `spending_shifts`. `verdict` compares 
 consistently over-budget), or `"generous"` (baseline well under the limit). Every line also carries a `suggestedLimit`
 (`baseline` plus a 10% margin, not the bare average, since a limit set exactly at the average would be exceeded by any
 normal month-to-month variance) — pass it straight to `update_budget` (a budget ended since the reference month is
-refused: use the current one from `list_budgets`). `unbudgeted` lists top-level categories with an
-established (nonzero) baseline spend pattern and no budget, directly or via a sub-category, in the reference month, this
-month or later, each with a `suggestedLimit` ready for `create_budget`. A one-off current-month blip with no baseline
-track record is never suggested. Per-currency throughout — a BRL budget is measured only against BRL spend.
+refused: use the current one from `list_budgets`, if any). `unbudgeted` lists top-level categories with an established
+(nonzero) baseline spend pattern and no budget, directly or via a sub-category, in the reference month, this month or
+later, each with a `suggestedLimit` ready for `create_budget`. A one-off current-month blip with no baseline track
+record is never suggested. Per-currency throughout — a BRL budget is measured only against BRL spend.
 
 **Output:**
 ```jsonc

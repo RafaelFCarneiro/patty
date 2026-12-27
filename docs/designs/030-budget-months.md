@@ -84,8 +84,8 @@ answers with the new budget, under a new id. Refused as `validation`: `fromMonth
 end before the start, removing a temporary budget's end. `duplicate_budget` names the budget in the way and its months.
 
 **Unbudgeted spend.** `budget_fit` lists a category as `unbudgeted` only when none of its budgets in that currency
-applies in the reference month, this month or later: its suggestion is made to be passed to `create_budget`, which
-would end a running or coming budget.
+applies in the reference month, this month or later: its suggestion is made to be passed to `create_budget`, which would
+end a running ongoing budget, or be refused by a coming one.
 
 **Delete or stop.** `delete_budget` removes one row, past months included; setting `endMonth` stops a budget and keeps
 its history.

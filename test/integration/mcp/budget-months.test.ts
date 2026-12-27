@@ -8,6 +8,7 @@ import { budgets } from '../../../src/diplomat/db/schema.js';
 import { ownerGate } from '../../../src/diplomat/mcp/gate.js';
 import { buildMcpServer } from '../../../src/diplomat/mcp/server.js';
 import { isDeletePreview } from '../../../src/models/deletion.js';
+import { ConflictErrorOut } from '../../../src/wire/out/errors.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 import { connectInProcess } from '../mcp-in-process.js';
 
@@ -238,7 +239,10 @@ describe.each(['MCP', 'REST'] as const)('budgets over months, through %s', (kind
       const refused = await ask();
       expect(refused.ok).toBe(false);
       expect(refused.body.error.code, JSON.stringify(refused.body)).toBe(code);
-      if (kind === 'REST') expect(refused.status).toBe(status);
+      if (kind === 'REST') {
+        expect(refused.status).toBe(status);
+        if (code === 'duplicate_budget') expect(ConflictErrorOut.parse(refused.body).error).toEqual(refused.body.error);
+      }
     }
     expect((await surface.list()).body).toEqual(before);
   });
@@ -335,13 +339,14 @@ describe('budget_fit reads the month asked for', () => {
   let client: Client;
   let close: () => Promise<void>;
 
+  const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
+
   beforeAll(async () => {
     harness = await start('REST');
     ({ client, close } = await connectInProcess(
       buildMcpServer(harness.ctx.runtime, harness.ctx.version, { gate: ownerGate }),
     ));
     at(harness.ctx, 2026, 1);
-    const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
     await post('/api/accounts', { name: 'Wallet', type: 'checking', currency: 'BRL', initialBalance: 0 });
     await post('/api/sub-categories', { name: 'Restaurants', parentId: 'cat-food' });
     await post('/api/accounts/expenses', {
@@ -393,9 +398,6 @@ describe('budget_fit reads the month asked for', () => {
     expect(status.body.converted.total).toBe(100);
   });
 
-  const post = (url: string, payload: Args) => harness.ctx.app.inject({ method: 'POST', url, payload });
-
-  /** A category with three months of spend before June 2026, from the account of that currency. */
   const spentOn = async (category: string, account = 'Wallet') => {
     await post('/api/categories', { name: category, kind: 'expense' });
     for (const date of ['2026-03-05', '2026-04-05', '2026-05-05']) {
