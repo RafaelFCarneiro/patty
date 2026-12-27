@@ -82,6 +82,8 @@ runEffectsFor(principal)(flow)
 - The action row is inserted with "do nothing when it exists", because every line of a sequence shares it.
 - Changes are inserted in the order the records were first touched, in batches below SQLite's parameter limit.
 - `RuntimeOptions` can switch recording off; only the demo seed does.
+- Cost: importing 1,000 expense lines (5 calls of 200, file database) took a median of 3.9 s before recording and 6.2 s
+  with it (1.6 times).
 - The caller's name travels on `Principal`: `callerName`, set where a session or a token is turned into a principal, and
   carried through MCP's `AuthInfo` like the rest.
 
@@ -111,7 +113,8 @@ merchants is not recorded: nothing the person would recognise changed. Any other
 
 **Internal fields**, never in history: versions, idempotency keys, owner ids, classification method and confidence, raw
 input, a transaction's `source`, a dashboard's `updatedAt`, `source` and `path`, an account's `cashBeforeHoldings`, an
-edge's weight and origin.
+edge's weight and origin and last-seen time, a card's internal account id, a category's
+translations (they are in its label), and record ids.
 
 **Cascades.** The only cascades between a person's records are `transaction_tags` (from a transaction or a tag) and
 `merchant_category` (from a category). The others start at a user, and users are never deleted.

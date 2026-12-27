@@ -297,6 +297,13 @@ change_events       (id INTEGER PK AUTOINCREMENT, user_id? — whose change the 
                      no repo, no applier, not in `Tenancy`; rows are deleted `CHANGE_EVENT_RETENTION_MS` after they
                      were written
 
+history_actions     (id PK, user_id, at, via: session|token|stdio|owner, credential_id? — token or session id, no FK —,
+                     caller_name?; index on (user_id, at, id); ADR-042) — one per engine call that changed something
+history_changes     (id INTEGER PK AUTOINCREMENT — the order inside an action —, action_id FK→history_actions ON DELETE
+                     CASCADE, user_id, record_type, record_id — no FK —, label: JSON `{name, names?}`, change:
+                     created|edited|deleted, currency?, is_detail, fields: JSON list of the changed fields; indexes on
+                     (action_id, id) and (user_id, record_type, record_id); ADR-042) — both only ever added to
+
 transactions_fts    VIRTUAL TABLE fts5(description, content='transactions')
                     — kept in sync via INSERT/UPDATE/DELETE triggers
 ```
@@ -308,7 +315,7 @@ can read every user's data. **user_id** is on every user-owned row; the map says
 
 | Kind | Tables | Rule |
 | --- | --- | --- |
-| **Owned** | `accounts`, `credit_cards`, `bills`, `transactions`, `tags`, `budgets`, `recurring_rules`, `investment_events` (`user_id` NOT NULL, FK RESTRICT); `user_settings` (PK, FK CASCADE); `transaction_tags` (via its parents) | Reads see only the user's rows; writes are stamped with and confined to the user. |
+| **Owned** | `accounts`, `credit_cards`, `bills`, `transactions`, `tags`, `budgets`, `recurring_rules`, `investment_events`, `history_actions`, `history_changes` (`user_id` NOT NULL, FK RESTRICT); `user_settings` (PK, FK CASCADE); `transaction_tags` (via its parents) | Reads see only the user's rows; writes are stamped with and confined to the user. History rows have no applier: the recorder writes them (Invariant 26), and `diplomat/db/repos/history.ts` only reads. |
 | **Shared default** | `categories` (the seeded `cat-*`), `merchant_category` `origin = rule`, `dashboards` `source = file` (`user_id` NULL) | Every read returns *shared + own*; nobody can rename or delete one (`SHARED_DEFAULT_READ_ONLY_MESSAGE`, `models/tenancy.ts`, one validation error from every tool and route). A dashboard saved under a default's name is the user's own copy and replaces the default for them alone. |
 | **Infrastructure** | `change_events` (ADR-036 §1) | Entity tags announced between the processes that share the file; never data. Not owned and not a shared default: no `Deps` repo, no applier, no controller or logic access, not in `Tenancy` — only `diplomat/db/change-events.ts` (the `ChangeLogStore`, with its row decoding in `adapters/change-events.ts`) and the composition root's wiring (`composition/change-log.ts`) touch it. Its `user_id` only says whose change a row announces (nullable, no foreign key); isolation is the relay's local publish plus `/ui/events`' per-user filter. `test/integration/tenancy/table-classification.test.ts` lists it in an explicit infrastructure allow-list with that reason, and fails when any table is unclassified or domain code names it. |
 | **Shared dictionary / reference** | `merchants`, `currencies`, `currency_rates`, `assets`, `asset_prices` (Feature Design 023), `settings` (singleton: the sign-in cap and the instance kind) | No owner. Any signed-in user with write scope refreshes exchange rates and asset prices, registers, edits and deletes assets and deletes prices (market data: one `NU` on `NYSE` and one price series per instance). No query reads another user's records: an asset another user still has events or dividends on is kept by the foreign key, and its delete answers `conflict`. A change to a rate, asset or price is heard by every user's stream (`SHARED_ENTITY_TAGS`: `currency_rate`, `asset`, `asset_price`). The merchant dictionary is never listed across users. A user's **holdings** (`investment_events`) are owned: scoped repo, scoped applier. |
@@ -572,6 +579,15 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     what another issued. `logic/deletion.ts`'s `verifyConfirmation` decides
     (invalid, other record, expired, then changed); the confirmed write prepends `persistence.check` of the record's
     version, so an edit after the read refuses as `record_changed` instead of deleting what the person did not see.
+26. **Every write records its history in its own transaction, from the shell** (ADR-042, Feature Design 031). One call
+    of a runner from `runEffectsFor`/`runEffectsSequenceFor` is one action. No flow, controller or applier knows:
+    `diplomat/db/history/` wraps the applier registry (a record is read before its first write in the transaction) and
+    the `TransactionRunner` (read again before commit, compared by `logic/history.ts`), so what is stored is the net
+    difference, and a failure to save it fails the write. Every registered entity tag is in `DomainEntityTag` and has a
+    record description, and every column of a recorded table is a history field or `internal` (both fail to compile
+    otherwise). A batch whose only differences are learned merchants records nothing. Not recorded: `authRunEffects`,
+    migrations, startup repairs and the demo seed. An `onDelete: 'cascade'` between a person's records must be part of
+    the snapshot of the record whose deletion removes the rows.
 
 ## Authentication (ADR-033)
 
@@ -1217,4 +1233,5 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
   versioned `postMessage` contract (reads only, no write bridge; only `inline` dashboards are framed, bundled ones stay
   in the shell), revising ADR-027; only this computer saves a scripted dashboard (`save_dashboard` of one is refused
   through the proxy listener)
+- ADR-042 (proposed; recording built): every write records its history in its own transaction, from the shell — two append-only owned tables, two decorators over the engine's ports; revises nothing in ADR-022/023 (Feature Design 031; reading, the Activity page and clearing not built)
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; steps 1 — holdings, prices, valuation, net worth, `refresh_quotes` — and 2 — buy, sell, split, cash legs, dividends — done; step 3, performance and reconciliation, next)

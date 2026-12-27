@@ -148,6 +148,25 @@ and its failure isolation) is the package's to document — see the pointer abov
   `resetLocale` (`diplomat/db/locale-cache.ts`, keyed by user) is part of `Scoped` too, used by the one handler that
   needs it (`set_locale`), called only after the write commits.
 
+### Recording the change history (ADR-042)
+
+`composition/runtime.ts` gives each call of a scoped runner a recording: one action id, time and caller
+(`logic/history.ts`'s `actionOf`), shared by every transaction of a sequence. `diplomat/db/history/recorder.ts` wraps
+two ports, so neither the engine, the appliers nor any flow changes:
+
+- **the applier registry**: before an `insert`, `update` or `delete`, the record it names is read once per transaction
+  (`check` reads nothing and notes nothing). `entities.ts` says, per entity tag, which record that is: a transaction and
+  its tags are one.
+- **the `TransactionRunner`**: after the batch, inside the same transaction, each noted record is read again and
+  `logic/history.ts`'s `worthRecording` keeps the differences. The action row is inserted with "do nothing when it
+  exists", then the changes, in the order the records were first touched.
+
+Noted records are kept per transaction handle, so an attempt that rolled back leaves nothing, and a re-run records the
+values it really replaces. The difference is between what was stored, never what the flow asked for: a duplicate, a
+preview, a refusal and an edit without a difference need no rule. `records.ts` describes each snapshot: every column of
+its table is a field or `internal`, references are resolved to names (scoped to the user) and compared by id, a
+dashboard's HTML is only compared, never copied.
+
 ### Reading without writing — the read-version check
 
 A flow whose decision rests on a row it does not change (the admin acting, the admins left standing, the settings row a
