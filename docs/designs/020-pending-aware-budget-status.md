@@ -10,6 +10,8 @@ on `main`). The locale fix (`fix/budget-status-locale`, #170) is orthogonal and 
 > **Implementation status**: `Not started` · `In progress` · `Done` · `Blocked`. **Branch**:
 > `feat/pending-aware-budget-status` — carries both the two-measure change and the ADR-028 correlation refactor.
 
+**Amended by Feature Design 030** (`030-budget-months.md`): a month's status reads at most one budget per target and currency.
+
 ## Context
 
 `get_budget_status(month, year)` today measures each budget's spend as a single scalar over **effective-only**
