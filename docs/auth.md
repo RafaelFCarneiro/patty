@@ -587,7 +587,8 @@ PATTY records what was added, edited and deleted in your records, when and by wh
 ([`mcp-tools.md`](mcp-tools.md#list_changes)) or `GET /api/changes`, and you see only what you did. Any credential with
 read access reads all of it, including what other clients did.
 
-Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser (the Activity page links to it):
+Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser (the Activity page
+links to it):
 
 - The page says how many actions will be removed and since when. It asks for your **login password again**, with the
   same [rate limit](#brute-force-protection) rules as creating a token. A wrong password is `403`.
@@ -638,9 +639,9 @@ script) has no browser to defend.
 Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
 and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
 15 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
-connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user, each with its own count. No
-count is per username alone, so wrong guesses from another address never block yours. A successful login clears your
-address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
+connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user,
+each with its own count. No count is per username alone, so wrong guesses from another address never block yours. A
+successful login clears your address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
 People who share an address share its limits, and guesses at one username from many addresses are not capped in total:
 each address has both limits and the password check is slow.
 Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or

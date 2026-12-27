@@ -150,7 +150,8 @@ Read scope. One tool and one route over the same controller, which returns a pag
   test). The tool's description says to read the rest with `action`.
 - With `action`, `items` holds that action alone, and `limit` and `cursor` page through its changes. A cursor from one
   kind of page, or from another action, is refused.
-- The queries that read changes name their actions or their record, so none walks every change the person has.
+- The queries behind `list_changes` name their actions or their record, so none walks every change the person has; the
+  clearing page's count does.
 - A set longer than `MAX_LISTED_REFERENCES` is cut in a list (`added` and `removed` each), with `more` saying by how
   many in all; with `action` it is whole.
 - `callers` is on every page asked without a `cursor`, and names every way in that made an action, whatever the filters.
@@ -216,6 +217,8 @@ there is no clearing.
   them, so another person who uses the same asset does not see them.
 - Deleting a tag appears on the tag's line, not in the history of each transaction that had it.
 - Repairs at startup are not a person's action and are not recorded.
+- A PATTY process started before the update and still running writes without history until it restarts: whether the
+  database is newer is checked at startup. The background service also checks before each write, and refuses it.
 - A name is only a name: two tokens can have the same one, and an MCP client reports its own when it signs in.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.
