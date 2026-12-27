@@ -360,6 +360,8 @@ export const dumpOf = async (db: Db, userId: string): Promise<Record<string, Row
     'merchant_category',
     'dashboards',
     'user_settings',
+    'history_actions',
+    'history_changes',
   ])
     dump[table] = await rowsOf(db, sql`SELECT * FROM ${sql.identifier(table)} WHERE user_id = ${userId}`);
   dump['transaction_tags'] = await rowsOf(

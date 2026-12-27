@@ -246,6 +246,13 @@
       "when": 1796603068260,
       "tag": "0034_delete_confirmation_key",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798391425756,
+      "tag": "0035_change_history",
+      "breakpoints": true
     }
   ]
 }

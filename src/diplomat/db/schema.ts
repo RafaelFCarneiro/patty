@@ -14,11 +14,13 @@ import { GrantChannel, GrantStatus, type SignInDuration } from '../../models/aut
 import { UserRole } from '../../models/auth/owner.js';
 import type { Scope } from '../../models/auth/scope.js';
 import { DEFAULT_SIGN_IN_CAP, SignInCap } from '../../models/auth/users.js';
+import { PrincipalVia } from '../../models/auth/principal.js';
 import { AccessTokenKind, type TokenAccess } from '../../models/auth/token.js';
 import { AssetClass, AssetPricing } from '../../models/investment/asset.js';
 import { BudgetPeriod } from '../../models/budget.js';
 import { DemoCountry } from '../../models/demo/core.js';
 import { DashboardSource } from '../../models/dashboard.js';
+import { HistoryChangeKind, HistoryRecordType } from '../../models/history.js';
 import { DEFAULT_INSTANCE_KIND, InstanceKind } from '../../models/instance.js';
 import { InvestmentEventType } from '../../models/investment/core.js';
 import { Locale, LocaleSource } from '../../models/locale.js';
@@ -542,4 +544,42 @@ export const changeEvents = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [index('change_events_created_at_idx').on(table.createdAt)],
+);
+
+// Who changed what. Append-only, and no row refers to a domain row, so it outlives the record, the token and the
+// session it names.
+export const historyActions = sqliteTable(
+  'history_actions',
+  {
+    id: text('id').primaryKey(),
+    userId: ownerColumn(),
+    at: text('at').notNull(),
+    via: text('via', { enum: columnValues(PrincipalVia.options) }).notNull(),
+    credentialId: text('credential_id'),
+    callerName: text('caller_name'),
+  },
+  (t) => [index('history_actions_user_at').on(t.userId, t.at, t.id)],
+);
+
+// `label` and `fields` are JSON. `id` is the order of the changes inside an action.
+export const historyChanges = sqliteTable(
+  'history_changes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    actionId: text('action_id')
+      .notNull()
+      .references(() => historyActions.id, { onDelete: 'cascade' }),
+    userId: ownerColumn(),
+    recordType: text('record_type', { enum: columnValues(HistoryRecordType.options) }).notNull(),
+    recordId: text('record_id').notNull(),
+    label: text('label').notNull(),
+    change: text('change', { enum: columnValues(HistoryChangeKind.options) }).notNull(),
+    currency: text('currency'),
+    isDetail: integer('is_detail', { mode: 'boolean' }).notNull(),
+    fields: text('fields').notNull(),
+  },
+  (t) => [
+    index('history_changes_action').on(t.actionId, t.id),
+    index('history_changes_record').on(t.userId, t.recordType, t.recordId),
+  ],
 );
