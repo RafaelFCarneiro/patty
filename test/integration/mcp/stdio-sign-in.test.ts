@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, openDatabase } from '../../../src/diplomat/db/driver.js';
-import { waitForStderr } from './helpers.js';
+import { SHORT_RETRY_PRELOADS, waitForStderr } from './helpers.js';
 import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 
 /**
@@ -47,10 +47,16 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 type Running = { client: Client; transport: StdioClientTransport; origin: string; stderr: () => string };
 
-const startServer = async (port = '0', sidecar: 'up' | 'blocked' = 'up'): Promise<Running> => {
+const SHORT_RETRY = [...SHORT_RETRY_PRELOADS, 'src/main.ts'];
+
+const startServer = async (
+  port = '0',
+  sidecar: 'up' | 'blocked' = 'up',
+  args = [TSX_CLI, 'src/main.ts'],
+): Promise<Running> => {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [TSX_CLI, 'src/main.ts'],
+    args,
     stderr: 'pipe',
     env: {
       ...process.env,
@@ -67,7 +73,7 @@ const startServer = async (port = '0', sidecar: 'up' | 'blocked' = 'up'): Promis
   transport.stderr?.on('data', (chunk: Buffer) => void (captured += chunk.toString()));
   const client = new Client({ name: 'patty-stdio-signin-vitest', version: '4.5.6' });
   await client.connect(transport);
-  await waitForStderr(() => captured, sidecar === 'up' ? /HTTP sidecar up/i : /HTTP sidecar disabled/i);
+  await waitForStderr(() => captured, sidecar === 'up' ? /HTTP sidecar up/i : /HTTP sidecar waiting/i);
   const origin = sidecar === 'up' ? /(http:\/\/127\.0\.0\.1:\d+)\/api/.exec(captured)?.[1] : 'none';
   if (!origin) throw new Error(`no sidecar origin in: ${captured}`);
   return { client, transport, origin, stderr: () => captured };
@@ -194,6 +200,23 @@ describe('a stdio process whose sidecar cannot bind (the binary)', () => {
     } finally {
       await transport.close();
       await new Promise((resolve) => squatter.close(resolve));
+    }
+  });
+
+  it('names its own page in sign-in links once the port is free and the page has opened', async () => {
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+    const port = (holder.address() as AddressInfo).port;
+    const { client, transport, stderr } = await startServer(String(port), 'blocked', SHORT_RETRY);
+    try {
+      await new Promise((resolve) => holder.close(resolve));
+      await waitForStderr(() => stderr(), /HTTP sidecar up/);
+
+      const asked = textOf(await client.callTool({ name: 'list_accounts', arguments: {} }));
+
+      expect(asked).toContain(`Open http://127.0.0.1:${port}/ui/connect?code=`);
+    } finally {
+      await transport.close();
     }
   });
 });

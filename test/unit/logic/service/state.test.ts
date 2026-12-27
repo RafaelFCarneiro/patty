@@ -5,6 +5,7 @@ import {
   installRefusal,
   ownerRefusal,
   isNewerPublished,
+  isInstalledOn,
   standingOf,
 } from '../../../../src/logic/service/state.js';
 import {
@@ -129,5 +130,23 @@ describe('isOwnerOnlyMode', () => {
   it('refuses one its group or others can read', () => {
     expect(isOwnerOnlyMode(0o100640)).toBe(false);
     expect(isOwnerOnlyMode(0o100604)).toBe(false);
+  });
+});
+
+describe('isInstalledOn', () => {
+  const found = (port: number) => ({ kind: ManifestReadKind.enum.found, manifest: manifestWith({ port }) });
+  const foundProxy = (proxyPort: number) => ({
+    kind: ManifestReadKind.enum.found,
+    manifest: manifestWith({ proxyPort }),
+  });
+
+  it.each([
+    ['no service is installed', { kind: ManifestReadKind.enum.absent }, false],
+    ['the manifest names this port', found(51737), true],
+    ['the manifest names this port for the proxy listener', foundProxy(51737), true],
+    ['the manifest names other ports', found(51738), false],
+    ['the manifest cannot be read', { kind: ManifestReadKind.enum.unreadable, reason: 'not JSON' }, true],
+  ])('when %s, answers for port 51737', (_case, read, expected) => {
+    expect(isInstalledOn(read, 51737)).toBe(expected);
   });
 });

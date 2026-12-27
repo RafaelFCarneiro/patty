@@ -77,7 +77,8 @@ const setBaseCurrencyTool = defineTool({
 });
 
 const getStatusDescription =
-  'Returns server name, version, database reachability, and active locale. ' +
+  'Returns server name, version, database reachability, active locale, and whether the web page is open (call ' +
+  'it when the person says the dashboards do not open: it says why). ' +
   'A convenience for tool-only callers (the AI agent / chat user) — complements the ' +
   'protocol-native initialize serverInfo (version) and ping (liveness), which are not ' +
   'accessible via tools.';
@@ -90,7 +91,7 @@ const getStatusTool = defineTool({
     description: getStatusDescription,
     inputSchema: {},
   },
-  handle: async (_args, { deps }, { version }) => json(await getStatus(deps, version)),
+  handle: async (_args, { deps }, { tenancy, version }) => json(await getStatus(deps, tenancy, version)),
 });
 
 const checkHostingDescription =

@@ -23,6 +23,7 @@ export const documentationContext = (version: string): HttpContext => ({
   instanceLocale: DOCUMENTATION_ONLY,
   ownerClaimed: DOCUMENTATION_ONLY,
   service: DOCUMENTATION_ONLY,
+  webPage: DOCUMENTATION_ONLY,
   depsFor: DOCUMENTATION_ONLY,
   runEffectsFor: DOCUMENTATION_ONLY,
   runEffectsSequenceFor: DOCUMENTATION_ONLY,
