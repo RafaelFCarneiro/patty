@@ -75,6 +75,12 @@ comment id ("conflict on insert of Comment"), so a re-run never posts twice and 
 To see what a release would post, without posting: `GITHUB_TOKEN=… node scripts/comment-released-issues.mjs <version>
 --dry-run` (the token is optional while the repository is public).
 
+## One README at the package root
+
+npm picks the package's page among every `README*` file at the root, and `files` cannot exclude one, so `README.md`
+is the only one there and the translations live in `docs/`. The `Docs checks` workflow (`.github/workflows/docs.yml`,
+no path filter) runs `test/unit/docs/` on every pull request and push to `main`.
+
 ## Secret scanning
 
 The `Secret scan` workflow (`.github/workflows/secrets.yml`, no path filter, so Markdown-only changes are scanned
