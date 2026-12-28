@@ -280,7 +280,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
 **Input:**
 - `groupBy` (required): `category | account | tag | month | merchant`
 - `metric` (default `sum`): `sum | count | avg`
-- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). `month` and `year` go together, even beside `from`/`to`
+- Period: `month` + `year` **or** `from`/`to` (`YYYY-MM-DD`; `from` inclusive, `to` **exclusive** — a month ends at the 1st of the next month, not its last day). Combining the two is a `validation` error, and so is a `month` without its `year` or the reverse
 - Filters (all optional): `account` (name or id), `category` (name or id), `type` (`expense | income`), `tags` (names)
 - `limit` (default 50, max 100): top-N rows per currency
 - `sort` (default `desc`): `asc | desc` by metric value
@@ -304,7 +304,7 @@ Flexible spending aggregation: group transactions by a chosen dimension, measure
     "excluded": [] } }
 ```
 
-**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month` without `year` or the reverse, or unknown `displayCurrency`).
+**Errors:** `unknown_account`, `ambiguous_account`, `unknown_category`, `ambiguous_category`, `validation` (missing period, `month`/`year` combined with `from`/`to`, `month` without `year` or the reverse, or unknown `displayCurrency`).
 
 **Safety:** dynamic query structure comes only from whitelisted enum-keyed SQL fragments; all filter values are parameter-bound; caller text never reaches SQL.
 
@@ -686,8 +686,8 @@ UI language), and injects the fragment into `#content` client-side; `get_dashboa
 `file` — a bundled default read from a git-versioned `.html` file under `ui/dashboards/`
 (`overview`, `accounts`, `cards`, `budget` and the others there — data-less, fetch-on-load),
 read-only at the install location; `inline` — DB-stored, `save_dashboard`'s only output shape. The menu
-(`GET /ui`) groups `file` dashboards as top-level items and `inline` ones under a "Custom" submenu, straight
-off `list_dashboards`. The guardrail guide (`ui/guides/dashboard-building.md`) is what an agent follows to build or adapt a dashboard
+(`GET /ui`) keeps the most-used `file` dashboards in the sidebar and the others, Activity first, in its "…" menu,
+followed by the `inline` ones after a divider (`docs/ui.md`). The guardrail guide (`ui/guides/dashboard-building.md`) is what an agent follows to build or adapt a dashboard
 without violating the no-inline-data rule: call `get_dashboard_guide`, read the contract with `get_api_contract`, map
 sections to real endpoints, and self-check against the hard rules before calling `save_dashboard`. The
 `dashboard-building` skill is a pointer to `get_dashboard_guide`.

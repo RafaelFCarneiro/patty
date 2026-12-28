@@ -74,7 +74,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between; /* Space out brand/menu from the ellipsis bottom container */
-  z-index: 100;
+  z-index: 120; /* above the page headers, or they cover the "…" menu */
 }
 
 .sidebar-brand {
@@ -189,6 +189,13 @@ main#content {
   border-color: rgba(139, 92, 246, 0.2);
 }
 
+.sidebar-more-container:has(a.active) .sidebar-more-btn {
+  color: #fff;
+  background: var(--accent-primary);
+  box-shadow: 0 0 15px var(--accent-primary-glow);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 .sidebar-more-dropdown {
   position: absolute;
   bottom: 0px;
@@ -202,6 +209,8 @@ main#content {
   gap: 0.25rem;
   box-shadow: var(--card-shadow);
   min-width: 180px;
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
   z-index: 1000;
 }
 

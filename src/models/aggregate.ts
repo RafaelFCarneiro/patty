@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ConvertedTotalSchema } from './currency-rate.js';
-import { PeriodSchema, RangeFrom, RangeTo } from './date.js';
+import { FilterMonth, FilterYear, RangeFrom, RangeTo } from './date.js';
 import type { ValidationError } from './error.js';
 import { CurrencyCode } from './money.js';
 import { ACCOUNT_FILTER_DESCRIPTION, CATEGORY_FILTER_DESCRIPTION } from './resolution.js';
@@ -19,8 +19,8 @@ export type AggregateSort = z.infer<typeof AggregateSort>;
 export const AggregateSpendingSchema = z.object({
   groupBy: AggregateGroupBy.describe('Dimension to group by: category, account, tag, month, or merchant'),
   metric: AggregateMetric.optional().describe('Aggregation metric: sum, count, or avg of amount'),
-  month: PeriodSchema.shape.month.optional(),
-  year: PeriodSchema.shape.year.optional(),
+  month: FilterMonth,
+  year: FilterYear,
   from: RangeFrom,
   to: RangeTo,
   account: z.string().min(1).optional().describe(ACCOUNT_FILTER_DESCRIPTION),

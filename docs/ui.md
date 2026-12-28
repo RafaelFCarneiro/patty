@@ -40,9 +40,10 @@ always stores `source: 'inline'`, `path: null`** — regardless of what the targ
 over a file-backed default's name *detaches* it into a custom inline row. A custom dashboard can therefore
 never carry a caller-influenced `path`, which closes the path-traversal surface entirely.
 
-The menu (`ui/app.js`'s `renderMenu`) places the eight most-used defaults directly in the sidebar and the rest
-in a `#more-dropdown` overflow menu, split by two hardcoded name-order lists (`mainSequence`/`dropdownSequence`)
-rather than by `source` — every file-backed default has a fixed slot either way. `inline` (custom) dashboards
+The menu (`ui/app.js`'s `renderMenu`) places the seven most-used defaults directly in the sidebar and the rest
+in a `#more-dropdown` overflow menu (Activity first), split by two hardcoded name-order lists
+(`mainSequence`/`dropdownSequence`) rather than by `source` — every file-backed default has a fixed slot either way.
+The `…` button is highlighted while a page of its menu is open. `inline` (custom) dashboards
 are never in either list, so they always fall through to the dropdown, appended after a plain `<hr
 class="sidebar-divider">` separator (`ui/app.css`) once at least one exists — there's no labeled "Custom"
 group, just a divider ahead of whatever customs `list_dashboards` returns.
