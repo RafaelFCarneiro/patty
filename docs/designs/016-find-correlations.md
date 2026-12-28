@@ -169,6 +169,7 @@ its own `merchant_key`, so exclusion here is an exact `merchant_key` match again
 loose category+amount approximation originally anticipated — a rule created before 017 (`merchant_key = null`)
 still won't match and so can slip back into the suggestions until re-saved, but every rule created after 017
 excludes exactly.
+*Amended:* a rule without a merchant is now named at startup (Design 017, item 4).
 
 **As built:** unlike the other three modes, this one has **no reference period at all** — `month`/`year` moved
 from required to optional on `FindCorrelationsSchema` (a rolling `lookbackMonths` window ending today instead),

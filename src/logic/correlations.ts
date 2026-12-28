@@ -1,6 +1,7 @@
 import * as R from 'remeda';
 import { localizeCategoryName } from './category.js';
 import { isSubCategoryRow, matchesTarget, resolveTargetNames } from './budget.js';
+import * as merchant from './merchant.js';
 import { roundMoney, roundToDecimals } from './money.js';
 import { daysBetween } from './period.js';
 import { nextDue } from './recurring.js';
@@ -303,6 +304,8 @@ const toRecurringCandidate = (
   };
 };
 
+const canNameRule = (merchantKey: string): boolean => merchant.keyOf(merchantKey) !== undefined;
+
 export const shapeRecurringCandidates = (
   rows: readonly RecurringCandidateInput[],
   minOccurrences: number,
@@ -311,6 +314,7 @@ export const shapeRecurringCandidates = (
 ): RecurringCandidate[] =>
   R.pipe(
     rows,
+    R.filter((row) => canNameRule(row.merchantKey)),
     R.groupBy((row) => merchantCurrencyKey(row.merchantKey, row.currency)),
     R.values(),
     R.map((groupRows) => toRecurringCandidate(groupRows, minOccurrences, locale, decimalsFor)),

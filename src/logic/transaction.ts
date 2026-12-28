@@ -238,7 +238,7 @@ export const deriveIdempotencyKey = (
     identity.type,
     identity.currency,
     identity.date,
-    merchant.normalizeMerchant(identity.description),
+    merchant.identityTextOf(identity.description),
     // Rounded first: toFixed alone truncates at a float boundary such as 1.005.
     roundToDecimals(identity.amount, decimals).toFixed(decimals),
     discriminator ?? null,

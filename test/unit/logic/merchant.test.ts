@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  identityTextOf,
   keyOf,
   nameOf,
   normalizeMerchant,
@@ -52,6 +53,10 @@ describe('repairedName', () => {
     ['a built-in word found in it', 'padaria', 'Padaria Sol 3', 'padaria sol'],
     ['a built-in key found inside a longer word', 'cine', 'MEDICINE SHOP', 'medicine shop'],
     ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
+    ['a name cut short inside a longer word', 'ue menos', 'Pague Menos', 'pague menos'],
+    ['a name holding an installment mark', 'loja azul parcela', 'Loja Azul Parcela 2/5', 'loja azul'],
+    ['a name holding a parcelado mark', 'loja azul parcelado', 'Loja Azul Parcelado 02/10', 'loja azul'],
+    ['the new cleaning of the description', 'uber viagem', 'Uber Viagem Parc 2', 'uber'],
   ])('renames %s', (_, stored, description, name) => {
     expect(repairedName(stored, description, seedKeys)).toBe(name);
   });
@@ -61,6 +66,9 @@ describe('repairedName', () => {
     ['a built-in key the description no longer holds', 'uber', 'Padaria Sol'],
     ['a name that would not change', 'uber', 'Uber Trip'],
     ['a description with nothing to name', null, '123'],
+    ['a missing name when the description is a bank word alone', null, 'PIX 123'],
+    ['a bank word already stored as the name', 'pix', 'PIX 123'],
+    ['a bank word already stored for that word alone', 'pix', 'PIX'],
   ])('keeps %s', (_, stored, description) => {
     expect(repairedName(stored, description, seedKeys)).toBeUndefined();
   });
@@ -77,6 +85,62 @@ describe('keyOf', () => {
   });
 });
 
+const BANK_WORD_NAMES = [
+  ['Pague Menos', 'pague menos'],
+  ['PagSeguro Loja', 'pagseguro loja'],
+  ['PAG*Loja Azul', 'loja azul'],
+  ['PAG LOJA AZUL', 'loja azul'],
+  ['PAG-Loja', 'loja'],
+  ['PAG-Loja Azul', 'loja azul'],
+  ['PAG.Loja Azul', 'loja azul'],
+  ['Pixel Loja', 'pixel loja'],
+  ['PIX-Maria', 'maria'],
+  ['TEF*Loja Azul', 'loja azul'],
+  ['*PAG Loja Azul', 'loja azul'],
+  ['COMPRA - DEBITO Loja Azul', 'loja azul'],
+  ['COMPRA DEBITO PAG*Loja Azul', 'loja azul'],
+  ['PAG*PIX ENVIADO Maria', 'maria'],
+  ['PIX Maria', 'maria'],
+  ['PIX ENVIADOMARIA', 'enviadomaria'],
+  ['PIX', ''],
+  ['PIX 123', ''],
+  ['PAG', ''],
+  ['PAG*123', ''],
+  ['PAG PAG', ''],
+  ['TEF 99', ''],
+  ['DBT', ''],
+  ['CRD 7', ''],
+  ['PIX ENVIADO', ''],
+  ['PAG*PIX ENVIADO', ''],
+  ['Compra no Debito', ''],
+] as const;
+
+const INSTALLMENT_DESCRIPTIONS = [
+  'Loja Azul Parcela 2/5',
+  'Loja Azul Parcela 2',
+  'Loja Azul Parcela 2 de 10',
+  'Loja Azul Parc 02 de 10',
+  'Loja Azul PARC02/10',
+  'Loja Azul PARC. 02/10',
+  'PARC 02/10 LOJA AZUL',
+  'PARC 02/10 PAG*Loja Azul',
+  '(PARC 1/2) PAG*Loja Azul',
+  'PAG*Loja Azul Parcela 2/10',
+  'PAG*Loja Azul parc 2 / 5',
+  'Loja Azul Parcelado 02/10',
+  'Loja Azul Parcelada 2 de 10',
+  'Loja Azul Parcela 2 de',
+];
+
+const KEPT_WORDS = [
+  ['Parcela Certa', 'parcela certa'],
+  ['Parcelamento 2', 'parcelamento'],
+  ['Marc 2', 'marc'],
+  ['Parcela 3 de Maio', 'de maio'],
+  ['Reparcela 2', 'reparcela'],
+  ['Compra Parcelada Loja', 'compra parcelada loja'],
+] as const;
+
 describe('normalizeMerchant', () => {
   it('strips bank-statement noise', () => {
     expect(normalizeMerchant('PAG*UberTrip 99-SP')).toBe('ubertrip sp');
@@ -84,9 +148,61 @@ describe('normalizeMerchant', () => {
     expect(normalizeMerchant('PIX ENVIADO Padaria São João 123')).toBe('padaria sao joao');
   });
 
+  it.each(BANK_WORD_NAMES)('takes only whole leading bank words off %s', (description, name) => {
+    expect(normalizeMerchant(description)).toBe(name);
+  });
+
+  it.each(INSTALLMENT_DESCRIPTIONS)('takes the installment mark off %s', (description) => {
+    expect(normalizeMerchant(description)).toBe('loja azul');
+  });
+
+  it.each(KEPT_WORDS)('keeps the words of %s', (description, name) => {
+    expect(normalizeMerchant(description)).toBe(name);
+  });
+
+  it.each([...BANK_WORD_NAMES.map(([text]) => text), ...INSTALLMENT_DESCRIPTIONS, ...KEPT_WORDS.map(([text]) => text)])(
+    'keeps the merchant name of %s when it is normalized again',
+    (description) => {
+      const name = normalizeMerchant(description);
+
+      expect(normalizeMerchant(name)).toBe(name);
+    },
+  );
+
+  it('leaves nothing of an installment mark alone', () => {
+    expect(keyOf('Parcela 2/5')).toBeUndefined();
+  });
+
   it('strips accents, digits and symbols', () => {
     expect(normalizeMerchant('Drogaria São Paulo #442')).toBe('drogaria sao paulo');
     expect(normalizeMerchant('NETFLIX.COM')).toBe('netflix com');
+  });
+});
+
+describe('identityTextOf', () => {
+  it.each([
+    ['Pague Menos', 'ue menos'],
+    ['Loja Azul Parcela 2/5', 'loja azul parcela'],
+    ['PARC02/10 LOJA AZUL', 'parc loja azul'],
+    ['Parcela Certa', 'parcela certa'],
+    ['Loja Azul Parcelado 02/10', 'loja azul parcelado'],
+    ['PAG*Loja Azul', 'loja azul'],
+    ['PAG LOJA AZUL', 'loja azul'],
+    ['PagSeguro Loja', 'seguro loja'],
+    ['PIX ENVIADO Padaria São João 123', 'padaria sao joao'],
+    ['Pix Recebido Maria', 'maria'],
+    ['PIX Mercado', 'mercado'],
+    ['COMPRA DEBITO IFOOD *IFD', 'ifood ifd'],
+    ['Compra no Debito Farmacia', 'farmacia'],
+    ['Compra no Credito Posto 3', 'posto'],
+    ['compra credito Livraria', 'livraria'],
+    ['DBT Netflix.com', 'netflix com'],
+    ['CRD Uber-Trip', 'uber trip'],
+    ['TEF Drogaria_Sol #442', 'drogaria sol'],
+    ['Açaí & Café (Ltda.) - 50%', 'acai cafe ltda'],
+    ['*** 123', ''],
+  ])('never changes for %s, or importing an old statement again duplicates it', (description, text) => {
+    expect(identityTextOf(description)).toBe(text);
   });
 });
 
