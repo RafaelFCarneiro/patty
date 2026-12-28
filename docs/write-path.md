@@ -173,7 +173,8 @@ Clearing the history is the one write that touches these tables outside the reco
 user's changes up to that number, then the user's actions left with no change; both statements are scoped to the user.
 An action cleared halfway keeps its later lines, and a repeated submit finds nothing, which the applier reports as
 applied so that it is not a conflict. `composition/runtime.ts` registers it beside the recorded appliers, outside the
-recorder; `history` is not a `DomainEntityTag`.
+recorder; `history` is not a `DomainEntityTag`. The session and user appliers sit there too, check-only: `clear`
+checks both versions, and either one refuses to write.
 
 ### Reading without writing — the read-version check
 

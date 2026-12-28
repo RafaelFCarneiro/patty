@@ -214,6 +214,19 @@ describe('activity.html opens an action', () => {
       : { items: [action({ changes: [created, learned], changeCount: 4 })], nextCursor: 'more' };
   };
 
+  it('offers more without a number once the changes left can no longer be counted', async () => {
+    const shrunk = (url: string) =>
+      url.includes('action=')
+        ? { items: [action({ changes: [created, learned], changeCount: 1 })], nextCursor: 'more' }
+        : pageOf([action({ changeCount: 4 })]);
+    const { fragment } = await opened(serving(shrunk));
+
+    await fragment.scope.toggleAction('act-1');
+
+    expect(list(fragment)).toContain('Load more');
+    expect(list(fragment)).not.toContain('left)');
+  });
+
   it('reads its changes a page at a time and marks what was made on the way', async () => {
     const { fragment, api } = await opened(serving(twoPages));
 
@@ -1114,6 +1127,10 @@ describe('activity.html words', () => {
 
     expect(keys('pt')).toEqual(keys('en'));
     expect(keys('es')).toEqual(keys('en'));
+  });
+
+  it('keeps every way of signing in that an address can name', () => {
+    expect([...(loadFragment('activity').scope.VIAS as string[])].sort()).toEqual([...PrincipalVia.options].sort());
   });
 
   it('offers every record type as a filter', () => {

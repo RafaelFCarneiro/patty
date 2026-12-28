@@ -217,7 +217,7 @@ merchants           (key PK — a shared dictionary of normalized names, never l
 merchant_category   (merchant_key FK, category_id FK, weight, origin: rule|history, user_id? — no PK;
                      UNIQUE(merchant_key, category_id) WHERE user_id IS NULL, and
                      UNIQUE(user_id, merchant_key, category_id) WHERE user_id IS NOT NULL;
-                     CHECK origin = rule ⇔ user_id IS NULL)
+                     CHECK origin = rule ⇔ user_id IS NULL; INDEX: (category_id, user_id, merchant_key))
 tags                (id PK, name, user_id, version — UNIQUE(user_id, name))
 bills               (id PK, credit_card_id FK, month, year, close_date, due_date,
                      status: open|closed|paid, user_id, version —
@@ -235,7 +235,7 @@ transactions        (id PK, description, amount, type: expense|income|transfer,
                      UNIQUE(user_id, idempotency_key),
                      INDEX: (status, date) — supports scheduling queries; (user_id, date))
 transaction_tags    (transaction_id FK, tag_id FK — composite PK; no owner column: a link is owned
-                     through its two parents, which are always the same user's)
+                     through its two parents, which are always the same user's; INDEX: (tag_id))
 recurring_rules     (id PK, description, amount, type, period, next_due, currency,
                      account_id FK, category_id FK, merchant_key FK, user_id, version — Feature Design 017;
                      null on rules created before the migration, no backfill)

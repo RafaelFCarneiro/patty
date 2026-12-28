@@ -302,9 +302,11 @@ describe('a session that changes after it is read', () => {
     const user = (await auth.users.findById(OWNER_PRINCIPAL.userId))!;
     const [session] = await auth.sessions.listByUser(user.id);
     let left = times;
+    let reads = 0;
     const sessions = {
       ...auth.sessions,
       listByUser: async (userId: string) => {
+        reads += 1;
         const found = await auth.sessions.listByUser(userId);
         if (left-- > 0) await ctx.db.run(change);
         return found;
@@ -314,7 +316,7 @@ describe('a session that changes after it is read', () => {
     const cleared = await ctx
       .scopedAs(principal)
       .runEffects(() => clear({ ...auth, sessions }, principal, { password: PASSWORD, upTo: 1 }));
-    return { cleared, kept: (await stored(ctx)).actions };
+    return { cleared, kept: (await stored(ctx)).actions, reads };
   };
 
   it('removes nothing when it ends before the write', async () => {
@@ -325,9 +327,10 @@ describe('a session that changes after it is read', () => {
   });
 
   it('tries again and clears when it was only touched', async () => {
-    const { cleared, kept } = await clearWhileRead(sql`UPDATE sessions SET version = version + 1`, 1);
+    const { cleared, kept, reads } = await clearWhileRead(sql`UPDATE sessions SET version = version + 1`, 1);
 
     expect(cleared.isOk()).toBe(true);
+    expect(reads).toBe(2);
     expect(kept).toBe(0);
   });
 
