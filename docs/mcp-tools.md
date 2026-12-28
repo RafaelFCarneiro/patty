@@ -820,6 +820,9 @@ Arguments, all optional:
   for a set of references, or `{ field, contentChanged: true }` (a dashboard's HTML is never copied). Values are raw;
   a reference is `{ id, name }`, the name as it was, in the person's language. In a list a set is cut at 20, with `more`
   saying how many were left out; with `action` it is whole.
+- A budget's `kind`, `startMonth` and `endMonth` (`YYYY-MM`) are fields. "Since always" and "no end" are no value: the
+  field, or that side of it, is left out. A new limit that splits a budget is one action: the old one edited (`endMonth`)
+  and a new one created.
 - `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
 - An unknown `action` or `record`, or another person's, is an empty page, not an error.
 

@@ -87,6 +87,9 @@ end before the start, removing a temporary budget's end. `duplicate_budget` name
 applies in the reference month, this month or later: its suggestion is made to be passed to `create_budget`, which would
 end a running ongoing budget, or be refused by a coming one.
 
+**Change history** (Feature Design 031) records a budget's `kind`, `startMonth` and `endMonth`; "since always" and "no
+end" are recorded as no value. A change of limit that splits a budget is one action: the old one ended and a new one.
+
 **Delete or stop.** `delete_budget` removes one row, past months included; setting `endMonth` stops a budget and keeps
 its history.
 

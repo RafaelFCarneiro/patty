@@ -7,12 +7,13 @@ import type { Deps } from '../../../../src/controllers/deps.js';
 import type { Tx } from '../../../../src/diplomat/db/driver.js';
 import * as names from '../../../../src/diplomat/db/history/names.js';
 import { CHANGES_PER_INSERT } from '../../../../src/diplomat/db/history/recorder.js';
-import { accounts, tags, transactions } from '../../../../src/diplomat/db/schema.js';
+import { accounts, budgets, categories, tags, transactions } from '../../../../src/diplomat/db/schema.js';
 import * as persistence from '../../../../src/logic/persistence.js';
+import { NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../../../src/models/budget.js';
 import { MERCHANT_ENTITY_TAG } from '../../../../src/models/merchant.js';
 import { TAG_ENTITY_TAG } from '../../../../src/models/tag.js';
 import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
-import { fieldOf, startHistoryHarness, summaryOf, type Harness } from './helpers.js';
+import { fieldOf, startHistoryHarness, summaryOf, type Harness, type Recorded } from './helpers.js';
 
 let h: Harness;
 
@@ -370,5 +371,117 @@ describe('a bill’s name', () => {
     await db.run(sql`UPDATE credit_cards SET user_id = 'other' WHERE id = ${card!.id}`);
 
     expect(await nameOfBill()).toBeUndefined();
+  });
+});
+
+describe('what a budget records of its months', () => {
+  const TODAY = new Date(2026, 8, 10, 12);
+  let restoreClock: () => void;
+
+  beforeAll(() => {
+    restoreClock = h.ctx.setClock(() => TODAY);
+  });
+
+  afterAll(() => restoreClock());
+
+  /** A category per test, so that no budget meets another test's. */
+  const budgetOn = async (category: string, months: Record<string, string> = {}) => {
+    await h.call('create_category', { name: category, kind: 'expense' });
+    return h.call('create_budget', { category, currency: 'USD', limit: 100, ...months });
+  };
+
+  const monthsOf = (recorded: Recorded) =>
+    recorded.changes.map(({ change, recordId, fields }) => ({
+      change,
+      recordId,
+      months: fields.filter((entry) => ['kind', 'startMonth', 'endMonth', 'limit'].includes(entry.field)),
+    }));
+
+  const expectNoSentinel = (recorded: Recorded) => {
+    const stored = JSON.stringify(recorded);
+    expect(stored).not.toContain(SINCE_ALWAYS_MONTH);
+    expect(stored).not.toContain(NO_END_MONTH);
+  };
+
+  it('records an ongoing budget with its start and no end', async () => {
+    await h.call('create_category', { name: 'Ongoing', kind: 'expense' });
+
+    const recorded = await h.recordedBy(() =>
+      h.call('create_budget', { category: 'Ongoing', currency: 'USD', limit: 100 }),
+    );
+
+    expect(monthsOf(recorded)[0]?.months).toEqual([
+      { field: 'limit', to: 100 },
+      { field: 'kind', to: 'ongoing' },
+      { field: 'startMonth', to: '2026-09' },
+    ]);
+    expectNoSentinel(recorded);
+  });
+
+  it('records the kind and both months of a temporary budget', async () => {
+    await h.call('create_category', { name: 'Temporary', kind: 'expense' });
+    const months = { startMonth: '2026-12', endMonth: '2027-01' };
+
+    const recorded = await h.recordedBy(() =>
+      h.call('create_budget', { category: 'Temporary', currency: 'USD', limit: 300, ...months }),
+    );
+
+    expect(monthsOf(recorded)[0]?.months).toEqual([
+      { field: 'limit', to: 300 },
+      { field: 'kind', to: 'temporary' },
+      { field: 'startMonth', to: '2026-12' },
+      { field: 'endMonth', to: '2027-01' },
+    ]);
+  });
+
+  const raises: [string, (category: string, id: string) => Promise<unknown>][] = [
+    ['update_budget', (_category, id) => h.call('update_budget', { id, limit: 150 })],
+    ['create_budget', (category) => h.call('create_budget', { category, currency: 'USD', limit: 150 })],
+  ];
+
+  it.each(raises)('records a raise by %s as one action: the old budget ended and a new one', async (tool, raise) => {
+    const category = `Raised by ${tool}`;
+    const old = await budgetOn(category, { startMonth: '2026-01' });
+
+    const recorded = await h.recordedBy(() => raise(category, old.id));
+
+    expect(recorded.actions).toHaveLength(1);
+    const changes = monthsOf(recorded).sort((a, b) => b.change.localeCompare(a.change));
+    expect(changes).toEqual([
+      { change: 'edited', recordId: old.id, months: [{ field: 'endMonth', to: '2026-08' }] },
+      {
+        change: 'created',
+        recordId: expect.any(String),
+        months: [
+          { field: 'limit', to: 150 },
+          { field: 'kind', to: 'ongoing' },
+          { field: 'startMonth', to: '2026-09' },
+        ],
+      },
+    ]);
+    expect(changes[1]?.recordId).not.toBe(old.id);
+    expectNoSentinel(recorded);
+  });
+
+  it('records an end month removed', async () => {
+    const budget = await budgetOn('Stopped');
+    await h.call('update_budget', { id: budget.id, endMonth: '2027-06' });
+
+    const recorded = await h.recordedBy(() => h.call('update_budget', { id: budget.id, endMonth: null }));
+
+    expect(recorded.changes.map((change) => change.fields)).toEqual([[{ field: 'endMonth', from: '2027-06' }]]);
+    expectNoSentinel(recorded);
+  });
+
+  it('records no month for "since always" and "no end" when a budget from before months changes', async () => {
+    await h.call('create_category', { name: 'Always', kind: 'expense' });
+    const [category] = await h.ctx.db.select().from(categories).where(eq(categories.name, 'Always'));
+    const row = { id: 'since-always', categoryId: category!.id, currency: 'USD', limitAmount: 100 };
+    await h.ctx.db.insert(budgets).values({ ...row, userId: OWNER_USER_ID });
+
+    const recorded = await h.recordedBy(() => h.call('update_budget', { id: row.id, startMonth: '2026-02' }));
+
+    expect(recorded.changes.map((change) => change.fields)).toEqual([[{ field: 'startMonth', to: '2026-02' }]]);
+    expectNoSentinel(recorded);
   });
 });

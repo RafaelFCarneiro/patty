@@ -45,6 +45,8 @@ const UNIT_PRICE_FIELDS = ['price', 'unitCost'];
 const NUMBER_FIELDS = ['quantity', 'rate', 'ratioFrom', 'ratioTo'];
 const DAY_FIELDS = ['date', 'closeDate', 'dueDate', 'nextDue'];
 const INSTANT_FIELDS = ['asOf'];
+// A budget's months, YYYY-MM.
+const YEAR_MONTH_FIELDS = ['startMonth', 'endMonth'];
 const ENUM_FIELDS = ['type', 'status', 'period', 'kind', 'assetClass', 'pricing', 'language'];
 // What names a new or deleted record on its line, the first ones it has.
 const MAIN_FIELDS = [
@@ -458,6 +460,10 @@ function monthText(month) {
     return window.PATTY.formatDate(day, { month: 'long' });
 }
 
+function yearMonthText(yearMonth) {
+    return window.PATTY.formatDate(`${yearMonth}-${MONTH_NAMING_DAY}`, { month: 'long', year: 'numeric' });
+}
+
 function valueText(change, entry, side) {
     const value = entry[side];
     const field = entry.field;
@@ -474,6 +480,7 @@ function valueText(change, entry, side) {
     if (DAY_FIELDS.includes(field)) return window.PATTY.formatDate(value);
     if (INSTANT_FIELDS.includes(field)) return window.PATTY.formatDateTime(value);
     if (field === 'month') return monthText(value);
+    if (YEAR_MONTH_FIELDS.includes(field)) return yearMonthText(value);
     if (ENUM_FIELDS.includes(field)) return enumText(field, value);
     return String(value);
 }
@@ -691,6 +698,7 @@ const TRANSLATIONS = {
         field_description: 'Description',
         field_dueDate: 'Due date',
         field_dueDay: 'Due day',
+        field_endMonth: 'Until',
         field_exchange: 'Exchange',
         field_fees: 'Fees',
         field_from: 'From currency',
@@ -715,6 +723,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Split ratio from',
         field_ratioTo: 'Split ratio to',
         field_source: 'Source',
+        field_startMonth: 'From',
         field_status: 'Status',
         field_subCategory: 'Subcategory',
         field_symbol: 'Symbol',
@@ -748,6 +757,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Expenses',
         value_kind_income: 'Income',
         value_kind_both: 'Expenses and income',
+        value_kind_ongoing: 'Ongoing',
+        value_kind_temporary: 'Temporary',
         value_assetClass_stock: 'Stock',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'REIT',
@@ -855,6 +866,7 @@ const TRANSLATIONS = {
         field_description: 'Descrição',
         field_dueDate: 'Vencimento',
         field_dueDay: 'Dia de vencimento',
+        field_endMonth: 'Até',
         field_exchange: 'Bolsa',
         field_fees: 'Taxas',
         field_from: 'Moeda de origem',
@@ -879,6 +891,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Proporção: de',
         field_ratioTo: 'Proporção: para',
         field_source: 'Fonte',
+        field_startMonth: 'Desde',
         field_status: 'Situação',
         field_subCategory: 'Subcategoria',
         field_symbol: 'Símbolo',
@@ -912,6 +925,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Despesas',
         value_kind_income: 'Receitas',
         value_kind_both: 'Despesas e receitas',
+        value_kind_ongoing: 'Contínuo',
+        value_kind_temporary: 'Temporário',
         value_assetClass_stock: 'Ação',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'Fundo imobiliário (REIT)',
@@ -1019,6 +1034,7 @@ const TRANSLATIONS = {
         field_description: 'Descripción',
         field_dueDate: 'Vencimiento',
         field_dueDay: 'Día de vencimiento',
+        field_endMonth: 'Hasta',
         field_exchange: 'Bolsa',
         field_fees: 'Comisiones',
         field_from: 'Moneda de origen',
@@ -1043,6 +1059,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Proporción: de',
         field_ratioTo: 'Proporción: a',
         field_source: 'Fuente',
+        field_startMonth: 'Desde',
         field_status: 'Estado',
         field_subCategory: 'Subcategoría',
         field_symbol: 'Símbolo',
@@ -1076,6 +1093,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Gastos',
         value_kind_income: 'Ingresos',
         value_kind_both: 'Gastos e ingresos',
+        value_kind_ongoing: 'Continuo',
+        value_kind_temporary: 'Temporal',
         value_assetClass_stock: 'Acción',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'Fondo inmobiliario (REIT)',

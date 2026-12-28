@@ -36,7 +36,7 @@ describe('record descriptions', () => {
       accounts: 'cashBeforeHoldings id userId version',
       credit_cards: 'accountId id userId version',
       bills: 'id userId version',
-      budgets: 'endMonth id kind startMonth userId version',
+      budgets: 'id userId version',
       tags: 'id userId version',
       categories: 'id names userId version',
       recurring_rules: 'id userId version',

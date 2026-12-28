@@ -516,6 +516,7 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
   not answered in 15 seconds. If that page differs from what is on screen (an action is new, has grown or is gone), it
   replaces the list while no line is open and no older page was loaded or is being read, and otherwise offers it with a
   button, so nothing the person opened is lost.
+- **Months**: a budget's start and end months are written as the month's name and the year in the person's language.
 - **Numbers**: a unit price and a unit cost keep up to 8 digits after the point, other amounts their currency's own.
 - It says that history starts on the day PATTY was updated to a version that records it, and links to
   `/ui/access/history` to clear it (not with sign-in off, where that page does not exist).

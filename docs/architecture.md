@@ -450,7 +450,8 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     carryover. `create_budget`/`update_budget`/`delete_budget`/`list_budgets` (phase 1) manage the
     limits themselves. **Months:** a budget applies from `start_month` to `end_month`, both inclusive; the NOT NULL
     columns hold `SINCE_ALWAYS_MONTH` and `NO_END_MONTH` (`models/budget.ts`), which only the schema default, the
-    adapter and the row decoder know — a model, answer or page leaves the field out. `kind` is fixed at creation
+    adapter, the row decoder and the history's column rules know — a model, answer, stored change or page leaves the field
+    out. `kind` is fixed at creation
     (`temporary` when created with an end month), never derived from the end. **The month rule** (`pickForMonth`,
     `logic/budget.ts`) picks, among the budgets of one target, currency and period that cover the month: temporary
     before ongoing, then the latest start, then the earliest end (no end last); `get_budget_status` and `budget_fit`

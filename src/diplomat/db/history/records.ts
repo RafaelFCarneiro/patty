@@ -2,6 +2,7 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { AnySQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import * as R from 'remeda';
 import { z } from 'zod';
+import { NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../../models/budget.js';
 import {
   HistoryField,
   HistoryRecordType,
@@ -208,9 +209,9 @@ const BUDGET_COLUMNS: TableRules<typeof budgets> = {
   currency: shown(F.currency),
   limitAmount: shown(F.limit),
   period: shown(F.period),
-  kind: INTERNAL,
-  startMonth: INTERNAL,
-  endMonth: INTERNAL,
+  kind: shown(F.kind),
+  startMonth: shown(F.startMonth, SINCE_ALWAYS_MONTH),
+  endMonth: shown(F.endMonth, NO_END_MONTH),
   version: INTERNAL,
   userId: INTERNAL,
 };
