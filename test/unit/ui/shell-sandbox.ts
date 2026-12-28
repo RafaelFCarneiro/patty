@@ -33,6 +33,7 @@ const documentStub = (options: ShellOptions) => {
     }),
     querySelectorAll: () => [],
     createElement: options.createElement ?? (() => makeStubElement()),
+    createTextNode: () => makeStubElement(),
     documentElement: { lang: 'en' },
     head: options.head,
     body: { ...makeStubElement(), getAttribute: () => null, ...options.body },

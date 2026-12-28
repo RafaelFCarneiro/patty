@@ -189,6 +189,13 @@ main#content {
   border-color: rgba(139, 92, 246, 0.2);
 }
 
+.sidebar-more-container:has(a.active) .sidebar-more-btn {
+  color: #fff;
+  background: var(--accent-primary);
+  box-shadow: 0 0 15px var(--accent-primary-glow);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 .sidebar-more-dropdown {
   position: absolute;
   bottom: 0px;
