@@ -382,6 +382,12 @@ const seedSavedRows = async (client: Client): Promise<Case[]> => {
     await onRule('Aluguel', 'landlord llc', 'landlord llc'),
     await onRule('Gym Fee', null, 'gym fee'),
     await onAccount('Pague Menos Sul', 'corner shop', 'corner shop'),
+    await onCard('PAG*123', null, null),
+    await onAccount('PIX 123', null, null),
+    await onRule('TEF 99', null, null),
+    await onCard('CRD', 'crd', 'crd'),
+    await onAccount('PIX', 'pix', 'pix'),
+    await onRule('PIX 456', 'pix', 'pix'),
   ];
   const transfer = await onCard('Padaria Ledger', 'padaria', 'padaria');
   await app.db.run(sql`UPDATE transactions SET type = ${TransactionType.enum.transfer} WHERE id = ${transfer.id}`);
@@ -421,6 +427,8 @@ describe('a new movement or rule', () => {
     ['PAG LOJA AZUL', 'loja azul', 103],
     ['Loja Azul Parcela 2/5', 'loja azul', 104],
     ['Parcela Certa', 'parcela certa', 105],
+    ['PIX 123', null, 106],
+    ['PAG', null, 107],
   ])('names %s as %s on a card, an account and a rule', async (description, name, amount) => {
     const bought = await purchase(owner, description, { amount });
     const paid = await expense(owner, description, { amount });

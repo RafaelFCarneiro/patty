@@ -45,7 +45,7 @@ export const IDENTITY_PREFIXES =
   /^(pag\*?|pix\s+(enviado|recebido)?|compra\s+(no\s+)?(debito|credito)\s*|dbt\s+|crd\s+|tef\s+)/i;
 
 export const LEADING_BANK_WORDS =
-  /^(?:pix (?:enviado|recebido)(?: |$)|compra (?:no )?(?:debito|credito)(?: |$)|(?:pag|pix|dbt|crd|tef) )+/;
+  /^(?:(?:pix (?:enviado|recebido)|compra (?:no )?(?:debito|credito)|pag|pix|dbt|crd|tef)(?: |$))+/;
 
 export const INSTALLMENT_MARK = /(?<![a-z])parc(?:ela(?:d[oa])?)?[^a-z0-9]*\d+(?:\s*(?:\/|de)\s*(?:\d+|$))?/g;
 
