@@ -156,11 +156,19 @@ describe('the proxy listener is read-only while its write conditions are open', 
     const tools = (JSON.parse(res.text) as { result: { tools: { name: string; annotations: unknown }[] } }).result
       .tools;
     expect(tools.map(({ name }) => name)).toContain('check_hosting');
+    expect(tools.map(({ name }) => name)).toContain('list_changes');
     expect(tools.map(({ name }) => name)).not.toContain('create_account');
     expect(tools.map(({ name }) => name)).not.toContain('set_locale');
     expect(tools.filter(({ annotations }) => (annotations as { readOnlyHint: boolean }).readOnlyHint !== true)).toEqual(
       [],
     );
+  });
+
+  it('answers list_changes to a read token', async () => {
+    const { base, token } = await ownerWithToken('read');
+    const res = await postMcp(base, token, toolCall('list_changes'));
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('items');
   });
 
   it.each(['create_account', 'delete_account', 'set_locale', 'save_dashboard', 'no_such_tool'])(

@@ -692,7 +692,8 @@ header,
   font-size: 1.1rem;
 }
 
-.tokens-card a {
+.tokens-card a,
+.auth-lede a {
   color: var(--accent-primary);
 }
 

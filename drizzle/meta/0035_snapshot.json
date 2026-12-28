@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "070a43fb-cdbf-4540-91cb-ec0a07cc0254",
+  "id": "b14c2c8d-7027-4e37-b758-038631418151",
   "prevId": "caad8040-2ce3-4096-bf68-26830163f1d1",
   "tables": {
     "access_tokens": {
@@ -547,30 +547,6 @@
           "autoincrement": false,
           "default": "'monthly'"
         },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'ongoing'"
-        },
-        "start_month": {
-          "name": "start_month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'0000-00'"
-        },
-        "end_month": {
-          "name": "end_month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'9999-99'"
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -588,16 +564,13 @@
         }
       },
       "indexes": {
-        "budgets_user_target_months": {
-          "name": "budgets_user_target_months",
+        "budgets_user_category_currency_period": {
+          "name": "budgets_user_category_currency_period",
           "columns": [
             "user_id",
             "category_id",
             "currency",
-            "period",
-            "kind",
-            "start_month",
-            "end_month"
+            "period"
           ],
           "isUnique": true
         }
@@ -1334,6 +1307,207 @@
         }
       }
     },
+    "history_actions": {
+      "name": "history_actions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "via": {
+          "name": "via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credential_id": {
+          "name": "credential_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "caller_name": {
+          "name": "caller_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "history_actions_user_at": {
+          "name": "history_actions_user_at",
+          "columns": [
+            "user_id",
+            "at",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "history_actions_user_id_users_id_fk": {
+          "name": "history_actions_user_id_users_id_fk",
+          "tableFrom": "history_actions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "history_changes": {
+      "name": "history_changes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "action_id": {
+          "name": "action_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_type": {
+          "name": "record_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "change": {
+          "name": "change",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_detail": {
+          "name": "is_detail",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fields": {
+          "name": "fields",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "history_changes_action": {
+          "name": "history_changes_action",
+          "columns": [
+            "action_id",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "history_changes_record": {
+          "name": "history_changes_record",
+          "columns": [
+            "user_id",
+            "record_type",
+            "record_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "history_changes_action_id_history_actions_id_fk": {
+          "name": "history_changes_action_id_history_actions_id_fk",
+          "tableFrom": "history_changes",
+          "tableTo": "history_actions",
+          "columnsFrom": [
+            "action_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "history_changes_user_id_users_id_fk": {
+          "name": "history_changes_user_id_users_id_fk",
+          "tableFrom": "history_changes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "investment_events": {
       "name": "investment_events",
       "columns": {
@@ -1703,6 +1877,15 @@
           ],
           "isUnique": true,
           "where": "\"merchant_category\".\"user_id\" IS NULL"
+        },
+        "merchant_category_category": {
+          "name": "merchant_category_category",
+          "columns": [
+            "category_id",
+            "user_id",
+            "merchant_key"
+          ],
+          "isUnique": false
         },
         "merchant_category_user_key": {
           "name": "merchant_category_user_key",
@@ -2229,7 +2412,15 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "transaction_tags_tag": {
+          "name": "transaction_tags_tag",
+          "columns": [
+            "tag_id"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "transaction_tags_transaction_id_transactions_id_fk": {
           "name": "transaction_tags_transaction_id_transactions_id_fk",

@@ -2,7 +2,7 @@
 
 ![PATTY — Talk to your money](docs/assets/banner-en.png)
 
-**English** | [Português](README.pt-BR.md) | [Español](README.es.md)
+**English** | [Português](docs/README.pt-BR.md) | [Español](docs/README.es.md)
 
 **Talk to your money.** PATTY is a personal finance manager whose main interface is a conversation: connect it to your AI assistant (Claude, Copilot, Codex…) through the open [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) and just ask — *"How much did I spend on restaurants last month?"*, *"Am I within budget?"*, *"What's still pending this month?"* — in English, Portuguese or Spanish.
 
@@ -12,11 +12,11 @@ PATTY leans on what AI already does well at the human-machine boundary: conversa
 
 ![PATTY overview dashboard — monthly income, expenses, balance and card bills at a glance](docs/assets/en/overview.png)
 
-*The overview dashboard on demo data (US data set; the UI speaks English, Portuguese and Spanish — [versão em português](README.pt-BR.md)). Every screen below is from the built-in demo. Getting started is [installing the plugin from the marketplace](#get-started--install-from-the-marketplace), just below.*
+*The overview dashboard on demo data (US data set; the UI speaks English, Portuguese and Spanish — [versão em português](docs/README.pt-BR.md)). Every screen below is from the built-in demo. Getting started is [installing the plugin from the marketplace](#get-started--install-from-the-marketplace), just below.*
 
 ## See your money clearly
 
-Ten built-in dashboards turn the conversation into pictures. The ones you'll live in:
+Eleven built-in dashboards turn the conversation into pictures. The ones you'll live in:
 
 - 📅 **Your month on a calendar** — income, expenses and transfers day by day, so you see *when* money moves, not just how much. Click a day to see its entries.
 - ⏳ **What's still pending** — expected income and bills that haven't settled yet, with the projected net for the month. When one lands, confirm it with a tap (or just tell your AI).
@@ -24,6 +24,7 @@ Ten built-in dashboards turn the conversation into pictures. The ones you'll liv
 - 🎯 **Budget vs. reality** — monthly limits per category that already count what's committed and pending, plus a forecast of planned income against budgeted expenses. "Am I over budget?" stays honest mid-month.
 - 🔮 **Six months ahead** — recurring bills and installments projected over the next six months: a category heatmap and income/expense/net curves, so you can check whether the coming months stay in the black before they arrive.
 - 🏦 **Everything you own, in one number** — checking and savings accounts, investment accounts with holdings priced by quote, crypto (BTC, USDC…), and balances in several currencies, consolidated into a net-worth figure in your home currency — while each account still shows its own currency, never converted behind your back.
+- 🧾 **What changed, and who changed it** — every record added, edited or deleted, by you or by an AI, with the old and new values, so a wrong change is easy to spot.
 
 | Month calendar | Pending transactions |
 |---|---|

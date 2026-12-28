@@ -10,6 +10,7 @@ import {
   isActiveUser,
   isNeverClaimed,
   isSetupCodeUsable,
+  isUsableSetupCodeOf,
   isUnclaimed,
   normalizeSetupCode,
   planOwnerClaim,
@@ -35,6 +36,12 @@ import type { StartedSession } from '../../models/auth/session.js';
 import type { AuthDeps } from '../deps.js';
 import { startSession } from './session.js';
 
+export const setupCodeHashOf = (deps: AuthDeps, code: string): string =>
+  deps.secrets.hashSecret(normalizeSetupCode(code));
+
+export const isSetupCodeOutstanding = async (deps: AuthDeps, codeHash: string): Promise<boolean> =>
+  isUsableSetupCodeOf(await deps.setupCodes.current(), codeHash, deps.clock());
+
 export const issueSetupCode = (
   deps: AuthDeps,
   mode: AuthMode,
@@ -48,7 +55,7 @@ export const issueSetupCode = (
     const expiresAt = new Date(now.getTime() + SETUP_CODE_TTL_MS).toISOString();
     const fresh = {
       id: SETUP_CODE_ID,
-      codeHash: deps.secrets.hashSecret(normalizeSetupCode(code)),
+      codeHash: setupCodeHashOf(deps, code),
       createdAt: now.toISOString(),
       expiresAt,
       usedAt: null,
@@ -94,7 +101,7 @@ export const claimOwner = (
     yield* guard(isNeverClaimed(owner), authErrors.setupUnavailable);
 
     const now = deps.clock();
-    const stored = await deps.setupCodes.findByHash(deps.secrets.hashSecret(normalizeSetupCode(input.code)));
+    const stored = await deps.setupCodes.findByHash(setupCodeHashOf(deps, input.code));
     const code = yield* okOr(isSetupCodeUsable(stored, now) ? stored : null, authErrors.invalidSetupCode);
     yield* await nameAvailableTo(deps, owner, input.username);
 

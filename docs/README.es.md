@@ -1,8 +1,8 @@
 # PATTY — Personal Agent Tracking for Treasure and Yield
 
-![PATTY — Habla con tu dinero](docs/assets/banner-es.png)
+![PATTY — Habla con tu dinero](assets/banner-es.png)
 
-[English](README.md) | [Português](README.pt-BR.md) | **Español**
+[English](../README.md) | [Português](README.pt-BR.md) | **Español**
 
 **Habla con tu dinero.** PATTY es un gestor de finanzas personales cuya interfaz principal es una conversación: conéctalo a tu asistente de IA (Claude, Copilot, Codex…) mediante el [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), un protocolo abierto, y simplemente pregunta — *"¿cuánto gasté en restaurantes el mes pasado?"*, *"¿estoy dentro del presupuesto?"*, *"¿qué sigue pendiente este mes?"* — en español, inglés o portugués.
 
@@ -10,13 +10,13 @@ La complejidad es problema del agente, no tuyo. Meter datos puede ser tan simple
 
 PATTY aprovecha lo que la IA ya hace bien en la integración humano-máquina: la conversación es la interfaz de entrada, y cuando no basta, la transición hacia dashboards visuales es suave — incluyendo vistas personalizadas que la propia IA crea para ti. Es la combinación de dos mundos: la naturalidad de hablar con un agente y la claridad de una buena UI, sin tener que elegir uno solo.
 
-![Dashboard de vista general de PATTY — ingresos, gastos, saldo y facturas del mes de un vistazo](docs/assets/es/overview.png)
+![Dashboard de vista general de PATTY — ingresos, gastos, saldo y facturas del mes de un vistazo](assets/es/overview.png)
 
-*El dashboard de vista general con datos de demostración (conjunto mexicano; la interfaz habla español, inglés y portugués — [English version](README.md) · [versão em português](README.pt-BR.md)). Todas las pantallas de abajo son de la demo integrada. Para empezar, [instala el plugin desde el marketplace](#empieza-ahora--instala-desde-el-marketplace), justo abajo.*
+*El dashboard de vista general con datos de demostración (conjunto mexicano; la interfaz habla español, inglés y portugués — [English version](../README.md) · [versão em português](README.pt-BR.md)). Todas las pantallas de abajo son de la demo integrada. Para empezar, [instala el plugin desde el marketplace](#empieza-ahora--instala-desde-el-marketplace), justo abajo.*
 
 ## Ve tu dinero con claridad
 
-Diez dashboards integrados convierten la conversación en imágenes. Los que usarás todos los días:
+Once dashboards integrados convierten la conversación en imágenes. Los que usarás todos los días:
 
 - 📅 **Tu mes en un calendario** — ingresos, gastos y transferencias día a día, para ver *cuándo* se mueve el dinero, no solo cuánto. Haz clic en un día para ver los movimientos.
 - ⏳ **Lo que sigue pendiente** — ingresos y cuentas esperadas que aún no caen, con el neto proyectado del mes. Cuando uno se confirma, confírmalo con un toque (o solo avísale a tu IA).
@@ -24,18 +24,19 @@ Diez dashboards integrados convierten la conversación en imágenes. Los que usa
 - 🎯 **Presupuesto × realidad** — límites mensuales por categoría que ya cuentan lo comprometido y pendiente, más una previsión de ingresos planeados contra gastos presupuestados. "¿Me pasé del presupuesto?" sigue siendo honesto a mitad de mes.
 - 🔮 **Seis meses por delante** — cuentas recurrentes y meses sin intereses proyectados en los próximos seis meses: un mapa de calor por categoría y curvas de ingreso/gasto/neto, para comprobar si los meses que vienen quedan en azul antes de que lleguen.
 - 🏦 **Todo lo que tienes, en un solo número** — cuentas corrientes y de ahorro, cuentas de inversión con posiciones valuadas por cotización, cripto (BTC, USDC…) y saldos en varias monedas, consolidados en un patrimonio neto en tu moneda principal — con cada cuenta mostrando su propia moneda, nunca convertida a tus espaldas.
+- 🧾 **Qué cambió y quién lo cambió** — cada registro añadido, editado o eliminado, por ti o por una IA, con los valores anteriores y nuevos, para detectar enseguida un cambio equivocado.
 
 | Calendario del mes | Transacciones pendientes |
 |---|---|
-| ![Calendario de flujo diario con ingresos y gastos por día](docs/assets/es/calendar.png) | ![Transacciones pendientes con acciones de confirmación](docs/assets/es/pending.png) |
+| ![Calendario de flujo diario con ingresos y gastos por día](assets/es/calendar.png) | ![Transacciones pendientes con acciones de confirmación](assets/es/pending.png) |
 
 | Ingresos × gastos por categoría | Previsión de presupuesto |
 |---|---|
-| ![Comparativo mensual de ingresos y gastos por categoría](docs/assets/es/comparative.png) | ![Presupuesto mensual: ingresos planeados × gastos presupuestados](docs/assets/es/budget.png) |
+| ![Comparativo mensual de ingresos y gastos por categoría](assets/es/comparative.png) | ![Presupuesto mensual: ingresos planeados × gastos presupuestados](assets/es/budget.png) |
 
 | Proyección de seis meses: mapa de calor y curvas | Cuentas y patrimonio |
 |---|---|
-| ![Curvas de flujo proyectado y mapa de calor de recurrencias/meses](docs/assets/es/projections.png) | ![Cuentas con patrimonio consolidado entre monedas](docs/assets/es/accounts.png) |
+| ![Curvas de flujo proyectado y mapa de calor de recurrencias/meses](assets/es/projections.png) | ![Cuentas con patrimonio consolidado entre monedas](assets/es/accounts.png) |
 
 Las tarjetas de crédito también tienen su propia vista: facturas abiertas, cerradas y pagadas, meses sin intereses, y "¿qué trae mi factura?" respondido antes del vencimiento, no después.
 
@@ -45,7 +46,7 @@ Las vistas integradas son solo el comienzo. PATTY trae una **skill `patty-dashbo
 
 > *"Etiqueta todo lo de mi viaje como travel y ármame un dashboard de gastos del viaje."*
 
-![Un dashboard personalizado de gastos de viaje, creado pidiéndolo a la IA — total del viaje, desglose por categoría y movimientos](docs/assets/es/travel.png)
+![Un dashboard personalizado de gastos de viaje, creado pidiéndolo a la IA — total del viaje, desglose por categoría y movimientos](assets/es/travel.png)
 
 *Un dashboard personalizado creado exactamente así sobre los datos de la demo: el agente etiquetó los movimientos del viaje a Oaxaca y creó esta vista. El mismo truco funciona para el presupuesto de una boda, un negocio paralelo, una remodelación — lo que merezca su propia pantalla.*
 
@@ -134,7 +135,7 @@ copilot plugin install patty@patty
 
 Reinicia el cliente y pregunta cualquier cosa sobre tu dinero. La primera vez, PATTY abre una página en tu navegador y la respuesta dice: *"PATTY: vamos a crear tu inicio de sesión. Se abrió una página en tu navegador: elige un usuario y una contraseña ahí, y vuelve a preguntar."* En esa página, elige usuario y contraseña (12+ caracteres, dos veces), mantén "Connect" marcado (nombra a tu cliente), elige solo lectura o lectura y escritura y por cuánto tiempo (solo esta sesión, 24 horas, 7 días o 30 días), y haz clic en **Create login and connect**. Después pregunta de nuevo: la llamada pasa. Entra al dashboard (`/ui`) con el mismo usuario y contraseña.
 
-Reiniciar el cliente inicia sesión en silencio hasta que venza el plazo elegido (un inicio "solo esta sesión" termina con la sesión); lista y revoca inicios en `/ui/access/tokens`. Cuando un inicio expira, la respuesta trae un enlace y un código: ábrelo, inicia sesión, comprueba el código y aprueba. Detalles: [`docs/auth.md`](docs/auth.md#signing-in-claude-stdio). Después, habla con tus finanzas con naturalidad: mira [Habla con tus finanzas](#habla-con-tus-finanzas) abajo.
+Reiniciar el cliente inicia sesión en silencio hasta que venza el plazo elegido (un inicio "solo esta sesión" termina con la sesión); lista y revoca inicios en `/ui/access/tokens`. Cuando un inicio expira, la respuesta trae un enlace y un código: ábrelo, inicia sesión, comprueba el código y aprueba. Detalles: [`docs/auth.md`](auth.md#signing-in-claude-stdio). Después, habla con tus finanzas con naturalidad: mira [Habla con tus finanzas](#habla-con-tus-finanzas) abajo.
 
 > **Actualizaciones:** el plugin y las entradas de configuración corren `@rfc0/patty@latest`, así que reiniciar el cliente busca la versión publicada más nueva.
 
@@ -162,7 +163,7 @@ Una vez conectado, el lenguaje natural es la interfaz — sea como sea que los d
 npx @rfc0/patty@latest demo --country mx
 ```
 
-Sirve los dashboards en `http://127.0.0.1:51738` sin inicio de sesión (elige el conjunto de datos con `--country mx|co|br|us`). Para también hablar con la demo desde tu cliente de IA, corre `npx @rfc0/patty@latest setup <client> --demo` y pide el prompt **`tour`**: un recorrido guiado por saldos, gastos, presupuesto y creación de un dashboard. Detalles en [`docs/demo.md`](docs/demo.md).
+Sirve los dashboards en `http://127.0.0.1:51738` sin inicio de sesión (elige el conjunto de datos con `--country mx|co|br|us`). Para también hablar con la demo desde tu cliente de IA, corre `npx @rfc0/patty@latest setup <client> --demo` y pide el prompt **`tour`**: un recorrido guiado por saldos, gastos, presupuesto y creación de un dashboard. Detalles en [`docs/demo.md`](demo.md).
 
 ## Otras formas de conectar
 
@@ -176,7 +177,7 @@ npx @rfc0/patty@latest setup <claude-code|copilot|vscode|codex> --config   # plu
 npx @rfc0/patty@latest setup                  # todas las opciones
 ```
 
-**Por terminal** (sin navegador en la máquina, o por preferencia): `npx @rfc0/patty@latest auth setup` crea el inicio de sesión del dueño (la contraseña dos veces, nunca se muestra); en una actualización desde una versión anterior, reclama al dueño de tus datos existentes, y nada se copia ni se pierde. `npx @rfc0/patty@latest login` / `logout` conectan y desconectan un cliente; para clientes headless, define `PATTY_TOKEN`. ¿Olvidaste la contraseña?: `npx @rfc0/patty@latest auth reset-password`. Detalles: [`docs/auth.md`](docs/auth.md#first-setup). Instalaciones con script, rutas por cliente y detalles: [`docs/mcp-clients.md`](docs/mcp-clients.md#config-files).
+**Por terminal** (sin navegador en la máquina, o por preferencia): `npx @rfc0/patty@latest auth setup` crea el inicio de sesión del dueño (la contraseña dos veces, nunca se muestra); en una actualización desde una versión anterior, reclama al dueño de tus datos existentes, y nada se copia ni se pierde. `npx @rfc0/patty@latest login` / `logout` conectan y desconectan un cliente; para clientes headless, define `PATTY_TOKEN`. ¿Olvidaste la contraseña?: `npx @rfc0/patty@latest auth reset-password`. Detalles: [`docs/auth.md`](auth.md#first-setup). Instalaciones con script, rutas por cliente y detalles: [`docs/mcp-clients.md`](mcp-clients.md#config-files).
 
 ---
 
@@ -191,13 +192,13 @@ npx @rfc0/patty@latest setup                  # todas las opciones
 
 ## Configuración manual y modo HTTP
 
-Prefiere el plugin o el comando `setup` de arriba. Si necesitas configurar manualmente o usar el modo HTTP, mira [`docs/mcp-clients.md`](docs/mcp-clients.md) para snippets JSON por cliente, ChatGPT, Ollama, detalles de puertos y depuración. En resumen: levanta el servidor con `MCP_TRANSPORT=http npx @rfc0/patty@latest` (paquete publicado → `:51737`), reclama al dueño primero (`setup`/`auth setup`), entra en `/ui` y envía un [token de acceso personal](docs/auth.md#personal-access-tokens) (`Authorization: Bearer ptk_…`) desde tu cliente — o, solo para desarrollo, `PATTY_AUTH=disabled` (solo loopback) apaga el inicio de sesión. Usa `127.0.0.1`, no `localhost` — VS Code resuelve `localhost` a IPv6 `::1`.
+Prefiere el plugin o el comando `setup` de arriba. Si necesitas configurar manualmente o usar el modo HTTP, mira [`docs/mcp-clients.md`](mcp-clients.md) para snippets JSON por cliente, ChatGPT, Ollama, detalles de puertos y depuración. En resumen: levanta el servidor con `MCP_TRANSPORT=http npx @rfc0/patty@latest` (paquete publicado → `:51737`), reclama al dueño primero (`setup`/`auth setup`), entra en `/ui` y envía un [token de acceso personal](auth.md#personal-access-tokens) (`Authorization: Bearer ptk_…`) desde tu cliente — o, solo para desarrollo, `PATTY_AUTH=disabled` (solo loopback) apaga el inicio de sesión. Usa `127.0.0.1`, no `localhost` — VS Code resuelve `localhost` a IPv6 `::1`.
 
 ---
 
 ## Docker
 
-Corre PATTY como contenedor en vez de vía npm: dashboards (`/ui`), REST (`/api`) y el endpoint MCP (`/mcp`) servidos en un solo puerto, con los datos en un volumen Docker. La imagen publicada `ghcr.io/rafaelfcarneiro/patty` es pública. El primer uso imprime un **código de setup** de un solo uso en el log del contenedor; reclama la instancia en <http://127.0.0.1:51737/ui/setup>. Conecta clientes MCP o scripts con un **token de acceso personal** creado en `/ui/access/tokens`. Mantén la publicación en loopback (`127.0.0.1:51737:51737`) — el contenedor habla HTTP plano. Respaldo = el volumen **y** la clave; sin la clave, los datos son irrecuperables. Paso a paso completo, compartir con otras personas y migración desde una instalación npm: [README en inglés](README.md#docker) y [`docs/auth.md`](docs/auth.md).
+Corre PATTY como contenedor en vez de vía npm: dashboards (`/ui`), REST (`/api`) y el endpoint MCP (`/mcp`) servidos en un solo puerto, con los datos en un volumen Docker. La imagen publicada `ghcr.io/rafaelfcarneiro/patty` es pública. El primer uso imprime un **código de setup** de un solo uso en el log del contenedor; reclama la instancia en <http://127.0.0.1:51737/ui/setup>. Conecta clientes MCP o scripts con un **token de acceso personal** creado en `/ui/access/tokens`. Mantén la publicación en loopback (`127.0.0.1:51737:51737`) — el contenedor habla HTTP plano. Respaldo = el volumen **y** la clave; sin la clave, los datos son irrecuperables. Paso a paso completo, compartir con otras personas y migración desde una instalación npm: [README en inglés](../README.md#docker) y [`docs/auth.md`](auth.md).
 
 ---
 
@@ -231,16 +232,16 @@ Las pruebas de integración corren contra una base libSQL efímera en proceso, e
 
 ## Documentación
 
-La documentación técnica completa (en inglés) vive en [`docs/`](docs/): arquitectura, setup, demo, contrato de las herramientas MCP, clientes MCP, releases, principios canónicos, [ADRs](docs/adr/), convenciones para agentes en [`CLAUDE.md`](CLAUDE.md), cómo contribuir en [`CONTRIBUTING.md`](CONTRIBUTING.md) y el loop de desarrollo en [`docs/process/workflow.md`](docs/process/workflow.md). La tabla detallada está en el [README en inglés](README.md#docs).
+La documentación técnica completa (en inglés) vive en [`docs/`](./): arquitectura, setup, demo, contrato de las herramientas MCP, clientes MCP, releases, principios canónicos, [ADRs](adr/), convenciones para agentes en [`CLAUDE.md`](../CLAUDE.md), cómo contribuir en [`CONTRIBUTING.md`](../CONTRIBUTING.md) y el loop de desarrollo en [`docs/process/workflow.md`](process/workflow.md). La tabla detallada está en el [README en inglés](../README.md#docs).
 
 ---
 
 ## Contribuir
 
-Las contribuciones son bienvenidas. Empieza por [`CONTRIBUTING.md`](CONTRIBUTING.md): abre un issue primero, después sigue el gate y los pasos de revisión de ahí.
+Las contribuciones son bienvenidas. Empieza por [`CONTRIBUTING.md`](../CONTRIBUTING.md): abre un issue primero, después sigue el gate y los pasos de revisión de ahí.
 
 ---
 
 ## Licencia
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](../LICENSE)

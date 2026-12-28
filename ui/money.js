@@ -55,8 +55,14 @@
     COP: 'COL$',
   };
 
-  function formatIso(loc, code, amount) {
-    var formatter = new Intl.NumberFormat(loc, { style: 'currency', currency: code });
+  function formatIso(loc, code, amount, maximumFractionDigits) {
+    var options = { style: 'currency', currency: code };
+    var formatter = new Intl.NumberFormat(loc, options);
+    if (maximumFractionDigits !== undefined) {
+      var own = formatter.resolvedOptions().maximumFractionDigits;
+      options.maximumFractionDigits = Math.max(own, maximumFractionDigits);
+      formatter = new Intl.NumberFormat(loc, options);
+    }
     var symbol = SYMBOL_BY_CURRENCY[code];
     if (!symbol) return formatter.format(amount);
     return formatter
@@ -76,14 +82,14 @@
     var amount = Number(value) || 0;
     var loc = opts.locale || defaultLocale(currencyCode);
     if (isIsoCurrency(currencyCode)) {
-      return formatIso(loc, currencyCode, amount);
+      return formatIso(loc, currencyCode, amount, opts.maximumFractionDigits);
     }
     var meta = metaFor(currencyCode);
     var decimals = meta ? meta.decimals : 2;
     var symbol = meta ? meta.symbol : currencyCode;
     var numStr = new Intl.NumberFormat(loc, {
       minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
+      maximumFractionDigits: Math.max(decimals, opts.maximumFractionDigits || 0),
     }).format(amount);
     return symbol + ' ' + numStr;
   };

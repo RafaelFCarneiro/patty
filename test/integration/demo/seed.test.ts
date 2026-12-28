@@ -74,6 +74,13 @@ describe('seedDemo — marking and idempotency', () => {
     expect(row?.demo_country).toBe(country);
   });
 
+  it('leaves no change history: sample data is not something a person did', async () => {
+    (await seed(DemoCountry.enum.br))._unsafeUnwrap();
+
+    expect(await count('transactions')).toBeGreaterThan(0);
+    expect(await count('history_actions')).toBe(0);
+  });
+
   it('marks a fresh database as a demo, in the pack’s language', async () => {
     const report = (await seed(DemoCountry.enum.mx))._unsafeUnwrap();
     expect(report.status).toBe(DemoSeedStatus.enum.seeded);

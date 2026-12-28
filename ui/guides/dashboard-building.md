@@ -80,6 +80,9 @@ const rows = res.body.items;
      it costs an extra query and every other page already omits it. Other list endpoints (`list_accounts`,
      `list_categories`, `list_tags`, `list_credit_cards`, `list_recurring`, a bill's `transactions`) are plain
      arrays — the envelope is specifically the signal that a collection can page.
+   - **`list_changes` / `GET /api/changes`** (what was added, edited and deleted) pages the same way:
+     `{ items, nextCursor? }`, newest first. Names and values in it are the person's records: escape them. Every write
+     adds to it, so a view over `/api/changes` refetches on every change event, whatever its entity tags.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
      and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (`/api/transactions`
      rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive**
@@ -241,9 +244,10 @@ const rows = res.body.items;
     errorCode, refusal, escapeHtml, toast, current, get, storage, confirm, onChange, navigate, setQuery }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
-    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
-    `formatDate` takes a `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as
-    `—`, never as `0`: pass it through unchanged instead of defaulting it.
+    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision, and
+    `{ maximumFractionDigits }` as a third argument keeps more digits, as for a unit price; `formatDate` takes a
+    `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as `—`, never as `0`: pass
+    it through unchanged instead of defaulting it.
 
     A language change reloads the dashboard, so the page needs no refresh logic and no `/api/status` call. If the
     dashboard shows any text of its own, keep it in a table with `en`, `pt` and `es` entries and bind it once:
@@ -289,15 +293,13 @@ the user is explicitly changing them, and carry the (updated) manifest into the 
 "add a projections panel" changes one section — it should not silently lose the perspectives the user
 already chose.
 
-**If you can't fetch it** — the HTTP sidecar is on by default, so this should be the exception rather than the
-norm: it happens when the sidecar was explicitly disabled (`PATTY_HTTP=false`) or failed to bind (e.g. the
-port was already taken). `GET /api/dashboards/:name` is REST-only, there is no MCP tool that reads a
-dashboard's HTML back (`save_dashboard` is write-only, `list_dashboards` omits HTML), so when the sidecar
-isn't reachable there's no other way to read it. Do not silently rebuild from scratch and tell the user you
-"kept everything the same"; that claim would be unverifiable. Say plainly that you can't read the dashboard's
-current contents back, name the reason (sidecar disabled or not running), and either ask the user to start it
-(see `README.md`'s HTTP-mode section) so you can fetch it, or ask what sections/manifest they currently have
-so nothing gets silently dropped. This fallback works regardless of how PATTY was installed.
+**If you can't fetch it** — `GET /api/dashboards/:name` is REST-only and no MCP tool reads a dashboard's HTML back
+(`save_dashboard` is write-only, `list_dashboards` omits HTML), so while PATTY's web page isn't open there is no other
+way to read it. Read `get_status`'s `webPage` and relay its reason. While its `state` is `waiting` the page opens by
+itself: wait and fetch again rather than asking the person to start anything. Do not silently rebuild from scratch and
+tell the user you "kept everything the same"; that claim would be unverifiable. If you still can't read it, say plainly
+that you can't read the dashboard's current contents back, and ask what sections/manifest they currently have so nothing
+gets silently dropped. This fallback works regardless of how PATTY was installed.
 
 ## Self-check before calling save_dashboard
 

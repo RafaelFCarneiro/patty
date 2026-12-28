@@ -50,6 +50,7 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   currencyRates: {} as Deps['currencyRates'],
   dashboards: {} as Deps['dashboards'],
   health: {} as Deps['health'],
+  history: {} as Deps['history'],
   instance: {} as Deps['instance'],
   recurring: {} as Deps['recurring'],
   merchants: { countRulesFor: async () => 0 } as unknown as Deps['merchants'],

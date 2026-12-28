@@ -257,6 +257,11 @@ const TOOL_CASES: Record<string, ToolCase | ToolCase[]> = {
     { args: (a) => ({ name: a.subUnderDefault.name }), expected: notFound('unknown_sub_category') },
   ],
   list_tags: { args: () => ({}), expected: scoped(['zz-b-tag']) },
+  list_changes: [
+    { args: () => ({}), expected: scoped(['ZZ-B Recorded'], ['ZZ-A']) },
+    { args: (a) => ({ record: a.tx.expense }), expected: scoped([], ['ZZ-A']) },
+    { args: (a) => ({ action: a.history.actionId }), expected: scoped([], ['ZZ-A']) },
+  ],
   create_tag: { args: (a) => ({ name: a.tag.name }), expected: { kind: 'ok', echoes: true } },
   delete_tag: { args: (a) => ({ id: a.tag.id }), expected: noop },
   save_dashboard: {
@@ -532,6 +537,15 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     },
   ],
   'GET /api/tags': { call: () => ({ url: '/api/tags' }), status: 200, expected: scoped(['zz-b-tag']) },
+  'GET /api/changes': [
+    { call: () => ({ url: '/api/changes' }), status: 200, expected: scoped(['ZZ-B Recorded'], ['ZZ-A']) },
+    { call: (a) => ({ url: `/api/changes?record=${enc(a.tx.expense)}` }), status: 200, expected: scoped([], ['ZZ-A']) },
+    {
+      call: (a) => ({ url: `/api/changes?action=${enc(a.history.actionId)}` }),
+      status: 200,
+      expected: scoped([], ['ZZ-A']),
+    },
+  ],
   'POST /api/tags': {
     call: (a) => ({ url: '/api/tags', body: { name: a.tag.name } }),
     status: 201,

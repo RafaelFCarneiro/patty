@@ -104,7 +104,7 @@ export const revokedToken = (token: AccessTokenEntity, now: Date): AccessTokenEn
 });
 
 export const tokenPrincipal = (
-  token: Pick<AccessTokenEntity, 'id' | 'scopes'>,
+  token: Pick<AccessTokenEntity, 'id' | 'scopes' | 'name'>,
   user: UserEntity,
   via: PrincipalVia = PrincipalVia.enum.token,
 ): Principal => ({
@@ -113,6 +113,7 @@ export const tokenPrincipal = (
   scopes: token.scopes,
   via,
   tokenId: token.id,
+  callerName: token.name,
 });
 
 export const isTokenShaped = (raw: string): boolean => raw.startsWith(TOKEN_PREFIX) && raw.length <= MAX_TOKEN_LENGTH;

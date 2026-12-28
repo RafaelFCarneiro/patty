@@ -25,6 +25,7 @@ import type {
   ServiceUnitFile,
   UnitPlaces,
 } from '../models/service.js';
+import type { WebPageCause } from '../models/web-page.js';
 import type { AccountsRepo } from '../diplomat/db/repos/accounts.js';
 import type { AssetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
 import type { AssetsRepo } from '../diplomat/db/repos/assets.js';
@@ -38,6 +39,7 @@ import type { CurrenciesRepo } from '../diplomat/db/repos/currencies.js';
 import type { CurrencyRatesRepo } from '../diplomat/db/repos/currency-rates.js';
 import type { DashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import type { HealthRepo } from '../diplomat/db/repos/health.js';
+import type { HistoryRepo } from '../diplomat/db/repos/history.js';
 import type { InstanceKind } from '../models/instance.js';
 import type { InstanceRepo } from '../diplomat/db/repos/instance.js';
 import type { InvestmentsRepo } from '../diplomat/db/repos/investments.js';
@@ -77,6 +79,7 @@ export type Deps = {
   currencyRates: CurrencyRatesRepo;
   dashboards: DashboardsRepo;
   health: HealthRepo;
+  history: HistoryRepo;
   instance: InstanceRepo;
   investments: InvestmentsRepo;
   merchants: MerchantsRepo;
@@ -111,6 +114,8 @@ export type StepUpSecrets = Pick<AuthSecrets, 'verifyPassword' | 'dummyPasswordH
 
 export type StepUpDeps = { secrets: StepUpSecrets };
 
+export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'sessions' | 'secrets' | 'clock'>;
+
 /** What authorizing a key export needs: the users of a database as it is (unmigrated) and the password check. */
 export type KeyExportDeps = StepUpDeps & {
   users: () => Promise<Result<UserEntity[], string>>;
@@ -137,6 +142,11 @@ export type BrowserLauncher = {
 export type SetupPage = {
   open: (origin: string, userCode: string) => Promise<SetupOpenOutcome>;
   discard: () => Promise<void>;
+};
+
+export type ProcessSetupPage = SetupPage & {
+  /** Whether a page this process opened still holds a code that works: issuing another would kill it. */
+  hasLiveCode: () => Promise<boolean>;
 };
 
 export type ClientSetupReport = {
@@ -225,6 +235,7 @@ export type Tenancy = {
   ownerClaimed: () => Promise<boolean>;
   /** What this computer's background service looks like, beside the database it serves. */
   service: () => Promise<ServiceObservation>;
+  webPage: () => WebPageCause;
   depsFor: (principal: Principal) => Deps;
   runEffectsFor: (principal: Principal) => RunEffects;
   runEffectsSequenceFor: (principal: Principal) => RunEffectsSequence;

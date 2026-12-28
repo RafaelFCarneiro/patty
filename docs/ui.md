@@ -255,8 +255,9 @@ every guide class against `ui/app.css`):
   § Sandboxed dashboards); the formatters are all `Intl` with that tag.
   - `baseCurrency` reads `window.BASE_CURRENCY` and falls back to the default currency.
   - A missing value (`null`, `undefined`, `NaN`, an invalid date) formats as `—` (`EMPTY_VALUE`), never 0.
-  - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and
-    symbols) with the UI locale as default.
+  - `formatMoney(value, code, opts)` wraps `window.formatMoney` (`ui/money.js`, crypto-aware precision and symbols) with
+    the UI locale as default; `opts.maximumFractionDigits` keeps up to that many digits after the point when that is
+    more than the currency's own, as for a unit price.
   - `formatDate` renders a `YYYY-MM-DD` day as that calendar day. A date or time component option (`year`,
     `month`, `hour`, …) replaces the default `dateStyle`/`timeStyle`; any other option (`timeZone`, `hour12`, …)
     merges over them.
@@ -415,7 +416,7 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   with a retry. `ui/shell.html` reserves `<!--patty:auth-controls-->`: `registerUiRoutes`
   replaces it with the access-tokens link and the logout form (bottom of the sidebar) when auth is `required` and with nothing otherwise — the
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
-  every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`.
+  every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`. **`/ui/access/history`** (auth `required` only, session-only; `routes/history-clearing.ts`, template `ui/history.html`) clears the change history after the password is given again; its words are `history-text.ts`'s table, in the signed-in person's language. The Activity page links to it, only when the shell shows its session controls.
 - These are browser-facing routes, **not** `RouteDefinition`s, so `/ui*` is deliberately excluded from the
   `/api` OpenAPI document (that document exists to give agents the request and response shapes of the JSON API, which a
   dashboard reads with `PATTY.get`). Dashboard
@@ -459,11 +460,11 @@ exists; the file's own name re-seeds only if it becomes free again (e.g. after `
   a version-guarded `update` carrying the same `id`/`html` and the entity's `source`/`path` **unchanged** — so
   a renamed default stays file-backed under its new name.
 
-## The ten default dashboards
+## The eleven default dashboards
 
-All ten ship as `ui/dashboards/*.html` (ADR-027 Phase 2 completed the original nine — `overview` first, the
+All eleven ship as `ui/dashboards/*.html` (ADR-027 Phase 2 completed the original nine — `overview` first, the
 remaining eight joined in a follow-up conversion, all file-backed the same way; `budget` joined later, same
-mechanism): `overview`, `accounts`, `budget`, `cards`, `categories`, `comparative`, `dashboards` (a management UI
+mechanism), and `activity` last: `overview`, `accounts`, `activity`, `budget`, `cards`, `categories`, `comparative`, `dashboards` (a management UI
 for dashboards themselves), `pending`, `projections`, `tags`. Each is registered as a `source: 'file'` row by
 bootstrap's directory scan, so `GET /api/dashboards/<name>` resolves and `GET /ui`/`GET /ui/<name>` render on a
 fresh install before the agent generates anything. `overview` (income/expenses/balance, spending-by-category,
@@ -477,9 +478,9 @@ the API already provides (`typeLabel`, `categoryName`, `periodLabel`, …); date
 state, so a slow or failing endpoint degrades one card, not the page.
 
 **Every fragment embeds zero financial data or secrets** — the ADR-013 non-negotiable, held equally across all
-ten. These guards cover the bundled `file` dashboards, which run in the shell: an `inline` dashboard is held by its
+eleven. These guards cover the bundled `file` dashboards, which run in the shell: an `inline` dashboard is held by its
 frame, the read allowlist and `test/unit/ui/dashboard-guide-reads.test.ts` instead.
-`test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all ten
+`test/integration/http/dashboard-template.test.ts` is the regression guard, parameterized over all eleven
 names: each page (the fragment and, where it has one, its script file) must contain a `fetch()` call, match no
 inline-data-blob pattern, carry no full document
 root, reference no external host, fetch only `/api` paths that exist in the
@@ -496,6 +497,31 @@ to that tool (plus the one shared section for a server that did not start, desig
 baseline fragment, and self-check (fragment not full page; no embedded data; same-origin `/api` only; no own
 `<script src>`; per-currency grouping; localized labels; loading/empty/error states) before calling
 `save_dashboard`. Read from the installed package (never rewritten), shipped in the npm package and the image.
+
+## The Activity page (Feature Design 031)
+
+`activity` shows the change history from `GET /api/changes`, newest first; it writes nothing.
+
+- **A line** has the time (today, yesterday or the date), who (the caller's name, "on this computer" for the owner) and
+  what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several
+  are counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
+- **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time. Under a type or a
+  record filter it asks for the action with that filter, so it shows the changes the line counted. An action cleared in
+  the meantime says that it is no longer in the history.
+- **Filters**: who (from the answer's `callers`), from and to days, record type. Choosing a record's name shows that
+  record's history, with a way back to the filters it left. The filters are kept in the page's address; a caller named
+  there and not in `callers` stays chosen. Each day can be cleared alone.
+- **Live update**: any write is activity, so it has no tag list. Events in a row are one read of the first page, made
+  once they pause (at the latest 2 seconds after the first), never two at once. Every read of the page is given up when
+  not answered in 15 seconds. If that page differs from what is on screen (an action is new, has grown or is gone), it
+  replaces the list while no line is open and no older page was loaded or is being read, and otherwise offers it with a
+  button, so nothing the person opened is lost.
+- **Numbers**: a unit price and a unit cost keep up to 8 digits after the point, other amounts their currency's own.
+- It says that history starts on the day PATTY was updated to a version that records it, and links to
+  `/ui/access/history` to clear it (not with sign-in off, where that page does not exist).
+- Every record type, change kind, field, way in and stored enum value has a text in en, pt and es
+  (`test/unit/ui/activity-page.test.ts` checks the tables against the models and the schema's enum columns). Currency
+  codes, names, notes, merchants and a price's source are shown as stored, escaped.
 
 ## Live update — SSE, entity-tagged (ADR-027 Phase 3)
 
@@ -538,7 +564,7 @@ update, same as before this phase.
 **The tag lists are tested; the stream recovers and resyncs (ADR-036 §4).** Each bundled dashboard's tag list names
 every entity its `/api` calls read (`test/unit/ui/dashboard-entity-tags.test.ts` parses each list, a page's
 `const ENTITY_TAGS` or the inline array of the older fragments, and checks it against the `*_ENTITY_TAG` constants, so
-a renamed or missing tag fails the test).
+a renamed or missing tag fails the test). `activity` is the exception: it has no list and reads again on every event.
 
 | Dashboard | Entity tags |
 | --- | --- |
@@ -572,8 +598,9 @@ tags. So a cross-process change reaches the dashboard within about one poll inte
 immediate (a process's own writes also move its relay's `data_version`, costing one read that finds only its own,
 excluded, rows). A row that does not decode is skipped and reported on stderr; rows older than
 `CHANGE_EVENT_RETENTION_MS` (ten minutes) are deleted by the relay, so the table stays a few rows long. A process
-without a sidecar (`PATTY_HTTP=false`, or the port was taken) runs no relay but still appends (in HTTP mode the relay
-runs from boot, even while the main port is still taken); every process prunes
+without a sidecar (`PATTY_HTTP=false`, or the port is still taken) runs no relay but still appends; a sidecar
+that opens late starts its relay then (in HTTP mode the relay runs from boot, even while the main port is still
+taken); every process prunes
 expired rows once at startup, so the log does not grow across sessions. Any gap — a lost append, a relay that started
 after a write, a stream that dropped — is covered by the resync above: the shell refetches everything it shows after a
 reconnect.

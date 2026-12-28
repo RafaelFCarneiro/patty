@@ -15,7 +15,7 @@ import { keyLockPathForTest } from '../../unit/fixtures/key-lock.js';
 import { migrationsBefore } from '../fixtures/migrations-before.js';
 
 const TEST_KEY = 'd'.repeat(64);
-const MIGRATION_TAG = '0035_budget_months';
+const MIGRATION_TAG = '0036_budget_months';
 const TODAY = new Date(2026, 11, 10, 12);
 const MONTHS = [
   { month: 3, year: 2024 },
@@ -36,7 +36,7 @@ afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('migration 0035 — budgets get months', () => {
+describe('migration 0036 — budgets get months', () => {
   it('leaves an upgraded database’s status as it was in every month, until a start month is set', async () => {
     const db = await openDatabase({
       KEY_LOCK_PATH: keyLockPathForTest(),
