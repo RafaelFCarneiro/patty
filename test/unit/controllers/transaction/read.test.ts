@@ -12,6 +12,12 @@ const PARTIAL = [
   ['a year beside from', { year: 2026, from: '2026-09-01' }],
 ] as const;
 
+const COMBINED = [
+  ['from', { month: 9, year: 2026, from: '2026-01-01' }],
+  ['to', { month: 9, year: 2026, to: '2027-01-01' }],
+  ['a whole range', { month: 9, year: 2026, from: '2026-01-01', to: '2027-01-01' }],
+] as const;
+
 const COMPLETE = [
   ['month and year', { month: 9, year: 2026 }, { from: '2026-09-01', to: '2026-10-01' }],
   ['neither', {}, { from: null, to: null }],
@@ -27,6 +33,13 @@ describe('searchTransactions — period', () => {
     const search = vi.fn();
     const result = await searchTransactions(depsWith(search), inputOf(period));
     expect(result._unsafeUnwrapErr()).toEqual(periodErrors.partialPeriod);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it.each(COMBINED)('refuses a month and year beside %s without searching', async (_, period) => {
+    const search = vi.fn();
+    const result = await searchTransactions(depsWith(search), inputOf(period));
+    expect(result._unsafeUnwrapErr()).toEqual(periodErrors.exclusivePeriodRange);
     expect(search).not.toHaveBeenCalled();
   });
 

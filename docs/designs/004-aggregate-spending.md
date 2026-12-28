@@ -27,6 +27,7 @@ text never reaches the SQL string. This design implements that for spending aggr
    - **`groupBy`** (`AggregateGroupBy` enum, required): `category | account | tag | month | merchant`.
    - **`metric`** (`AggregateMetric` enum, default `sum`): `sum | count | avg` of `amount`.
    - **`period`**: `month`+`year` **or** `from`/`to` (`YYYY-MM-DD`), same shape as `search_transactions`.
+     Giving both is a `validation` error: a range is never dropped silently.
    - **`filters`** (all optional): `account` (name), `category` (name), `type` (`expense | income`),
      `tags` (names).
    - **`limit`** (optional top-N), **`sort`** (`asc | desc`, default `desc` by metric value).
