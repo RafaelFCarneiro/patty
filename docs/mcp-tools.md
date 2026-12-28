@@ -158,7 +158,7 @@ Input: `card` (name or id), `confirmation?`. Hard delete: removes the card, its 
 
 ## create_recurring / list_recurring / apply_due_recurring
 
-`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given (though a name equal to what PATTY makes of the description, or an earlier version made of it, or a built-in word or brand found in it, counts as PATTY's own and may be renamed at a later start); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)).
+`create_recurring`: `description`, `amount`, `type`, `period` (`weekly|monthly|yearly`), `startDate` (first due), optional `account`, `category`, `currency`, `merchant`. Recurring transactions are classified as `user` with confidence 1. `merchant` names the merchant the rule pays (e.g. `"Netflix"`, a landlord) and is stored normalized, as given; a bank word alone (`"PIX"`) is not stored (though a name equal to what PATTY makes of the description, or an earlier version made of it, or a built-in word or brand found in it, counts as PATTY's own and may be renamed at a later start); when omitted, the merchant is named the same way a transaction's is ([Merchant and category](#merchant-and-category)).
 
 `list_recurring`: returns all recurring rules with `periodLabel` (localized period).
 
@@ -452,7 +452,8 @@ calendar month length without also accepting a weekly or quarterly pattern) and 
 occurrence within 10% of the series average) — both fixed tolerances, not caller params. A merchant with fewer
 than `minOccurrences` qualifying transactions, an irregular gap, or amount drift beyond tolerance is not a
 candidate. **Excludes any merchant that already backs a recurring rule** — an exact `merchant_key` match against
-`recurring_rules.merchant_key`. `category` is the merchant's most recent
+`recurring_rules.merchant_key`; an older entry's merchant that is a bank word alone (`pix`) is left out too, as no
+rule can keep it. `category` is the merchant's most recent
 occurrence's category (a merchant's category is stable in practice).
 
 **Output:**
