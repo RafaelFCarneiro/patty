@@ -800,6 +800,15 @@ describe('shapeRecurringCandidates', () => {
     expect(candidate!.chargedToCard).toBe(true);
   });
 
+  it('excludes a stored bank word, which a rule cannot keep as its merchant', () => {
+    const rows = ['2026-01-05', '2026-02-04', '2026-03-06'].flatMap((date) => [
+      recurringRow({ merchantKey: 'pix', date }),
+      recurringRow({ date }),
+    ]);
+    const candidates = shapeRecurringCandidates(rows, 3, Locale.enum.en, fiatDecimals);
+    expect(candidates.map((candidate) => candidate.merchant)).toEqual(['netflix']);
+  });
+
   it('excludes a merchant whose series does not qualify', () => {
     const rows = [
       recurringRow({ date: '2026-01-01' }),

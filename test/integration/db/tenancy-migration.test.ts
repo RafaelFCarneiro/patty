@@ -223,13 +223,12 @@ describe('migration 0021 — tenancy data', () => {
     const beforeWithoutOwner = Object.fromEntries(
       Object.entries(before).map(([table, rows]) => [table, rows.map(({ user_id: _u, ...rest }) => rest)]),
     );
-    // The startup repair, not the migration, names the card row and renames the one a built-in word had named.
-    const repaired: Record<string, Record<string, unknown>> = {
+    const repairedAtStartup: Record<string, Record<string, unknown>> = {
       'tx-1': { merchant_key: 'groceries at mercado', version: 2 },
       'tx-2': { merchant_key: 'vet visit', version: 1 },
     };
     expect(after['transactions']).toEqual(
-      beforeWithoutOwner['transactions']?.map((row) => ({ ...row, ...repaired[String(row['id'])] })),
+      beforeWithoutOwner['transactions']?.map((row) => ({ ...row, ...repairedAtStartup[String(row['id'])] })),
     );
     expect(after['transaction_tags']).toEqual(beforeWithoutOwner['transaction_tags']);
     expect(after['accounts']).toEqual(beforeWithoutOwner['accounts']);
@@ -241,7 +240,9 @@ describe('migration 0021 — tenancy data', () => {
     expect(after['budgets']?.map(({ kind, start_month, end_month, ...row }) => row)).toEqual(
       beforeWithoutOwner['budgets'],
     );
-    expect(after['recurring_rules']).toEqual(beforeWithoutOwner['recurring_rules']);
+    expect(after['recurring_rules']).toEqual(
+      beforeWithoutOwner['recurring_rules']?.map((row) => ({ ...row, merchant_key: 'rent', version: 1 })),
+    );
     expect(after['categories']).toEqual(beforeWithoutOwner['categories']);
     expect(after['merchants']).toEqual(
       expect.arrayContaining([
