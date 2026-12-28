@@ -55,12 +55,7 @@ describe('the menu (ui/app.js)', () => {
     const shell = await boot(locale);
 
     expect(shell.addresses('dashboard-menu')).toEqual(['/ui/overview', '/ui/accounts', '/ui/cards']);
-    expect(shell.addresses('more-dropdown')).toEqual([
-      '/ui/activity',
-      '/ui/categories',
-      '/ui/tags',
-      '/ui/dashboards',
-    ]);
+    expect(shell.addresses('more-dropdown')).toEqual(['/ui/activity', '/ui/categories', '/ui/tags', '/ui/dashboards']);
   });
 
   it('opens Activity from the "…" menu', async () => {
