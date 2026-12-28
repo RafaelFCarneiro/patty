@@ -23,17 +23,23 @@ const announcement = (text: Text, locale: Locale, extent: HistoryExtent): string
     since: new Date(extent.since).toLocaleDateString(locale, SINCE_FORMAT),
   });
 
-const clearForm = (text: Text, { lastChangeId }: HistoryExtent): string =>
+const clearForm = (text: Text, account: string, { lastChangeId }: HistoryExtent): string =>
   `<p class="auth-hint">${text('warning')}</p>` +
   `<form class="auth-form" method="post" action="${HISTORY_CLEARING_PATH}">` +
+  `<input type="hidden" name="account" value="${escapeHtml(account)}" />` +
   `<input type="hidden" name="upTo" value="${escapeHtml(String(lastChangeId))}" />` +
   `<label>${text('passwordLabel')}<input name="password" type="password" autocomplete="current-password" required /></label>` +
   `<p class="auth-hint">${text('passwordHint')}</p>` +
   `<button type="submit">${text('submit')}</button></form>`;
 
-export type HistoryPageView = { locale: Locale; extent: HistoryExtent | null; error?: HistoryTextKey };
+export type HistoryPageView = { locale: Locale; account: string; extent: HistoryExtent | null; error?: HistoryTextKey };
 
-export const renderHistoryClearingPage = async ({ locale, extent, error }: HistoryPageView): Promise<string> => {
+export const renderHistoryClearingPage = async ({
+  locale,
+  account,
+  extent,
+  error,
+}: HistoryPageView): Promise<string> => {
   const text = textFor(locale);
   return fillTemplate(await readCached(TEMPLATE_PATH), {
     lang: locale,
@@ -45,6 +51,6 @@ export const renderHistoryClearingPage = async ({ locale, extent, error }: Histo
     back: text('back'),
     error: errorBlock(error === undefined ? undefined : historyText(locale, error)),
     summary: extent ? announcement(text, locale, extent) : text('empty'),
-    form: extent ? clearForm(text, extent) : '',
+    form: extent ? clearForm(text, account, extent) : '',
   });
 };

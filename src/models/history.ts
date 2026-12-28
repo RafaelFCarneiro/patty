@@ -263,6 +263,10 @@ export const historyErrors = {
     code: 'validation',
     issues: ['cursor is malformed, stale, or does not match the requested page — start a fresh first page'],
   } satisfies ValidationError,
+  anotherAccount: {
+    code: 'validation',
+    issues: ['this page was opened by another account — open it again'],
+  } satisfies ValidationError,
 };
 
 export type HistoryFilter = {
@@ -296,7 +300,9 @@ export type HistoryCaller = z.infer<typeof HistoryCallerSchema>;
 
 export type HistoryExtent = { count: number; since: string; lastChangeId: number };
 
+/** `account` is whose page announced what goes: another one signing in over it clears nothing. */
 export const ClearHistorySchema = z.object({
+  account: z.string().min(1),
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
   upTo: z.number().int().positive(),
 });

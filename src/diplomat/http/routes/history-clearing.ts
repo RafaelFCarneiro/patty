@@ -29,7 +29,12 @@ const show = async (
   refusal?: Refusal,
 ): Promise<FastifyReply> => {
   const { locale, extent } = await historyController.clearingNotice(tenancy.depsFor(principal));
-  const html = await renderHistoryClearingPage({ locale, extent, error: refusal?.error });
+  const html = await renderHistoryClearingPage({
+    locale,
+    account: principal.userId,
+    extent,
+    error: refusal?.error,
+  });
   return page(reply, refusal?.status ?? OK_STATUS, html);
 };
 

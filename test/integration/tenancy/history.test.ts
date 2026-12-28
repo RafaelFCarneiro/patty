@@ -74,15 +74,16 @@ const clearingPage = async (person: Person) => {
     url: '/ui/access/history',
     headers: { host: LOOPBACK_HOST, cookie: person.cookie },
   });
-  return { body: res.body, upTo: /name="upTo" value="(\d+)"/.exec(res.body)?.[1] ?? '' };
+  const field = (name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(res.body)?.[1] ?? '';
+  return { body: res.body, upTo: field('upTo'), account: field('account') };
 };
 
-const clearAs = (person: Person, upTo: string) =>
+const clearAs = (person: Person, { upTo, account }: { upTo: string; account: string }) =>
   ctx.app.inject({
     method: 'POST',
     url: '/ui/access/history',
     headers: browserHeaders(person.cookie),
-    payload: formBody({ password: person === a ? PASSWORD : MEMBER_PASSWORD, upTo }),
+    payload: formBody({ password: person === a ? PASSWORD : MEMBER_PASSWORD, upTo, account }),
   });
 
 describe("another person's history", () => {
@@ -124,9 +125,22 @@ describe("another person's history", () => {
   it('stays when someone who recorded later clears theirs', async () => {
     const before = await list(a);
 
-    expect((await clearAs(b, (await clearingPage(b)).upTo)).statusCode).toBe(303);
+    expect((await clearAs(b, await clearingPage(b))).statusCode).toBe(303);
 
     expect((await list(b)).items).toEqual([]);
+    expect(await list(a)).toEqual(before);
+  });
+
+  it('stays when a page opened by someone else is submitted with your password', async () => {
+    a = await personWith(a.cookie, 'ann-again');
+    b = await personWith(b.cookie, 'bob-more');
+    const before = await list(a);
+    const theirs = await clearingPage(b);
+    expect(theirs.upTo).not.toBe('');
+
+    const res = await clearAs(a, theirs);
+
+    expect(res.statusCode).toBe(422);
     expect(await list(a)).toEqual(before);
   });
 
@@ -134,7 +148,9 @@ describe("another person's history", () => {
     b = await personWith(b.cookie, 'bob-again');
     const theirs = await list(b);
 
-    expect((await clearAs(a, (await clearingPage(b)).upTo)).statusCode).toBe(303);
+    const { account } = await clearingPage(a);
+    const { upTo } = await clearingPage(b);
+    expect((await clearAs(a, { upTo, account })).statusCode).toBe(303);
 
     expect((await list(a)).items).toEqual([]);
     expect(await list(b)).toEqual(theirs);

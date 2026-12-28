@@ -183,7 +183,8 @@ shared money and date formatting.
 `/ui/access/history`, a signed-in browser page next to the token page, linked from the Activity page. It says how many
 actions will go away and since when, and asks for the password again, with the same attempt limit as the token page.
 
-It removes what it announced. The form carries the number of the last change among those it counted (a number that is
+It removes what it announced. The form carries whose history it counted, so another account that signed in over the page
+clears nothing, and the number of the last change among those it counted (a number that is
 never given out twice); the person's changes up to it are removed, then their actions left with none. Whatever is
 recorded after the page was opened stays, including the later lines of an action that was still running and was cleared
 halfway, or that another tab had already cleared. The clearing is a write like any other (one persistable, one scoped
@@ -225,6 +226,8 @@ there is no clearing.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.
 - History is part of the database file, so a backup made before clearing still has it.
+- `from` and `to` are days of the computer PATTY runs on, while the Activity page words each time on the browser's
+  calendar: where the two time zones differ, the day shown can miss its filter.
 - No read walks every change, but the callers list and a rare `who`, `via` or `type` filter walk the actions.
 
 ## Implementation prompt

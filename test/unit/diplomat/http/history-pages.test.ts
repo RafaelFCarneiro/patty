@@ -28,9 +28,14 @@ describe('the history-clearing page text', () => {
     ['pt', '1 de dezembro de 2026'],
     ['es', '1 de diciembre de 2026'],
   ] as const)('writes the day in %s', async (locale, day) => {
-    const html = await renderHistoryClearingPage({ locale, extent: { count: 2, since, lastChangeId: 7 } });
+    const html = await renderHistoryClearingPage({
+      locale,
+      account: 'u1',
+      extent: { count: 2, since, lastChangeId: 7 },
+    });
 
     expect(html).toContain(day);
     expect(html).toContain('name="upTo" value="7"');
+    expect(html).toContain('name="account" value="u1"');
   });
 });

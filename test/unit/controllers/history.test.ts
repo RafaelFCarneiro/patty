@@ -11,7 +11,15 @@ describe('clearing the history', () => {
   it.each([PrincipalVia.enum.token, PrincipalVia.enum.stdio, PrincipalVia.enum.owner])(
     'is for a signed-in browser session, not for %s',
     async (via) => {
-      const result = await clear(unreachable, { ...OWNER_PRINCIPAL, via }, { password: 'right', upTo: 1 });
+      const result = await clear(
+        unreachable,
+        { ...OWNER_PRINCIPAL, via },
+        {
+          account: OWNER_PRINCIPAL.userId,
+          password: 'right',
+          upTo: 1,
+        },
+      );
 
       expect(result._unsafeUnwrapErr()).toEqual(authErrors.sessionRequired);
     },

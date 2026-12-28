@@ -39,6 +39,7 @@ const createApp = useAuthApp();
 
 const PAGE = '/ui/access/history';
 const UP_TO = /name="upTo" value="([^"]+)"/;
+const ACCOUNT = /name="account" value="([^"]+)"/;
 
 const signedIn = async () => {
   const ctx = await createApp();
@@ -68,9 +69,10 @@ const submit = (ctx: AppContext, headers: Record<string, string>, fields: Record
   ctx.app.inject({ method: 'POST', url: PAGE, headers, payload: formBody(fields) });
 
 const filledForm = async (ctx: AppContext, cookie: string, password = PASSWORD) => {
-  const upTo = UP_TO.exec((await open(ctx, { cookie })).body)?.[1];
-  if (!upTo) throw new Error('the page holds no form');
-  return { upTo, password };
+  const { body } = await open(ctx, { cookie });
+  const [upTo, account] = [UP_TO.exec(body)?.[1], ACCOUNT.exec(body)?.[1]];
+  if (!upTo || !account) throw new Error('the page holds no form');
+  return { upTo, account, password };
 };
 
 const filledFormAfter = async (ctx: AppContext, cookie: string, name: string) => {
@@ -179,7 +181,7 @@ describe('/ui/access/history', () => {
   it("removes a running import's lines up to when the page was opened, and keeps its later ones", async () => {
     const { ctx, cookie } = await signedIn();
     const owner = ctx.scopedAs({ userId: OWNER_PRINCIPAL.userId });
-    let form = { upTo: '', password: PASSWORD };
+    let form = { upTo: '', account: '', password: PASSWORD };
 
     await owner.runEffectsSequence(['before', 'after-1', 'after-2'], (name) => () => {
       const line = createTag(owner.deps, name).map(tagAdapters.outcomeToDb);
@@ -279,7 +281,7 @@ describe('a session or account that changes while the password is checked', () =
     const principal = sessionPrincipal(user, session!);
     const cleared = await ctx
       .scopedAs(principal)
-      .runEffects(() => clear({ ...auth, secrets }, principal, { password: PASSWORD, upTo: 1 }));
+      .runEffects(() => clear({ ...auth, secrets }, principal, { account: user.id, password: PASSWORD, upTo: 1 }));
     return { cleared, kept: (await stored(ctx)).actions };
   };
 
@@ -315,7 +317,7 @@ describe('a session that changes after it is read', () => {
     const principal = sessionPrincipal(user, session!);
     const cleared = await ctx
       .scopedAs(principal)
-      .runEffects(() => clear({ ...auth, sessions }, principal, { password: PASSWORD, upTo: 1 }));
+      .runEffects(() => clear({ ...auth, sessions }, principal, { account: user.id, password: PASSWORD, upTo: 1 }));
     return { cleared, kept: (await stored(ctx)).actions, reads };
   };
 
@@ -392,7 +394,7 @@ describe('who cannot clear the history', () => {
     const write = await submit(
       ctx,
       { host: LOOPBACK_HOST, 'content-type': 'application/x-www-form-urlencoded' },
-      { password: PASSWORD, upTo: '1' },
+      { account: OWNER_PRINCIPAL.userId, password: PASSWORD, upTo: '1' },
     );
 
     expect([read.statusCode, write.statusCode]).toEqual([404, 404]);
