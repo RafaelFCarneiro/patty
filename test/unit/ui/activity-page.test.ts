@@ -531,6 +531,43 @@ describe('activity.html when something changes elsewhere', () => {
     expect(messagesOf(fragment)).toEqual([]);
   });
 
+  it('offers someone new in the filter even when the list shown is the same', async () => {
+    let callers: unknown[] = CALLERS;
+    const { fragment } = await opened(serving(() => pageOf([action()], { callers })));
+    callers = [...CALLERS, { via: 'token', name: 'Newcomer' }];
+
+    await lookAsTheTimerDoes(fragment);
+
+    expect(html(fragment, 'filter-who')).toContain('Newcomer');
+  });
+
+  it('applies changes by itself again after a reload that failed', async () => {
+    let items = [action()];
+    const api = serving(() => pageOf(items, { nextCursor: 'older' }));
+    const { fragment } = await opened(api);
+    await fragment.scope.loadOlder();
+    const answers = holdRequests(fragment);
+    const reload = fragment.scope.loadActivity();
+    answers[0]!.reject();
+    await reload;
+    fragment.sandbox.fetch = api.fetch;
+    items = [action({ id: 'act-2', caller: { via: 'token', name: 'Later' } })];
+
+    await lookAsTheTimerDoes(fragment);
+
+    expect(list(fragment)).toContain('Later');
+  });
+
+  it('drops a way in the address names that does not exist', async () => {
+    const { fragment, api } = await opened();
+    fragment.sandbox.location.search = '?via=garbage';
+    fragment.reload();
+    await later(0);
+
+    expect(api.sent.at(-1)?.url).toBe(FIRST_PAGE);
+    expect(html(fragment, 'filter-who')).not.toContain('via_garbage');
+  });
+
   it('asks nothing for a timer that fires after the page was replaced', async () => {
     const { fragment, api } = await opened();
     const elapse = heldTimers(fragment);

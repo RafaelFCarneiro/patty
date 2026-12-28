@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { AnySQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import * as R from 'remeda';
 import { z } from 'zod';
@@ -127,7 +127,8 @@ const transactionsOfTag: Members<typeof tags> = async (tx, userId, row) => {
     .select({ id: transactions.id, name: transactions.description })
     .from(transactionTags)
     .innerJoin(transactions, eq(transactions.id, transactionTags.transactionId))
-    .where(and(eq(transactionTags.tagId, textOf(row.id)), eq(transactions.userId, userId)));
+    // The unary plus keeps the planner on the tag's links, not on every transaction the person has.
+    .where(and(eq(transactionTags.tagId, textOf(row.id)), sql`+${transactions.userId} = ${userId}`));
   return setOf(F.transactions, rows);
 };
 

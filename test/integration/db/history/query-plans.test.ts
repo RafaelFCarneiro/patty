@@ -2,6 +2,8 @@ import type { Client, InStatement } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { historyRepo, type HistoryRepo } from '../../../../src/diplomat/db/repos/history.js';
+import type { Tx } from '../../../../src/diplomat/db/driver.js';
+import * as records from '../../../../src/diplomat/db/history/records.js';
 import * as schema from '../../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
 import type { HistoryFilter } from '../../../../src/models/history.js';
@@ -13,11 +15,16 @@ let h: Harness;
 let ran: { sql: string; args: unknown[] }[] = [];
 let repo: HistoryRepo;
 let client: Client;
+let logged: ReturnType<typeof drizzle<typeof schema>>;
+// Made before the first query: the connection the plans are read on does not see what is written after it.
+const made = { tag: '', category: '' };
 
 beforeAll(async () => {
   h = await startHistoryHarness();
+  made.tag = (await h.call('create_tag', { name: 'planned' })).id;
+  made.category = (await h.call('create_category', { name: 'Planned' })).id;
   client = (h.ctx.db as unknown as { $client: Client }).$client;
-  const logged = drizzle(client, {
+  logged = drizzle(client, {
     schema,
     logger: { logQuery: (sql, args) => void ran.push({ sql, args }) },
   });
@@ -57,5 +64,16 @@ describe.each(PAGE_QUERIES)('the plan of %s', (_name, run) => {
 
     expect(plan.length).toBeGreaterThan(0);
     expect(plan.filter((line) => EVERY_CHANGE.some((walk) => walk.test(line)))).toEqual([]);
+  });
+});
+
+describe('the plan of a record’s members', () => {
+  it.each([
+    ['tag', () => records.tag, () => made.tag, 'transaction_tags_tag'],
+    ['category', () => records.category, () => made.category, 'merchant_category_category'],
+  ])('finds those of a %s through its index', async (_case, record, id, index) => {
+    const plan = await planOf(() => record().read(logged as unknown as Tx, OWNER_USER_ID, id()));
+
+    expect(plan.filter((line) => line.includes(index))).not.toEqual([]);
   });
 });

@@ -36,7 +36,7 @@ export const bill: Named = async (tx, userId, id) => {
   const [row] = await tx
     .select({ card: creditCards.name, month: bills.month, year: bills.year })
     .from(bills)
-    .innerJoin(creditCards, eq(creditCards.id, bills.creditCardId))
+    .innerJoin(creditCards, and(eq(creditCards.id, bills.creditCardId), eq(creditCards.userId, userId)))
     .where(and(eq(bills.id, id), eq(bills.userId, userId)));
   return row && billName(row.card, row.month, row.year);
 };

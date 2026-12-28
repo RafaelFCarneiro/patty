@@ -1,3 +1,4 @@
+import { PASSWORD_MAX_LENGTH } from './auth/password.js';
 import { z } from 'zod';
 import { IsoDate } from './date.js';
 import type { ValidationError } from './error.js';
@@ -243,7 +244,7 @@ export const HistoryCursorKind = z.enum(['actions', 'changes']);
 export const ActionCursorSchema = z.strictObject({
   v: z.literal(CURSOR_VERSION),
   kind: z.literal(HistoryCursorKind.enum.actions),
-  at: z.string(),
+  at: z.iso.datetime(),
   id: z.string(),
 });
 export type ActionKey = Pick<HistoryAction, 'at' | 'id'>;
@@ -295,7 +296,10 @@ export type HistoryCaller = z.infer<typeof HistoryCallerSchema>;
 
 export type HistoryExtent = { count: number; since: string; lastChangeId: number };
 
-export const ClearHistorySchema = z.object({ password: z.string().min(1), upTo: z.number().int().positive() });
+export const ClearHistorySchema = z.object({
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  upTo: z.number().int().positive(),
+});
 export type ClearHistory = z.infer<typeof ClearHistorySchema>;
 
 export type ActionFacts = {

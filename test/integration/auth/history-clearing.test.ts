@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@libsql/client';
 import { sql } from 'drizzle-orm';
-import { ResultAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 import * as tagAdapters from '../../../src/adapters/tags.js';
 import { createTag } from '../../../src/controllers/tags.js';
 import { clear } from '../../../src/controllers/history.js';
 import { createAuthDeps } from '../../../src/composition/auth.js';
 import { sessionPrincipal } from '../../../src/logic/auth/session.js';
+import * as persistence from '../../../src/logic/persistence.js';
+import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../../../src/models/auth/entity.js';
+import { PASSWORD_MAX_LENGTH } from '../../../src/models/auth/password.js';
 import { openDatabase } from '../../../src/diplomat/db/driver.js';
 import { describe, expect, it } from 'vitest';
 import { GateKind } from '../../../src/diplomat/mcp/gate.js';
@@ -288,6 +291,63 @@ describe('a session or account that changes while the password is checked', () =
 
     expect(cleared.isErr()).toBe(true);
     expect(kept).toBe(1);
+  });
+});
+
+describe('a session that changes after it is read', () => {
+  const clearWhileRead = async (change: ReturnType<typeof sql>, times: number) => {
+    const { ctx, cookie } = await signedIn();
+    await recordInBrowser(ctx, cookie, 'one');
+    const auth = await createAuthDeps(ctx.db);
+    const user = (await auth.users.findById(OWNER_PRINCIPAL.userId))!;
+    const [session] = await auth.sessions.listByUser(user.id);
+    let left = times;
+    const sessions = {
+      ...auth.sessions,
+      listByUser: async (userId: string) => {
+        const found = await auth.sessions.listByUser(userId);
+        if (left-- > 0) await ctx.db.run(change);
+        return found;
+      },
+    };
+    const principal = sessionPrincipal(user, session!);
+    const cleared = await ctx
+      .scopedAs(principal)
+      .runEffects(() => clear({ ...auth, sessions }, principal, { password: PASSWORD, upTo: 1 }));
+    return { cleared, kept: (await stored(ctx)).actions };
+  };
+
+  it('removes nothing when it ends before the write', async () => {
+    const { cleared, kept } = await clearWhileRead(sql`DELETE FROM sessions`, 1);
+
+    expect(cleared.isErr()).toBe(true);
+    expect(kept).toBe(1);
+  });
+
+  it('tries again and clears when it was only touched', async () => {
+    const { cleared, kept } = await clearWhileRead(sql`UPDATE sessions SET version = version + 1`, 1);
+
+    expect(cleared.isOk()).toBe(true);
+    expect(kept).toBe(0);
+  });
+
+  it('refuses a password longer than any password can be', async () => {
+    const { ctx, cookie } = await signedIn();
+    const form = await filledFormAfter(ctx, cookie, 'one');
+
+    const res = await submit(ctx, browserHeaders(cookie), { ...form, password: 'x'.repeat(PASSWORD_MAX_LENGTH + 1) });
+
+    expect(res.statusCode).toBe(422);
+  });
+
+  it.each([SESSION_ENTITY_TAG, USER_ENTITY_TAG])('cannot write a %s through a person’s own writes', async (entity) => {
+    const { ctx } = await signedIn();
+
+    const write = ctx.runEffects(() =>
+      okAsync({ persist: [persistence.remove({ entity, id: 'any', version: 0 })], response: null }),
+    );
+
+    await expect(Promise.resolve(write)).rejects.toThrow('never writes them');
   });
 });
 

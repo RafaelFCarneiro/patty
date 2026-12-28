@@ -136,13 +136,24 @@ const publishOn =
 
 type Engine = EngineContext<Tx, AppError>;
 
+const refuseWrite = (): never => {
+  throw new Error('this registry only checks the version of identity rows: it never writes them');
+};
+
+const checkOnly = (applier: EntityApplier): EntityApplier => ({
+  ...applier,
+  insert: refuseWrite,
+  update: refuseWrite,
+  delete: refuseWrite,
+});
+
 const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
   const appliers = applierRegistryFor(principal.userId);
   // Clearing checks the session and the account that asked for it, and leaves no history of its own.
   const clearing = {
     [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId),
-    [SESSION_ENTITY_TAG]: sessionApplier,
-    [USER_ENTITY_TAG]: userApplier,
+    [SESSION_ENTITY_TAG]: checkOnly(sessionApplier),
+    [USER_ENTITY_TAG]: checkOnly(userApplier),
   };
   if (clock === null) return { context: engineContext, registry: { ...appliers, ...clearing } };
   const recording = recordingFor(historyLogic.actionOf(principal, randomUUID(), clock()), principal.userId);

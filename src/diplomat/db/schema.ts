@@ -116,6 +116,7 @@ export const merchantCategory = sqliteTable(
     uniqueIndex('merchant_category_shared_key')
       .on(t.merchantKey, t.categoryId)
       .where(sql`${t.userId} IS NULL`),
+    index('merchant_category_category').on(t.categoryId, t.userId, t.merchantKey),
     uniqueIndex('merchant_category_user_key')
       .on(t.userId, t.merchantKey, t.categoryId)
       .where(sql`${t.userId} IS NOT NULL`),
@@ -209,7 +210,7 @@ export const transactionTags = sqliteTable(
       .notNull()
       .references(() => tags.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] })],
+  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] }), index('transaction_tags_tag').on(t.tagId)],
 );
 
 export const recurringRules = sqliteTable('recurring_rules', {

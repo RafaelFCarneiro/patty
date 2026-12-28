@@ -225,6 +225,7 @@ there is no clearing.
 - Any credential with read access sees all of the person's history, including what other clients did.
 - With sign-in turned off, history cannot be cleared.
 - History is part of the database file, so a backup made before clearing still has it.
+- No read walks every change, but the callers list and a rare `who`, `via` or `type` filter walk the actions.
 
 ## Implementation prompt
 

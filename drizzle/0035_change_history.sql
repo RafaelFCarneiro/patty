@@ -25,4 +25,6 @@ CREATE TABLE `history_changes` (
 );
 --> statement-breakpoint
 CREATE INDEX `history_changes_action` ON `history_changes` (`action_id`,`id`);--> statement-breakpoint
-CREATE INDEX `history_changes_record` ON `history_changes` (`user_id`,`record_type`,`record_id`);
+CREATE INDEX `history_changes_record` ON `history_changes` (`user_id`,`record_type`,`record_id`);--> statement-breakpoint
+CREATE INDEX `merchant_category_category` ON `merchant_category` (`category_id`,`user_id`,`merchant_key`);--> statement-breakpoint
+CREATE INDEX `transaction_tags_tag` ON `transaction_tags` (`tag_id`);

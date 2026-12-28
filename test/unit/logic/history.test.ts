@@ -217,6 +217,7 @@ describe('cursors', () => {
       changeKeyOf(actionCursor(action), 'a1'),
       changeKeyOf(change, 'a2'),
       actionKeyOf('garbage'),
+      actionKeyOf(actionCursor({ ...action, at: 'zzz' })),
     ]) {
       expect(result._unsafeUnwrapErr()).toEqual(historyErrors.invalidCursor);
     }

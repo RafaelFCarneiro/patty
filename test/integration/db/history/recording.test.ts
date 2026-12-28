@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as transactionAdapters from '../../../../src/adapters/transactions.js';
 import { updateAccountTransaction } from '../../../../src/controllers/account/transaction.js';
 import type { Deps } from '../../../../src/controllers/deps.js';
+import type { Tx } from '../../../../src/diplomat/db/driver.js';
+import * as names from '../../../../src/diplomat/db/history/names.js';
 import { CHANGES_PER_INSERT } from '../../../../src/diplomat/db/history/recorder.js';
 import { accounts, tags, transactions } from '../../../../src/diplomat/db/schema.js';
 import * as persistence from '../../../../src/logic/persistence.js';
@@ -345,5 +347,28 @@ describe('not a secret store', () => {
     const stored = await h.ctx.db.all(sql`SELECT * FROM history_changes`);
     const actions = await h.ctx.db.all(sql`SELECT * FROM history_actions`);
     expect(JSON.stringify([stored, actions])).not.toContain(confirmation);
+  });
+});
+
+describe('a bill’s name', () => {
+  it('never comes from another person’s card', async () => {
+    await h.call('create_credit_card', { name: 'Scoped card', closingDay: 10, dueDay: 20 });
+    await h.call('add_card_purchase', {
+      card: 'Scoped card',
+      type: 'expense',
+      description: 'scoped',
+      amount: 1,
+      date: '2026-09-01',
+    });
+    const db = h.ctx.db;
+    const [card] = await db.all<{ id: string }>(sql`SELECT id FROM credit_cards WHERE name = 'Scoped card'`);
+    const [bill] = await db.all<{ id: string }>(sql`SELECT id FROM bills WHERE credit_card_id = ${card!.id}`);
+    const nameOfBill = () => names.bill(db as unknown as Tx, OWNER_USER_ID, bill!.id);
+    expect(await nameOfBill()).toBeDefined();
+
+    await db.run(sql`INSERT INTO users (id, role, created_at) VALUES ('other', 'member', '2026-01-01T00:00:00.000Z')`);
+    await db.run(sql`UPDATE credit_cards SET user_id = 'other' WHERE id = ${card!.id}`);
+
+    expect(await nameOfBill()).toBeUndefined();
   });
 });

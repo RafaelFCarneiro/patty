@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "24c45bc3-e346-4f43-902e-5285e22902b6",
+  "id": "b14c2c8d-7027-4e37-b758-038631418151",
   "prevId": "caad8040-2ce3-4096-bf68-26830163f1d1",
   "tables": {
     "access_tokens": {
@@ -1878,6 +1878,15 @@
           "isUnique": true,
           "where": "\"merchant_category\".\"user_id\" IS NULL"
         },
+        "merchant_category_category": {
+          "name": "merchant_category_category",
+          "columns": [
+            "category_id",
+            "user_id",
+            "merchant_key"
+          ],
+          "isUnique": false
+        },
         "merchant_category_user_key": {
           "name": "merchant_category_user_key",
           "columns": [
@@ -2403,7 +2412,15 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "transaction_tags_tag": {
+          "name": "transaction_tags_tag",
+          "columns": [
+            "tag_id"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "transaction_tags_transaction_id_transactions_id_fk": {
           "name": "transaction_tags_transaction_id_transactions_id_fk",

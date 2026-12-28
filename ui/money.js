@@ -57,8 +57,12 @@
 
   function formatIso(loc, code, amount, maximumFractionDigits) {
     var options = { style: 'currency', currency: code };
-    if (maximumFractionDigits) options.maximumFractionDigits = maximumFractionDigits;
     var formatter = new Intl.NumberFormat(loc, options);
+    if (maximumFractionDigits !== undefined) {
+      var own = formatter.resolvedOptions().maximumFractionDigits;
+      options.maximumFractionDigits = Math.max(own, maximumFractionDigits);
+      formatter = new Intl.NumberFormat(loc, options);
+    }
     var symbol = SYMBOL_BY_CURRENCY[code];
     if (!symbol) return formatter.format(amount);
     return formatter

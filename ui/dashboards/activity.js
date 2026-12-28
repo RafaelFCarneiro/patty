@@ -32,6 +32,7 @@ const RECORD_TYPES = [
     'transaction', 'account', 'credit_card', 'bill', 'budget', 'tag', 'category', 'recurring_rule', 'investment_event',
     'asset', 'asset_price', 'currency_rate', 'dashboard', 'settings', 'merchant', 'merchant_rule',
 ];
+const VIAS = ['session', 'token', 'stdio', 'owner'];
 const OWNER_VIA = 'owner';
 const CREATED = 'created';
 const EDITED = 'edited';
@@ -98,6 +99,7 @@ function filtersOfAddress() {
         if (value) found[key] = value;
     });
     if (found.type && !RECORD_TYPES.includes(found.type)) delete found.type;
+    if (found.via && !VIAS.includes(found.via)) delete found.via;
     return found;
 }
 
@@ -166,6 +168,7 @@ async function loadActivity() {
         if (isActiveFragment() && ticket === listTicket) showPage(page);
     } catch (err) {
         if (!isActiveFragment() || ticket !== listTicket) return;
+        hasOlderPages = false;
         actions = [];
         opened = {};
         render();
@@ -193,12 +196,20 @@ async function loadOlder() {
     }
 }
 
+// Someone new can write without changing what the filtered list shows.
+function takeCallers(page) {
+    if (!page.callers || JSON.stringify(page.callers) === JSON.stringify(callers)) return;
+    callers = page.callers;
+    renderFilters();
+}
+
 // Something changed. The list is replaced only while nothing the person opened or loaded would be lost.
 async function lookForNewActivity(isActiveFragment) {
     const ticket = listTicket;
     try {
         const page = await fetchPage({});
         if (!isActiveFragment() || ticket !== listTicket) return;
+        takeCallers(page);
         if (signatureOf(page.items) === signatureOf(actions.slice(0, ACTIONS_PER_PAGE))) return;
         if (hasOlderPages || olderReads[ticket] > 0 || Object.keys(opened).length > 0) {
             newNotice.hidden = false;
@@ -544,7 +555,7 @@ function detailsHtml(id) {
     if (!entry) return '';
     const left = entry.total - entry.changes.length;
     const more = entry.nextCursor
-        ? `<button type="button" class="btn-action-secondary activity-more" id="${escapeHtml(moreChangesId(id))}" data-action="more-changes" data-id="${escapeHtml(id)}">${escapeHtml(text.fill('btn_more_changes', { n: left }))}</button>`
+        ? `<button type="button" class="btn-action-secondary activity-more" id="${escapeHtml(moreChangesId(id))}" data-action="more-changes" data-id="${escapeHtml(id)}">${escapeHtml(left > 0 ? text.fill('btn_more_changes', { n: left }) : text.t('btn_load_older'))}</button>`
         : '';
     const state = (key) => `<p class="state">${escapeHtml(text.t(key))}</p>`;
     const loading = entry.isLoaded ? '' : state(LOADING_KEY);
