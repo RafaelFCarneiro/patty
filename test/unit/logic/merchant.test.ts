@@ -55,6 +55,7 @@ describe('repairedName', () => {
     ['a brand held only inside a longer word', 'amazon', 'Padaria Amazonas', 'padaria amazonas'],
     ['a name cut short inside a longer word', 'ue menos', 'Pague Menos', 'pague menos'],
     ['a name holding an installment mark', 'loja azul parcela', 'Loja Azul Parcela 2/5', 'loja azul'],
+    ['a name holding a parcelado mark', 'loja azul parcelado', 'Loja Azul Parcelado 02/10', 'loja azul'],
     ['the new cleaning of the description', 'uber viagem', 'Uber Viagem Parc 2', 'uber'],
   ])('renames %s', (_, stored, description, name) => {
     expect(repairedName(stored, description, seedKeys)).toBe(name);
@@ -106,6 +107,9 @@ describe('normalizeMerchant', () => {
     'Loja Azul PARC. 02/10',
     'PARC 02/10 LOJA AZUL',
     'PAG*Loja Azul parc 2 / 5',
+    'Loja Azul Parcelado 02/10',
+    'Loja Azul Parcelada 2 de 10',
+    'Loja Azul Parcela 2 de',
   ])('takes the installment mark off %s', (description) => {
     expect(normalizeMerchant(description)).toBe('loja azul');
   });
@@ -116,6 +120,7 @@ describe('normalizeMerchant', () => {
     ['Marc 2', 'marc'],
     ['Parcela 3 de Maio', 'de maio'],
     ['Reparcela 2', 'reparcela'],
+    ['Compra Parcelada Loja', 'compra parcelada loja'],
   ])('keeps the words of %s', (description, name) => {
     expect(normalizeMerchant(description)).toBe(name);
   });
@@ -136,6 +141,7 @@ describe('identityTextOf', () => {
     ['Loja Azul Parcela 2/5', 'loja azul parcela'],
     ['PARC02/10 LOJA AZUL', 'parc loja azul'],
     ['Parcela Certa', 'parcela certa'],
+    ['Loja Azul Parcelado 02/10', 'loja azul parcelado'],
     ['PAG*Loja Azul', 'loja azul'],
     ['PAG LOJA AZUL', 'loja azul'],
     ['PagSeguro Loja', 'seguro loja'],
