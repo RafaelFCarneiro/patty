@@ -13,9 +13,11 @@ const makeNode = (): Node => {
   const node = { ...makeStubElement(), attributes: {} } as Node;
   node.children = [];
   node.appendChild = (child) => void node.children.push(child);
-  node.setAttribute = (name: string, value: string) => void (node.attributes[name] = value);
   Object.defineProperty(node, 'firstChild', { get: () => node.children[0] });
-  Object.assign(node, { removeChild: () => void node.children.shift() });
+  Object.assign(node, {
+    removeChild: () => void node.children.shift(),
+    setAttribute: (name: string, value: string) => void (node.attributes[name] = value),
+  });
   return node;
 };
 
