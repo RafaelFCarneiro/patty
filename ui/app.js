@@ -622,6 +622,7 @@
 
     if (dashboard.name === activeName) {
       link.classList.add('active');
+      link.setAttribute('aria-current', 'page');
     }
     return link;
   }

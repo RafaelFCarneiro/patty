@@ -14,6 +14,7 @@ type ShellOptions = {
   eventSource?: unknown;
   getElementById?: (id: string) => unknown;
   createElement?: (tag: string) => unknown;
+  querySelectorAll?: (selector: string) => unknown[];
   head?: object;
   body?: object;
   version?: string;
@@ -31,9 +32,9 @@ const documentStub = (options: ShellOptions) => {
       ...makeStubElement(),
       getAttribute: () => (selector === 'meta[name="patty-version"]' ? (options.version ?? null) : null),
     }),
-    querySelectorAll: () => [],
+    querySelectorAll: options.querySelectorAll ?? (() => []),
     createElement: options.createElement ?? (() => makeStubElement()),
-    createTextNode: () => makeStubElement(),
+    createTextNode: (text: string) => ({ ...makeStubElement(), textContent: text }),
     documentElement: { lang: 'en' },
     head: options.head,
     body: { ...makeStubElement(), getAttribute: () => null, ...options.body },

@@ -74,7 +74,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between; /* Space out brand/menu from the ellipsis bottom container */
-  z-index: 100;
+  z-index: 120; /* above the page headers, or they cover the "…" menu */
 }
 
 .sidebar-brand {
@@ -209,6 +209,8 @@ main#content {
   gap: 0.25rem;
   box-shadow: var(--card-shadow);
   min-width: 180px;
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
   z-index: 1000;
 }
 
