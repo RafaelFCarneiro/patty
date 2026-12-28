@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { periodErrors } from '../../../src/models/date.js';
-import { transactionErrors } from '../../../src/models/transaction.js';
 import { setupHttpTest } from './setup.js';
 
 const { inject, injectDelete } = setupHttpTest();
@@ -1059,7 +1058,7 @@ describe('GET /api/transactions', () => {
     it('rejects month/year combined with from/to (422)', async () => {
       const res = await inject({ method: 'GET', url: '/api/transactions?month=9&year=2033&from=2033-09-01' });
       expect(res.statusCode).toBe(422);
-      expect(res.json().error).toEqual(transactionErrors.exclusivePeriodRange);
+      expect(res.json().error).toEqual(periodErrors.exclusivePeriodRange);
     });
   });
 

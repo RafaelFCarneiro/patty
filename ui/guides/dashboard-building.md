@@ -84,8 +84,8 @@ const rows = res.body.items;
      `{ items, nextCursor? }`, newest first. Names and values in it are the person's records: escape them. Every write
      adds to it, so a view over `/api/changes` refetches on every change event, whatever its entity tags.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
-     and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (`/api/transactions`
-     rejects both, and both routes reject a `month` without its `year` or the reverse). `to` is **exclusive**
+     and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (both routes
+     reject the two together, and a `month` without its `year` or the reverse). `to` is **exclusive**
      (`date >= from AND date < to`), so a hand-built `to` set to the
      month's last day silently drops every transaction dated on it. If you genuinely need an arbitrary range, `to` is the day *after* the last day
      you want included (a month is `[YYYY-MM-01, first-of-next-month)`, December → next year's `-01-01`).

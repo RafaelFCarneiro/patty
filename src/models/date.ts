@@ -13,6 +13,13 @@ export const PeriodSchema = z.object({
 });
 export type Period = z.infer<typeof PeriodSchema>;
 
+export const FilterMonth = PeriodSchema.shape.month
+  .describe('Filter by month (1-12), with year — alternative to from/to')
+  .optional();
+export const FilterYear = PeriodSchema.shape.year
+  .describe('Filter by year, with month — alternative to from/to')
+  .optional();
+
 export type DateRange = { from: string; to: string };
 export type NullableDateRange = { from: string | null; to: string | null };
 export type PeriodInput = { month?: number | null; year?: number | null; from?: IsoDate | null; to?: IsoDate | null };
@@ -21,5 +28,9 @@ export const periodErrors = {
   partialPeriod: {
     code: 'validation',
     issues: ['provide month and year together, or drop both and use from/to'],
+  } satisfies ValidationError,
+  exclusivePeriodRange: {
+    code: 'validation',
+    issues: ['provide month/year OR from/to, not both'],
   } satisfies ValidationError,
 };
