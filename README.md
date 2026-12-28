@@ -2,7 +2,7 @@
 
 ![PATTY — Talk to your money](docs/assets/banner-en.png)
 
-**English** | [Português](README.pt-BR.md) | [Español](README.es.md)
+**English** | [Português](docs/README.pt-BR.md) | [Español](docs/README.es.md)
 
 **Talk to your money.** PATTY is a personal finance manager whose main interface is a conversation: connect it to your AI assistant (Claude, Copilot, Codex…) through the open [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) and just ask — *"How much did I spend on restaurants last month?"*, *"Am I within budget?"*, *"What's still pending this month?"* — in English, Portuguese or Spanish.
 
@@ -12,7 +12,7 @@ PATTY leans on what AI already does well at the human-machine boundary: conversa
 
 ![PATTY overview dashboard — monthly income, expenses, balance and card bills at a glance](docs/assets/en/overview.png)
 
-*The overview dashboard on demo data (US data set; the UI speaks English, Portuguese and Spanish — [versão em português](README.pt-BR.md)). Every screen below is from the built-in demo. Getting started is [installing the plugin from the marketplace](#get-started--install-from-the-marketplace), just below.*
+*The overview dashboard on demo data (US data set; the UI speaks English, Portuguese and Spanish — [versão em português](docs/README.pt-BR.md)). Every screen below is from the built-in demo. Getting started is [installing the plugin from the marketplace](#get-started--install-from-the-marketplace), just below.*
 
 ## See your money clearly
 

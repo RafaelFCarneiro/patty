@@ -1,0 +1,29 @@
+name: Docs checks
+
+# A separate workflow with no path filter: ci.yml skips a Markdown-only change, which is what these tests guard.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Docs tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Docs tests
+        run: npx vitest run --config vitest.unit.config.ts test/unit/docs
