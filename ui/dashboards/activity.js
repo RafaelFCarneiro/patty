@@ -451,7 +451,6 @@ function enumText(field, value) {
     return textOr(`value_${field}_${value}`, () => String(value));
 }
 
-// A record type may word one of its fields its own way.
 function fieldLabel(change, field) {
     return textOr(`field_${change.type}_${field}`, () => text.t(`field_${field}`));
 }
