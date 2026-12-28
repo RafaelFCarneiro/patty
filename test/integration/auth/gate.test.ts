@@ -217,6 +217,7 @@ describe('auth hook — required mode', () => {
       scopes: [...ALL_SCOPES],
       via: PrincipalVia.enum.session,
       sessionId: expect.any(String),
+      callerName: USERNAME.toLowerCase(),
     });
     await probe.close();
   });

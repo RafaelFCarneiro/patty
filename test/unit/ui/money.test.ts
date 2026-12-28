@@ -11,7 +11,11 @@ import { CURRENCIES } from '../../../src/diplomat/db/seed/currencies.js';
 const MONEY_JS_PATH = fileURLToPath(new URL('../../../ui/money.js', import.meta.url));
 
 type Sandbox = { window: { formatMoney: FormatMoney; __appCurrencies?: unknown } };
-type FormatMoney = (value: number, currencyCode: string, opts?: { locale?: string }) => string;
+type FormatMoney = (
+  value: number,
+  currencyCode: string,
+  opts?: { locale?: string; maximumFractionDigits?: number },
+) => string;
 
 const loadFormatMoney = (currencies?: unknown): FormatMoney => {
   const source = readFileSync(MONEY_JS_PATH, 'utf-8');
@@ -24,6 +28,18 @@ const loadFormatMoney = (currencies?: unknown): FormatMoney => {
 };
 
 describe('window.formatMoney (ui/money.js)', () => {
+  it('shows more digits than the currency has when asked, and no fewer', () => {
+    const formatMoney = loadFormatMoney();
+    const unitPrice = { locale: 'en-US', maximumFractionDigits: 8 };
+
+    expect(formatMoney(9.4049, 'USD', unitPrice)).toBe('$9.4049');
+    expect(formatMoney(9, 'USD', unitPrice)).toBe('$9.00');
+    expect(formatMoney(1.234567891, 'USDC', unitPrice)).toBe('USDC 1.23456789');
+    for (const maximumFractionDigits of [0, 1]) {
+      expect(formatMoney(12.34, 'USD', { locale: 'en-US', maximumFractionDigits })).toBe('$12.34');
+    }
+  });
+
   it('formats fiat via Intl currency mode, byte-for-byte unchanged from the pre-ADR-026 calls', () => {
     const formatMoney = loadFormatMoney();
     expect(formatMoney(1234.5, 'BRL')).toBe(

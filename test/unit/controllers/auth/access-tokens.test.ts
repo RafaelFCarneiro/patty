@@ -257,6 +257,7 @@ describe('authenticateToken', () => {
       scopes: [READ],
       via: PrincipalVia.enum.token,
       tokenId: 't1',
+      callerName: 'laptop',
     });
   });
 

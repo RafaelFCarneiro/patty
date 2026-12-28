@@ -1,0 +1,286 @@
+<style data-patty-page="activity">
+        .activity-panel {
+            padding: 1.5rem;
+        }
+
+        .activity-panel [hidden],
+        .activity-clear[hidden] {
+            display: none;
+        }
+
+        .activity-note {
+            margin: 0 0 1rem;
+            font-size: 0.82rem;
+        }
+
+        .activity-filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .activity-filters .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            flex: 1 1 10rem;
+            min-width: 0;
+        }
+
+        .activity-filters .form-control {
+            box-sizing: border-box;
+            min-width: 0;
+            height: 2.6rem;
+            padding: 0.4rem 0.75rem;
+        }
+
+        .activity-day {
+            display: flex;
+            gap: 0.35rem;
+        }
+
+        .activity-day .form-control {
+            flex: 1;
+        }
+
+        .activity-day-clear {
+            flex: none;
+            width: 2.6rem;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            background: none;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .activity-filters select option {
+            color: #111;
+        }
+
+        .activity-record,
+        .activity-new {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.6rem 0.9rem;
+            margin-bottom: 1rem;
+            border: 1px solid var(--accent-primary);
+            border-radius: 12px;
+            background: rgba(139, 92, 246, 0.1);
+            overflow-wrap: anywhere;
+        }
+
+        .activity-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .activity-item {
+            border-bottom: 1px solid var(--panel-border);
+        }
+
+        .activity-line {
+            display: grid;
+            grid-template-columns: 9rem 10rem minmax(0, 1fr) 2rem;
+            gap: 0.25rem 1rem;
+            align-items: start;
+            padding: 0.85rem 0.25rem;
+            cursor: pointer;
+        }
+
+        .activity-line:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .activity-time {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            padding-top: 0.1rem;
+        }
+
+        .activity-who {
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .activity-what {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .activity-name {
+            color: #c4b5fd;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .activity-name:hover {
+            text-decoration: underline;
+        }
+
+        .activity-clear {
+            text-decoration: none;
+        }
+
+        .activity-toggle {
+            width: 2rem;
+            height: 2rem;
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            background: none;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .activity-kind,
+        .activity-badge {
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        .activity-badge {
+            display: inline-block;
+            padding: 0 0.45rem;
+            border: 1px solid var(--panel-border);
+            border-radius: 999px;
+        }
+
+        .activity-details {
+            margin: 0 0 0.85rem;
+            padding: 0.25rem 1rem;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .activity-change {
+            padding: 0.6rem 0;
+            border-bottom: 1px solid var(--panel-border);
+            overflow-wrap: anywhere;
+        }
+
+        .activity-change:last-child {
+            border-bottom: 0;
+        }
+
+        .activity-fields {
+            display: grid;
+            grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+            gap: 0.2rem 1rem;
+            margin: 0.4rem 0 0;
+            font-size: 0.88rem;
+        }
+
+        .activity-fields dt {
+            color: var(--text-muted);
+        }
+
+        .activity-fields dd {
+            margin: 0;
+            white-space: pre-wrap;
+        }
+
+        .activity-more {
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 760px) {
+            .activity-panel {
+                padding: 0.85rem;
+            }
+
+            .activity-line {
+                grid-template-columns: minmax(0, 1fr) 2rem;
+            }
+
+            .activity-time,
+            .activity-who,
+            .activity-what {
+                grid-column: 1;
+            }
+
+            .activity-toggle {
+                grid-column: 2;
+                grid-row: 1 / span 3;
+            }
+
+            .activity-details {
+                padding: 0.25rem 0.6rem;
+            }
+
+            .activity-fields {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 0;
+            }
+
+            .activity-fields dd {
+                margin-bottom: 0.35rem;
+            }
+        }
+
+        @media (max-width: 600px) {
+            main#content {
+                padding: 1rem 0.75rem;
+            }
+        }
+</style>
+
+<div class="dashboard-container">
+<header>
+    <div class="header-title-area">
+        <h1><i class="fa-solid fa-list-ul"></i> <span data-i18n="activity_title">Activity</span></h1>
+        <p data-i18n="activity_subtitle">What was added, edited and deleted in your records, when and by whom</p>
+    </div>
+    <div class="header-actions">
+        <a class="btn-action-secondary activity-clear" id="activity-clear" href="/ui/access/history" hidden><i class="fa-solid fa-eraser"></i> <span data-i18n="link_clear_history">Clear history</span></a>
+    </div>
+</header>
+
+<section class="panel activity-panel" id="activity-panel">
+    <p class="activity-note muted" data-i18n="history_start_note">History starts on the day PATTY was updated to a version that records it.</p>
+
+    <div class="activity-filters" id="activity-filters">
+        <div class="form-group">
+            <label for="filter-who" data-i18n="filter_who">Who</label>
+            <select id="filter-who" class="form-control" data-action="filter"></select>
+        </div>
+        <div class="form-group">
+            <label for="filter-from" data-i18n="filter_from">From</label>
+            <div class="activity-day">
+                <input type="text" id="filter-from" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+                <button type="button" class="activity-day-clear" id="filter-from-clear" data-action="clear-day" data-id="filter-from" data-i18n-aria-label="btn_clear_date" data-i18n-title="btn_clear_date" aria-label="Clear date" title="Clear date" hidden><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="filter-to" data-i18n="filter_to">To</label>
+            <div class="activity-day">
+                <input type="text" id="filter-to" class="form-control" data-action="filter" data-i18n-placeholder="date_placeholder" placeholder="YYYY-MM-DD">
+                <button type="button" class="activity-day-clear" id="filter-to-clear" data-action="clear-day" data-id="filter-to" data-i18n-aria-label="btn_clear_date" data-i18n-title="btn_clear_date" aria-label="Clear date" title="Clear date" hidden><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="filter-type" data-i18n="filter_type">Record type</label>
+            <select id="filter-type" class="form-control" data-action="filter"></select>
+        </div>
+        <button type="button" class="btn-action-secondary" id="activity-clear-filters" data-action="clear-filters" data-i18n="btn_clear_filters" hidden>Clear filters</button>
+    </div>
+
+    <div class="activity-record" id="activity-record" hidden>
+        <span id="activity-record-title"></span>
+        <button type="button" class="btn-action-secondary" data-action="leave-record"><i class="fa-solid fa-arrow-left"></i> <span data-i18n="btn_all_activity">All activity</span></button>
+    </div>
+
+    <div class="activity-new" id="activity-new" role="status" hidden>
+        <span data-i18n="new_activity">There is new activity.</span>
+        <button type="button" class="btn-action-secondary" data-action="refresh" data-i18n="btn_show_new">Show it</button>
+    </div>
+
+    <ul class="activity-list" id="activity-list"></ul>
+    <p class="state" id="activity-state" hidden></p>
+    <button type="button" class="btn-action-secondary activity-more" id="activity-more" data-action="load-older" data-i18n="btn_load_older" hidden>Load more</button>
+</section>
+</div>

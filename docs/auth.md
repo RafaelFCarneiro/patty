@@ -583,6 +583,24 @@ return the same document, with no credential:
 
 Send `Authorization: Bearer ptk_…` — see [`mcp-clients.md`](mcp-clients.md#docker-container-http-on-12700151737) for each client.
 
+## Change history
+
+PATTY records what was added, edited and deleted in your records, when and by whom; you read it with `list_changes`
+([`mcp-tools.md`](mcp-tools.md#list_changes)) or `GET /api/changes`, and you see only what you did. Any credential with
+read access reads all of it, including what other clients did.
+
+Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser (the Activity page
+links to it):
+
+- The page says how many actions will be removed and since when. It asks for your **login password again**, with the
+  same [rate limit](#brute-force-protection) rules as creating a token. A wrong password is `403`.
+- It removes what it announced. What is recorded after the page was opened stays, including the later lines of an
+  import that was still running, and sending the same form again removes nothing more. Your records are not touched, and
+  clearing is not itself recorded.
+- A bearer token, a stdio sign-in and an MCP client cannot reach it: there is no `/api` route and no tool.
+- With `PATTY_AUTH=disabled` there is no password and no session, so there is no way to clear it.
+- The history is part of the database file: a backup made before clearing still has it.
+
 ## The public surface
 
 Without a session, in `required` mode, exactly these answer:
@@ -621,19 +639,20 @@ script) has no browser to defend.
 ## Brute-force protection
 
 Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
-and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any
-15 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
-connect approval, user administration) are limited the same way, by IP and by IP and user, each with its own count. No
-count is per username alone, so wrong guesses from another address never block yours. A successful login clears your
-address's count for that username. Failures are counted for unknown usernames too, so the limiter reveals nothing.
-People who share an address share its limits, and guesses at one username from many addresses are not capped in total:
-each address has both limits and the password check is slow.
-Behind a reverse proxy set `TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or
-20 at any names, from anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same machine, which
-is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`, which lets an
-attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop count is refused at startup: Fastify cannot check that the immediate
-peer is the proxy, so it would trust no one. A proxy in front of PATTY publishes its whole origin (`/ui`, login and
-`/api` as well as `/mcp`) to everyone who can reach the proxy.
+and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any 15
+minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
+connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user,
+each with its own count. No count is per username alone, so wrong guesses from another address never block yours. A
+successful login clears your address's count for that username. Failures are counted for unknown usernames too, so the
+limiter reveals nothing. People who share an address share its limits, and guesses at one username from many addresses
+are not capped in total: each address has both limits and the password check is slow. Behind a reverse proxy set
+`TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or 20 at any names, from
+anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same
+machine, which is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`,
+which lets an attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop
+count is refused at startup: Fastify cannot check that the immediate peer is the proxy, so it would trust no one. A
+proxy in front of PATTY publishes its whole origin (`/ui`, login and `/api` as well as `/mcp`) to everyone who can reach
+the proxy.
 
 ## Moving an npm install to Docker
 
@@ -832,6 +851,7 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
 - A leaked database yielding usable access tokens (only SHA-256 is stored; the plaintext is shown once).
 - A read-only token doing anything but reading (REST route scope, MCP tool scope checked at the edge and again in the tool).
 - One token minting or widening another (token management is session-only).
+- A token, a script or MCP clearing the change history: it is session-only, with no `/api` route and no MCP tool, and the password is asked again.
 - **A token, a script or MCP creating or promoting users**, or a member reaching user management: it is session-only and admin-only, with no `/api` route and no MCP tool; a member is answered as for a page that does not exist, and every invite, reissue, disable, role change and cap change re-asks the admin's password (so a script in a dashboard page cannot do it with the session alone).
 - **A leaked invite link** being used *after* the invite is spent, expired or replaced (single use, 72 hours, replaced by a reissue), or guessed (100 random bits, throttled), or read from a `Referer` or a log line (`strict-origin`, the parameter is redacted).
 - **A disabled or reset user keeping access** through any credential they already held (sessions, tokens, stdio sign-ins and approved but unredeemed sign-in requests all end in the same write as the disable or reset), or through one issued while that was happening: every issuance (a token, an approved sign-in request, a redeemed sign-in, an invite, a login) writes the user's `credentials_changed_at`, so a disable or reset that read the credentials before it conflicts and re-reads them, in either order.

@@ -141,6 +141,7 @@
     comparative: 'fa-scale-balanced',
     dashboards: 'fa-sliders',
     budget: 'fa-bullseye',
+    activity: 'fa-list-ul',
   };
 
   var LOCALIZED_TOOLTIPS = {
@@ -155,6 +156,7 @@
       comparative: 'Comparative',
       dashboards: 'Dashboards Manager',
       budget: 'Budget',
+      activity: 'Activity',
     },
     pt: {
       overview: 'Visão Geral',
@@ -167,6 +169,7 @@
       comparative: 'Comparativo',
       dashboards: 'Gerenciador de Dashboards',
       budget: 'Orçamento',
+      activity: 'Atividade',
     },
     es: {
       overview: 'Visión General',
@@ -179,6 +182,7 @@
       comparative: 'Comparativo',
       dashboards: 'Gestor de Dashboards',
       budget: 'Presupuesto',
+      activity: 'Actividad',
     },
   };
 
@@ -632,7 +636,7 @@
     clearNode(dropdown);
 
     // Order of items in the main sidebar list:
-    var mainSequence = ['overview', 'pending', 'budget', 'comparative', 'projections', 'accounts', 'cards'];
+    var mainSequence = ['overview', 'pending', 'budget', 'comparative', 'projections', 'accounts', 'cards', 'activity'];
     // Order of items in the dropdown list:
     var dropdownSequence = ['categories', 'tags', 'dashboards'];
 

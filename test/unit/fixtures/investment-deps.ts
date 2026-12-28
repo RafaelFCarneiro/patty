@@ -111,6 +111,7 @@ export const investmentDeps = (world: InvestmentWorld = {}): Deps => {
     creditCards: {} as Deps['creditCards'],
     dashboards: {} as Deps['dashboards'],
     health: {} as Deps['health'],
+    history: {} as Deps['history'],
     instance: {} as Deps['instance'],
     merchants: {} as Deps['merchants'],
     recurring: {} as Deps['recurring'],

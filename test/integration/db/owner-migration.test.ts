@@ -69,7 +69,7 @@ type Row = Record<string, unknown>;
 // the preferences tables, which the tenancy migration (same startup) splits in two;
 // `tenancy-migration.test.ts` owns that.
 const EXCLUDED_TABLES =
-  /^(__drizzle|sqlite_|transactions_fts|users$|sessions$|access_tokens$|setup_codes$|client_grants$|invites$|change_events$|assets$|asset_prices$|investment_events$|settings$|user_settings$)/;
+  /^(__drizzle|sqlite_|transactions_fts|users$|sessions$|access_tokens$|setup_codes$|client_grants$|invites$|change_events$|assets$|asset_prices$|investment_events$|settings$|user_settings$|history_actions$|history_changes$)/;
 
 /** Every table outside the auth ones and drizzle's bookkeeping, fully dumped and ordered — the database's
  *  domain content, to compare byte-for-byte before and after the migration. */
