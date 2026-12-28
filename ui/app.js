@@ -622,6 +622,7 @@
 
     if (dashboard.name === activeName) {
       link.classList.add('active');
+      link.setAttribute('aria-current', 'page');
     }
     return link;
   }
@@ -636,9 +637,9 @@
     clearNode(dropdown);
 
     // Order of items in the main sidebar list:
-    var mainSequence = ['overview', 'pending', 'budget', 'comparative', 'projections', 'accounts', 'cards', 'activity'];
+    var mainSequence = ['overview', 'pending', 'budget', 'comparative', 'projections', 'accounts', 'cards'];
     // Order of items in the dropdown list:
-    var dropdownSequence = ['categories', 'tags', 'dashboards'];
+    var dropdownSequence = ['activity', 'categories', 'tags', 'dashboards'];
 
     // Map by name lowercase for fast lookup
     var dbMap = {};
