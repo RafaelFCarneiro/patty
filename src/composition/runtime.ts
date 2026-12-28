@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { runEffects, runEffectsSequence, type ChangeBus } from '@rfc0/effect-runner';
+import { runEffects, runEffectsSequence, type ChangeBus, type EngineContext } from '@rfc0/effect-runner';
 import { AUTH_APPLIERS } from './auth.js';
 import { createChangeLog, reportChangeError, type ChangeLog } from './change-log.js';
 import type { Config } from '../config.js';
 import type { Deps, RunEffects, Tenancy } from '../controllers/deps.js';
-import type { Db } from '../diplomat/db/driver.js';
+import type { Db, Tx } from '../diplomat/db/driver.js';
 import { createEngineContext } from '../diplomat/db/engine.js';
-import type { ApplierRegistry } from '../diplomat/db/effects.js';
+import type { EntityApplier } from '../diplomat/db/effects.js';
+import { recordingFor } from '../diplomat/db/history/recorder.js';
 import { createLocaleResolver } from '../diplomat/db/locale-cache.js';
 import { accountApplier, accountsRepo } from '../diplomat/db/repos/accounts.js';
 import { assetPriceApplier, assetPricesRepo } from '../diplomat/db/repos/asset-prices.js';
@@ -20,6 +21,7 @@ import { currenciesRepo } from '../diplomat/db/repos/currencies.js';
 import { currencyRateApplier, currencyRatesRepo } from '../diplomat/db/repos/currency-rates.js';
 import { dashboardApplier, dashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import { healthRepo } from '../diplomat/db/repos/health.js';
+import { historyClearingApplier, historyRepo } from '../diplomat/db/repos/history.js';
 import { instanceRepo } from '../diplomat/db/repos/instance.js';
 import { confirmationKeyOn } from '../diplomat/db/repos/instance-settings.js';
 import * as confirmations from '../diplomat/auth/confirmations.js';
@@ -27,8 +29,14 @@ import { investmentEventApplier, investmentsRepo } from '../diplomat/db/repos/in
 import { merchantApplier, merchantCategoryApplier, merchantsRepo } from '../diplomat/db/repos/merchants.js';
 import { recurringRepo, recurringRuleApplier } from '../diplomat/db/repos/recurring.js';
 import { settingsRepo, userSettingsApplier } from '../diplomat/db/repos/settings.js';
-import { usersRepo } from '../diplomat/db/repos/users.js';
+import { sessionApplier } from '../diplomat/db/repos/sessions.js';
+import { userApplier, usersRepo } from '../diplomat/db/repos/users.js';
 import { isClaimed } from '../logic/auth/owner.js';
+import * as historyLogic from '../logic/history.js';
+import type { AppError } from '../common/errors.js';
+import type { Principal } from '../models/auth/principal.js';
+import { HISTORY_CLEARING_ENTITY_TAG, type DomainEntityTag } from '../models/history.js';
+import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../models/auth/entity.js';
 import { OWNER_USER_ID } from '../models/auth/owner.js';
 import { subCategoriesRepo } from '../diplomat/db/repos/sub-categories.js';
 import { tagApplier, tagsRepo } from '../diplomat/db/repos/tags.js';
@@ -67,7 +75,7 @@ export type RuntimeConfig = Pick<
   'PATTY_LOCALE' | 'FIAT_RATE_STALE_HOURS' | 'CRYPTO_RATE_STALE_HOURS' | 'PRICE_STALE_HOURS' | 'MANUAL_PRICE_STALE_DAYS'
 >;
 
-const applierRegistryFor = (userId: string): ApplierRegistry => ({
+const applierRegistryFor = (userId: string): Record<DomainEntityTag, EntityApplier> => ({
   [ACCOUNT_ENTITY_TAG]: accountApplier(userId),
   [TRANSACTION_ENTITY_TAG]: transactionApplier(userId),
   [TRANSACTION_TAG_ENTITY_TAG]: transactionTagApplier(userId),
@@ -92,6 +100,8 @@ export type RuntimeOptions = {
   clock?: () => Date;
   /** This computer's background service; a runtime built without one reports none installed. */
   service?: () => Promise<ServiceObservation>;
+  /** `false` leaves no change history: sample data is not something a person did. */
+  recordHistory?: boolean;
   webPage?: () => WebPageCause;
 };
 
@@ -110,6 +120,7 @@ const reposFor = (db: Db, userId: string) => ({
   correlations: correlationsRepo(db, userId),
   creditCards: creditCardsRepo(db, userId),
   dashboards: dashboardsRepo(db, userId),
+  history: historyRepo(db, userId),
   investments: investmentsRepo(db, userId),
   merchants: merchantsRepo(db, userId),
   recurring: recurringRepo(db, userId),
@@ -123,19 +134,49 @@ const publishOn =
   (entities: readonly string[]): void =>
     changeBus.publish({ userId, entities });
 
+type Engine = EngineContext<Tx, AppError>;
+
+const refuseWrite = (): never => {
+  throw new Error('this registry only checks the version of identity rows: it never writes them');
+};
+
+const checkOnly = (applier: EntityApplier): EntityApplier => ({
+  ...applier,
+  insert: refuseWrite,
+  update: refuseWrite,
+  delete: refuseWrite,
+});
+
+const engineCallFor = (engineContext: Engine, principal: Principal, clock: (() => Date) | null) => {
+  const appliers = applierRegistryFor(principal.userId);
+  // Clearing checks the session and the account that asked for it, and leaves no history of its own.
+  const clearing = {
+    [HISTORY_CLEARING_ENTITY_TAG]: historyClearingApplier(principal.userId),
+    [SESSION_ENTITY_TAG]: checkOnly(sessionApplier),
+    [USER_ENTITY_TAG]: checkOnly(userApplier),
+  };
+  if (clock === null) return { context: engineContext, registry: { ...appliers, ...clearing } };
+  const recording = recordingFor(historyLogic.actionOf(principal, randomUUID(), clock()), principal.userId);
+  return {
+    context: { ...engineContext, runner: recording.runner(engineContext.runner) },
+    registry: { ...recording.registry(appliers), ...clearing },
+  };
+};
+
 const runnersOn = (
-  engineContext: ReturnType<typeof createEngineContext>,
+  engineContext: Engine,
   changeBus: ChangeBus<ChangeEvent>,
+  clock: (() => Date) | null,
 ): Pick<Runtime, 'runEffectsFor' | 'runEffectsSequenceFor' | 'authRunEffects'> => {
   const publishFor = publishOn(changeBus);
   return {
-    runEffectsFor: ({ userId }) => {
-      const registry = applierRegistryFor(userId);
-      return (flow) => runEffects(engineContext, registry, flow, publishFor(userId));
+    runEffectsFor: (principal) => (flow) => {
+      const { context, registry } = engineCallFor(engineContext, principal, clock);
+      return runEffects(context, registry, flow, publishFor(principal.userId));
     },
-    runEffectsSequenceFor: ({ userId }) => {
-      const registry = applierRegistryFor(userId);
-      return (items, flowFor) => runEffectsSequence(engineContext, registry, items, flowFor, publishFor(userId));
+    runEffectsSequenceFor: (principal) => (items, flowFor) => {
+      const { context, registry } = engineCallFor(engineContext, principal, clock);
+      return runEffectsSequence(context, registry, items, flowFor, publishFor(principal.userId));
     },
     authRunEffects: (flow) => runEffects(engineContext, AUTH_APPLIERS, flow, publishFor(null)),
   };
@@ -152,15 +193,26 @@ const stalenessOf = (config: RuntimeConfig): Pick<Deps, 'rateStaleness' | 'price
   priceStaleness: { marketHours: config.PRICE_STALE_HOURS, manualDays: config.MANUAL_PRICE_STALE_DAYS },
 });
 
+const changeFeedOn = (
+  db: Db,
+  localeResolver: ReturnType<typeof createLocaleResolver>,
+  onChangeError: (cause: unknown) => void,
+  clock?: () => Date,
+) => {
+  const feed = createChangeLog(db, onChangeError, clock);
+  // First subscriber, so it runs before any dashboard stream: another process's `set_locale` reaches this one as a
+  // relayed event, and the cached language must be gone by the time the refetch it triggers resolves a locale.
+  feed.changeBus.subscribe(dropStaleLocale(localeResolver));
+  return feed;
+};
+
 export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOptions = {}): Runtime => {
   const onChangeError = options.onChangeError ?? reportChangeError;
   const localeResolver = createLocaleResolver(config.PATTY_LOCALE);
-  const { changeBus, changeLog } = createChangeLog(db, onChangeError, options.clock);
-  // First subscriber, so it runs before any dashboard stream: another process's `set_locale` reaches this one as a
-  // relayed event, and the cached language must be gone by the time the refetch it triggers resolves a locale.
-  changeBus.subscribe(dropStaleLocale(localeResolver));
+  const { changeBus, changeLog } = changeFeedOn(db, localeResolver, onChangeError, options.clock);
   const [health, instance, users] = [healthRepo(db), instanceRepo(db), usersRepo(db)] as const;
   const confirmationKey = confirmationKeyOn(db);
+  const clock = options.clock ?? (() => new Date());
   const depsFor: Tenancy['depsFor'] = (principal) => {
     const { userId } = principal;
     const settings = settingsRepo(db, userId);
@@ -173,7 +225,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
       health,
       instance,
       settings,
-      clock: options.clock ?? (() => new Date()),
+      clock,
       newId: () => randomUUID(),
       locale: () => localeResolver.locale(userId, settings),
       confirmations: confirmations.forCaller(confirmationKey, principal),
@@ -188,7 +240,7 @@ export const createRuntime = (db: Db, config: RuntimeConfig, options: RuntimeOpt
     ownerClaimed: async () => isClaimed(await users.findById(OWNER_USER_ID)),
     ...reportedBy(options),
     depsFor,
-    ...runnersOn(createEngineContext(db, onChangeError), changeBus),
+    ...runnersOn(createEngineContext(db, onChangeError), changeBus, options.recordHistory === false ? null : clock),
     resetLocaleFor: ({ userId }) => localeResolver.resetLocale(userId),
     changeBus,
     changeLog,

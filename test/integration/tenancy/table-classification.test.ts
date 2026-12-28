@@ -21,6 +21,8 @@ const OWNED = [
   'investment_events',
   'user_settings',
   'transaction_tags',
+  'history_actions',
+  'history_changes',
 ];
 const SHARED_DEFAULT = ['categories', 'merchant_category', 'dashboards'];
 const SHARED_REFERENCE = ['merchants', 'currencies', 'currency_rates', 'assets', 'asset_prices', 'settings'];

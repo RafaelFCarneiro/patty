@@ -102,6 +102,7 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   currencyRates: {} as Deps['currencyRates'],
   dashboards: {} as Deps['dashboards'],
   health: {} as Deps['health'],
+  history: {} as Deps['history'],
   instance: {} as Deps['instance'],
   merchants: {} as Deps['merchants'],
   recurring: {} as Deps['recurring'],

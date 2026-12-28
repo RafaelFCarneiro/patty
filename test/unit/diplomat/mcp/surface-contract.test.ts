@@ -56,6 +56,8 @@ const NOT_A_REFERENCE = [
   'search_transactions.to',
   'aggregate_spending.from',
   'aggregate_spending.to',
+  'list_changes.from',
+  'list_changes.to',
   // always rejected: a card's account is not changeable
   'update_card_transaction.account',
 ];

@@ -59,6 +59,7 @@ If any generic concept is ambiguous, this file is the source of truth for implem
 | `diplomat/http`, `diplomat/mcp` → `controllers/deps.ts` (`Tenancy`, `Scoped`, `scopedFor`) | The factories that turn the request's `Principal` into that user's `Deps`/`RunEffects` (ADR-033 §5). HTTP asks per request through `ScopeOf` (`openapi.ts`'s `mountRoutes` binds it to `req.principal`); MCP through `McpContext.as(extra)` (the scope guard puts the gate's principal on `extra`). Both throw without a principal — fail closed. Neither edge ever holds an unscoped repo or runner. |
 | `diplomat/db/repos/*`, `diplomat/db/queries/*` | Every repo is built for one user — `xRepo(db, userId)` — and every query on an owned table filters `user_id = :me` (`queries/scope.ts`: `ownedBy`/`visibleTo`); no method gained a `userId` parameter. The factory only binds a `RepoScope` (`{ db, userId }`, `queries/scope.ts`): each query is a named module-level function over it, so the tenancy filter reads in the query itself. |
 | `diplomat/db` | Same base `diplomat/*` rule, **plus** `@rfc0/effect-runner` — it is the SQLite adapter implementing the port the package's engine defines (`versionedTableApplier` builds an `EntityApplier`, including its read-only `check`; `driver.ts`'s `createTransactionRunner` implements `TransactionRunner`; `sqlite-errors.ts`'s `isSqliteBusy` implements `IsTransientContention`). Imports the package, never the reverse. `bootstrap.ts` and `merchant-repair.ts` also import `logic/merchant.ts`, for the one merchant normalization and naming rule. |
+| `diplomat/db/history/` (the recorder) | The base `diplomat/db` rule, **plus** `logic/history.ts` (the pure comparison and the choice of what is worth keeping) |
 | `diplomat/auth/credentials.ts` | `controllers/deps.ts` (type-only: the `AuthSecrets` shape it implements), `models/auth/token.ts` (`TOKEN_PREFIX`), `@node-rs/argon2`, `node:crypto` — the real hashing/randomness behind the injected `AuthSecrets`. Loaded lazily (`composition/auth.ts`) so a run with auth disabled never loads the native argon2 module. |
 | `diplomat/auth/confirmations.ts` | `controllers/deps.ts` (type-only: the `DeleteConfirmations` port it implements), `models/deletion.ts` (the claims schema), `models/auth/principal.ts`, `node:crypto` — the HMAC that seals and opens delete confirmations for one caller; the key reaches it as a function (`diplomat/db/repos/instance-settings.ts`'s `confirmationKeyOn`, wired in `composition/runtime.ts`). |
 | `diplomat/auth/setup-launcher.ts` | `controllers/deps.ts` (type-only: the `BrowserLauncher` port it implements), `models/auth/setup-launch.ts` (`LAUNCHER_STALE_AFTER_MS`), `models/export.ts` (`FILE_EXISTS_CODE`), `models/package.ts`, `node:child_process`, `node:crypto`, `node:fs`, `node:os`, `node:path`. The only place a process is spawned for the setup page, and the only place the setup code is written to disk (ADR-039). |
@@ -82,7 +83,7 @@ If any generic concept is ambiguous, this file is the source of truth for implem
 
 | File | Wires |
 | --- | --- |
-| `runtime.ts` | Repos (`Deps`), the applier registry and the change bus over an open `Db` — shared by `boot.ts` and the temporary sign-in server |
+| `runtime.ts` | Repos (`Deps`), the applier registry, the history recorder of each engine call and the change bus over an open `Db` — shared by `boot.ts` and the temporary sign-in server |
 | `change-log.ts` | ADR-036's wiring over `@rfc0/effect-runner`'s relayed bus and relay: `createChangeLog` (the bus over the SQLite store; its `publishLocal`, `settled`, `close`), `startServingRelay` (the relay with PATTY's intervals, only where a dashboard is served; a relay that cannot start is reported and skipped) and `reportChangeError` |
 | `auth.ts` | `prepareAuth` (HTTP `auth`, the stdio `signIn(profile, origin)`, setup-code announcement), `createAuthDeps`, `AUTH_APPLIERS`, `bindAuthRunEffects` |
 | `boot.ts` | Open the database → bootstrap → runtime → `prepareAuth`: what every server start shares |
@@ -139,7 +140,8 @@ change, whether or not it touches this machinery:
   repo write method (there are none) and never touches `Db`.
 - **Appliers decide nothing and read nothing** (ADR-023). An `EntityApplier` performs the mechanical write and
   only that; every value it persists was chosen by the core. Grep-able proxy: an applier writes exactly one
-  table.
+  table (clearing the change history writes its two, and the history recorder, which wraps the appliers, does its own
+  reads: invariant 26).
 - **`version` is a persistence-side optimistic-concurrency token** — on every mutable table, never on a public
   model/wire shape; the shell enforces it and computes the next version in application code, never a SQL-side
   compare-and-set the domain writes.
@@ -215,7 +217,7 @@ merchants           (key PK — a shared dictionary of normalized names, never l
 merchant_category   (merchant_key FK, category_id FK, weight, origin: rule|history, user_id? — no PK;
                      UNIQUE(merchant_key, category_id) WHERE user_id IS NULL, and
                      UNIQUE(user_id, merchant_key, category_id) WHERE user_id IS NOT NULL;
-                     CHECK origin = rule ⇔ user_id IS NULL)
+                     CHECK origin = rule ⇔ user_id IS NULL; INDEX: (category_id, user_id, merchant_key))
 tags                (id PK, name, user_id, version — UNIQUE(user_id, name))
 bills               (id PK, credit_card_id FK, month, year, close_date, due_date,
                      status: open|closed|paid, user_id, version —
@@ -233,7 +235,7 @@ transactions        (id PK, description, amount, type: expense|income|transfer,
                      UNIQUE(user_id, idempotency_key),
                      INDEX: (status, date) — supports scheduling queries; (user_id, date))
 transaction_tags    (transaction_id FK, tag_id FK — composite PK; no owner column: a link is owned
-                     through its two parents, which are always the same user's)
+                     through its two parents, which are always the same user's; INDEX: (tag_id))
 recurring_rules     (id PK, description, amount, type, period, next_due, currency,
                      account_id FK, category_id FK, merchant_key FK, user_id, version — Feature Design 017;
                      null on rules created before the migration, no backfill)
@@ -298,6 +300,14 @@ change_events       (id INTEGER PK AUTOINCREMENT, user_id? — whose change the 
                      no repo, no applier, not in `Tenancy`; rows are deleted `CHANGE_EVENT_RETENTION_MS` after they
                      were written
 
+history_actions     (id PK, user_id, at, via: session|token|stdio|owner, credential_id? — token or session id, no FK —,
+                     caller_name?; index on (user_id, at, id); ADR-042) — one per engine call that changed something
+history_changes     (id INTEGER PK AUTOINCREMENT — the order inside an action —, action_id FK→history_actions ON DELETE
+                     CASCADE, user_id, record_type, record_id — no FK —, label: JSON `{name, names?, eventType?,
+                     asOf?}`, change: created|edited|deleted, currency?, is_detail, fields: JSON list of the changed
+                     fields; indexes on (action_id, id) and (user_id, record_type, record_id); ADR-042) — both only ever
+                     added to, except by clearing
+
 transactions_fts    VIRTUAL TABLE fts5(description, content='transactions')
                     — kept in sync via INSERT/UPDATE/DELETE triggers
 ```
@@ -309,7 +319,7 @@ can read every user's data. **user_id** is on every user-owned row; the map says
 
 | Kind | Tables | Rule |
 | --- | --- | --- |
-| **Owned** | `accounts`, `credit_cards`, `bills`, `transactions`, `tags`, `budgets`, `recurring_rules`, `investment_events` (`user_id` NOT NULL, FK RESTRICT); `user_settings` (PK, FK CASCADE); `transaction_tags` (via its parents) | Reads see only the user's rows; writes are stamped with and confined to the user. |
+| **Owned** | `accounts`, `credit_cards`, `bills`, `transactions`, `tags`, `budgets`, `recurring_rules`, `investment_events`, `history_actions`, `history_changes` (`user_id` NOT NULL, FK RESTRICT); `user_settings` (PK, FK CASCADE); `transaction_tags` (via its parents) | Reads see only the user's rows; writes are stamped with and confined to the user. The recorder writes history rows (Invariant 26); `diplomat/db/repos/history.ts` reads them and holds the one applier that removes them, scoped like every other (clearing, § Tool surface). |
 | **Shared default** | `categories` (the seeded `cat-*`), `merchant_category` `origin = rule`, `dashboards` `source = file` (`user_id` NULL) | Every read returns *shared + own*; nobody can rename or delete one (`SHARED_DEFAULT_READ_ONLY_MESSAGE`, `models/tenancy.ts`, one validation error from every tool and route). A dashboard saved under a default's name is the user's own copy and replaces the default for them alone. |
 | **Infrastructure** | `change_events` (ADR-036 §1) | Entity tags announced between the processes that share the file; never data. Not owned and not a shared default: no `Deps` repo, no applier, no controller or logic access, not in `Tenancy` — only `diplomat/db/change-events.ts` (the `ChangeLogStore`, with its row decoding in `adapters/change-events.ts`) and the composition root's wiring (`composition/change-log.ts`) touch it. Its `user_id` only says whose change a row announces (nullable, no foreign key); isolation is the relay's local publish plus `/ui/events`' per-user filter. `test/integration/tenancy/table-classification.test.ts` lists it in an explicit infrastructure allow-list with that reason, and fails when any table is unclassified or domain code names it. |
 | **Shared dictionary / reference** | `merchants`, `currencies`, `currency_rates`, `assets`, `asset_prices` (Feature Design 023), `settings` (singleton: the sign-in cap and the instance kind) | No owner. Any signed-in user with write scope refreshes exchange rates and asset prices, registers, edits and deletes assets and deletes prices (market data: one `NU` on `NYSE` and one price series per instance). No query reads another user's records: an asset another user still has events or dividends on is kept by the foreign key, and its delete answers `conflict`. A change to a rate, asset or price is heard by every user's stream (`SHARED_ENTITY_TAGS`: `currency_rate`, `asset`, `asset_price`). The merchant dictionary is never listed across users. A user's **holdings** (`investment_events`) are owned: scoped repo, scoped applier. |
@@ -573,6 +583,15 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     what another issued. `logic/deletion.ts`'s `verifyConfirmation` decides
     (invalid, other record, expired, then changed); the confirmed write prepends `persistence.check` of the record's
     version, so an edit after the read refuses as `record_changed` instead of deleting what the person did not see.
+26. **Every write records its history in its own transaction, from the shell** (ADR-042, Feature Design 031). One call
+    of a runner from `runEffectsFor`/`runEffectsSequenceFor` is one action. No flow, controller or applier knows:
+    `diplomat/db/history/` wraps the applier registry (a record is read before its first write in the transaction) and
+    the `TransactionRunner` (read again before commit, compared by `logic/history.ts`), so what is stored is the net
+    difference, and a failure to save it fails the write. Every registered entity tag is in `DomainEntityTag` and has a
+    record description, and every column of a recorded table is a history field or `internal` (both fail to compile
+    otherwise). A batch whose only differences are learned merchants records nothing. Not recorded: `authRunEffects`,
+    migrations, startup repairs and the demo seed. An `onDelete: 'cascade'` between a person's records must be part of
+    the snapshot of the record whose deletion removes the rows.
 
 ## Authentication (ADR-033)
 
@@ -688,6 +707,8 @@ lifted from the keychain is not also a key to `/api` and `/mcp`). Expiry choices
 sign-in pages through `form-pages.ts`) — **session-only**: browser HTML behind the cookie and the CSRF check, never reachable
 with a bearer (the hook does not accept one on `/ui`, and each route also insists on `via: session`). There is no `/api` or MCP
 way to manage tokens. The same page lists stdio sign-ins (`kind: stdio`: client as reported, profile, access, signed in, expires, last used) in a table of their own, with the same revoke. The shell's sidebar links to the page only when auth is `required` (the `AUTH_CONTROLS_MARKER`, next to logout).
+
+`/ui/access/history` (`routes/history-clearing.ts`, `history-pages.ts`, its words in `history-text.ts` in en, pt and es, following the person's language) is session-only the same way: it clears the change history after the same step-up, with an attempt limiter of its own, and does not exist with sign-in turned off (§ Tool surface).
 
 **CSRF.** After authentication, an unsafe method authenticated by the session cookie (not a bearer) must declare (`Origin`, else `Referer`)
 an origin in `allowedOrigins(PUBLIC_URL, Host)` — `PUBLIC_URL`, plus the request's own origin when its `Host` is
@@ -915,7 +936,9 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 ## Tool surface
 
-76 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — `list_budgets`/`get_budget_status` (Feature Design 015) now have REST parity (`GET /api/budgets`, `GET /api/budgets/status`); `create_budget`/`update_budget`/`delete_budget` and `find_correlations` (Feature Design 016) are MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
+77 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — `list_budgets`/`get_budget_status` (Feature Design 015) now have REST parity (`GET /api/budgets`, `GET /api/budgets/status`); `create_budget`/`update_budget`/`delete_budget` and `find_correlations` (Feature Design 016) are MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
+
+**Change history** (Feature Design 031): `list_changes` and `GET /api/changes` are one controller. It is the exception to create, read, update and delete: rows are created only by the recorder as a result of another write (invariant 26), there is no update (history that can be edited is not history), and the only delete removes all of it, by the person, at `/ui/access/history` (session only, the password asked again): never a tool or an `/api` route, like tokens and users. That write checks the session and the account that asked (read-version checks, so a sign-out, disable or password change in between refuses it) and removes one `history` persistable naming the number of the last change the page counted, applied by `historyClearingApplier` (`diplomat/db/repos/history.ts`: the person's changes up to it, then their actions left with none), registered beside the recorded appliers and outside the recorder, with the session and user appliers there as check-only (they refuse to write): `history` is not a `DomainEntityTag`, so clearing is not itself recorded.
 
 **Deletes:** every delete tool and its REST route (and `revert_bill_payment` / `POST /api/bills/revert`) answers a preview until called with its confirmation (invariant 25); a REST call without one is `428 Precondition Required` with the preview as its body, the confirmation going in the JSON body. Records removed outside this mechanism, on purpose: sessions, grants, invites and tokens (session-only user and credential management, never a tool) and the CLI's `service remove` and `setup --remove*` (changes to this computer, not records).
 
@@ -947,7 +970,7 @@ binds (below, and `docs/canonical/code-quality.md` § Function shape).
 inputSchema, annotations }, handle(args, scoped, ctx) }`), `ResourceDefinition` and `PromptDefinition`, plus the
 `defineTool`/`definePrompt` helpers that infer `args` from the schema. `tools/<domain>.ts` (`account`, `creditCard`,
 `transaction`, `transfer`, `budget`, `recurring`, `category`, `tag`, `dashboard`, `correlations`, `aggregate`, `summary`,
-`currency`, `currencyRates`, `merchant`, `reference`, `system`) declare one `const <name>Tool = defineTool(…)` per tool and export the module's list
+`currency`, `currencyRates`, `history`, `merchant`, `reference`, `system`) declare one `const <name>Tool = defineTool(…)` per tool and export the module's list
 (`accountTools`); long descriptions are named constants beside the definition (or a builder where parameterized);
 `tools/index.ts` concatenates the lists into `toolDefinitions` in `tools/list` order. `resources.ts`
 (`resourceDefinitions(openApiDocument)`) and `prompts.ts` (`promptDefinitions`) stay single cross-domain modules.
@@ -967,7 +990,7 @@ queue, a poller and the feed step); `context.ts` defines `McpContext` (`{ versio
 named steps — loopback owner, bearer, session, scope check), registered by `composition/http.ts` before any route;
 `routes/<domain>.ts` (`account`, `category`, `creditCard` — including `Bills` alongside credit cards, same as the MCP
 side — `transfer`, `recurring`, `transaction`, `tag`, `currency`, `currencyRates`, `settings`, `dashboard`, `aggregate`,
-`summary`, `system`) declare one `const <verb><Noun>Route: RouteDefinition` per route (method, path, scope, tags,
+`summary`, `history`, `system`) declare one `const <verb><Noun>Route: RouteDefinition` per route (method, path, scope, tags,
 summary, request/response schemas as declarative data, and a handler `(req, reply, scope)` that asks `scope()` for the
 caller's scoped dependencies) and export the module's list (`accountRoutes`). Only `system` is a function
 (`systemRoutes(ctx)`): its health probe uses `publicDeps` and status reports the version and the web page. Each module
@@ -985,6 +1008,7 @@ declares its own `<DOMAIN>_TAG` constant(s) for its OpenAPI tag(s) (`credit-card
 into open / forward / session-recheck steps. `routes/auth.ts`'s `registerAuthRoutes` (the `/ui/login` and
 `/ui/logout` pages) and `routes/setup.ts`'s `registerSetupRoutes` (`/ui/setup`; its script is one of `registerUiRoutes`' assets) — browser HTML like `routes/ui.ts`, no OpenAPI entry, mounted only when auth is `required` — are called
 from `registerRoutes` too, as are `routes/tokens.ts`'s `registerTokenRoutes` (`/ui/access/tokens` pages, session-only),
+`routes/history-clearing.ts`'s `registerHistoryClearingRoutes` (`/ui/access/history`, session-only),
 `routes/users.ts`'s `registerUserRoutes` (`/ui/access/users`, session-only and admin-only) and `routes/invite.ts`'s `registerInviteRoutes` (`/ui/access/invite`, public),
 and `routes/well-known.ts`'s `registerProtectedResourceMetadataRoutes` (both likewise only when auth is `required`); each
 page is a named handler the registration function wires. `routes.ts` reduces to construction + aggregation:
@@ -1048,7 +1072,7 @@ discriminator (default dashboards are git-versioned `.html` files under `ui/dash
 `<name>.js` beside the markup; customs are DB-
 `inline`, and `save_dashboard` is **always** `inline` so path-traversal is structurally impossible), bootstrap
 reconciliation, the management flows (`save`/`delete`/`rename`, all FC/IS), and entity-tagged **SSE** live-update
-fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. The `dashboards` table
+fed by the `runEffects` post-commit hook — is documented in full in **`docs/ui.md`**. One of the built-in dashboards, `activity`, is where the person reads the change history (Feature Design 031) through `GET /api/changes`. The `dashboards` table
 shape is in § Relational schema; decisions + rationale are in ADR-013 and ADR-027.
 
 **Sandbox as built (ADR-041, step 1).** An agent-saved (`inline`) dashboard runs only in `<iframe sandbox="allow-scripts">`
@@ -1220,4 +1244,5 @@ Preferred remeda helpers (canonical `code-quality.md` § Declarative over impera
   versioned `postMessage` contract (reads only, no write bridge; only `inline` dashboards are framed, bundled ones stay
   in the shell), revising ADR-027; only this computer saves a scripted dashboard (`save_dashboard` of one is refused
   through the proxy listener)
+- ADR-042 (proposed): every write records its history in its own transaction, from the shell — two append-only owned tables, two decorators over the engine's ports; revises nothing in ADR-022/023 (Feature Design 031; recording, reading, clearing and the Activity page built)
 - Feature Design 023: investment holdings and market valuation — shared `assets` and `asset_prices` (agent-refreshed, with history), owned `investment_events`, positions derived by a pure fold and valued at read time, net worth including holdings (accepted; steps 1 — holdings, prices, valuation, net worth, `refresh_quotes` — and 2 — buy, sell, split, cash legs, dividends — done; step 3, performance and reconciliation, next)

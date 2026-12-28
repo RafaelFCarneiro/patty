@@ -71,6 +71,7 @@ const RECORD_TOOLS = [
   ToolName.enum.get_bill,
   ToolName.enum.import_account_statement,
   ToolName.enum.import_card_statement,
+  ToolName.enum.list_changes,
   ToolName.enum.list_investment_events,
   ToolName.enum.list_recurring,
   ToolName.enum.list_tags,

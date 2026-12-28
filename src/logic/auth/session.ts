@@ -36,6 +36,7 @@ export const touched = (session: SessionEntity, now: Date): SessionEntity => ({
 export const sessionPrincipal = (user: UserEntity, session: SessionEntity): Principal => ({
   userId: user.id,
   sessionId: session.id,
+  callerName: user.username ?? undefined,
   role: user.role,
   scopes: [...ALL_SCOPES],
   via: PrincipalVia.enum.session,

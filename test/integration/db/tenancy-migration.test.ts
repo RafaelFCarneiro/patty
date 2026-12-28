@@ -376,7 +376,9 @@ describe('migration 0021 — tenancy data', () => {
     // `investment_events` (Feature Design 023) is owned but born after this migration with `user_id NOT NULL`:
     // nothing to backfill
     // or check at 0021, so it is not in the migration's own table lists (the table-classification suite covers it).
-    const IDENTITY = ['sessions', 'access_tokens', 'client_grants', 'invites', 'change_events', 'investment_events'];
+    // The change history tables were born after it too.
+    const BORN_LATER = ['investment_events', 'history_actions', 'history_changes'];
+    const IDENTITY = ['sessions', 'access_tokens', 'client_grants', 'invites', 'change_events', ...BORN_LATER];
 
     it('lists exactly the schema’s tenant tables, so a new owned table cannot be forgotten', () => {
       const listed = [...OWNED_TABLES, ...SHARED_OR_OWNED_TABLES, 'user_settings'].sort();

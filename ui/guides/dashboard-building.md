@@ -80,6 +80,9 @@ const rows = res.body.items;
      it costs an extra query and every other page already omits it. Other list endpoints (`list_accounts`,
      `list_categories`, `list_tags`, `list_credit_cards`, `list_recurring`, a bill's `transactions`) are plain
      arrays — the envelope is specifically the signal that a collection can page.
+   - **`list_changes` / `GET /api/changes`** (what was added, edited and deleted) pages the same way:
+     `{ items, nextCursor? }`, newest first. Names and values in it are the person's records: escape them. Every write
+     adds to it, so a view over `/api/changes` refetches on every change event, whatever its entity tags.
    - **Month views: pass `month` + `year`, never compute the month's boundaries yourself.** `/api/transactions`
      and `/api/aggregate` take `month`+`year` **or** `from`/`to` — send one or the other (both routes
      reject the two together, and a `month` without its `year` or the reverse). `to` is **exclusive**
@@ -241,9 +244,10 @@ const rows = res.body.items;
     errorCode, refusal, escapeHtml, toast, current, get, storage, confirm, onChange, navigate, setQuery }`
     (`locale` is the BCP-47 tag: `en-US`, `pt-BR` or `es`; `baseCurrency` is the user's, kept current). Every
     displayed money amount, number and date goes through the formatters — never the page's or the browser's
-    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision;
-    `formatDate` takes a `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as
-    `—`, never as `0`: pass it through unchanged instead of defaulting it.
+    language, never a hard-coded `'en-US'`. `formatMoney(value, currencyCode)` handles crypto precision, and
+    `{ maximumFractionDigits }` as a third argument keeps more digits, as for a unit price; `formatDate` takes a
+    `YYYY-MM-DD` day. A missing value (`null`, `undefined`, `NaN`, an invalid date) renders as `—`, never as `0`: pass
+    it through unchanged instead of defaulting it.
 
     A language change reloads the dashboard, so the page needs no refresh logic and no `/api/status` call. If the
     dashboard shows any text of its own, keep it in a table with `en`, `pt` and `es` entries and bind it once:

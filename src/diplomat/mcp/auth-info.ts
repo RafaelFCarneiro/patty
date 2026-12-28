@@ -18,6 +18,7 @@ export const authInfoOf = (principal: Principal): AuthInfo => ({
     via: principal.via,
     tokenId: principal.tokenId,
     sessionId: principal.sessionId,
+    callerName: principal.callerName,
   },
 });
 

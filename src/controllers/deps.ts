@@ -39,6 +39,7 @@ import type { CurrenciesRepo } from '../diplomat/db/repos/currencies.js';
 import type { CurrencyRatesRepo } from '../diplomat/db/repos/currency-rates.js';
 import type { DashboardsRepo } from '../diplomat/db/repos/dashboards.js';
 import type { HealthRepo } from '../diplomat/db/repos/health.js';
+import type { HistoryRepo } from '../diplomat/db/repos/history.js';
 import type { InstanceKind } from '../models/instance.js';
 import type { InstanceRepo } from '../diplomat/db/repos/instance.js';
 import type { InvestmentsRepo } from '../diplomat/db/repos/investments.js';
@@ -78,6 +79,7 @@ export type Deps = {
   currencyRates: CurrencyRatesRepo;
   dashboards: DashboardsRepo;
   health: HealthRepo;
+  history: HistoryRepo;
   instance: InstanceRepo;
   investments: InvestmentsRepo;
   merchants: MerchantsRepo;
@@ -111,6 +113,8 @@ export type AuthSecrets = {
 export type StepUpSecrets = Pick<AuthSecrets, 'verifyPassword' | 'dummyPasswordHash'>;
 
 export type StepUpDeps = { secrets: StepUpSecrets };
+
+export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'sessions' | 'secrets' | 'clock'>;
 
 /** What authorizing a key export needs: the users of a database as it is (unmigrated) and the password check. */
 export type KeyExportDeps = StepUpDeps & {
