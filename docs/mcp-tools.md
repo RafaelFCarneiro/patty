@@ -657,8 +657,8 @@ UI language), and injects the fragment into `#content` client-side; `get_dashboa
 `file` — a bundled default read from a git-versioned `.html` file under `ui/dashboards/`
 (`overview`, `accounts`, `cards`, `budget` and the others there — data-less, fetch-on-load),
 read-only at the install location; `inline` — DB-stored, `save_dashboard`'s only output shape. The menu
-(`GET /ui`) groups `file` dashboards as top-level items and `inline` ones under a "Custom" submenu, straight
-off `list_dashboards`. The guardrail guide (`ui/guides/dashboard-building.md`) is what an agent follows to build or adapt a dashboard
+(`GET /ui`) keeps the most-used `file` dashboards in the sidebar and the others, Activity first, in its "…" menu,
+followed by the `inline` ones after a divider (`docs/ui.md`). The guardrail guide (`ui/guides/dashboard-building.md`) is what an agent follows to build or adapt a dashboard
 without violating the no-inline-data rule: call `get_dashboard_guide`, read the contract with `get_api_contract`, map
 sections to real endpoints, and self-check against the hard rules before calling `save_dashboard`. The
 `dashboard-building` skill is a pointer to `get_dashboard_guide`.
