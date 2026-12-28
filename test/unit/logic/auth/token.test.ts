@@ -148,6 +148,7 @@ describe('evaluateToken — the verdict', () => {
       scopes: [READ],
       via: PrincipalVia.enum.token,
       tokenId: 't1',
+      callerName: token().name,
     });
   });
 
@@ -203,6 +204,7 @@ describe('who a token may act for', () => {
       scopes: [READ],
       via: 'stdio',
       tokenId: 't1',
+      callerName: 'Claude Desktop (default)',
     });
     expect(tokenPrincipal(stdioToken({ kind: AccessTokenKind.enum.pat }), owner()).via).toBe('token');
   });

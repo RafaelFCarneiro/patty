@@ -17,6 +17,7 @@ Generated relative to today through the product's own write flows: checking, sav
 two credit cards with paid, closed and open bills, a monthly salary, rent and subscriptions as recurring rules,
 groceries, transport, restaurants, health and leisure with merchant variety, transfers, pending future items, budgets
 (some over, some under), a small USDC and BTC position with exchange rates — and one trip, left **untagged** on purpose.
+The Activity page starts empty: sample data is not something a person did, so it is not in the change history.
 
 | `--country` | Language | Currency | The trip |
 |---|---|---|---|

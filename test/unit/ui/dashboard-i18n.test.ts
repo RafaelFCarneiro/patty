@@ -2060,6 +2060,7 @@ describe.each([
   'categories',
   'comparative',
   'projections',
+  'activity',
 ])('%s.html keeps its script private', (name) => {
   it('leaves none of its tables, helpers or state on the window, only its actions', () => {
     const { sandbox, scope } = loadFragment(name);

@@ -41,7 +41,26 @@ const NAME = { name: 'Food' };
 
 type Row = [string, string, string, string, Record<string, string>, string, Case['with']];
 
+const activity = (action: string, runs: string, args: Case['with'], data: Record<string, string> = {}): Row => [
+  'activity',
+  'activity-panel',
+  action === 'filter' ? 'change' : 'click',
+  action,
+  data,
+  runs,
+  args,
+];
+
 const ROWS: Row[] = [
+  activity('toggle', 'toggleAction', data('a1'), { id: 'a1' }),
+  activity('show-record', 'showRecord', data('t1', ID_AND_NAME.name), ID_AND_NAME),
+  activity('leave-record', 'leaveRecord', nothing),
+  activity('more-changes', 'loadChanges', data('a1'), { id: 'a1' }),
+  activity('load-older', 'loadOlder', nothing),
+  activity('refresh', 'loadActivity', nothing),
+  activity('clear-filters', 'clearFilters', nothing),
+  activity('filter', 'applyFilters', nothing),
+  activity('clear-day', 'clearDay', data('filter-from'), { id: 'filter-from' }),
   [
     'overview',
     'pending-items-container',
@@ -256,6 +275,7 @@ const CASES: Case[] = ROWS.map(([page, root, type, action, dataset, runs, args])
 const PAGES = [...new Set(CASES.map(({ page }) => page))];
 
 const CONTROL_CONTAINERS: Record<string, string[]> = {
+  activity: ['activity-list'],
   overview: ['pending-items-container'],
   pending: ['table-body'],
   accounts: ['table-body'],
@@ -426,7 +446,7 @@ describe.each(CASES)('$page: $type on $action', ({ page, root, type, action, dat
     const fragment = loadFragment(page);
     const calls = recordCalls(fragment, runs);
     const element = control(action, dataset);
-    const event = { target: element };
+    const event = { target: element, preventDefault() {} };
 
     fragment.document.getElementById(root).fireEvent(type, event);
 

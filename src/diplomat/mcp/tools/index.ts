@@ -8,6 +8,7 @@ import { creditCardTools } from './credit-card.js';
 import { currencyTools } from './currency.js';
 import { currencyRateTools } from './currency-rates.js';
 import { dashboardTools } from './dashboard.js';
+import { historyTools } from './history.js';
 import { investmentTools } from './investment.js';
 import { merchantTools } from './merchant.js';
 import { recurringTools } from './recurring.js';
@@ -35,6 +36,7 @@ export const toolDefinitions: readonly ToolDefinition[] = [
   ...correlationsTools,
   ...aggregateTools,
   ...summaryTools,
+  ...historyTools,
   ...merchantTools,
   ...referenceTools,
   ...systemTools,

@@ -37,6 +37,7 @@ export const READ_ALLOWLIST: readonly ReadRoute[] = [
   '/api/portfolio',
   '/api/assets',
   '/api/investment-events',
+  '/api/changes',
 ].map(readOf);
 
 export const EXCLUDED_READS: Readonly<Record<string, string>> = {

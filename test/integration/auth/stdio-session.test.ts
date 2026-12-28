@@ -247,8 +247,11 @@ describe('StdioSession — the principal it grants', () => {
     const cookie = await claimOwner(ctx);
     const first = stdioSessionFor(ctx);
     await signInVia(ctx, cookie, first.session, { access: 'write' });
-    const [row] = await ctx.db.all<{ id: string }>(sql`SELECT id FROM access_tokens WHERE kind = 'stdio'`);
-    const expected = { userId: 'user-owner', role: 'admin', scopes: [READ, WRITE], via: 'stdio', tokenId: row!.id };
+    const [row] = await ctx.db.all<{ id: string; name: string }>(
+      sql`SELECT id, name FROM access_tokens WHERE kind = 'stdio'`,
+    );
+    const granted = { userId: 'user-owner', role: 'admin', scopes: [READ, WRITE], via: 'stdio' };
+    const expected = { ...granted, tokenId: row!.id, callerName: row!.name };
 
     expect(principalOf(await first.session.resolve())).toEqual(expected); // adopted from the grant, then re-validated
     const restarted = stdioSessionFor(ctx, { store: first.store });
@@ -256,7 +259,13 @@ describe('StdioSession — the principal it grants', () => {
 
     const { token, id } = await mintToken(ctx, cookie, { access: 'read' });
     const viaEnv = stdioSessionFor(ctx, { envToken: token });
-    expect(principalOf(await viaEnv.session.resolve())).toEqual({ ...expected, scopes: [READ], tokenId: id });
+    const callerName = expect.any(String);
+    expect(principalOf(await viaEnv.session.resolve())).toEqual({
+      ...expected,
+      scopes: [READ],
+      tokenId: id,
+      callerName,
+    });
   });
 
   it('is handed out right after the approval is redeemed, without a second lookup', async () => {

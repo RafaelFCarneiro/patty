@@ -4,6 +4,7 @@ import type { ChangeEvent } from '../../models/tenancy.js';
 import { AuthMode } from '../../models/auth/mode.js';
 import { READ_SCOPE } from '../../models/auth/scope.js';
 import { DISABLED_AUTH, type HttpAuth, type HttpContext } from './context.js';
+import type { Tenancy } from '../../controllers/deps.js';
 import { buildOpenApiDocument, mountRoutes, type RouteDefinition } from './openapi.js';
 import { CACHE_CONTROL_NO_CACHE } from './respond.js';
 import { accountRoutes } from './routes/account.js';
@@ -14,6 +15,7 @@ import { creditCardRoutes } from './routes/credit-card.js';
 import { currencyRoutes } from './routes/currency.js';
 import { currencyRateRoutes } from './routes/currency-rates.js';
 import { dashboardRoutes } from './routes/dashboard.js';
+import { historyRoutes } from './routes/history.js';
 import { investmentRoutes } from './routes/investment.js';
 import { recurringRoutes } from './routes/recurring.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -27,6 +29,7 @@ import { registerConnectRoutes } from './routes/connect.js';
 import { registerSetupRoutes } from './routes/setup.js';
 import { registerInviteRoutes } from './routes/invite.js';
 import { registerTokenRoutes } from './routes/tokens.js';
+import { registerHistoryClearingRoutes } from './routes/history-clearing.js';
 import { registerUserRoutes } from './routes/users.js';
 import { registerProtectedResourceMetadataRoutes } from './routes/well-known.js';
 import { registerFrameRoute } from './routes/ui-frame.js';
@@ -62,16 +65,30 @@ export const buildRouteDefinitions = (ctx: HttpContext): RouteDefinition[] => [
   ...summaryRoutes,
   ...budgetRoutes,
   ...investmentRoutes,
+  ...historyRoutes,
 ];
 
+type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
+
 // A long-lived stream is authenticated once, when it opens — so it asks again on this schedule.
-const sessionRecheck = (auth: Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>): SessionRecheck => ({
+const sessionRecheck = (auth: RequiredAuth): SessionRecheck => ({
   isActive: async (req) => {
     const resolution = await resolvePrincipal(auth, req);
     return 'principal' in resolution && resolution.principal !== null;
   },
   everyMs: auth.sessionRecheckMs,
 });
+
+const registerAccountPages = (app: FastifyInstance, auth: RequiredAuth, tenancy: Tenancy): void => {
+  registerAuthRoutes(app, auth);
+  registerSetupRoutes(app, auth);
+  registerTokenRoutes(app, auth);
+  registerHistoryClearingRoutes(app, auth, tenancy);
+  registerConnectRoutes(app, auth);
+  registerUserRoutes(app, auth);
+  registerInviteRoutes(app, auth);
+  registerProtectedResourceMetadataRoutes(app, auth.publicUrl);
+};
 
 export const registerRoutes = (
   app: FastifyInstance,
@@ -89,15 +106,7 @@ export const registerRoutes = (
     session: authRequired ? sessionRecheck(auth) : undefined,
   });
   registerFrameRoute(app, ctx, authRequired ? auth.publicUrl : undefined);
-  if (authRequired) {
-    registerAuthRoutes(app, auth);
-    registerSetupRoutes(app, auth);
-    registerTokenRoutes(app, auth);
-    registerConnectRoutes(app, auth);
-    registerUserRoutes(app, auth);
-    registerInviteRoutes(app, auth);
-    registerProtectedResourceMetadataRoutes(app, auth.publicUrl);
-  }
+  if (authRequired) registerAccountPages(app, auth, ctx);
 
   // Built from the same list just mounted; excluded from its own document by design.
   const openApiDocument = buildOpenApiDocument(definitions, ctx.version);
