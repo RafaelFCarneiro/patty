@@ -41,11 +41,11 @@ export type MerchantSummary = {
   categoryName: string | null;
 };
 
-const BANK_PREFIXES = String.raw`pix\s+(enviado|recebido)?|compra\s+(no\s+)?(debito|credito)\s*|dbt\s+|crd\s+|tef\s+`;
+export const IDENTITY_PREFIXES =
+  /^(pag\*?|pix\s+(enviado|recebido)?|compra\s+(no\s+)?(debito|credito)\s*|dbt\s+|crd\s+|tef\s+)/i;
 
-export const IDENTITY_PREFIXES = new RegExp(String.raw`^(pag\*?|${BANK_PREFIXES})`, 'i');
-
-export const NOISE_PREFIXES = new RegExp(String.raw`^(pag[*\s]|${BANK_PREFIXES})`, 'i');
+export const LEADING_BANK_WORDS =
+  /^(?:pix (?:enviado|recebido)(?: |$)|compra (?:no )?(?:debito|credito)(?: |$)|(?:pag|pix|dbt|crd|tef) )+/;
 
 export const INSTALLMENT_MARK = /(?<![a-z])parc(?:ela(?:d[oa])?)?[^a-z0-9]*\d+(?:\s*(?:\/|de)\s*(?:\d+|$))?/g;
 

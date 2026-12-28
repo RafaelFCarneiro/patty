@@ -301,6 +301,31 @@ describe('a shop keeps one merchant', () => {
   });
 });
 
+describe('a recurring candidate turned into a rule', () => {
+  it('keeps the merchant of its purchases, on the next occurrence too', async () => {
+    for (const days of [60, 30, 0]) {
+      await expense(owner, 'PAG-Mercearia Jacaranda', { date: daysAgo(days), category: 'Food' });
+    }
+    const candidates = async (): Promise<string[]> =>
+      (await call(owner, 'find_correlations', { analysis: 'recurring_candidates' })).candidates.map(
+        (candidate: { merchant: string }) => candidate.merchant,
+      );
+    const merchant = 'mercearia jacaranda';
+    expect(await candidates()).toContain(merchant);
+
+    const ruleName = 'Jacaranda every month';
+    const rule = await recurring(owner, ruleName, { merchant });
+    const { applied } = await call(owner, 'apply_due_recurring', {});
+
+    const occurrence = applied.find((item: { rule: string }) => item.rule === ruleName);
+    expect([(await storedIn('recurring_rules', rule)).merchant_key, await merchantOf(occurrence)]).toEqual([
+      merchant,
+      merchant,
+    ]);
+    expect(await candidates()).not.toContain(merchant);
+  });
+});
+
 type Case = { table: Table; id: string; before: string | null; after: string | null };
 
 const seedSavedRows = async (client: Client): Promise<Case[]> => {

@@ -4,7 +4,7 @@ import {
   type MerchantCategoryEdge,
   IDENTITY_PREFIXES,
   INSTALLMENT_MARK,
-  NOISE_PREFIXES,
+  LEADING_BANK_WORDS,
   MERCHANT_LEARNING_WEIGHT_DELTA,
   type SeedMerchantKeys,
 } from '../models/merchant.js';
@@ -29,7 +29,7 @@ export const identityTextOf = (description: string): string =>
   keepWords(foldCaseAndAccents(description).replace(IDENTITY_PREFIXES, ''));
 
 export const normalizeMerchant = (description: string): string =>
-  keepWords(foldCaseAndAccents(description).replace(NOISE_PREFIXES, '').replace(INSTALLMENT_MARK, ' '));
+  keepWords(foldCaseAndAccents(description).replace(INSTALLMENT_MARK, ' ')).replace(LEADING_BANK_WORDS, '');
 
 export const keyOf = (text: string): string | undefined => normalizeMerchant(text) || undefined;
 

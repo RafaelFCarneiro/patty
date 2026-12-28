@@ -82,6 +82,54 @@ describe('keyOf', () => {
   });
 });
 
+const BANK_WORD_NAMES = [
+  ['Pague Menos', 'pague menos'],
+  ['PagSeguro Loja', 'pagseguro loja'],
+  ['PAG*Loja Azul', 'loja azul'],
+  ['PAG LOJA AZUL', 'loja azul'],
+  ['PAG-Loja Azul', 'loja azul'],
+  ['PAG.Loja Azul', 'loja azul'],
+  ['Pixel Loja', 'pixel loja'],
+  ['PIX-Maria', 'maria'],
+  ['TEF*Loja Azul', 'loja azul'],
+  ['*PAG Loja Azul', 'loja azul'],
+  ['COMPRA - DEBITO Loja Azul', 'loja azul'],
+  ['COMPRA DEBITO PAG*Loja Azul', 'loja azul'],
+  ['PAG*PIX ENVIADO Maria', 'maria'],
+  ['PIX', 'pix'],
+  ['PAG', 'pag'],
+  ['PAG PAG', 'pag'],
+  ['PIX ENVIADO', ''],
+  ['PAG*PIX ENVIADO', ''],
+  ['Compra no Debito', ''],
+] as const;
+
+const INSTALLMENT_DESCRIPTIONS = [
+  'Loja Azul Parcela 2/5',
+  'Loja Azul Parcela 2',
+  'Loja Azul Parcela 2 de 10',
+  'Loja Azul Parc 02 de 10',
+  'Loja Azul PARC02/10',
+  'Loja Azul PARC. 02/10',
+  'PARC 02/10 LOJA AZUL',
+  'PARC 02/10 PAG*Loja Azul',
+  '(PARC 1/2) PAG*Loja Azul',
+  'PAG*Loja Azul Parcela 2/10',
+  'PAG*Loja Azul parc 2 / 5',
+  'Loja Azul Parcelado 02/10',
+  'Loja Azul Parcelada 2 de 10',
+  'Loja Azul Parcela 2 de',
+];
+
+const KEPT_WORDS = [
+  ['Parcela Certa', 'parcela certa'],
+  ['Parcelamento 2', 'parcelamento'],
+  ['Marc 2', 'marc'],
+  ['Parcela 3 de Maio', 'de maio'],
+  ['Reparcela 2', 'reparcela'],
+  ['Compra Parcelada Loja', 'compra parcelada loja'],
+] as const;
+
 describe('normalizeMerchant', () => {
   it('strips bank-statement noise', () => {
     expect(normalizeMerchant('PAG*UberTrip 99-SP')).toBe('ubertrip sp');
@@ -89,41 +137,26 @@ describe('normalizeMerchant', () => {
     expect(normalizeMerchant('PIX ENVIADO Padaria São João 123')).toBe('padaria sao joao');
   });
 
-  it.each([
-    ['Pague Menos', 'pague menos'],
-    ['PagSeguro Loja', 'pagseguro loja'],
-    ['PAG*Loja Azul', 'loja azul'],
-    ['PAG LOJA AZUL', 'loja azul'],
-  ])('takes pag off %s only when an asterisk or a space follows it', (description, name) => {
+  it.each(BANK_WORD_NAMES)('takes only whole leading bank words off %s', (description, name) => {
     expect(normalizeMerchant(description)).toBe(name);
   });
 
-  it.each([
-    'Loja Azul Parcela 2/5',
-    'Loja Azul Parcela 2',
-    'Loja Azul Parcela 2 de 10',
-    'Loja Azul Parc 02 de 10',
-    'Loja Azul PARC02/10',
-    'Loja Azul PARC. 02/10',
-    'PARC 02/10 LOJA AZUL',
-    'PAG*Loja Azul parc 2 / 5',
-    'Loja Azul Parcelado 02/10',
-    'Loja Azul Parcelada 2 de 10',
-    'Loja Azul Parcela 2 de',
-  ])('takes the installment mark off %s', (description) => {
+  it.each(INSTALLMENT_DESCRIPTIONS)('takes the installment mark off %s', (description) => {
     expect(normalizeMerchant(description)).toBe('loja azul');
   });
 
-  it.each([
-    ['Parcela Certa', 'parcela certa'],
-    ['Parcelamento 2', 'parcelamento'],
-    ['Marc 2', 'marc'],
-    ['Parcela 3 de Maio', 'de maio'],
-    ['Reparcela 2', 'reparcela'],
-    ['Compra Parcelada Loja', 'compra parcelada loja'],
-  ])('keeps the words of %s', (description, name) => {
+  it.each(KEPT_WORDS)('keeps the words of %s', (description, name) => {
     expect(normalizeMerchant(description)).toBe(name);
   });
+
+  it.each([...BANK_WORD_NAMES.map(([text]) => text), ...INSTALLMENT_DESCRIPTIONS, ...KEPT_WORDS.map(([text]) => text)])(
+    'keeps the merchant name of %s when it is normalized again',
+    (description) => {
+      const name = normalizeMerchant(description);
+
+      expect(normalizeMerchant(name)).toBe(name);
+    },
+  );
 
   it('leaves nothing of an installment mark alone', () => {
     expect(keyOf('Parcela 2/5')).toBeUndefined();

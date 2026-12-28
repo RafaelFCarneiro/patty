@@ -74,7 +74,8 @@ Add `merchant_key` to `recurring_rules` and thread it onto materialized occurren
   `description`; description that normalizes to empty → `merchant_key` null, no FK violation.
 - `apply_due_recurring` → materialized occurrence carries the rule's `merchant_key`; it shows up in a merchant
   concentration query; idempotent re-run unaffected.
-- Existing (pre-migration) rule → `merchant_key` null, still materializes fine. *Amended:* the next start names it (item 4).
+- Existing (pre-migration) rule → `merchant_key` null, still materializes fine. *Amended:* the next start names it
+  (item 4).
 
 ## Implementation prompt
 
