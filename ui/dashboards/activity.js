@@ -45,7 +45,6 @@ const UNIT_PRICE_FIELDS = ['price', 'unitCost'];
 const NUMBER_FIELDS = ['quantity', 'rate', 'ratioFrom', 'ratioTo'];
 const DAY_FIELDS = ['date', 'closeDate', 'dueDate', 'nextDue'];
 const INSTANT_FIELDS = ['asOf'];
-// A budget's months, YYYY-MM.
 const YEAR_MONTH_FIELDS = ['startMonth', 'endMonth'];
 const ENUM_FIELDS = ['type', 'status', 'period', 'kind', 'assetClass', 'pricing', 'language'];
 // What names a new or deleted record on its line, the first ones it has.
@@ -443,10 +442,18 @@ function labelText(change) {
     return [kind, change.label, at].filter(Boolean).join(' ');
 }
 
-function enumText(field, value) {
-    const key = `value_${field}_${value}`;
+function textOr(key, fallback) {
     const word = text.t(key);
-    return word === key ? String(value) : word;
+    return word === key ? fallback() : word;
+}
+
+function enumText(field, value) {
+    return textOr(`value_${field}_${value}`, () => String(value));
+}
+
+// A record type may word one of its fields its own way.
+function fieldLabel(change, field) {
+    return textOr(`field_${change.type}_${field}`, () => text.t(`field_${field}`));
 }
 
 // The two sides of an edit that also changed the currency are each in their own.
@@ -504,7 +511,7 @@ function fieldText(change, entry) {
 
 function lineFields(change) {
     if (change.change === EDITED) {
-        const named = (entry) => `${text.t(`field_${entry.field}`).toLowerCase()}: ${fieldText(change, entry)}`;
+        const named = (entry) => `${fieldLabel(change, entry.field).toLowerCase()}: ${fieldText(change, entry)}`;
         // "content changed" already names its field.
         return change.fields.map((entry) => (entry.contentChanged ? fieldText(change, entry) : named(entry)));
     }
@@ -552,7 +559,7 @@ function summaryHtml(action) {
 function changeHtml(change) {
     const badge = change.detail ? ` <span class="activity-badge">${escapeHtml(text.t('badge_detail'))}</span>` : '';
     const fields = change.fields
-        .map((entry) => `<dt>${escapeHtml(text.t(`field_${entry.field}`))}</dt><dd>${escapeHtml(fieldText(change, entry))}</dd>`)
+        .map((entry) => `<dt>${escapeHtml(fieldLabel(change, entry.field))}</dt><dd>${escapeHtml(fieldText(change, entry))}</dd>`)
         .join('');
     return `<div class="activity-change">${headingHtml(change)}${badge}<dl class="activity-fields">${fields}</dl></div>`;
 }
@@ -687,6 +694,7 @@ const TRANSLATIONS = {
         field_asset: 'Asset',
         field_assetClass: 'Asset class',
         field_bill: 'Bill',
+        field_budget_kind: 'Kind',
         field_cashAccount: 'Cash account',
         field_category: 'Category',
         field_closeDate: 'Closing date',
@@ -855,6 +863,7 @@ const TRANSLATIONS = {
         field_asset: 'Ativo',
         field_assetClass: 'Classe do ativo',
         field_bill: 'Fatura',
+        field_budget_kind: 'Tipo',
         field_cashAccount: 'Conta do dinheiro',
         field_category: 'Categoria',
         field_closeDate: 'Data de fechamento',
@@ -1023,6 +1032,7 @@ const TRANSLATIONS = {
         field_asset: 'Activo',
         field_assetClass: 'Clase de activo',
         field_bill: 'Factura',
+        field_budget_kind: 'Tipo',
         field_cashAccount: 'Cuenta del dinero',
         field_category: 'Categoría',
         field_closeDate: 'Fecha de cierre',

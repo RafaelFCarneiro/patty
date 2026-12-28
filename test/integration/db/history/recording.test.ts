@@ -9,7 +9,7 @@ import * as names from '../../../../src/diplomat/db/history/names.js';
 import { CHANGES_PER_INSERT } from '../../../../src/diplomat/db/history/recorder.js';
 import { accounts, budgets, categories, tags, transactions } from '../../../../src/diplomat/db/schema.js';
 import * as persistence from '../../../../src/logic/persistence.js';
-import { NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../../../src/models/budget.js';
+import { BudgetKind, NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../../../src/models/budget.js';
 import { MERCHANT_ENTITY_TAG } from '../../../../src/models/merchant.js';
 import { TAG_ENTITY_TAG } from '../../../../src/models/tag.js';
 import { OWNER_USER_ID } from '../../../../src/models/auth/owner.js';
@@ -390,11 +390,11 @@ describe('what a budget records of its months', () => {
     return h.call('create_budget', { category, currency: 'USD', limit: 100, ...months });
   };
 
-  const monthsOf = (recorded: Recorded) =>
+  const budgetTermsOf = (recorded: Recorded) =>
     recorded.changes.map(({ change, recordId, fields }) => ({
       change,
       recordId,
-      months: fields.filter((entry) => ['kind', 'startMonth', 'endMonth', 'limit'].includes(entry.field)),
+      terms: fields.filter((entry) => ['kind', 'startMonth', 'endMonth', 'limit'].includes(entry.field)),
     }));
 
   const expectNoSentinel = (recorded: Recorded) => {
@@ -410,9 +410,9 @@ describe('what a budget records of its months', () => {
       h.call('create_budget', { category: 'Ongoing', currency: 'USD', limit: 100 }),
     );
 
-    expect(monthsOf(recorded)[0]?.months).toEqual([
+    expect(budgetTermsOf(recorded)[0]?.terms).toEqual([
       { field: 'limit', to: 100 },
-      { field: 'kind', to: 'ongoing' },
+      { field: 'kind', to: BudgetKind.enum.ongoing },
       { field: 'startMonth', to: '2026-09' },
     ]);
     expectNoSentinel(recorded);
@@ -426,9 +426,9 @@ describe('what a budget records of its months', () => {
       h.call('create_budget', { category: 'Temporary', currency: 'USD', limit: 300, ...months }),
     );
 
-    expect(monthsOf(recorded)[0]?.months).toEqual([
+    expect(budgetTermsOf(recorded)[0]?.terms).toEqual([
       { field: 'limit', to: 300 },
-      { field: 'kind', to: 'temporary' },
+      { field: 'kind', to: BudgetKind.enum.temporary },
       { field: 'startMonth', to: '2026-12' },
       { field: 'endMonth', to: '2027-01' },
     ]);
@@ -446,15 +446,15 @@ describe('what a budget records of its months', () => {
     const recorded = await h.recordedBy(() => raise(category, old.id));
 
     expect(recorded.actions).toHaveLength(1);
-    const changes = monthsOf(recorded).sort((a, b) => b.change.localeCompare(a.change));
+    const changes = budgetTermsOf(recorded).sort((a, b) => b.change.localeCompare(a.change));
     expect(changes).toEqual([
-      { change: 'edited', recordId: old.id, months: [{ field: 'endMonth', to: '2026-08' }] },
+      { change: 'edited', recordId: old.id, terms: [{ field: 'endMonth', to: '2026-08' }] },
       {
         change: 'created',
         recordId: expect.any(String),
-        months: [
+        terms: [
           { field: 'limit', to: 150 },
-          { field: 'kind', to: 'ongoing' },
+          { field: 'kind', to: BudgetKind.enum.ongoing },
           { field: 'startMonth', to: '2026-09' },
         ],
       },

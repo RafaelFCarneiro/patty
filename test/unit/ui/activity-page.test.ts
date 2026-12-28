@@ -1110,6 +1110,7 @@ describe('activity.html words', () => {
     ...HistoryRecordType.options.flatMap((type) => [`record_${type}_one`, `record_${type}_many`]),
     ...HistoryChangeKind.options.flatMap((change) => [`change_${change}`, `count_${change}`]),
     ...HistoryField.options.map((field) => `field_${field}`),
+    'field_budget_kind',
     ...PrincipalVia.options.map((via) => `via_${via}`),
     ...MODEL_ENUMS.flatMap(([field, values]) => values.map((value) => `value_${field}_${value}`)),
     ...columnEnums,
@@ -1146,6 +1147,23 @@ describe('activity.html words', () => {
     expect(list(fragment)).toContain(sentence);
   });
 
+  it.each(['pt-BR', 'es'])('keeps a category’s word for its kind and gives a budget its own in %s', async (tag) => {
+    const label = async (type: string, value: string) => {
+      const made = action({
+        counts: [{ type, change: 'created', count: 1 }],
+        changes: [{ type, id: 'r-1', label: 'Food', change: 'created', fields: [{ field: 'kind', to: value }] }],
+      });
+      const { fragment } = await opened(serving(pageOf([made])), tag);
+      await fragment.scope.toggleAction('act-1');
+      return list(fragment);
+    };
+
+    expect(await label('category', CategoryKind.enum.expense)).toMatch(/\bUso\b/);
+    const budget = await label('budget', BudgetKind.enum.temporary);
+    expect(budget).toMatch(/\bTipo\b/);
+    expect(budget).not.toMatch(/\bUso\b/);
+  });
+
   const budgetChange = (change: string, fields: unknown[]) =>
     action({
       counts: [{ type: 'budget', change, count: 1 }],
@@ -1154,8 +1172,8 @@ describe('activity.html words', () => {
 
   it.each([
     ['en-US', 'until: — → August 2026', 'From September 2026 Until December 2026 Kind Temporary', 'Ongoing'],
-    ['pt-BR', 'até: — → agosto de 2026', 'Desde setembro de 2026 Até dezembro de 2026 Uso Temporário', 'Contínuo'],
-    ['es', 'hasta: — → agosto de 2026', 'Desde septiembre de 2026 Hasta diciembre de 2026 Uso Temporal', 'Continuo'],
+    ['pt-BR', 'até: — → agosto de 2026', 'Desde setembro de 2026 Até dezembro de 2026 Tipo Temporário', 'Contínuo'],
+    ['es', 'hasta: — → agosto de 2026', 'Desde septiembre de 2026 Hasta diciembre de 2026 Tipo Temporal', 'Continuo'],
   ])('words a budget’s months and kind in %s', async (tag, ended, temporary, ongoing) => {
     const edit = budgetChange('edited', [{ field: 'endMonth', to: '2026-08' }]);
     const { fragment } = await opened(serving(pageOf([edit])), tag);

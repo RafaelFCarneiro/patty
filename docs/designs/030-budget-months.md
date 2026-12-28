@@ -114,6 +114,8 @@ its history.
 - Raising the longer of two overlapping temporary budgets from a later month makes its new part the most recently
   started, so it wins from then on.
 - Every budget of a category, ended ones included, must be deleted before the category can be.
+- On the Activity page a budget's line shows its limit and period; its kind and months show when the action is opened.
+- A raise that splits a budget shows the new limit. The old limit is in that budget's own history, not in the action.
 
 ## Implementation prompt
 

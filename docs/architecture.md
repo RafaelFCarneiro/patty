@@ -450,23 +450,22 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     carryover. `create_budget`/`update_budget`/`delete_budget`/`list_budgets` (phase 1) manage the
     limits themselves. **Months:** a budget applies from `start_month` to `end_month`, both inclusive; the NOT NULL
     columns hold `SINCE_ALWAYS_MONTH` and `NO_END_MONTH` (`models/budget.ts`), which only the schema default, the
-    adapter, the row decoder and the history's column rules know — a model, answer, stored change or page leaves the field
-    out. `kind` is fixed at creation
-    (`temporary` when created with an end month), never derived from the end. **The month rule** (`pickForMonth`,
-    `logic/budget.ts`) picks, among the budgets of one target, currency and period that cover the month: temporary
-    before ongoing, then the latest start, then the earliest end (no end last); `get_budget_status` and `budget_fit`
-    apply it first. **A new limit keeps the past:** from `fromMonth` (default: the current month on this computer) it
-    changes a budget starting then or later in place, and otherwise ends it the month before and inserts one of the
-    same kind carrying on to the old end, in one batch; `fromMonth` after the end is refused. **Ongoing budgets of one
-    target do not overlap:** a create ends the running one the month before and is refused (`duplicate_budget`) when
-    one starting that month or later overlaps; a temporary one is a duplicate only of exactly the same months; an
-    update never ends another budget. A `duplicate_budget` names the budget in the way and its months. A create at the
-    same moment as another create, or as a change that removes or moves the end of a budget that ends before the new one
-    starts, can leave two ongoing budgets overlapping; the month rule still picks one per month. `list_budgets` reports
-    each budget's `status` (`upcoming`, `active`, `ended`) against the current month. **The measurement invariant (phase
-    2, `get_budget_status(month, year)`, revised by Feature Design 020 from effective-only to effective+committed, and
-    by ADR-028 from a
-    fused repo join to controller-orchestrated correlation):** `transactionsRepo.spendByCategory`
+    adapter, the row decoder and the history's column rules know — a model, answer, stored change or page leaves the
+    field out. `kind` is fixed at creation (`temporary` when created with an end month), never derived from the end.
+    **The month rule** (`pickForMonth`, `logic/budget.ts`) picks, among the budgets of one target, currency and period
+    that cover the month: temporary before ongoing, then the latest start, then the earliest end (no end last);
+    `get_budget_status` and `budget_fit` apply it first. **A new limit keeps the past:** from `fromMonth` (default: the
+    current month on this computer) it changes a budget starting then or later in place, and otherwise ends it the month
+    before and inserts one of the same kind carrying on to the old end, in one batch; `fromMonth` after the end is
+    refused. **Ongoing budgets of one target do not overlap:** a create ends the running one the month before and is
+    refused (`duplicate_budget`) when one starting that month or later overlaps; a temporary one is a duplicate only of
+    exactly the same months; an update never ends another budget. A `duplicate_budget` names the budget in the way and
+    its months. A create at the same moment as another create, or as a change that removes or moves the end of a budget
+    that ends before the new one starts, can leave two ongoing budgets overlapping; the month rule still picks one per
+    month. `list_budgets` reports each budget's `status` (`upcoming`, `active`, `ended`) against the current month.
+    **The measurement invariant (phase 2, `get_budget_status(month, year)`, revised by Feature Design 020 from
+    effective-only to effective+committed, and by ADR-028 from a fused repo join to controller-orchestrated
+    correlation):** `transactionsRepo.spendByCategory`
     owns one aggregation over **its own** dimensions — `type = 'expense'`, dated in the month, split
     by `currency`/`category_id`/`subcategory_id`, with two conditional sums per row: **`effective`**
     (`status = 'effective'`, cleared spend) and **`pending`** (`status = 'pending'`) — one query, one

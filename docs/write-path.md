@@ -164,8 +164,9 @@ two ports, so neither the engine, the appliers nor any flow changes:
 Noted records are kept per transaction handle, so an attempt that rolled back leaves nothing, and a re-run records the
 values it really replaces. The difference is between what was stored, never what the flow asked for: a duplicate, a
 preview, a refusal and an edit without a difference need no rule. `records.ts` describes each snapshot: every column of
-its table is a field or `internal`, references are resolved to names (scoped to the user) and compared by id, a
-dashboard's HTML is only compared, never copied.
+its table is a field or `internal`, a column that stores a sentinel for a missing value is left out like an empty one
+(`shown(field, absentAs)`), references are resolved to names (scoped to the user) and compared by id, a dashboard's
+HTML is only compared, never copied.
 
 Clearing the history is the one write that touches these tables outside the recorder: `controllers/history.ts`'s
 `clear` returns one `delete` of the `history` entity, whose id is the number of the last change the page counted

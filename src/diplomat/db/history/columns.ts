@@ -17,20 +17,21 @@ export const INTERNAL = 'internal';
 
 export type ColumnRule =
   | typeof INTERNAL
-  | { kind: typeof SnapshotKind.enum.scalar; field: HistoryField; none?: string }
-  | { kind: typeof SnapshotKind.enum.content; field: HistoryField }
-  | { kind: typeof SnapshotKind.enum.reference; field: HistoryField; named: Named };
+  | ({ absentAs?: string } & (
+      | { kind: typeof SnapshotKind.enum.scalar; field: HistoryField }
+      | { kind: typeof SnapshotKind.enum.content; field: HistoryField }
+      | { kind: typeof SnapshotKind.enum.reference; field: HistoryField; named: Named }
+    ));
 
 /** Every column of a table, so a new one does not compile until someone says what history makes of it. */
 export type TableRules<Table extends SQLiteTable> = Record<keyof Table['_']['columns'], ColumnRule>;
 
 export type RecordedTable = { table: SQLiteTable; rules: Readonly<Record<string, ColumnRule>> };
 
-/** `none` is the stored value of a NOT NULL column that means it has no value. */
-export const shown = (field: HistoryField, none?: string): ColumnRule => ({
+export const shown = (field: HistoryField, absentAs?: string): ColumnRule => ({
   kind: SnapshotKind.enum.scalar,
   field,
-  none,
+  absentAs,
 });
 
 export const refers = (field: HistoryField, named: Named): ColumnRule => ({
@@ -57,7 +58,7 @@ const valueOf = async (
 };
 
 const isEmpty = (rule: Exclude<ColumnRule, typeof INTERNAL>, stored: unknown): boolean =>
-  stored === null || stored === undefined || stored === '' || ('none' in rule && stored === rule.none);
+  stored === null || stored === undefined || stored === '' || stored === rule.absentAs;
 
 export const valuesOf = async (
   tx: Tx,

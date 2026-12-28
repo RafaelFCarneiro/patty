@@ -113,7 +113,7 @@ The entity tags above are today's constants; the code uses the constants, never 
 merchants is not recorded: nothing the person would recognise changed. Any other batch with only details is recorded.
 
 **A missing month.** A budget's month columns are NOT NULL and hold a named sentinel for "since always" and "no end".
-A column rule can say which stored value means none (`shown(field, none)`): such a column is left out, like an empty
+A column rule can say which stored value means none (`shown(field, absentAs)`): such a column is left out, like an empty
 one, so a sentinel is never stored in history, answered or shown.
 
 **Internal fields**, never in history: versions, idempotency keys, owner ids, classification method and confidence, raw
