@@ -62,7 +62,7 @@ const makeDeps = (overrides: Partial<Deps> = {}): Deps => ({
   assets: {} as Deps['assets'],
   assetPrices: {} as Deps['assetPrices'],
   investments: {} as Deps['investments'],
-  clock: () => new Date('2026-07-01'),
+  clock: () => new Date(2026, 6, 1, 12),
   newId: () => 'budget-id-1',
   locale: async () => Locale.enum.en,
   rateStaleness: { fiatHours: 24, cryptoHours: 1 },
