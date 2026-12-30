@@ -71,12 +71,12 @@ Run without arguments for usage and paths:
 npx @rfc0/patty@latest setup
 ```
 
-The first time, `setup` asks you to choose the owner's username and password (the password twice, never echoed; 12+
+The first time, `setup` asks you to enter the owner's e-mail and choose a password (the password twice, never echoed; 12+
 characters) before it writes the config; afterwards it says who the owner is and carries on. Then it offers to
 **sign that client in now** (a browser approval). It is safe to re-run: it skips the login step once the owner is
 claimed and merges idempotently, preserving any existing config keys. With no terminal and no `--password-stdin` it
 stops with instructions *before* writing any config. Scripted installs:
-`printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --config --username me --password-stdin`.
+`printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --config --username ana@example.com --password-stdin`.
 
 If the target config file exists but is empty/invalid (or has a non-object JSON root), `setup` recovers automatically
 by replacing that root with a valid object. OpenCode's file is the exception: one that is not valid JSON/JSONC, has a
@@ -100,10 +100,10 @@ so the client can show the server.
 
 **The first time** (no login yet), the first tool call opens a page in your browser and answers:
 
-> PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then ask me
+> PATTY: let's create your login. A page opened in your browser: enter your e-mail and choose a password there, then ask me
 > again.
 
-On the page, choose a username and a password (twice), keep "Connect Claude Desktop (code ABCD-EFGH)" (your client's name) ticked, choose
+On the page, enter your e-mail and choose a password (twice), keep "Connect Claude Desktop (code ABCD-EFGH)" (your client's name) ticked, choose
 read-only or read-and-write and **how long**, and click **Create login and connect**. Ask again: the call goes through.
 
 **Later**, when no sign-in is saved for this client, the first tool call answers with an ordinary error that holds a

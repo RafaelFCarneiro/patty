@@ -137,10 +137,11 @@ copilot plugin install patty@patty
 ## First start
 
 Restart the client and ask anything about your money. The first time, PATTY opens a page in your browser and the
-answer says: *"PATTY: let's create your login. A page opened in your browser: choose a username and a password there,
-then ask me again."* On that page choose a username and a password (12+ characters, twice), keep "Connect" ticked (it names your client), pick read-only or read-and-write and how long (this session only, 24 hours, 7 days or 30 days), and
+answer says: *"PATTY: let's create your login. A page opened in your browser: enter your e-mail and choose a password there,
+then ask me again."* On that page enter your e-mail and choose a password (12+ characters, twice), keep "Connect" ticked (it names your client), pick read-only or read-and-write and how long (this session only, 24 hours, 7 days or 30 days), and
 click **Create login and connect**. Then ask again: the call goes through. Log in to the dashboard (`/ui`) with the
-same username and password.
+same e-mail and password. PATTY sends no message and does not confirm the address. A login made with a
+username before e-mail sign-in asks for your e-mail the next time you open the dashboard ([`docs/auth.md`](docs/auth.md#the-sign-in-e-mail)).
 
 A restart of the client signs in silently until the chosen duration ends (a "this session only" sign-in ends with the
 session); list and revoke sign-ins at `/ui/access/tokens`. When a sign-in has ended, the answer holds a link and a
@@ -249,7 +250,7 @@ The first start prints a one-time **setup code** to the container log. Claim the
 docker compose logs patty      # find the code: XXXX-XXXX-XXXX-XXXX-XXXX
 ```
 
-Open <http://127.0.0.1:51737/ui/setup>, enter the code, and choose a username and a password (12+ characters).
+Open <http://127.0.0.1:51737/ui/setup>, enter the code, your e-mail and a password (12+ characters).
 You're logged in; the code is single-use and a restart before you finish prints a fresh one.
 The container requires a login for everything except `/api/health` — see [`docs/auth.md`](docs/auth.md).
 

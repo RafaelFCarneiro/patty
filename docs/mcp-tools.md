@@ -744,8 +744,8 @@ Arguments, all optional:
 
 | Argument | Meaning |
 |---|---|
-| `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected: `session`, `token`, `stdio` or `owner` (this computer without sign-in, which has no name) |
+| `who` | the caller's name (a token's name, a connected client's), exact, ignoring case |
+| `via` | how they connected: `session`, `token`, `stdio` or `owner` (this computer without sign-in); `session` (the browser) and `owner` have no name |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type: `transaction`, `account`, `credit_card`, `bill`, `budget`, `tag`, `category`, `recurring_rule`, `investment_event`, `asset`, `asset_price`, `currency_rate`, `dashboard`, `settings`, `merchant`, `merchant_rule` |
 | `record` | a record's id: that record's own history |
@@ -792,6 +792,8 @@ Arguments, all optional:
   for a set of references, or `{ field, contentChanged: true }` (a dashboard's HTML is never copied). Values are raw;
   a reference is `{ id, name }`, the name as it was, in the person's language. In a list a set is cut at 20, with `more`
   saying how many were left out; with `action` it is whole.
+- A change made in the browser carries no name, so a person's sign-in e-mail is never in an answer. An entry recorded
+  by an earlier version keeps its username; a stored browser name that looks like an e-mail is left out of the answer.
 - `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
 - An unknown `action` or `record`, or another person's, is an empty page, not an error.
 

@@ -62,7 +62,7 @@ BASE="$(base_url)"
 echo "== running as non-root"
 [ "$(docker exec "$NAME" id -u)" != "0" ] || fail "container runs as root"
 
-SMOKE_USER="smoke"
+SMOKE_USER="smoke@example.com"
 SMOKE_PASSWORD="$(openssl rand -hex 16)"   # 32 chars; throwaway
 SETUP_CODE_PATTERN='[0-9A-Z]{4}(-[0-9A-Z]{4}){4}'
 SETUP_BANNER_PATTERN='first-time setup'
@@ -167,7 +167,7 @@ grep -i '^www-authenticate:.*error="invalid_token"' "$HEADERS_FILE" >/dev/null |
 
 echo "== setup is closed once claimed"
 [ "$(http_code -X POST "$BASE/ui/setup" -H "Origin: $BASE" --data-urlencode "code=$SETUP_CODE" \
-  --data-urlencode "username=other" --data-urlencode "password=$SMOKE_PASSWORD" \
+  --data-urlencode "username=other@example.com" --data-urlencode "password=$SMOKE_PASSWORD" \
   --data-urlencode "passwordConfirm=$SMOKE_PASSWORD")" = "409" ] \
   || fail "/ui/setup still open after the claim"
 

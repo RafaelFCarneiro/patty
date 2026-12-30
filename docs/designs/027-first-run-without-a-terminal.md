@@ -17,9 +17,9 @@ already done in the browser.
 ## The journey
 
 1. Install the plugin, then ask Claude anything about money.
-2. The answer: *"PATTY: let's create your login. A page opened in your browser: choose a username and a password
+2. The answer: *"PATTY: let's create your login. A page opened in your browser: enter your e-mail and choose a password
    there, then ask me again."*
-3. The page: username, password twice, and below it "Connect Claude Desktop (code ABCD-EFGH)" with scope and duration
+3. The page: e-mail (a username before 2026-12-30), password twice, and below it "Connect Claude Desktop (code ABCD-EFGH)" with scope and duration
    (ADR-034 §3–4). One button: **Create login and connect**.
 4. Ask again: the call goes through. A restart signs in silently until the chosen duration ends.
 

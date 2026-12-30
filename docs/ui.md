@@ -500,7 +500,7 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
 
 `activity` shows the change history from `GET /api/changes`, newest first; it writes nothing.
 
-- **A line** has the time (today, yesterday or the date), who (the caller's name, "on this computer" for the owner) and
+- **A line** has the time (today, yesterday or the date), who (the caller's name, the way in for the browser, which has none, "on this computer" for the owner) and
   what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several
   are counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
 - **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time. Under a type or a

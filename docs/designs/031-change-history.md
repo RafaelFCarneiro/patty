@@ -87,6 +87,8 @@ runEffectsFor(principal)(flow)
   with it (1.6 times).
 - The caller's name travels on `Principal`: `callerName`, set where a session or a token is turned into a principal, and
   carried through MCP's `AuthInfo` like the rest.
+  Changed 2026-12-30: a browser session sets no `callerName` (the login name is an e-mail); reading hides a stored
+  session name that looks like one.
 
 ### 3. What each entity records
 
@@ -136,7 +138,7 @@ Read scope. One tool and one route over the same controller, which returns a pag
 | Argument | Meaning |
 | --- | --- |
 | `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected; the way to ask for the owner on this computer, who has no name |
+| `via` | how they connected; the way to ask for the browser (since 2026-12-30) or the owner on this computer, neither with a name |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type |
 | `record` | a record's id: that record's own history |

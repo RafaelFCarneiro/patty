@@ -10,7 +10,7 @@
 #   docker compose up -d
 #   docker compose logs patty     # the first start prints a one-time setup code (XXXX-XXXX-XXXX-XXXX-XXXX)
 #
-# Then open http://127.0.0.1:51737/ui/setup, enter the code and choose a username and password: that claims the
+# Then open http://127.0.0.1:51737/ui/setup, enter the code, your e-mail and a password: that claims the
 # instance. Everything except /api/health needs that login (the container runs with PATTY_AUTH=required).
 # MCP clients and scripts authenticate /mcp and /api with a personal access token (Authorization: Bearer ptk_…)
 # created at /ui/access/tokens — see docs/mcp-clients.md.

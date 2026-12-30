@@ -6,6 +6,10 @@ this lands, a FinTrack HTTP surface is safe only on host loopback. Builds on ADR
 (container image). The MCP authorization requirements below follow the MCP specification revision
 **2026-07-28** (`basic/authorization`); re-check the then-current revision when each phase starts.
 
+**Note, 2026-12-30:** the login name is now an e-mail. Where this record says *username*, new logins take an e-mail,
+stored in the same column; an older username works until its owner saves one in the browser. PATTY sends no message and
+does not confirm the address. See `docs/architecture.md`, "The sign-in e-mail".
+
 ## Context
 
 FinTrack's HTTP surface (`/api`, `/mcp`, `/ui`) has **no authentication**. Everything assumes one person on one
