@@ -38,7 +38,6 @@ export const guardSignedIn = (principal: Principal, user: UserEntity | null): Re
     okOr(isActiveUser(user) ? user : null, authErrors.unauthenticated),
   );
 
-/** Only what opens a page is held: a posted form is never lost, and log out always works. */
 export const isHeldForEmail = ({ needsEmail: isNeeded, method, route, exempt }: EmailHold): boolean =>
   isNeeded === true &&
   READ_METHODS.includes(method) &&

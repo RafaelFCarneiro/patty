@@ -34,7 +34,6 @@ const loginNameSchema = (empty?: { error: string }) =>
 
 const flagNameSchema = (flag: string) => loginNameSchema({ error: `--${flag} must not be empty` });
 
-// Only normalized: a setup run again on an instance that has its login must succeed whatever it names.
 const ClaimNameSchema = flagNameSchema('username').optional();
 
 export const ClaimOptionsSchema = z

@@ -63,7 +63,6 @@ const signIn = async (ctx: AppContext, username: string): Promise<string> => {
   return cookie;
 };
 
-/** An instance claimed by an earlier version: the owner signs in as `ana`. */
 const oldInstance = async () => {
   const ctx = await createApp();
   const before = await claimOwner(ctx);

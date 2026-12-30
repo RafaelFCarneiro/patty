@@ -33,7 +33,6 @@ export type EmailText = {
 
 export type EmailTextKey = keyof EmailText;
 
-/** Said alike by every page that takes an e-mail. */
 export const EMAIL_REFUSALS: Readonly<Record<Locale, Pick<EmailText, 'invalidEmail' | 'emailTaken'>>> = {
   en: { invalidEmail: EMAIL_INVALID_MESSAGE, emailTaken: AUTH_MESSAGES.usernameTaken },
   pt: { invalidEmail: 'Informe um endereço de e-mail válido.', emailTaken: 'Esse e-mail já está em uso.' },

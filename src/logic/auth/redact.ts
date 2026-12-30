@@ -19,7 +19,6 @@ export const errorForLog = (error: unknown) => {
   };
 };
 
-/** The message a logger would take from the error itself, without the bound values. */
 export const loggedMessageOf = (first: unknown): string | undefined => {
   const error = first instanceof Error ? first : (first as { err?: unknown } | null)?.err;
   return error instanceof Error ? withoutQueryParameters(error.message) : undefined;

@@ -169,8 +169,7 @@ const GivenNextSchema = z
 /** `GET /ui/access/email`. */
 export const EmailQuerySchema = z.object({ next: GivenNextSchema });
 
-/** What a `POST /ui/access/email` says besides the e-mail, decoded apart so a refused one keeps it. `next` comes only
- *  from the form that adds a first e-mail. */
+/** `next` comes only from the form that adds a first e-mail. */
 export const EmailContextSchema = z
   .object({ account: z.string().max(LOGIN_FIELD_MAX_LENGTH).catch(''), next: GivenNextSchema })
   .catch({ account: '', next: undefined });

@@ -21,7 +21,6 @@ export const read = (deps: EmailPageDeps, principal: Principal): ResultAsync<Ema
 
 const confirmPassword = (deps: AuthDeps, user: ClaimedUserEntity, password: string | undefined) =>
   safeTry(async function* () {
-    // None at all is a form from before the e-mail was saved, not a guess.
     yield* guard(Boolean(password), authErrors.emailAlreadySaved);
     return ok(yield* okOr(await confirmedUser(deps, user, password), authErrors.invalidCredentials));
   });
