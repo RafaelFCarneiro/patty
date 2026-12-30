@@ -71,7 +71,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
-    "@fortawesome/fontawesome-free": "^6.7.2",
+    "@fortawesome/fontawesome-free": "^7.3.1",
     "@libsql/client": "^0.18.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/keyring": "^2.1.2",
@@ -95,7 +95,7 @@
     "@html-eslint/parser": "^0.70.0",
     "@semantic-release/commit-analyzer": "^14.0.0",
     "@semantic-release/github": "^13.0.0",
-    "@semantic-release/npm": "^13.1.5",
+    "@semantic-release/npm": "^14.0.1",
     "@semantic-release/release-notes-generator": "^15.0.1",
     "@types/node": "^26.0.0",
     "@vitest/coverage-v8": "^5.1.0",
