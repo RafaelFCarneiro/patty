@@ -70,7 +70,7 @@ const PT: EmailText = {
   title: '{product} — e-mail',
   addHeading: 'Adicione seu e-mail',
   addLede:
-    'De agora em diante, seu e-mail substitui “{username}” para entrar. ' + 'O {product} não envia mensagem alguma.',
+    'De agora em diante, seu e-mail substitui “{username}” para entrar. O {product} não envia mensagem ' + 'alguma.',
   addSubmit: 'Salvar e continuar',
   changeHeading: 'Alterar seu e-mail',
   changeLede: 'Você entra com {email}.',
