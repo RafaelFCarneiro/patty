@@ -62,10 +62,7 @@ describe('GET /ui/events and shared entities', () => {
     const reader = res.body!.getReader();
 
     // A mixed event from another user: the private tag is dropped, the shared one kept.
-    ctx.changeBus.publish({
-      userId: 'someone-else',
-      entities: [ACCOUNT_ENTITY_TAG, CURRENCY_RATE_ENTITY_TAG],
-    });
+    ctx.changeBus.publish({ userId: 'someone-else', entities: [ACCOUNT_ENTITY_TAG, CURRENCY_RATE_ENTITY_TAG] });
 
     const message = await nextMessage(reader);
     expect(message).toContain(`"entities":["${CURRENCY_RATE_ENTITY_TAG}"]`);

@@ -27,6 +27,7 @@ import {
   sessionCookieOf,
   useAuthApp,
   USERNAME,
+  EMAIL,
 } from './helpers.js';
 import { useOldUsername } from './user-helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
@@ -436,8 +437,6 @@ describe('patty auth — the world changing between planning and writing', () =>
 });
 
 describe('the terminal and e-mail logins', () => {
-  const EMAIL = USERNAME.toLowerCase();
-
   it('does not set up a new login with a name that is not an e-mail, and says --username needs one', async () => {
     const ctx = await createApp();
     const { run, err } = harness(ctx, { stdin: PASSWORD });
