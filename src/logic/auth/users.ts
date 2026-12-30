@@ -30,7 +30,7 @@ export const looksLikeEmail = (name: string): boolean => EMAIL_SHAPE.test(name);
 
 export const needsEmail = (user: UserEntity): boolean => user.username !== null && !isEmail(user.username);
 
-export const renamedUser = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
+export const renamed = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
 
 export const normalizeInviteCode = normalizeSetupCode;
 export const formatInviteCode = formatSetupCode;

@@ -4,7 +4,7 @@ import type { AppError } from '../../common/errors.js';
 import { guard, okOr } from '../../common/result.js';
 import { isActiveUser } from '../../logic/auth/owner.js';
 import { liveSessionOf } from '../../logic/auth/session.js';
-import { isEmail, needsEmail, renamedUser, withCredentialsChanged } from '../../logic/auth/users.js';
+import { isEmail, needsEmail, renamed, withCredentialsChanged } from '../../logic/auth/users.js';
 import * as persistence from '../../logic/persistence.js';
 import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../../models/auth/entity.js';
 import { authErrors } from '../../models/auth/errors.js';
@@ -38,7 +38,7 @@ const replaced = (deps: AuthDeps, principal: Principal, user: ClaimedUserEntity,
       persistence.check({ entity: SESSION_ENTITY_TAG, id: session.id, version: session.version }),
       persistence.update({
         entity: USER_ENTITY_TAG,
-        model: withCredentialsChanged(renamedUser(user, input.email), deps.clock()),
+        model: withCredentialsChanged(renamed(user, input.email), deps.clock()),
       }),
     ];
     return ok({ persist, response: { passwordVerified: isAsked } });

@@ -40,7 +40,7 @@ describe('the setup page table', () => {
           SETUP_TEXT[locale][key as keyof (typeof SETUP_TEXT)['en']] ===
           SETUP_TEXT.en[key as keyof (typeof SETUP_TEXT)['en']],
       );
-    expect(sameAsEnglish(Locale.enum.pt)).toEqual([]);
+    expect(sameAsEnglish(Locale.enum.pt)).toEqual(['usernameLabel']); // Portuguese says "E-mail" too
     expect(sameAsEnglish(Locale.enum.es)).toEqual([]);
   });
 });

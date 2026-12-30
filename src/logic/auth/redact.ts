@@ -3,7 +3,7 @@ import { SECRET_QUERY_PARAMS, REDACTED, NAME_VALUE_SEPARATOR } from '../../model
 // A failed statement's message lists its bound values after this line, and the stack repeats it up to its first frame.
 const QUERY_PARAMETERS = /(\nparams: )[\s\S]*?(?=\n {4}at |$)/g;
 
-export const redactQueryParameters = (text: string): string => text.replace(QUERY_PARAMETERS, `$1${REDACTED}`);
+export const withoutQueryParameters = (text: string): string => text.replace(QUERY_PARAMETERS, `$1${REDACTED}`);
 
 const nameOf = (pair: string): string => {
   const raw = pair.split(NAME_VALUE_SEPARATOR)[0] ?? '';

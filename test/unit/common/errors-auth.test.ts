@@ -27,6 +27,6 @@ describe('auth errors', () => {
   });
 
   it('keeps the login failure generic — one message for every way a login can fail', () => {
-    expect(AUTH_MESSAGES.invalidCredentials).toBe('Invalid username or password.');
+    expect(AUTH_MESSAGES.invalidCredentials).toBe('Invalid e-mail or password.');
   });
 });

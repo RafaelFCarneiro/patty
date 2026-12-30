@@ -15,13 +15,17 @@ describe('ClaimOptionsSchema', () => {
   });
 
   it('reads --password-stdin and normalizes --username like the setup form does', () => {
-    expect(ClaimOptionsSchema.parse({ 'password-stdin': true, username: '  Rafael ' })).toEqual({
+    expect(ClaimOptionsSchema.parse({ 'password-stdin': true, username: '  Ana@Example.com ' })).toEqual({
       passwordStdin: true,
-      username: 'rafael',
+      username: 'ana@example.com',
     });
   });
 
-  it.each(['ab', 'has space', 'x'.repeat(65)])('rejects the username %j with the policy message', (username) => {
+  it('takes a name that is not an e-mail: a setup run again must not fail on it', () => {
+    expect(ClaimOptionsSchema.parse({ username: ' Ana ' }).username).toBe('ana');
+  });
+
+  it.each(['', '   ', 'x'.repeat(257)])('rejects an empty or oversized username %j', (username) => {
     expect(ClaimOptionsSchema.safeParse({ username }).success).toBe(false);
   });
 });

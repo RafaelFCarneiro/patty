@@ -172,7 +172,11 @@ describe('key export step-up', () => {
     expect(out).toEqual([CLI_MESSAGES.keyExported(keyFile())]);
     expect(everythingShown()).not.toContain(KEY);
     expect(told).toEqual([CLI_MESSAGES.keyExportWarning(keyFile())]);
-    expect(asked).toEqual([PROMPT_MESSAGES.username, PROMPT_MESSAGES.password, PROMPT_MESSAGES.exportConfirmation]);
+    expect(asked).toEqual([
+      PROMPT_MESSAGES.existingLogin,
+      PROMPT_MESSAGES.password,
+      PROMPT_MESSAGES.exportConfirmation,
+    ]);
     expect(waits).toEqual([]);
     expect(terminalClosed).toBe(true);
   });

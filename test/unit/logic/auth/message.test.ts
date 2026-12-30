@@ -79,7 +79,7 @@ describe('STDIO_MESSAGES never carry a setup code', () => {
 
   it('says the page opened, with neither a link nor a code in it', () => {
     expect(STDIO_MESSAGES.setupOpened).toBe(
-      "PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then " +
+      "PATTY: let's create your login. A page opened in your browser: enter your e-mail and choose a password there, then " +
         'ask me again.',
     );
     expect(STDIO_MESSAGES.setupOpened).not.toMatch(/https?:|code/i);

@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ChangeBus } from '@rfc0/effect-runner';
 import type { Tenancy } from '../controllers/deps.js';
 import type { HttpContext } from '../diplomat/http/context.js';
-import { redactQueryParameters, redactSecretQuery } from '../logic/auth/redact.js';
+import { withoutQueryParameters, redactSecretQuery } from '../logic/auth/redact.js';
 import type { ChangeEvent } from '../models/tenancy.js';
 
 // Cookies and bearer credentials must never reach a log line (ADR-033 §2), whatever a serializer adds.
@@ -31,19 +31,19 @@ const errorForLog = (error: unknown) => {
   const chain = chainOf(error);
   return {
     type: chain[0]?.constructor.name ?? typeof error,
-    message: chain.map((link) => redactQueryParameters(link.message)).join(': '),
-    stack: chain.map((link) => redactQueryParameters(link.stack ?? '')).join('\ncaused by: '),
+    message: chain.map((link) => withoutQueryParameters(link.message)).join(': '),
+    stack: chain.map((link) => withoutQueryParameters(link.stack ?? '')).join('\ncaused by: '),
     code: (error as { code?: unknown } | null)?.code,
   };
 };
 
 const scrubbed = (argument: unknown): unknown =>
-  typeof argument === 'string' ? redactQueryParameters(argument) : argument;
+  typeof argument === 'string' ? withoutQueryParameters(argument) : argument;
 
 // The logger takes a line's message from the error itself when none is given, past every serializer.
 const messageOf = (first: unknown): string | undefined => {
   const error = first instanceof Error ? first : (first as { err?: unknown } | null)?.err;
-  return error instanceof Error ? redactQueryParameters(error.message) : undefined;
+  return error instanceof Error ? withoutQueryParameters(error.message) : undefined;
 };
 
 function logScrubbed(this: unknown, args: unknown[], method: (...values: unknown[]) => void): void {
