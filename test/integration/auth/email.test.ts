@@ -8,7 +8,6 @@ import {
 } from '../../../src/diplomat/http/auth-paths.js';
 import { EMAIL_TEXT } from '../../../src/diplomat/http/email-text.js';
 import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
-import { EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { AppContext } from '../app-builder.js';
@@ -437,7 +436,7 @@ describe('a new login', () => {
     const res = await post(ctx, admin, USERS_URL, { username: 'bruno', role: 'member', password: PASSWORD });
 
     expect(res.statusCode).toBe(422);
-    expect(res.body).toContain(EMAIL_INVALID_MESSAGE);
+    expect(res.body).toContain('Enter a valid e-mail address.');
     expect(await userRows(ctx)).toHaveLength(1);
   });
 });

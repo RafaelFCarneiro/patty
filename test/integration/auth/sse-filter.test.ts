@@ -44,7 +44,7 @@ describe('GET /ui/events and whose changes it forwards', () => {
     const reader = res.body!.getReader();
 
     ctx.changeBus.publish({ userId: null, entities: [SESSION_ENTITY_TAG, USER_ENTITY_TAG, SETUP_CODE_ENTITY_TAG] });
-    ctx.changeBus.publish({ userId: 'someone-else@example.com', entities: [ACCOUNT_ENTITY_TAG] });
+    ctx.changeBus.publish({ userId: 'someone-else', entities: [ACCOUNT_ENTITY_TAG] });
     ctx.changeBus.publish({ userId: OWNER_USER_ID, entities: [ACCOUNT_ENTITY_TAG] });
 
     // The first message on the wire is the owner's: the two before it were dropped.
@@ -63,7 +63,7 @@ describe('GET /ui/events and shared entities', () => {
 
     // A mixed event from another user: the private tag is dropped, the shared one kept.
     ctx.changeBus.publish({
-      userId: 'someone-else@example.com',
+      userId: 'someone-else',
       entities: [ACCOUNT_ENTITY_TAG, CURRENCY_RATE_ENTITY_TAG],
     });
 

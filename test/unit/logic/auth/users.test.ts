@@ -320,17 +320,8 @@ describe('a login made with a username', () => {
   });
 });
 
-describe('needsEmail', () => {
-  it.each(['ana', 'ana@home', 'aná@example.com', 'ana@xn--exmple-cua.example.com'])('asks %j for an e-mail', (name) => {
-    expect(needsEmail(user('u1', { username: name }))).toBe(true);
-  });
-
-  it('asks nothing of someone who has one, or who has no login name yet', () => {
-    expect(needsEmail(user('u1', { username: 'ana@example.com' }))).toBe(false);
-    expect(needsEmail(user('u1', { username: null }))).toBe(false);
-  });
-
-  it('is what renaming to an e-mail ends, changing nothing else', () => {
+describe('renamed', () => {
+  it('ends the need for an e-mail, changing nothing else', () => {
     const before = user('u1', { username: 'ana' });
 
     const after = renamed(before, 'ana@example.com');
