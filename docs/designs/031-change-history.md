@@ -34,7 +34,7 @@ Two owned tables, only ever added to (§ 6 is the one exception).
 | `at` | when the call started, ISO timestamp from the runtime's clock |
 | `via` | `PrincipalVia`: `session`, `token`, `stdio` or `owner` |
 | `credential_id` | the token or session id; null for `owner`. No foreign key |
-| `caller_name` | the token's name, the sign-in's name, or the username, copied; null for `owner` |
+| `caller_name` | the token's or sign-in's name, copied; null for `owner` and a browser session (older: the username) |
 
 Index `(user_id, at, id)`.
 
@@ -138,7 +138,7 @@ Read scope. One tool and one route over the same controller, which returns a pag
 | Argument | Meaning |
 | --- | --- |
 | `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected; the way to ask for the browser (since 2026-12-30) or the owner on this computer, neither with a name |
+| `via` | how they connected; asks for the browser (since 2026-12-30) or this computer's owner, both nameless |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type |
 | `record` | a record's id: that record's own history |

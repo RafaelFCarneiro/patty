@@ -262,7 +262,8 @@ dashboards          (id PK, name, html (nullable), source: inline|file DEFAULT i
                      UNIQUE(name) WHERE user_id IS NULL, UNIQUE(user_id, name) WHERE user_id IS NOT NULL;
                      see § Dashboards / `/ui` surface)
 
-users               (id PK, username UNIQUE? — the login name, an e-mail (an older login's username until replaced); stored normalized (trimmed, NFKC, lower-cased), null only for an
+users               (id PK, username UNIQUE? — the login name, an e-mail (an older login's username
+                     until replaced); stored normalized (trimmed, NFKC, lower-cased), null only for an
                      owner never claimed, password_hash? (argon2id PHC string; null until the person claims their
                      invite, and again after an admin reissue), role: admin|member, created_at, disabled_at?
                      (users are disabled, never deleted), last_login_at? (set by login, setup and an invite
@@ -711,20 +712,23 @@ way to manage tokens. The same page lists stdio sign-ins (`kind: stdio`: client 
 `/ui/access/history` (`routes/history-clearing.ts`, `history-pages.ts`, its words in `history-text.ts` in en, pt and es, following the person's language) is session-only the same way: it clears the change history after the same step-up, with an attempt limiter of its own, and does not exist with sign-in turned off (§ Tool surface).
 
 **The sign-in e-mail.** A login name is an e-mail (`EmailSchema`, `models/auth/password.ts`: normalized, at most 254
-characters, no `xn--` domain label); it is stored in `users.username`, and `username` stays the name of the form field, the
-terminal options and the `username_taken` code. Only new credentials are checked: login, `--user` and existing-person
-commands look any stored name up, so a username made before keeps working until its owner saves an e-mail. The session
-principal carries `emailNeeded` (never the name, and not through MCP's `AuthInfo`), and the auth hook answers a `GET` or
-`HEAD` of any `/ui` route with `303 /ui/access/email?next=…`, except the e-mail page and what a page loads
-(`EMAIL_EXEMPT_ROUTES`), so a new page is held by default. `POST`s, `/api`, `/mcp`, bearer credentials and `disabled`
-mode are not held. `/ui/access/email` (`routes/email.ts`, `email-pages.ts`, its words in `email-text.ts` in en, pt and es;
-`controllers/auth/email.ts`) is session-only, never a tool or an `/api` route: it adds a first e-mail without a password and
-changes one with it (decided from the stored name, behind an attempt limiter of its own, the password checked before
-whether the e-mail is taken), and ends no session, token or grant.
+characters, no `xn--` domain label); it is stored in `users.username`, and `username` stays the name of the form field,
+the terminal options and the `username_taken` code. Only new credentials are checked: login, `--user` and
+existing-person commands look any stored name up, so a username made before keeps working until its owner saves an
+e-mail. The session principal carries `needsEmail` (never the name, and not through MCP's `AuthInfo`), and the auth hook
+answers a `GET` or `HEAD` of any `/ui` route with `303 /ui/access/email?next=…`, except the e-mail page and what a page
+loads (`EMAIL_EXEMPT_ROUTES`), so a new page is held by default; the rule is `logic/auth/users.ts`'s `isHeldForEmail`.
+`POST`s, `/api`, `/mcp`, bearer credentials and `disabled` mode are not held. `/ui/access/email` (`routes/email.ts`,
+`email-pages.ts`, its words in `email-text.ts` in en, pt and es; `controllers/auth/email.ts`) is session-only, never a
+tool or an `/api` route: it adds a first e-mail without a password and changes one with it (decided from the stored
+name, behind an attempt limiter of its own, the password checked before whether the e-mail is taken), and ends no
+session, token or grant. Both forms carry the user id they were shown to, and a post for another account is refused. A
+post without a password where one is needed is no guess (no strike), and a `GET` with `next` from someone who already
+has an e-mail goes straight there.
 
 **E-mails stay out of what others read.** A session principal has no `callerName`, so a change made in the browser is
-recorded as via `session` with no name; reading the history also leaves out a stored browser name that looks like an e-mail.
-A failed statement's message lists its bound values, so the HTTP logger's error serializer and log hook
+recorded as via `session` with no name; reading the history also leaves out a stored browser name that looks like an
+e-mail. A failed statement's message lists its bound values, so the HTTP logger's error serializer and log hook
 (`composition/http-surface.ts`) drop them (`logic/auth/redact.ts`'s `withoutQueryParameters`).
 
 **CSRF.** After authentication, an unsafe method authenticated by the session cookie (not a bearer) must declare (`Origin`, else `Referer`)
@@ -957,7 +961,8 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 **Change history** (Feature Design 031): `list_changes` and `GET /api/changes` are one controller. It is the exception to create, read, update and delete: rows are created only by the recorder as a result of another write (invariant 26), there is no update (history that can be edited is not history), and the only delete removes all of it, by the person, at `/ui/access/history` (session only, the password asked again): never a tool or an `/api` route, like tokens and users. That write checks the session and the account that asked (read-version checks, so a sign-out, disable or password change in between refuses it) and removes one `history` persistable naming the number of the last change the page counted, applied by `historyClearingApplier` (`diplomat/db/repos/history.ts`: the person's changes up to it, then their actions left with none), registered beside the recorded appliers and outside the recorder, with the session and user appliers there as check-only (they refuse to write): `history` is not a `DomainEntityTag`, so clearing is not itself recorded.
 
-**The sign-in e-mail is session-only:** `/ui/access/email` has no tool and no `/api` route, like users and tokens (§ Authentication, “The sign-in e-mail”).
+**The sign-in e-mail is session-only:** `/ui/access/email` has no tool and no `/api` route, like users and tokens (§
+Authentication, “The sign-in e-mail”).
 
 **Deletes:** every delete tool and its REST route (and `revert_bill_payment` / `POST /api/bills/revert`) answers a preview until called with its confirmation (invariant 25); a REST call without one is `428 Precondition Required` with the preview as its body, the confirmation going in the JSON body. Records removed outside this mechanism, on purpose: sessions, grants, invites and tokens (session-only user and credential management, never a tool) and the CLI's `service remove` and `setup --remove*` (changes to this computer, not records).
 

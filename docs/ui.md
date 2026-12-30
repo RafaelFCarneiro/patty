@@ -415,6 +415,12 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
   replaces it with the access-tokens link and the logout form (bottom of the sidebar) when auth is `required` and with nothing otherwise — the
   shell is the same bytes either way except for that one marker. An open `/ui/events` stream re-checks its session
   every 30 s and closes when the session is gone (logout, expiry, disabled user). **`/ui/access/tokens`** (auth `required` only; `routes/tokens.ts`, templates `ui/tokens.html` / `ui/token-created.html`) lists, creates and revokes personal access tokens — session-only, a bearer token is never accepted on any `/ui` path; the plaintext of a new token appears once, on the response to the create `POST`. See `docs/auth.md`. **`/ui/access/history`** (auth `required` only, session-only; `routes/history-clearing.ts`, template `ui/history.html`) clears the change history after the password is given again; its words are `history-text.ts`'s table, in the signed-in person's language. The Activity page links to it, only when the shell shows its session controls.
+- **The sign-in e-mail (`/ui/access/email`, auth `required` only, session-only;** `routes/email.ts`, template
+  `ui/email.html`). A signed-in person whose login is still a username gets `303 /ui/access/email?next=…` on every
+  `GET` or `HEAD` of a `/ui` route, except the page itself and what a page loads: `/ui/assets/app.js`, `bridge.js`,
+  `bridge-allowlist.json`, `/ui/assets/dashboards/:file`, `/ui/frame/:name` and `/ui/events`. Saving returns them to
+  `next`. The page also changes an e-mail, with the password. Its words are `email-text.ts`'s table (en, pt, es), in the
+  signed-in person's language.
 - These are browser-facing routes, **not** `RouteDefinition`s, so `/ui*` is deliberately excluded from the
   `/api` OpenAPI document (that document exists to give agents the request and response shapes of the JSON API, which a
   dashboard reads with `PATTY.get`). Dashboard
@@ -500,9 +506,10 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
 
 `activity` shows the change history from `GET /api/changes`, newest first; it writes nothing.
 
-- **A line** has the time (today, yesterday or the date), who (the caller's name, the way in for the browser, which has none, "on this computer" for the owner) and
-  what. A single change is a sentence with its old and new values (a new or deleted record: its main values); several
-  are counts by type. Changes made on the way (a bill, a learned merchant) are marked, and do not lead the line.
+- **A line** has the time (today, yesterday or the date), who (the caller's name, the way in for the browser, which has
+  none, "on this computer" for the owner) and what. A single change is a sentence with its old and new values (a new or
+  deleted record: its main values); several are counts by type. Changes made on the way (a bill, a learned merchant) are
+  marked, and do not lead the line.
 - **Opening a line** reads the action (`action=`) and shows every change and field, a page at a time. Under a type or a
   record filter it asks for the action with that filter, so it shows the changes the line counted. An action cleared in
   the meantime says that it is no longer in the history.

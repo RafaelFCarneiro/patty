@@ -141,7 +141,8 @@ answer says: *"PATTY: let's create your login. A page opened in your browser: en
 then ask me again."* On that page enter your e-mail and choose a password (12+ characters, twice), keep "Connect" ticked (it names your client), pick read-only or read-and-write and how long (this session only, 24 hours, 7 days or 30 days), and
 click **Create login and connect**. Then ask again: the call goes through. Log in to the dashboard (`/ui`) with the
 same e-mail and password. PATTY sends no message and does not confirm the address. A login made with a
-username before e-mail sign-in asks for your e-mail the next time you open the dashboard ([`docs/auth.md`](docs/auth.md#the-sign-in-e-mail)).
+username before e-mail sign-in asks for your e-mail the next time you open the dashboard
+([`docs/auth.md`](docs/auth.md#the-sign-in-e-mail)).
 
 A restart of the client signs in silently until the chosen duration ends (a "this session only" sign-in ends with the
 session); list and revoke sign-ins at `/ui/access/tokens`. When a sign-in has ended, the answer holds a link and a

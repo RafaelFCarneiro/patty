@@ -27,6 +27,7 @@ The operator guide is [`auth.md`](auth.md); the decision record is
 | SetupPage | `src/composition/sign-in/setup-page.ts`, `src/diplomat/auth/setup-launcher.ts` (rules: `src/logic/auth/setup-launch.ts`) | While the owner is unclaimed: issues a setup code, writes the private launcher file and spawns the OS opener on its path, at most once a minute (a new request within it falls back to the terminal message); deletes the file when the owner is claimed, replaced or the session closes |
 | UserRoutes | `src/diplomat/http/routes/users.ts` (pages: `user-pages.ts`) | `/ui/access/users` and its form posts: the admin-only, session-only user management; `requireAdmin` answers a non-admin with the framework's own not-found reply |
 | InviteRoutes | `src/diplomat/http/routes/invite.ts` | `/ui/access/invite`: where an invited person claims an invite - public like `/ui/setup`, `Referrer-Policy: strict-origin`, rate-limited per address, and per address and code |
+| EmailRoutes | `src/diplomat/http/routes/email.ts` (page: `email-pages.ts`, words: `email-text.ts`; flow: `src/controllers/auth/email.ts`) | `/ui/access/email`: the session-only page that adds a first e-mail or, with the password, changes it |
 | TokenRoutes | `src/diplomat/http/routes/tokens.ts` | `/ui/access/tokens`, `/ui/access/tokens/:id/revoke`: session-only token pages (personal access tokens and stdio sign-ins) |
 | ConnectRoutes | `src/diplomat/http/routes/connect.ts` | `/ui/connect`: the session-only consent page for a stdio / `login` sign-in; throttles failed code lookups |
 | WellKnown | `src/diplomat/http/routes/well-known.ts` | The two Protected Resource Metadata (RFC 9728) routes |
@@ -100,8 +101,8 @@ sequenceDiagram
     Op->>Hook: POST /ui/setup {code, username (an e-mail), password, passwordConfirm}
     Hook->>Hook: public route — if the browser declared an Origin, it must be ours (forced-login defence)
     Hook->>Routes: pass
-    Routes->>Routes: zod: normalize the e-mail (NFKC, lowercase) and check its shape, password ≥ 12, both passwords equal
-    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and username)
+    Routes->>Routes: zod: e-mail normalized (NFKC, lowercase) and shaped, password ≥ 12, passwords equal
+    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and name)
     Routes->>Run: runEffects(claimOwner)
     Run->>Ctl: run the flow
     Ctl->>DB: read the owner — still unclaimed? (else setup_unavailable, 409)
@@ -113,7 +114,7 @@ sequenceDiagram
     Ctl-->>Run: persist: UPDATE owner (username, hash), UPDATE code (usedAt), INSERT session (hash)
     Run->>DB: one transaction, versioned (a concurrent claim conflicts, retries, then gets setup_unavailable)
     Run-->>Routes: the plaintext token (in memory only)
-    Routes->>Routes: clear the IP strike, reset this IP's count for the username
+    Routes->>Routes: clear the IP strike, reset this IP's count for the name
     Routes-->>Op: 303 → /ui + Set-Cookie patty_session (HttpOnly, SameSite=Lax, Secure on https)
 ```
 
@@ -226,7 +227,7 @@ sequenceDiagram
     You->>Routes: POST /ui/setup {intent: launch, code, connect}
     Routes->>Ctl: findOpenedSetup (setup code usable? the consent for the sign-in code)
     Routes-->>You: the form + the consent block (client, profile, code; approve ticked), or "a newer page" (403)
-    You->>Routes: POST /ui/setup {intent: opened, code, connect, username (an e-mail), passwords, approve, access, duration}
+    You->>Routes: POST /ui/setup {intent: opened, code, connect, username=e-mail, passwords, approve, access, duration}
     Routes->>Run: runEffects(claimFromSetup) — the form adapted to a claim with its approval
     Run->>Ctl: claimOwner + the grant still answerable + approvalOf (pure, logic/auth/grant.ts)
     Ctl-->>Run: persist: owner, setup code, session, approved grant — one transaction (any refusal writes nothing)
@@ -296,7 +297,9 @@ flowchart TD
     O -- yes --> P{Origin equals PUBLIC_URL,<br/>or this loopback host's own origin?}
     P -- no --> F
     P -- yes --> Q
-    O -- no --> Q["principal = user, every scope<br/>(a session holds read + write)"] --> Z
+    O -- no --> EM{"GET/HEAD of a non-exempt /ui page<br/>AND the login is a username?"}
+    EM -- yes --> ER["303 → /ui/access/email?next=…"]
+    EM -- no --> Q["principal = user, every scope<br/>(a session holds read + write)"] --> Z
     N{Path under /ui?}
     N -- "no: /api, /mcp, other" --> R["401 JSON unauthenticated<br/>+ WWW-Authenticate: Bearer resource_metadata, scope"]
     N -- yes --> S{Owner unclaimed?}
