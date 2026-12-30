@@ -222,9 +222,8 @@ export type HintedError = WithoutRemedy<AppError> & { hint?: string };
  * Where an error's `remedy` (a domain operation) becomes words: each edge passes the function that names that
  * operation in its own vocabulary, so the domain never has to.
  */
-export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string | undefined): HintedError => {
+export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string): HintedError => {
   if (!('remedy' in error) || error.remedy === undefined) return error;
   const { remedy, ...rest } = error;
-  const hint = hintFor(remedy);
-  return hint === undefined ? rest : { ...rest, hint };
+  return { ...rest, hint: hintFor(remedy) };
 };

@@ -216,7 +216,6 @@ function monthLabel(yearMonth, yearOnScreen) {
     return year === yearOnScreen ? name : text.fill('note_month_year', { month: name, year });
 }
 
-// Plain text: the renderer escapes it
 function lineNote(line, yearOnScreen, currency) {
     if (!line.endMonth) return null;
     const onlyOne = line.kind === 'temporary' && line.startMonth === line.endMonth;
