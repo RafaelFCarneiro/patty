@@ -21,6 +21,7 @@ export {
 export const TOKENS_PATH = `${UI_ROOT_PATH}/access/tokens`;
 export const TOKEN_REVOKE_PATH = `${TOKENS_PATH}/:id/revoke`;
 export const EMAIL_PATH = `${UI_ROOT_PATH}/access/email`;
+export const emailPathFor = (next: string): string => `${EMAIL_PATH}?next=${encodeURIComponent(next)}`;
 export const HISTORY_CLEARING_PATH = `${UI_ROOT_PATH}/access/history`;
 // User management: admin-only pages, two segments under /ui/access for the same reason as the token pages.
 export const USERS_PATH = `${UI_ROOT_PATH}/access/users`;

@@ -19,8 +19,7 @@ describe('the e-mail page text', () => {
 
   it('escapes the name and the destination it was given', async () => {
     const html = await renderEmailPage({
-      locale: 'en',
-      login: { username: '<script>', needsEmail: true },
+      notice: { locale: 'en', username: '<script>', needsEmail: true },
       account: 'user-1',
       next: '/ui/a"b',
     });

@@ -354,7 +354,7 @@ describe('guardSignedIn', () => {
 });
 
 describe('isHeldForEmail', () => {
-  const held = { needsEmail: true, method: 'GET', route: '/ui/:name', exempt: ['/ui/events'] };
+  const held = { needsEmail: true, method: 'GET', routePattern: '/ui/:name', exempt: ['/ui/events'] };
 
   it('holds a page a person opens', () => {
     expect(isHeldForEmail(held)).toBe(true);
@@ -365,9 +365,9 @@ describe('isHeldForEmail', () => {
     ['someone who needs no e-mail', { needsEmail: false }],
     ['a caller with no such flag', { needsEmail: undefined }],
     ['a form posted', { method: 'POST' }],
-    ['a request no route answers', { route: undefined }],
-    ['the API', { route: '/api/status' }],
-    ['an exempt route', { route: '/ui/events' }],
+    ['a request no route answers', { routePattern: undefined }],
+    ['the API', { routePattern: '/api/status' }],
+    ['an exempt route', { routePattern: '/ui/events' }],
   ])('lets through %s', (_name, change) => {
     expect(isHeldForEmail({ ...held, ...change })).toBe(false);
   });

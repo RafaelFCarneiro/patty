@@ -6,7 +6,7 @@ import { authErrors } from '../../../models/auth/errors.js';
 import type { Principal } from '../../../models/auth/principal.js';
 import type { EmailNotice, SaveEmailInput } from '../../../models/auth/users.js';
 import { validation } from '../../../models/error.js';
-import { EmailContextSchema, EmailFormSchema, EmailQuerySchema, NextQuerySchema } from '../../../wire/in/auth.js';
+import { EmailContextSchema, EmailFormSchema, EmailQuerySchema } from '../../../wire/in/auth.js';
 import { EMAIL_PATH, SEE_OTHER } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { renderEmailPage } from '../email-pages.js';
@@ -29,10 +29,9 @@ const readNotice = ({ auth, tenancy }: EmailContext, principal: Principal) =>
 
 const render = async (reply: FastifyReply, principal: Principal, notice: EmailNotice, shown: Shown) => {
   const html = await renderEmailPage({
-    locale: notice.locale,
-    login: notice,
+    notice,
     account: principal.userId,
-    next: shown.next ?? NextQuerySchema.parse({}).next,
+    next: shown.next,
     error: shown.error,
     isSaved: shown.isSaved,
   });
@@ -81,7 +80,8 @@ const saveThrottled = async ({ auth, limiter }: EmailContext, req: FastifyReques
 
 const submit = (context: EmailContext) => async (req: FastifyRequest, reply: FastifyReply) => {
   const principal = req.principal!;
-  const { account, next } = EmailContextSchema.parse(req.body);
+  const { account, next: posted } = EmailContextSchema.parse(req.body);
+  const next = account === principal.userId ? posted : undefined;
   const refuse = (shown: Shown) => show(context, reply, principal, { ...shown, next });
   const parsed = EmailFormSchema.safeParse(req.body);
   if (!parsed.success) return refuse({ status: INVALID_FORM_STATUS, error: 'invalidEmail' });
@@ -90,8 +90,7 @@ const submit = (context: EmailContext) => async (req: FastifyRequest, reply: Fas
   }
   const saved = await saveThrottled(context, req, { account, ...parsed.data });
   if (saved.isErr()) return refuse(refusalOf(saved.error));
-  const isFromAddForm = next !== undefined;
-  return isFromAddForm ? reply.redirect(next, SEE_OTHER) : show(context, reply, principal, { isSaved: true });
+  return next === undefined ? show(context, reply, principal, { isSaved: true }) : reply.redirect(next, SEE_OTHER);
 };
 
 /**

@@ -166,10 +166,8 @@ const GivenNextSchema = z
   .catch(undefined)
   .transform((raw) => (raw === undefined ? undefined : safeNextPath(raw)));
 
-/** `GET /ui/access/email`. */
 export const EmailQuerySchema = z.object({ next: GivenNextSchema });
 
-/** `next` comes only from the form that adds a first e-mail. */
 export const EmailContextSchema = z
   .object({ account: z.string().max(LOGIN_FIELD_MAX_LENGTH).catch(''), next: GivenNextSchema })
   .catch({ account: '', next: undefined });

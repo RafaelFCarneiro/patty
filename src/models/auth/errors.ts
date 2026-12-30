@@ -44,7 +44,6 @@ export const authErrors = {
   // Bearer credential present but unusable: malformed, unknown, revoked, expired, or its owner can't log in.
   invalidToken: { code: 'invalid_token' } satisfies AuthError,
   insufficientScope: (scope: Scope) => ({ code: 'insufficient_scope', scope }) as const satisfies AuthError,
-  // A form left open while the browser signed in as someone else.
   anotherAccount: validation(['this page was opened by another account — open it again']),
   emailAlreadySaved: validation(['the e-mail was already saved — enter your password to change it']),
   // Token management is for a person at a browser, never for a bearer token.

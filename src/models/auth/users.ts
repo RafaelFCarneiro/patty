@@ -100,8 +100,7 @@ export type SavedEmail = { passwordVerified: boolean };
 export type EmailHold = {
   needsEmail?: boolean;
   method: string;
-  /** The route pattern the router matched; none for a request no route answers. */
-  route?: string;
+  routePattern?: string;
   exempt: readonly string[];
 };
 

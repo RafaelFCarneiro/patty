@@ -19,7 +19,6 @@ import { buildApp, type AppContext } from '../app-builder.js';
 
 export const PASSWORD = 'correct horse battery staple';
 export const USERNAME = 'Owner@example.com';
-/** `USERNAME` as it is stored. */
 export const EMAIL = USERNAME.toLowerCase();
 export const WRONG_PASSWORD = 'wrong wrong wrong';
 /** Host + matching Origin a browser at the loopback port publish would send. */

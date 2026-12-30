@@ -11,7 +11,7 @@ import { OWNER_PRINCIPAL, type Principal } from '../../../models/auth/principal.
 import { safeNextPath } from '../../../wire/in/auth.js';
 import {
   EMAIL_EXEMPT_ROUTES,
-  EMAIL_PATH,
+  emailPathFor,
   isFrameFontRoute,
   isPublicRoute,
   LOGIN_PATH,
@@ -62,9 +62,6 @@ const loginRedirectTarget = (req: FastifyRequest): string => {
     ? `${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`
     : LOGIN_PATH;
 };
-
-const emailRedirectTarget = (req: FastifyRequest): string =>
-  `${EMAIL_PATH}?${NEXT_PARAM}=${encodeURIComponent(safeNextPath(req.url))}`;
 
 type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
 
@@ -130,10 +127,10 @@ const authenticateSession = async (auth: RequiredAuth, req: FastifyRequest, repl
   const held = isHeldForEmail({
     needsEmail: resolved.principal.needsEmail,
     method: req.method,
-    route: req.routeOptions.url,
+    routePattern: req.routeOptions.url,
     exempt: EMAIL_EXEMPT_ROUTES,
   });
-  if (held) return reply.redirect(emailRedirectTarget(req), SEE_OTHER);
+  if (held) return reply.redirect(emailPathFor(safeNextPath(req.url)), SEE_OTHER);
   return admit(auth, req, reply, resolved.principal);
 };
 

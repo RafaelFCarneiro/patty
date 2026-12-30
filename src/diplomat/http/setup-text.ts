@@ -1,3 +1,4 @@
+import { RETRY_TEXT } from './form-text.js';
 import { EMAIL_REFUSALS } from './email-text.js';
 import { fillText } from './fill-text.js';
 import type { Locale } from '../../models/locale.js';
@@ -87,8 +88,7 @@ const EN: SetupText = {
   passwordTooShort: 'The password needs at least {min} characters.',
   passwordsDiffer: 'The two passwords are not the same.',
   invalidGrant: 'This sign-in request has expired or was already answered. Your login can still be created.',
-  rateLimited: 'Too many attempts. Wait a few minutes and try again.',
-  tryAgain: 'Could not complete the request. Try again.',
+  ...RETRY_TEXT.en,
 };
 
 const PT: SetupText = {
@@ -130,8 +130,7 @@ const PT: SetupText = {
   passwordTooShort: 'A senha precisa de pelo menos {min} caracteres.',
   passwordsDiffer: 'As duas senhas não são iguais.',
   invalidGrant: 'Este pedido de conexão expirou ou já foi respondido. Seu login ainda pode ser criado.',
-  rateLimited: 'Tentativas demais. Espere alguns minutos e tente de novo.',
-  tryAgain: 'Não foi possível concluir o pedido. Tente de novo.',
+  ...RETRY_TEXT.pt,
 };
 
 const ES: SetupText = {
@@ -174,8 +173,7 @@ const ES: SetupText = {
   passwordTooShort: 'La contraseña necesita al menos {min} caracteres.',
   passwordsDiffer: 'Las dos contraseñas no son iguales.',
   invalidGrant: 'Esta solicitud de conexión caducó o ya fue respondida. Tu acceso aún se puede crear.',
-  rateLimited: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
-  tryAgain: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
+  ...RETRY_TEXT.es,
 };
 
 export const SETUP_TEXT: Readonly<Record<Locale, SetupText>> = { en: EN, pt: PT, es: ES };

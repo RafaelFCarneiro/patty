@@ -1,7 +1,6 @@
-import type { Result } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
-import { guard, okOr } from '../../common/result.js';
 import { authErrors } from '../../models/auth/errors.js';
 import { USER_ENTITY_TAG } from '../../models/auth/entity.js';
 import { INVITE_PATH, INVITE_CODE_PARAM, isUiPath } from '../../models/auth/origin.js';
@@ -33,17 +32,17 @@ export const looksLikeEmail = (name: string): boolean => EMAIL_SHAPE.test(name);
 
 export const needsEmail = (user: UserEntity): boolean => user.username !== null && !isEmail(user.username);
 
-export const guardSignedIn = (principal: Principal, user: UserEntity | null): Result<ClaimedUserEntity, AppError> =>
-  guard(principal.via === PrincipalVia.enum.session, authErrors.sessionRequired).andThen(() =>
-    okOr(isActiveUser(user) ? user : null, authErrors.unauthenticated),
-  );
+export const guardSignedIn = (principal: Principal, user: UserEntity | null): Result<ClaimedUserEntity, AppError> => {
+  if (principal.via !== PrincipalVia.enum.session) return err(authErrors.sessionRequired);
+  return isActiveUser(user) ? ok(user) : err(authErrors.unauthenticated);
+};
 
-export const isHeldForEmail = ({ needsEmail: isNeeded, method, route, exempt }: EmailHold): boolean =>
+export const isHeldForEmail = ({ needsEmail: isNeeded, method, routePattern, exempt }: EmailHold): boolean =>
   isNeeded === true &&
   READ_METHODS.includes(method) &&
-  route !== undefined &&
-  isUiPath(route) &&
-  !exempt.includes(route);
+  routePattern !== undefined &&
+  isUiPath(routePattern) &&
+  !exempt.includes(routePattern);
 
 export const renamed = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
 
