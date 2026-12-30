@@ -37,8 +37,8 @@ Commands:
   export --to <file>     Write the database encryption key to a new file, usable as PATTY_DB_KEY_FILE
   import --from <file>   Store a key written by \`export\` in the OS keychain, where this install reads it
 
-Export: asks for an administrator's e-mail (or username) and password (typed, never echoed), then for a confirmation, before
-anything is written. It needs a terminal and cannot be scripted. The file is created owner-only and never overwritten,
+Export: asks for an administrator's e-mail (or username) and password (typed, never echoed), then for a confirmation,
+before anything is written. It needs a terminal and cannot be scripted. The file is created owner-only and never overwritten,
 and must not be in the database's directory. The key is written only there: it is never printed. Run it from the
 terminal that holds the key, before moving the database.
 

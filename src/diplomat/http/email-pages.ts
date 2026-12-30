@@ -37,7 +37,8 @@ const form = (account: string, content: string, submit: string): string =>
   `<button type="submit">${submit}</button></form>`;
 
 const logOut = (text: Text): string =>
-  `<form class="auth-form" method="post" action="${LOGOUT_PATH}"><button type="submit">${text('logOut')}</button></form>`;
+  `<form class="auth-form" method="post" action="${LOGOUT_PATH}">` +
+  `<button type="submit">${text('logOut')}</button></form>`;
 
 const backLink = (text: Text): string => `<p><a href="${UI_ROOT_PATH}">${text('back')}</a></p>`;
 

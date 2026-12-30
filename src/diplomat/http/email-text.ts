@@ -69,7 +69,8 @@ const EN: EmailText = {
 const PT: EmailText = {
   title: '{product} — e-mail',
   addHeading: 'Adicione seu e-mail',
-  addLede: 'De agora em diante, seu e-mail substitui “{username}” para entrar. O {product} não envia mensagem alguma.',
+  addLede:
+    'De agora em diante, seu e-mail substitui “{username}” para entrar. ' + 'O {product} não envia mensagem alguma.',
   addSubmit: 'Salvar e continuar',
   changeHeading: 'Alterar seu e-mail',
   changeLede: 'Você entra com {email}.',
@@ -93,8 +94,8 @@ const ES: EmailText = {
   title: '{product} — correo electrónico',
   addHeading: 'Añade tu correo electrónico',
   addLede:
-    'A partir de ahora, tu correo electrónico sustituye a “{username}” para iniciar sesión. {product} no envía ningún ' +
-    'mensaje.',
+    'A partir de ahora, tu correo electrónico sustituye a “{username}” para iniciar sesión. ' +
+    '{product} no envía ningún mensaje.',
   addSubmit: 'Guardar y continuar',
   changeHeading: 'Cambia tu correo electrónico',
   changeLede: 'Inicias sesión con {email}.',
