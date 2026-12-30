@@ -142,7 +142,7 @@ An instance starts with **one owner**, and every path to the data you already ha
   owner's e-mail and password. The **only** flow that inserts a user is an admin's *invite*, and claiming an invite only updates the row
   the invite created — so a database that already holds your data can never end up with an empty account the data doesn't belong to.
 - **Setup is for an owner nobody has ever held.** If an admin later reissues the owner's invite (a password reset), the owner keeps its
-  e-mail; it is recovered with that invite, not with a setup code, and `/ui/setup` stays closed.
+  e-mail (or username); it is recovered with that invite, not with a setup code, and `/ui/setup` stays closed.
 
 **An existing database (for example, one built up over stdio) therefore keeps all its data.** Upgrade, claim the owner
 once ([First setup](#first-setup)), and log in to the data you already have. Nothing is copied or migrated.

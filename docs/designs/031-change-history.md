@@ -138,7 +138,7 @@ Read scope. One tool and one route over the same controller, which returns a pag
 | Argument | Meaning |
 | --- | --- |
 | `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected; asks for the browser (since 2026-12-30) or this computer's owner, both nameless |
+| `via` | how they connected; asks for the browser (nameless since 2026-12-30) or this computer's owner |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type |
 | `record` | a record's id: that record's own history |

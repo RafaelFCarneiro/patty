@@ -268,7 +268,8 @@ users               (id PK, username UNIQUE? — the login name, an e-mail (an o
                      invite, and again after an admin reissue), role: admin|member, created_at, disabled_at?
                      (users are disabled, never deleted), last_login_at? (set by login, setup and an invite
                      claim), credentials_changed_at? (set whenever a way in is issued or
-                     ended — a token, a sign-in, an invite, a login, a disable or reset), version)
+                     ended — a token, a sign-in, an invite, a login, a disable or reset, an e-mail
+                     saved), version)
 invites             (id PK, user_id FK→users ON DELETE RESTRICT — the invited, unclaimed row —, code_hash UNIQUE —
                      sha256 of the normalized invite code, never the code —, created_by? FK→users ON DELETE
                      RESTRICT (the admin; null when the trusted terminal issued it), created_at, expires_at
@@ -712,12 +713,13 @@ way to manage tokens. The same page lists stdio sign-ins (`kind: stdio`: client 
 `/ui/access/history` (`routes/history-clearing.ts`, `history-pages.ts`, its words in `history-text.ts` in en, pt and es, following the person's language) is session-only the same way: it clears the change history after the same step-up, with an attempt limiter of its own, and does not exist with sign-in turned off (§ Tool surface).
 
 **The sign-in e-mail.** A login name is an e-mail (`EmailSchema`, `models/auth/password.ts`: normalized, at most 254
-characters, no `xn--` domain label); it is stored in `users.username`, and `username` stays the name of the form field,
-the terminal options and the `username_taken` code. Only new credentials are checked: login, `--user` and
+characters, no `xn--` domain label); it is stored in `users.username`, and `username` stays the name of the field of the
+sign-in, setup and invite forms, the terminal options and the `username_taken` code. Only new credentials are checked: login, `--user` and
 existing-person commands look any stored name up, so a username made before keeps working until its owner saves an
 e-mail. The session principal carries `needsEmail` (never the name, and not through MCP's `AuthInfo`), and the auth hook
 answers a `GET` or `HEAD` of any `/ui` route with `303 /ui/access/email?next=…`, except the e-mail page and what a page
-loads (`EMAIL_EXEMPT_ROUTES`), so a new page is held by default; the rule is `logic/auth/users.ts`'s `isHeldForEmail`.
+loads (`EMAIL_EXEMPT_ROUTES`) and the public routes (sign-in, setup, invite, public assets), so a new page is held by
+default; the rule is `logic/auth/users.ts`'s `isHeldForEmail`.
 `POST`s, `/api`, `/mcp`, bearer credentials and `disabled` mode are not held. `/ui/access/email` (`routes/email.ts`,
 `email-pages.ts`, its words in `email-text.ts` in en, pt and es; `controllers/auth/email.ts`) is session-only, never a
 tool or an `/api` route: it adds a first e-mail without a password and changes one with it (decided from the stored

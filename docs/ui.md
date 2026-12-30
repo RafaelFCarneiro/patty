@@ -418,9 +418,9 @@ and no cookie, storage or `/api` of its own. A `file` dashboard is unchanged.
 - **The sign-in e-mail (`/ui/access/email`, auth `required` only, session-only;** `routes/email.ts`, template
   `ui/email.html`). A signed-in person whose login is still a username gets `303 /ui/access/email?next=…` on every
   `GET` or `HEAD` of a `/ui` route, except the page itself and what a page loads: `/ui/assets/app.js`, `bridge.js`,
-  `bridge-allowlist.json`, `/ui/assets/dashboards/:file`, `/ui/frame/:name` and `/ui/events`. Saving returns them to
-  `next`. The page also changes an e-mail, with the password. Its words are `email-text.ts`'s table (en, pt, es), in the
-  signed-in person's language.
+  `bridge-allowlist.json`, `/ui/assets/dashboards/:file`, `/ui/frame/:name` and `/ui/events`. The public routes above
+  (sign-in, setup, invite, public assets) are not held either. Saving returns them to `next`. The page also changes an
+  e-mail, with the password. Its words are `email-text.ts`'s table (en, pt, es), in the signed-in person's language.
 - These are browser-facing routes, **not** `RouteDefinition`s, so `/ui*` is deliberately excluded from the
   `/api` OpenAPI document (that document exists to give agents the request and response shapes of the JSON API, which a
   dashboard reads with `PATTY.get`). Dashboard
