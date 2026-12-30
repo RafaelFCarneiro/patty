@@ -8,6 +8,11 @@ type Node = ReturnType<typeof makeStubElement> & { attributes: Record<string, st
 
 const DASHBOARDS = ['activity', 'overview', 'accounts', 'cards', 'categories', 'dashboards', 'tags'];
 const ACTIVITY = '/ui/activity';
+const PACKAGE = JSON.parse(readFileSync(fileURLToPath(new URL('../../../package.json', import.meta.url)), 'utf-8')) as {
+  repository: { url: string };
+};
+// The repository the package names, as a browser address: `git+https://…/patty.git` → `https://…/patty`.
+const REPOSITORY = PACKAGE.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
 
 const makeNode = (): Node => {
   const attributes: Record<string, string> = {};
@@ -58,13 +63,22 @@ const boot = async ({ locale = 'en', path = '/ui/overview' } = {}) => {
     getElementById: element,
     createElement: makeNode,
     location: { pathname: path, search: '' },
-    querySelectorAll: () => [...links('dashboard-menu'), ...links('more-dropdown')],
+    // As '#dashboard-menu a, #more-dropdown a:not([target])' selects: no divider, no link that opens a new tab.
+    querySelectorAll: () =>
+      [...links('dashboard-menu'), ...links('more-dropdown')].filter(
+        (node) => node.attributes.href !== undefined && node.attributes.target === undefined,
+      ),
   });
-  const addresses = (id: string) => links(id).map((link) => link.attributes.href);
+  const addresses = (id: string) =>
+    links(id)
+      .map((link) => link.attributes.href)
+      .filter((href) => href !== undefined);
   const open = async (container: string, address: string) => {
     const link = links(container).find((candidate) => candidate.attributes.href === address);
-    handlers[container]?.click?.({ preventDefault() {}, target: { closest: () => link } });
+    let kept = true;
+    handlers[container]?.click?.({ preventDefault: () => void (kept = false), target: { closest: () => link } });
     await later(5);
+    return { followedByBrowser: kept };
   };
   const current = () =>
     [...links('dashboard-menu'), ...links('more-dropdown')]
@@ -82,8 +96,35 @@ describe('the menu (ui/app.js)', () => {
     const shell = await boot({ locale });
 
     expect(shell.addresses('dashboard-menu')).toEqual(['/ui/overview', '/ui/accounts', '/ui/cards']);
-    expect(shell.addresses('more-dropdown')).toEqual([ACTIVITY, '/ui/categories', '/ui/tags', '/ui/dashboards']);
+    expect(shell.addresses('more-dropdown')).toEqual([
+      ACTIVITY,
+      '/ui/categories',
+      '/ui/tags',
+      '/ui/dashboards',
+      REPOSITORY,
+    ]);
     expect((shell.links('more-dropdown')[0]?.children[1] as { textContent: string }).textContent).toBe(label);
+  });
+
+  it.each([
+    ['en', ' Source code'],
+    ['pt', ' Código-fonte'],
+    ['es', ' Código fuente'],
+  ])('ends the "…" menu with a "Source code" link to the repository, in a new tab, in %s', async (locale, label) => {
+    const shell = await boot({ locale });
+    const link = shell.links('more-dropdown').at(-1);
+
+    expect(link?.attributes).toMatchObject({ href: REPOSITORY, target: '_blank', rel: 'noopener noreferrer' });
+    expect((link?.children[1] as { textContent: string }).textContent).toBe(label);
+  });
+
+  it('leaves the "Source code" link to the browser and loads no page for it', async () => {
+    const shell = await boot();
+    const loads = shell.fetched.length;
+
+    expect(await shell.open('more-dropdown', REPOSITORY)).toEqual({ followedByBrowser: true });
+    expect(shell.fetched.length).toBe(loads);
+    expect(shell.current()).toEqual(['/ui/overview']);
   });
 
   it('opens Activity from the "…" menu and marks it as the current page', async () => {

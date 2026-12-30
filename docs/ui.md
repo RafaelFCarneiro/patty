@@ -46,7 +46,10 @@ in a `#more-dropdown` overflow menu (Activity first), split by two hardcoded nam
 The `…` button is highlighted while a page of its menu is open. `inline` (custom) dashboards
 are never in either list, so they always fall through to the dropdown, appended after a plain `<hr
 class="sidebar-divider">` separator (`ui/app.css`) once at least one exists — there's no labeled "Custom"
-group, just a divider ahead of whatever customs `list_dashboards` returns.
+group, just a divider ahead of whatever customs `list_dashboards` returns. The menu always ends, after another
+divider, with a **Source code** link (en, pt, es) to PATTY's repository, opened in a new tab; the AGPL asks whoever
+offers a changed PATTY over a network to offer its source, so the address is one constant, `SOURCE_CODE_URL` in
+`ui/app.js`, for such a version to point at its own ([`LICENSING.md`](../LICENSING.md)).
 
 ## The app shell (ADR-027 Phase 1)
 

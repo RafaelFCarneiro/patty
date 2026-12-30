@@ -325,11 +325,13 @@ Integration tests run against an ephemeral in-process libSQL database, exercise 
 
 ## Contributing
 
-Contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md): open an issue first, then follow the
-gate and the review steps there.
+Issues and ideas are welcome. Code from outside can't be merged until there is a contributor agreement; the reason
+and how a change gets made are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems go through
+[`SECURITY.md`](SECURITY.md), never a public issue.
 
 ---
 
 ## License
 
-[Apache-2.0](LICENSE)
+[AGPL-3.0](LICENSE). A paid license is available for closed versions, and releases from before the move to the AGPL
+stay under Apache-2.0. What that means in plain words: [`LICENSING.md`](LICENSING.md).

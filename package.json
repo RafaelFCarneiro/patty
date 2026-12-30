@@ -2,7 +2,7 @@
   "name": "@rfc0/patty",
   "version": "0.0.0-development",
   "description": "AI-first personal finance manager — MCP server (local-first, encrypted libSQL).",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {
     "patty": "dist/main.js"
@@ -15,7 +15,8 @@
     "skills",
     "!skills/**/evals",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSING.md"
   ],
   "repository": {
     "type": "git",

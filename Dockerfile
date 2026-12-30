@@ -25,7 +25,7 @@ RUN apt-get update \
 LABEL org.opencontainers.image.title="PATTY" \
       org.opencontainers.image.description="AI-first personal finance manager: MCP server, REST API and dashboards over an encrypted libSQL database." \
       org.opencontainers.image.source="https://github.com/RafaelFCarneiro/patty" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

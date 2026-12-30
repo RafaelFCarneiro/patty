@@ -144,6 +144,12 @@
     activity: 'fa-list-ul',
   };
 
+  // The repository the "…" menu's "Source code" link opens. Whoever offers a changed PATTY over a network points it at
+  // that version's source (LICENSING.md).
+  var SOURCE_CODE_URL = 'https://github.com/RafaelFCarneiro/patty';
+  var NEW_TAB = '_blank';
+  var SOURCE_CODE_LABEL = { en: 'Source code', pt: 'Código-fonte', es: 'Código fuente' };
+
   var LOCALIZED_TOOLTIPS = {
     en: {
       overview: 'Overview',
@@ -627,6 +633,16 @@
     return link;
   }
 
+  function menuDivider() {
+    return h('hr', { class: 'sidebar-divider', style: 'width: 90%; margin: 0.25rem auto;' });
+  }
+
+  function sourceCodeLink() {
+    var label = SOURCE_CODE_LABEL[currentLocale] || SOURCE_CODE_LABEL.en;
+    var iconEl = h('i', { class: 'fa-solid fa-code' });
+    return h('a', { href: SOURCE_CODE_URL, target: NEW_TAB, rel: 'noopener noreferrer' }, [iconEl, ' ' + label]);
+  }
+
   // ADR-027 Phase 2: file-backed defaults get a fixed slot in mainSequence/dropdownSequence below;
   // inline (custom) dashboards are never in either list, so they always fall through to the
   // dropdown, after a divider once at least one exists.
@@ -670,16 +686,18 @@
     });
 
     if (customs.length > 0) {
-      var divider = h('hr', { class: 'sidebar-divider', style: 'width: 90%; margin: 0.25rem auto;' });
-      dropdown.appendChild(divider);
+      dropdown.appendChild(menuDivider());
       customs.forEach(function (d) {
         dropdown.appendChild(dropdownLink(d, activeName));
       });
     }
+
+    dropdown.appendChild(menuDivider());
+    dropdown.appendChild(sourceCodeLink());
   }
 
   function updateActiveMenuLink(activeName) {
-    document.querySelectorAll('#dashboard-menu a, #more-dropdown a').forEach(function (link) {
+    document.querySelectorAll('#dashboard-menu a, #more-dropdown a:not([target])').forEach(function (link) {
       var isActive = nameFromMenuHref(link.getAttribute('href')) === activeName;
       link.classList.toggle('active', isActive);
       if (isActive) link.setAttribute('aria-current', 'page');
@@ -828,8 +846,9 @@
       dropdown.addEventListener('click', function (event) {
         var link = event.target.closest('a');
         if (!link) return;
-        event.preventDefault();
         setMoreOpen(false);
+        if (link.getAttribute('target') === NEW_TAB) return;
+        event.preventDefault();
         navigate(nameFromMenuHref(link.getAttribute('href')), true);
       });
 

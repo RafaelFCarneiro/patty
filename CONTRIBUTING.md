@@ -1,7 +1,20 @@
 # Contributing to PATTY
 
 Thanks for helping. PATTY is maintained by Rafael Carneiro ([@RafaelFCarneiro](https://github.com/RafaelFCarneiro)).
-This page is the short version of how a change gets made; the full loop is in
+
+## Code from outside
+
+PATTY is offered under the [AGPL-3.0](LICENSE) and, separately, under a paid license for closed versions
+([`LICENSING.md`](LICENSING.md)). Offering both needs a contributor agreement for any code that comes from outside, so
+**code from outside is not merged until that agreement exists.** Until then:
+
+- **Issues and ideas are welcome**: bugs, questions, feature requests, and feedback on designs.
+- **Please don't send a pull request with code**: it can't be merged yet.
+- **Security problems** are reported privately, as [`SECURITY.md`](SECURITY.md) says.
+
+## How a change gets made
+
+The rest of this page is the short version of how a change gets made in this repository; the full loop is in
 [`docs/process/workflow.md`](docs/process/workflow.md) and the rules are in [`CLAUDE.md`](CLAUDE.md).
 
 ## Getting set up

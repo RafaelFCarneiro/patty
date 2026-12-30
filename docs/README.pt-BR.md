@@ -244,4 +244,4 @@ Contribuições são bem-vindas. Comece pelo [`CONTRIBUTING.md`](../CONTRIBUTING
 
 ## Licença
 
-[Apache-2.0](../LICENSE)
+[AGPL-3.0](../LICENSE). Há uma licença paga para versões fechadas, e as versões publicadas antes da mudança para a AGPL continuam sob Apache-2.0. O que isso significa, em palavras simples (em inglês): [`LICENSING.md`](../LICENSING.md).
