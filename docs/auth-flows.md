@@ -689,7 +689,7 @@ sequenceDiagram
         Run-->>I: the session token (in memory only)
         I-->>P: 303 to /ui + Set-Cookie patty_session - signed in
     end
-    Note over DB: the code exists in plaintext only on the admin's result page. The request log redacts the code query parameter
+    Note over DB: the code exists in plaintext only on the admin's result page. The request log redacts the code query parameter, also inside next
 ```
 
 A reissue (`reissueInvite`) is the same first half for an existing user: the previous unclaimed invite is removed in the same batch, and for a user who had claimed one the password is cleared and every session, token

@@ -348,6 +348,7 @@ describe('a second tab, or a link followed after the e-mail was saved', () => {
     const refused = await post(ctx, before, EMAIL_PATH, { ...tab, next: CONNECT });
     expect(refused.body).toContain(text.changeHeading);
     const next = /name="next" value="([^"]*)"/.exec(refused.body)?.[1] ?? '';
+    expect(refused.body).toContain(`action="${emailRedirect(CONNECT)}"`);
     const saved = await post(ctx, before, EMAIL_PATH, { ...tab, next, password: PASSWORD });
 
     expect([saved.statusCode, saved.headers.location]).toEqual([303, CONNECT]);

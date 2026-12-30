@@ -4,6 +4,7 @@ import type { Locale } from '../../models/locale.js';
 import { PRODUCT_NAME } from '../../models/package.js';
 import { escapeHtml, fillTemplate } from './auth-pages.js';
 import { LOGOUT_PATH, UI_APP_CSS_PATH } from './auth-paths.js';
+import { BACK_TEXT } from './form-text.js';
 import { readCached, UI_ROOT } from './ui-files.js';
 
 const SIGN_OUT_FAILED_TEMPLATE_PATH = `${UI_ROOT}/sign-out-failed.html`;
@@ -16,21 +17,21 @@ export const SIGN_OUT_TEXT: Readonly<Record<Locale, SignOutText>> = {
     heading: 'Sign-out didn’t work',
     message: `You are still signed in to ${PRODUCT_NAME}.`,
     retry: 'Try again',
-    back: 'Back to the dashboards',
+    ...BACK_TEXT.en,
   },
   pt: {
     title: `${PRODUCT_NAME} — sair`,
     heading: 'Não foi possível sair',
     message: `Sua sessão no ${PRODUCT_NAME} continua aberta.`,
     retry: 'Tentar de novo',
-    back: 'Voltar aos painéis',
+    ...BACK_TEXT.pt,
   },
   es: {
     title: `${PRODUCT_NAME} — cerrar sesión`,
     heading: 'No se pudo cerrar la sesión',
     message: `Tu sesión en ${PRODUCT_NAME} sigue abierta.`,
     retry: 'Intentar de nuevo',
-    back: 'Volver a los paneles',
+    ...BACK_TEXT.es,
   },
 };
 

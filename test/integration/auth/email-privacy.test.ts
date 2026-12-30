@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { httpLoggerOptions } from '../../../src/composition/http-surface.js';
-import { EMAIL_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { EMAIL_PATH, emailPathFor, LOGIN_PATH } from '../../../src/diplomat/http/auth-paths.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import type { HistoryPage } from '../../../src/models/history.js';
 import type { AppContext } from '../app-builder.js';
@@ -154,6 +154,33 @@ describe('the server log', () => {
     for (const res of answers) expect(String(res.headers.location ?? '')).not.toMatch(/@|%40/i);
     expect(log()).toContain('request completed');
     expect(log()).not.toMatch(/@example\.com|%40example/i);
+  });
+
+  it('holds no connect code carried through the held redirect, the add form and the sign-in page', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    await useOldUsername(ctx, EMAIL, 'ana');
+    const { app, log } = await logged(ctx);
+    const get = (url: string, session: string) =>
+      app.inject({ method: 'GET', url, headers: { host: LOOPBACK_HOST, cookie: session } });
+    const connect = '/ui/connect?code=ABCD-EFGH';
+    const action = emailPathFor(connect);
+    const fields = { account: OWNER_USER_ID, email: 'ana@example.com', next: connect };
+
+    const held = await get(connect, cookie);
+    const form = await get(String(held.headers.location), cookie);
+    const lost = await browserPost(app, '', action, fields);
+    const signIn = await get(String(lost.headers.location), '');
+    const nested = await get(`${LOGIN_PATH}?next=${encodeURIComponent(action)}`, '');
+    const saved = await browserPost(app, cookie, action, fields);
+
+    expect([held, form, lost, signIn, nested, saved].map((res) => res.statusCode)).toEqual([
+      303, 200, 303, 200, 200, 303,
+    ]);
+    expect(saved.headers.location).toBe(connect);
+    expect(log()).toContain(`${EMAIL_PATH}?next=`);
+    expect(log()).toContain(`${LOGIN_PATH}?next=`);
+    expect(log()).not.toContain('ABCD');
   });
 
   it('holds no e-mail when the database fails during a sign-in', async () => {

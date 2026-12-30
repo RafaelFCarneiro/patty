@@ -15,6 +15,7 @@ import {
   isFrameFontRoute,
   isPublicRoute,
   LOGIN_PATH,
+  NEXT_PARAM,
   SEE_OTHER,
   SETUP_PATH,
   UI_DASHBOARD_SCRIPT_PATH,
@@ -41,8 +42,6 @@ import { resolveBearerPrincipal, resolvePrincipal, type Resolution } from '../se
  *     of this.
  * stdio never reaches this hook: it is trusted and acts as the owner too (`OWNER_PRINCIPAL`).
  */
-
-const NEXT_PARAM = 'next';
 
 const pathOf = (url: string): string => url.split('?')[0] ?? url;
 

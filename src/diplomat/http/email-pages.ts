@@ -3,7 +3,7 @@ import type { Locale } from '../../models/locale.js';
 import { DEFAULT_LANDING_PATH } from '../../models/auth/origin.js';
 import { PRODUCT_NAME } from '../../models/package.js';
 import { errorBlock, escapeHtml, fillTemplate } from './auth-pages.js';
-import { EMAIL_PATH, emailPathFor, LOGOUT_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH } from './auth-paths.js';
+import { EMAIL_PATH, emailPathFor, LOGOUT_PATH, NEXT_PARAM, UI_APP_CSS_PATH, UI_ROOT_PATH } from './auth-paths.js';
 import { emailText, type EmailTextKey } from './email-text.js';
 import { readCached, UI_ROOT } from './ui-files.js';
 
@@ -36,7 +36,7 @@ const form = (action: string, content: string, submit: string): string =>
   `<button type="submit">${submit}</button></form>`;
 
 const carried = (account: string, next: string | undefined): string =>
-  hidden('account', account) + (next === undefined ? '' : hidden('next', next));
+  hidden('account', account) + (next === undefined ? '' : hidden(NEXT_PARAM, next));
 
 const logOut = (text: Text): string =>
   `<form class="auth-form" method="post" action="${LOGOUT_PATH}">` +
@@ -56,7 +56,7 @@ const changeView = (text: Text, { notice: { username }, account, next }: EmailPa
   lede: text('changeLede', { email: username }),
   content:
     form(
-      EMAIL_PATH,
+      next === undefined ? EMAIL_PATH : emailPathFor(next),
       carried(account, next) +
         emailField(text('newEmailLabel')) +
         `<label>${text('passwordLabel')}<input name="password" type="password" autocomplete="current-password" ` +

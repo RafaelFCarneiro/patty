@@ -298,7 +298,7 @@ address is yours. Capital letters do not matter. PATTY does not put it in logs, 
 history entries. An older history entry whose stored username looks like an e-mail stays stored and is not shown.
 
 - **A new login** (first setup in the browser or a terminal, an invitation) takes an e-mail. The terminal options keep
-  their names: `--username`, `--user` and `users invite <name>`.
+  their names: `--username`, `--user` and `users invite <e-mail>`.
 - **A login made with a username** keeps working until its owner saves an e-mail, however long that takes. The next time
   they open the browser, sign in with the username and password as before: every page asks for the e-mail first, and
   then continues to the page they wanted. From then on only the e-mail signs in. Nothing else changes: data, AI clients,
@@ -871,7 +871,7 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
 - Guessing credentials online (argon2id, rate limits, one generic error, constant-time unknown-user path).
 - Someone claiming an exposed fresh instance before you (the setup code lives only in your logs).
 - A leaked database file or backup yielding passwords or sessions (only hashes are stored; the database is encrypted).
-- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite link; passwords, tokens and codes are never
+- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite or connect link, also inside a `next` parameter; passwords, tokens and codes are never
   logged — the one deliberate exception is the setup code's single log line).
 - A leaked database yielding usable access tokens (only SHA-256 is stored; the plaintext is shown once).
 - A read-only token doing anything but reading (REST route scope, MCP tool scope checked at the edge and again in the tool).

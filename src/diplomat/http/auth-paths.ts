@@ -1,5 +1,5 @@
 import { API_PATH_PREFIX, MCP_PATH, MCP_PRM_PATH, PRM_WELL_KNOWN_PATH } from '../../models/auth/bearer.js';
-import { CONNECT_PATH, INVITE_PATH, SETUP_PATH, UI_ROOT_PATH } from '../../models/auth/origin.js';
+import { CONNECT_PATH, INVITE_PATH, NEXT_PARAM, SETUP_PATH, UI_ROOT_PATH } from '../../models/auth/origin.js';
 import { UserAction } from '../../models/auth/users.js';
 import { VENDOR_FONT_ROUTE_PATTERNS, VENDOR_ROUTE_PATTERNS } from './vendor-assets.js';
 
@@ -12,6 +12,7 @@ export {
   INVITE_PATH,
   MCP_PATH,
   MCP_PRM_PATH,
+  NEXT_PARAM,
   PRM_WELL_KNOWN_PATH,
   SETUP_PATH,
   UI_ROOT_PATH,
@@ -21,7 +22,7 @@ export {
 export const TOKENS_PATH = `${UI_ROOT_PATH}/access/tokens`;
 export const TOKEN_REVOKE_PATH = `${TOKENS_PATH}/:id/revoke`;
 export const EMAIL_PATH = `${UI_ROOT_PATH}/access/email`;
-export const emailPathFor = (next: string): string => `${EMAIL_PATH}?next=${encodeURIComponent(next)}`;
+export const emailPathFor = (next: string): string => `${EMAIL_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`;
 export const HISTORY_CLEARING_PATH = `${UI_ROOT_PATH}/access/history`;
 // User management: admin-only pages, two segments under /ui/access for the same reason as the token pages.
 export const USERS_PATH = `${UI_ROOT_PATH}/access/users`;

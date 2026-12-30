@@ -5,7 +5,12 @@ import {
   redactSecretQuery,
   withoutQueryParameters,
 } from '../../../../src/logic/auth/redact.js';
-import { MAX_LOGGED_CAUSES, REDACTED, SECRET_QUERY_PARAMS } from '../../../../src/models/auth/redact.js';
+import {
+  MAX_LOGGED_CAUSES,
+  MAX_NESTED_URLS,
+  REDACTED,
+  SECRET_QUERY_PARAMS,
+} from '../../../../src/models/auth/redact.js';
 
 describe('redactSecretQuery', () => {
   it('names the invite code parameter as a secret', () => {
@@ -26,6 +31,55 @@ describe('redactSecretQuery', () => {
   });
 
   it.each(['/ui/access/invite', '/api/accounts?name=code', '/ui/x?barcode=123', '/ui/overview?month=9'])(
+    'leaves %s alone',
+    (url) => {
+      expect(redactSecretQuery(url)).toBe(url);
+    },
+  );
+});
+
+describe('redactSecretQuery on a URL carried in `next`', () => {
+  const next = (url: string): string => `next=${encodeURIComponent(url)}`;
+  const carried = (url: string): string => next(url).replaceAll(encodeURIComponent(REDACTED), REDACTED);
+  const secret = '/ui/connect?code=ABCD-EFGH';
+  const clean = `/ui/connect?code=${REDACTED}`;
+
+  it('redacts one level and leaves the other parameters as they were', () => {
+    expect(redactSecretQuery(`/ui/access/email?x=a%20b&${next(secret)}&y=2#f`)).toBe(
+      `/ui/access/email?x=a%20b&${carried(clean)}&y=2#f`,
+    );
+  });
+
+  it('redacts two levels', () => {
+    const inner = (url: string) => `/ui/access/email?${next(url)}`;
+    const outer = redactSecretQuery(`/ui/login?${next(inner(secret))}`);
+
+    expect(outer).not.toContain('ABCD');
+    expect(decodeURIComponent(decodeURIComponent(outer))).toBe(`/ui/login?next=/ui/access/email?next=${clean}`);
+  });
+
+  it('redacts a value written without percent-encoding', () => {
+    expect(redactSecretQuery(`/ui/login?next=/ui/access/email?next=${secret}`)).not.toContain('ABCD');
+  });
+
+  it.each(['%zz', '%2Fui%2Fconnect%3Fcode%3DABCD-EFGH%', '%E0%A4%A'])(
+    'redacts the whole of a malformed value, %s',
+    (value) => {
+      expect(redactSecretQuery(`/ui/login?next=${value}&x=1`)).toBe(`/ui/login?next=${REDACTED}&x=1`);
+    },
+  );
+
+  it('redacts the whole value beyond the deepest level it follows', () => {
+    const nested = Array.from({ length: MAX_NESTED_URLS + 1 }).reduce<string>(
+      (url) => `/ui/login?${next(url)}`,
+      secret,
+    );
+
+    expect(redactSecretQuery(nested)).not.toContain('ABCD');
+    expect(() => redactSecretQuery(`/ui/login?${'next=?'.repeat(5000)}`)).not.toThrow();
+  });
+
+  it.each(['/ui/login?next=%2Fui%2Foverview%3Fmonth%3D9', '/ui/login?next=/ui', '/ui/login?next='])(
     'leaves %s alone',
     (url) => {
       expect(redactSecretQuery(url)).toBe(url);

@@ -1,9 +1,10 @@
+import { AUTH_MESSAGES } from '../../models/auth/message.js';
 import type { Locale } from '../../models/locale.js';
 
 export const RETRY_TEXT: Readonly<Record<Locale, { rateLimited: string; tryAgain: string }>> = {
   en: {
-    rateLimited: 'Too many attempts. Wait a few minutes and try again.',
-    tryAgain: 'Could not complete the request. Try again.',
+    rateLimited: AUTH_MESSAGES.rateLimited,
+    tryAgain: AUTH_MESSAGES.tryAgain,
   },
   pt: {
     rateLimited: 'Tentativas demais. Espere alguns minutos e tente de novo.',
