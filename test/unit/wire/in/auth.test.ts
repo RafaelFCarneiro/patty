@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LANDING_PATH } from '../../../../src/models/auth/origin.js';
-import { normalizeUsername } from '../../../../src/models/auth/password.js';
+import { normalizeUsername, EMAIL_REQUIRED_MESSAGE } from '../../../../src/models/auth/password.js';
 import {
   ClaimedCodeEchoSchema,
   ClaimInviteFormSchema,
@@ -17,7 +17,6 @@ import {
   StepUpFormSchema,
   UserParamsSchema,
 } from '../../../../src/wire/in/auth.js';
-import { EMAIL_REQUIRED_MESSAGE } from '../../../../src/models/auth/password.js';
 
 describe('normalizeUsername', () => {
   it('trims and lower-cases so the UNIQUE index is case-insensitive', () => {

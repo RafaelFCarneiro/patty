@@ -297,7 +297,8 @@ describe('changing the e-mail', () => {
     const page = await get(ctx, cookie, EMAIL_PATH);
     expect(page.body).toContain(EMAIL);
     expect(page.body).toContain('type="password"');
-    for (const fields of [{ email: NEW }, { email: NEW, password: 'wrong wrong wrong' }]) {
+    const refused: Record<string, string>[] = [{ email: NEW }, { email: NEW, password: 'wrong wrong wrong' }];
+    for (const fields of refused) {
       const res = await saveEmail(ctx, cookie, fields);
       expect(res.statusCode).toBe(403);
       expect(res.body).toContain(text.invalidPassword);
