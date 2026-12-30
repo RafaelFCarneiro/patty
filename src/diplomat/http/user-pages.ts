@@ -96,7 +96,7 @@ const row = (user: UserSummary): string =>
 
 const table = (users: readonly UserSummary[]): string =>
   '<div class="tokens-scroll"><table class="tokens-table"><thead><tr>' +
-  '<th>Username</th><th>Role</th><th>Status</th><th>Created</th><th>Last login</th><th></th>' +
+  '<th>E-mail</th><th>Role</th><th>Status</th><th>Created</th><th>Last login</th><th></th>' +
   `</tr></thead><tbody>${R.map(users, row).join('')}</tbody></table></div>`;
 
 export const renderUsersPage = async (fields: {

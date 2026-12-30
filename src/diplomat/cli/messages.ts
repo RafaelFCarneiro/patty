@@ -45,7 +45,7 @@ const endedCredentials = (revoked: RevokedCredentials): string =>
 /** What the command line says to the person who ran it. */
 export const CLI_MESSAGES = {
   ownerClaimed: (username: string) =>
-    `Owner claimed: "${username}". Log in to the dashboard (/ui) with this username and your password.`,
+    `Owner claimed: "${username}". Log in to the dashboard (/ui) with this e-mail and your password.`,
   alreadyClaimed: (username: string) => `${PRODUCT_NAME} is already set up: the owner is "${username}".`,
   passwordReset: (reset: PasswordReset) => `Password reset for "${reset.username}".`,
   sessionsEnded: (count: number) => `Sessions ended: ${count}`,

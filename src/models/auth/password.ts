@@ -3,30 +3,38 @@ import { z } from 'zod';
 export const PASSWORD_MIN_LENGTH = 12;
 // Argon2 caps nothing, but an unbounded body is a CPU/memory lever for anyone who can reach /ui/login.
 export const PASSWORD_MAX_LENGTH = 1024;
-export const USERNAME_MIN_LENGTH = 3;
-export const USERNAME_MAX_LENGTH = 64;
-const USERNAME_PATTERN = /^[\p{L}\p{N}._@+-]+$/u;
 
 export const PasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `password must be at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(PASSWORD_MAX_LENGTH);
 
-/** Stored form of a username — what makes the UNIQUE index case-insensitive. Every schema that accepts a
- *  username normalizes through it, so a `LoginInput`/`ClaimOwnerInput` reaching a controller already holds it. */
+/** Stored form of a login name — what makes the UNIQUE index case-insensitive. Every schema that accepts one
+ *  normalizes through it, so a `LoginInput`/`ClaimOwnerInput` reaching a controller already holds it. */
 export const normalizeUsername = (raw: string): string => raw.trim().normalize('NFKC').toLowerCase();
 
-// Normalize FIRST, then validate the stored form: NFKC can expand a character (`ﬃ` → `ffi`), so checking the
-// length of the raw input would let the schema emit a username longer than its own policy allows.
-export const UsernameSchema = z
+export const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_REQUIRED_MESSAGE = 'an e-mail is required';
+
+// A browser's e-mail field rewrites an accented domain to punycode, while the sign-in field sends it as typed: saved
+// that way, the person could never type it back.
+const hasNoPunycodeLabel = (email: string): boolean =>
+  !email
+    .slice(email.lastIndexOf('@') + 1)
+    .split('.')
+    .some((label) => label.startsWith('xn--'));
+
+/** The login name a new or changed login takes. Looking an existing person up only normalizes: a login made before
+ *  e-mails holds a username. */
+export const EmailSchema = z
   .string()
   .transform(normalizeUsername)
   .pipe(
     z
       .string()
-      .min(USERNAME_MIN_LENGTH, `username must be at least ${USERNAME_MIN_LENGTH} characters`)
-      .max(USERNAME_MAX_LENGTH)
-      .regex(USERNAME_PATTERN, 'username may contain letters, digits and . _ @ + -'),
+      .max(EMAIL_MAX_LENGTH, EMAIL_REQUIRED_MESSAGE)
+      .pipe(z.email(EMAIL_REQUIRED_MESSAGE))
+      .refine(hasNoPunycodeLabel, EMAIL_REQUIRED_MESSAGE),
   );
 
 /** `username` is already normalized (`normalizeUsername`) — the schemas that produce these inputs do it. */

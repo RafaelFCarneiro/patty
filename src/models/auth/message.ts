@@ -6,7 +6,7 @@ export const TERMINAL_SETUP_COMMAND = `${NPX_COMMAND} auth setup`;
 export const TERMINAL_SETUP_HINT = `or run \`${TERMINAL_SETUP_COMMAND}\` in a terminal`;
 
 export const AUTH_MESSAGES = {
-  invalidCredentials: 'Invalid username or password.',
+  invalidCredentials: 'Invalid e-mail or password.',
   invalidSetupCode: `That setup code is not valid or has expired. Restart ${PRODUCT_NAME} to get a new one.`,
   setupUnavailable: 'Setup has already been completed. Log in instead.',
   unknownUser: 'No such user.',
@@ -24,7 +24,7 @@ export const AUTH_MESSAGES = {
   sessionRequired: 'Access tokens can only be managed from a signed-in browser session.',
   invalidGrant: 'This sign-in request is not valid, has expired, or was already answered.',
   adminRequired: 'Only an administrator can manage users.',
-  usernameTaken: 'That username is already taken.',
+  usernameTaken: 'That e-mail is already in use.',
   cannotChangeSelf: 'You cannot disable or demote yourself. Ask another administrator.',
   lastAdmin: 'That would leave the instance without an active administrator.',
   invalidInvite: 'That invite is not valid, has expired, or was already used. Ask an administrator for a new one.',
@@ -60,8 +60,8 @@ export const STDIO_MESSAGES = {
   ownerUnclaimedHint: ` Owner not set up yet? Run \`${NPX_COMMAND} auth setup\`.`,
   // The page holds the setup code; these words never name it, nor link to the page.
   setupOpened:
-    `${SIGN_IN_PREFIX} let's create your login. A page opened in your browser: choose a username and a password ` +
-    'there, then ask me again.',
+    `${SIGN_IN_PREFIX} let's create your login. A page opened in your browser: enter your e-mail and choose a ` +
+    'password there, then ask me again.',
   invalidEnvToken:
     `${SIGN_IN_PREFIX} ${TOKEN_ENV_VAR} is not a valid access token (malformed, expired or revoked). Create a new one on ` +
     `the Access page of the dashboard, or remove ${TOKEN_ENV_VAR} from this client's environment to sign in with ` +

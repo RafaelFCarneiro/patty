@@ -30,12 +30,13 @@ export const AUTH_HELP = `
 Usage: ${NPX_COMMAND} auth <command>
 
 Commands:
-  setup            Choose the owner's username and password (once; claims the existing owner, never creates a user)
+  setup            Choose the owner's e-mail and password (once; claims the existing owner, never creates a user)
   reset-password   Choose a new password and end every session and access token of that user
 
 Options:
-  --username <name>  (setup) the owner's username — required with --${PASSWORD_STDIN_FLAG}
-  --user <name>      (reset-password) whose password; default: the owner
+  --username <e-mail>  (setup) the owner's e-mail — required with --${PASSWORD_STDIN_FLAG}
+  --user <e-mail>      (reset-password) whose password, by e-mail (or username, if they have not added one);
+                       default: the owner
   --${PASSWORD_STDIN_FLAG}   read the password from stdin instead of asking (scripted installs; stdin must not be a terminal)
 `.trimStart();
 

@@ -9,6 +9,8 @@ import { type CsrfRequest, isUiPath } from '../../../models/auth/origin.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../models/auth/principal.js';
 import { safeNextPath } from '../../../wire/in/auth.js';
 import {
+  EMAIL_EXEMPT_ROUTES,
+  EMAIL_PATH,
   isFrameFontRoute,
   isPublicRoute,
   LOGIN_PATH,
@@ -34,6 +36,7 @@ import { resolveBearerPrincipal, resolvePrincipal, type Resolution } from '../se
  *     bearer request carries no ambient credential, so it skips the CSRF check. Otherwise (no header, or a `/ui`
  *     path, where a bearer is never accepted) the session cookie's user. No credential → 401 + a Bearer challenge
  *     (anything not under `/ui`, a dashboard's frame page and page script) or a redirect to setup/login (`/ui`). The
+ *     A signed-in person who still signs in with a username is sent from every `/ui` page to add an e-mail first. The
  *     principal's scopes are then checked against the matched route's declared scope. Only `PUBLIC_ROUTES` skip all
  *     of this.
  * stdio never reaches this hook: it is trusted and acts as the owner too (`OWNER_PRINCIPAL`).
@@ -59,6 +62,23 @@ const loginRedirectTarget = (req: FastifyRequest): string => {
     ? `${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`
     : LOGIN_PATH;
 };
+
+// Only what opens a page: a form posted from one opened before an update is not lost, and log out always works.
+const PAGE_METHODS: readonly string[] = ['GET', 'HEAD'];
+
+const isHeldForEmail = (req: FastifyRequest, principal: Principal): boolean => {
+  const route = req.routeOptions.url;
+  return (
+    principal.emailNeeded === true &&
+    PAGE_METHODS.includes(req.method) &&
+    route !== undefined &&
+    isUiPath(route) &&
+    !EMAIL_EXEMPT_ROUTES.includes(route)
+  );
+};
+
+const emailRedirectTarget = (req: FastifyRequest): string =>
+  `${EMAIL_PATH}?${NEXT_PARAM}=${encodeURIComponent(safeNextPath(req.url))}`;
 
 type RequiredAuth = Extract<HttpAuth, { mode: typeof AuthMode.enum.required }>;
 
@@ -120,7 +140,9 @@ const authenticateSession = async (auth: RequiredAuth, req: FastifyRequest, repl
 
   // Cookie-authenticated, so unsafe methods (including POST /mcp) must come from our own origin.
   const verdict = csrfVerdict(csrfInput(req, auth.publicUrl));
-  return verdict ? reject(reply, verdict) : admit(auth, req, reply, resolved.principal);
+  if (verdict) return reject(reply, verdict);
+  if (isHeldForEmail(req, resolved.principal)) return reply.redirect(emailRedirectTarget(req), SEE_OTHER);
+  return admit(auth, req, reply, resolved.principal);
 };
 
 const guardRequest = (auth: RequiredAuth) => async (req: FastifyRequest, reply: FastifyReply) => {

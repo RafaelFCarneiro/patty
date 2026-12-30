@@ -20,6 +20,7 @@ export {
 // (including `tokens`), so token management must live outside it.
 export const TOKENS_PATH = `${UI_ROOT_PATH}/access/tokens`;
 export const TOKEN_REVOKE_PATH = `${TOKENS_PATH}/:id/revoke`;
+export const EMAIL_PATH = `${UI_ROOT_PATH}/access/email`;
 export const HISTORY_CLEARING_PATH = `${UI_ROOT_PATH}/access/history`;
 // User management: admin-only pages, two segments under /ui/access for the same reason as the token pages.
 export const USERS_PATH = `${UI_ROOT_PATH}/access/users`;
@@ -35,6 +36,8 @@ export const userActionUrl = (userId: string, action: UserAction): string =>
 export const LOGIN_PATH = `${UI_ROOT_PATH}/login`;
 export const LOGOUT_PATH = `${UI_ROOT_PATH}/logout`;
 export const UI_APP_CSS_PATH = `${UI_ROOT_PATH}/assets/app.css`;
+export const UI_APP_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/app.js`;
+export const UI_EVENTS_PATH = `${UI_ROOT_PATH}/events`;
 export const UI_FAVICON_PATH = `${UI_ROOT_PATH}/assets/favicon.ico`;
 export const UI_TOUCH_ICON_PATH = `${UI_ROOT_PATH}/assets/patty-icon-180.png`;
 /** The setup page's one script: it moves the code from the fragment into the form. */
@@ -47,6 +50,20 @@ export const UI_BRIDGE_ALLOWLIST_PATH = `${UI_ROOT_PATH}/assets/bridge-allowlist
 export const UI_DASHBOARD_SCRIPT_PATH = `${UI_ROOT_PATH}/assets/dashboards/:file`;
 export const UI_FRAME_PREFIX = `${UI_ROOT_PATH}/frame/`;
 export const UI_FRAME_PATH = `${UI_FRAME_PREFIX}:name`;
+
+/**
+ * The signed-in `/ui` routes a person who still has to add an e-mail is NOT sent away from: the page that adds it, and
+ * what a page loads rather than a person opens. A new page is left out, so it asks for the e-mail too.
+ */
+export const EMAIL_EXEMPT_ROUTES: readonly string[] = [
+  EMAIL_PATH,
+  UI_APP_SCRIPT_PATH,
+  UI_BRIDGE_SCRIPT_PATH,
+  UI_BRIDGE_ALLOWLIST_PATH,
+  UI_DASHBOARD_SCRIPT_PATH,
+  UI_FRAME_PATH,
+  UI_EVENTS_PATH,
+];
 
 /** After a form POST (login, setup, logout) the browser is sent on with a GET. */
 export const SEE_OTHER = 303;

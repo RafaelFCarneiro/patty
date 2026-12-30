@@ -10,7 +10,7 @@ import {
 } from '../../models/auth/origin.js';
 import { UserRole } from '../../models/auth/owner.js';
 import { SignInCap } from '../../models/auth/users.js';
-import { PASSWORD_MAX_LENGTH, PasswordSchema, UsernameSchema, normalizeUsername } from '../../models/auth/password.js';
+import { PASSWORD_MAX_LENGTH, PasswordSchema, EmailSchema, normalizeUsername } from '../../models/auth/password.js';
 import {
   CLIENT_NAME_MAX_LENGTH,
   CLIENT_VERSION_MAX_LENGTH,
@@ -82,7 +82,7 @@ export const SetupResubmittedSchema = z.object({
 export const SetupFormSchema = z
   .object({
     code: SetupCodeSchema,
-    username: UsernameSchema,
+    username: EmailSchema,
     password: PasswordSchema,
     passwordConfirm: z.string().max(PASSWORD_MAX_LENGTH),
     intent: z.literal(SetupIntent.enum.opened).optional(),
@@ -153,7 +153,19 @@ export const clientInfoOf = (raw: unknown): ClientInfo =>
 const STEP_UP_PASSWORD = z.string().min(1, 'Enter your password to confirm.').max(PASSWORD_MAX_LENGTH);
 
 /** `POST /ui/access/users`: invite a new user. */
-export const InviteUserFormSchema = z.object({ username: UsernameSchema, role: UserRole, password: STEP_UP_PASSWORD });
+export const InviteUserFormSchema = z.object({ username: EmailSchema, role: UserRole, password: STEP_UP_PASSWORD });
+
+/** `POST /ui/access/email`. `next` comes only from the form that adds a first e-mail; the flow decides from the stored
+ *  user whether the password is needed. */
+export const EmailFormSchema = z.object({
+  email: EmailSchema,
+  password: z.string().max(PASSWORD_MAX_LENGTH).optional(),
+  next: z
+    .string()
+    .optional()
+    .catch(undefined)
+    .transform((raw) => (raw === undefined ? undefined : safeNextPath(raw))),
+});
 
 /** The actions that only re-ask the admin's password: reissue, disable. */
 export const StepUpFormSchema = z.object({ password: STEP_UP_PASSWORD });

@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { AccountType } from '../models/account.js';
-import type { Principal } from '../models/auth/principal.js';
+import { PrincipalVia, type Principal } from '../models/auth/principal.js';
 import type { ValidationError } from '../models/error.js';
 import {
   ActionCursorSchema,
@@ -43,6 +43,7 @@ import {
   type TouchedRecord,
 } from '../models/history.js';
 import type { Locale } from '../models/locale.js';
+import { looksLikeEmail } from './auth/users.js';
 import { localizeCategoryName } from './category.js';
 import { CURSOR_VERSION, decodeCursor, encodeCursor } from '../models/page.js';
 
@@ -160,7 +161,7 @@ const upperBound = (instant: string): string | undefined => (instant.startsWith(
 export const namesMatching = (callers: readonly HistoryCaller[], who: string): string[] =>
   R.pipe(
     callers,
-    R.map((caller) => caller.callerName),
+    R.map(shownName),
     R.filter(R.isNonNull),
     R.filter((name) => name.toLowerCase() === who.toLowerCase()),
     R.unique(),
@@ -198,15 +199,20 @@ export const actionCursor = ({ at, id }: ActionKey): string =>
 export const changeCursor = (action: string, { detail, id }: ChangeKey): string =>
   encodeCursor({ v: CURSOR_VERSION, kind: HistoryCursorKind.enum.changes, action, detail, id });
 
-const callerView = ({ via, callerName }: HistoryCaller): CallerView => ({
-  via,
-  ...(callerName === null ? {} : { name: callerName }),
-});
+// A browser entry kept the username of its day, and that may be an e-mail: it stays stored and is never read out.
+const shownName = ({ via, callerName }: HistoryCaller): string | null =>
+  via === PrincipalVia.enum.session && callerName !== null && looksLikeEmail(callerName) ? null : callerName;
+
+const callerView = (caller: HistoryCaller): CallerView => {
+  const name = shownName(caller);
+  return { via: caller.via, ...(name === null ? {} : { name }) };
+};
 
 export const callerViews = (callers: readonly HistoryCaller[]): CallerView[] =>
   R.pipe(
     callers,
     R.map(callerView),
+    R.uniqueBy((caller) => JSON.stringify([caller.via, caller.name])),
     R.sortBy(
       (caller) => caller.via,
       (caller) => caller.name ?? '',

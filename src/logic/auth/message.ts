@@ -10,7 +10,7 @@ export const setupBanner = (fields: { code: string; setupUrl: string; expiresAt:
     '│',
     `│     ${fields.code}`,
     '│',
-    `│ Open ${fields.setupUrl} and enter the code, then choose a username and password,`,
+    `│ Open ${fields.setupUrl} and enter the code, then enter your e-mail and a password,`,
     `│ ${TERMINAL_SETUP_HINT}.`,
     `│ The code expires at ${fields.expiresAt} and is replaced by a new one on every restart.`,
     '└──────────────────────────────────────────────────────────────────────',

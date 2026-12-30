@@ -127,7 +127,7 @@ const setupCommand = (tool: string, flag: string): string => `${NPX_COMMAND} set
 /** What `setup` says. The help text is also printed for `patty setup` with no tool. */
 export const SETUP_MESSAGES = {
   help: `
-Usage: ${NPX_COMMAND} setup <tool> [--username <name>] [--${PASSWORD_STDIN_FLAG}] [--profile <name>]
+Usage: ${NPX_COMMAND} setup <tool> [--username <e-mail>] [--${PASSWORD_STDIN_FLAG}] [--profile <name>]
        ${NPX_COMMAND} setup <tool> --${DEMO_FLAG} | --${REMOVE_DEMO_FLAG}
        ${NPX_COMMAND} setup <tool> --${REMOVE_SKILLS_FLAG} | --${REMOVE_CONFIG_FLAG}
 
@@ -142,12 +142,13 @@ Config-file clients (setup writes the client's config file):
   antigravity      Google Antigravity   (~/.gemini/config/mcp_config.json)
   opencode         OpenCode             (~/.config/opencode/opencode.jsonc or opencode.json; honours XDG_CONFIG_HOME)
 
-${PRODUCT_NAME} requires a login. The first time, setup asks you to choose the owner's username and password
+${PRODUCT_NAME} requires a login. The first time, setup asks you for the owner's e-mail and a password
 (typed twice, never echoed), installs or configures the client, then offers to sign that client in. Re-running it is
 safe: an owner that already has a login is left alone.
 
 Options:
-  --username <name>  the owner's username (required with --${PASSWORD_STDIN_FLAG})
+  --username <e-mail>
+                     the owner's e-mail (required with --${PASSWORD_STDIN_FLAG})
   --${PASSWORD_STDIN_FLAG}   read the password from stdin instead of asking — for scripted installs
   --profile <name>   sign this client in as a separate profile (adds ${PROFILE_ENV_VAR} to its config); default: ${DEFAULT_PROFILE}.
                      A plugin client needs --${CONFIG_FLAG} for it

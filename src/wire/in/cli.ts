@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
-import { UsernameSchema, normalizeUsername } from '../../models/auth/password.js';
+import { normalizeUsername } from '../../models/auth/password.js';
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
@@ -29,10 +29,25 @@ export type AuthSubcommand = z.infer<typeof AuthSubcommand>;
 const OPTION_MAX_LENGTH = 256;
 const PATH_MAX_LENGTH = 4096;
 
+const namedLogin = (flag: string) =>
+  z
+    .string()
+    .transform(normalizeUsername)
+    .pipe(
+      z
+        .string()
+        .min(1, { error: `--${flag} must not be empty` })
+        .max(OPTION_MAX_LENGTH),
+    );
+
+// Only normalized: a setup run again on an instance that has its login must succeed whatever it names. A new login's
+// e-mail is checked where the credentials are collected.
+const claimName = namedLogin('username').optional();
+
 export const ClaimOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: UsernameSchema.optional(),
+    username: claimName,
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], username: flags.username }));
 export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
@@ -41,11 +56,7 @@ export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
 export const ResetOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    user: z
-      .string()
-      .transform(normalizeUsername)
-      .pipe(z.string().min(1, { error: '--user must not be empty' }).max(OPTION_MAX_LENGTH))
-      .optional(),
+    user: namedLogin('user').optional(),
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], user: flags.user }));
 export type ResetOptions = z.infer<typeof ResetOptionsSchema>;
@@ -72,7 +83,7 @@ const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
 export const SetupOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: UsernameSchema.optional(),
+    username: claimName,
     profile: ProfileSchema.optional(),
     [DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_DEMO_FLAG]: z.boolean().default(false),
@@ -138,7 +149,7 @@ export type LogoutOptions = z.infer<typeof LogoutOptionsSchema>;
 export const UsersSubcommand = z.enum(['list', 'invite', 'reissue', 'disable', 'enable', 'role']);
 export type UsersSubcommand = z.infer<typeof UsersSubcommand>;
 
-/** How many positionals each `users` subcommand takes: none, one username, or a username and a role. */
+/** How many positionals each `users` subcommand takes: none, one login name, or a login name and a role. */
 export const USERS_POSITIONALS: Readonly<Record<UsersSubcommand, number>> = {
   list: 0,
   invite: 1,
@@ -148,13 +159,13 @@ export const USERS_POSITIONALS: Readonly<Record<UsersSubcommand, number>> = {
   role: 2,
 };
 
-/** `users invite <username> [--admin]`: members unless `--admin`. */
+/** `users invite <e-mail> [--admin]`: members unless `--admin`. */
 export const InviteOptionsSchema = z
   .object({ admin: z.boolean().default(false) })
   .transform((flags) => ({ role: flags.admin ? UserRole.enum.admin : UserRole.enum.member }));
 export type InviteOptions = z.infer<typeof InviteOptionsSchema>;
 
-/** A username named on the command line is only normalized: an unknown one is a clear "no such user". */
+/** A person named on the command line is only normalized: an unknown name is a clear "no such user". */
 export const TargetUsernameSchema = z
   .string()
   .transform(normalizeUsername)

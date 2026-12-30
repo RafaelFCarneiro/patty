@@ -16,9 +16,10 @@
       <form class="auth-form" method="post" action="{{action}}">
         <input type="hidden" name="next" value="{{next}}" />
         <label
-          >Username
+          >E-mail
           <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
         </label>
+        <p class="auth-hint">If you have not added an e-mail yet, use your username.</p>
         <label
           >Password
           <input name="password" type="password" autocomplete="current-password" required />

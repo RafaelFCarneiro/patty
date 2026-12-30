@@ -218,7 +218,7 @@ const Day = IsoDate.pipe(z.iso.date());
 export const ListChangesSchema = z.object({
   who: z.string().min(1).optional().describe("The caller's name, exact, ignoring case"),
   via: PrincipalVia.optional().describe(
-    'How the caller connected; `owner` is this computer without sign-in, which has no name',
+    'How the caller connected; `session` is the browser and `owner` this computer without sign-in, neither with a name',
   ),
   from: Day.optional().describe('First day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
   to: Day.optional().describe('Last day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
@@ -361,7 +361,10 @@ export type ChangeView = z.infer<typeof ChangeViewSchema>;
 
 const CallerViewSchema = z.object({
   via: PrincipalVia,
-  name: z.string().optional().describe('Absent for `owner`, who has no name'),
+  name: z
+    .string()
+    .optional()
+    .describe('Absent for `owner` and for the browser (`session`), except an older browser entry that kept a username'),
 });
 export type CallerView = z.infer<typeof CallerViewSchema>;
 

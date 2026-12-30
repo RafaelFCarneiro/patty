@@ -4,6 +4,7 @@ import { authErrors } from '../../models/auth/errors.js';
 import { USER_ENTITY_TAG } from '../../models/auth/entity.js';
 import { INVITE_PATH, INVITE_CODE_PARAM } from '../../models/auth/origin.js';
 import { type UserEntity, UserRole } from '../../models/auth/owner.js';
+import { EmailSchema } from '../../models/auth/password.js';
 import { PrincipalVia } from '../../models/auth/principal.js';
 import {
   ActorKind,
@@ -19,6 +20,17 @@ import { hasCredentials, isActiveUser, formatSetupCode, normalizeSetupCode } fro
 import { millis, toIso } from './time.js';
 import * as persistence from '../persistence.js';
 import type { Persistable } from '@rfc0/effect-runner';
+
+export const isEmail = (name: string): boolean => EmailSchema.safeParse(name).success;
+
+// Wider than `isEmail`: an old username could hold an accented address, which is as personal as any other.
+const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
+
+export const looksLikeEmail = (name: string): boolean => EMAIL_SHAPE.test(name);
+
+export const needsEmail = (user: UserEntity): boolean => user.username !== null && !isEmail(user.username);
+
+export const renamedUser = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
 
 export const normalizeInviteCode = normalizeSetupCode;
 export const formatInviteCode = formatSetupCode;

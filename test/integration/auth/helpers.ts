@@ -18,7 +18,7 @@ import { SESSION_COOKIE_NAME } from '../../../src/diplomat/http/cookies.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 export const PASSWORD = 'correct horse battery staple';
-export const USERNAME = 'Rafael';
+export const USERNAME = 'Ana@example.com';
 /** Host + matching Origin a browser at the loopback port publish would send. */
 export const LOOPBACK_HOST = '127.0.0.1:51737';
 export const LOOPBACK_ORIGIN = `http://${LOOPBACK_HOST}`;

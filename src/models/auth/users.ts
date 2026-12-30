@@ -89,6 +89,11 @@ export type Actor =
       /** The step-up password, for the actions that ask for it. */ password?: string;
     };
 
+export type LoginName = { username: string; emailNeeded: boolean };
+/** `email` is already normalized; `password` is asked only when the login name already is an e-mail. */
+export type SaveEmailInput = { email: string; password?: string };
+export type SavedEmail = { passwordVerified: boolean };
+
 export type InviteUserInput = { username: string; role: UserRole };
 
 /** A freshly issued invite — the plaintext code is shown once and never stored or logged. */

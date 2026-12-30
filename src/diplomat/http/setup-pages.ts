@@ -1,6 +1,6 @@
 import { TERMINAL_SETUP_COMMAND } from '../../models/auth/message.js';
 import { type Consent, SignInDuration } from '../../models/auth/grant.js';
-import { PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '../../models/auth/password.js';
+import { PASSWORD_MIN_LENGTH } from '../../models/auth/password.js';
 import { UNKNOWN_CLIENT_NAME } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import type { Locale } from '../../models/locale.js';
@@ -32,12 +32,7 @@ export type SetupView = { locale: Locale; error?: string; opened?: OpenedView };
 
 /** A message of the setup page's table, as plain text (an error block escapes it). */
 export const setupMessage = (locale: Locale, key: SetupTextKey): string =>
-  setupText(locale, key, {
-    product: PRODUCT_NAME,
-    min: PASSWORD_MIN_LENGTH,
-    usernameMin: USERNAME_MIN_LENGTH,
-    usernameMax: USERNAME_MAX_LENGTH,
-  });
+  setupText(locale, key, { product: PRODUCT_NAME, min: PASSWORD_MIN_LENGTH });
 
 const textFor =
   (locale: Locale) =>

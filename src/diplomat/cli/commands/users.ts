@@ -12,7 +12,7 @@ import {
 } from '../../../controllers/auth/users.js';
 import { inviteLink } from '../../../logic/auth/users.js';
 import { UserRole } from '../../../models/auth/owner.js';
-import { UsernameSchema } from '../../../models/auth/password.js';
+import { EmailSchema, EMAIL_REQUIRED_MESSAGE } from '../../../models/auth/password.js';
 import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
@@ -40,19 +40,21 @@ Usage: ${NPX_COMMAND} users <command>
 
 Commands:
   list                          Everyone who can sign in, with role, status and last login
-  invite <username> [--admin]   Create a user and print a one-time invite link and code (members unless --admin)
-  reissue <username>            A new invite; for a user who already claimed one, also clears their password and ends
+  invite <e-mail> [--admin]     Create a user and print a one-time invite link and code (members unless --admin)
+  reissue <e-mail>              A new invite; for a user who already claimed one, also clears their password and ends
                                 every session, token and sign-in they hold
-  disable <username>            Stop them logging in and end every session, token and sign-in they hold
-  enable <username>             Let them log in again (earlier sessions and tokens stay revoked)
-  role <username> <member|admin>
+  disable <e-mail>              Stop them logging in and end every session, token and sign-in they hold
+  enable <e-mail>               Let them log in again (earlier sessions and tokens stay revoked)
+  role <e-mail> <member|admin>
+
+A new user needs an e-mail. An existing one who has not added theirs yet is named by their username.
 
 Run from a terminal that can open the database: like \`auth setup\`, it needs no password. People choose their own
 password by claiming the invite; users are disabled, never deleted, and the instance always keeps one active admin.
 `.trimStart();
 
 // The terminal is the trusted local operator: it holds the database key, so it has no session, no user and no step-up.
-const NEEDS_USERNAME = 'a username is required';
+const NEEDS_NAME = 'an e-mail (or username) is required';
 
 const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 
@@ -79,7 +81,7 @@ const aboutUser = (
     io,
     async (shell) => {
       const named = TargetUsernameSchema.safeParse(rawUsername);
-      if (!named.success) return exitCodeOf(fail(io, NEEDS_USERNAME));
+      if (!named.success) return exitCodeOf(fail(io, NEEDS_NAME));
       const userId = await resolveUserId(shell.deps, named.data);
       return userId.isErr() ? refused(io, userId.error) : work(shell, userId.value, named.data);
     },
@@ -105,10 +107,8 @@ const list = (io: CliIo): Promise<number> =>
   );
 
 const invite = (positionals: readonly string[], options: InviteOptions, io: CliIo): Promise<number> => {
-  const username = UsernameSchema.safeParse(positionals[0]);
-  if (!username.success) {
-    return Promise.resolve(exitCodeOf(fail(io, username.error.issues[0]?.message ?? NEEDS_USERNAME)));
-  }
+  const username = EmailSchema.safeParse(positionals[0]);
+  if (!username.success) return Promise.resolve(exitCodeOf(fail(io, EMAIL_REQUIRED_MESSAGE)));
   return withShell(
     io,
     async (shell) => {
