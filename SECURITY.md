@@ -4,7 +4,7 @@
 
 Only the latest version of PATTY gets fixes. Update before you report, if you can:
 `npx @rfc0/patty@latest` always runs the newest release, and the [background service](docs/setup.md#run-as-a-background-service)
-updates itself.
+updates itself, except on Windows, where it does so only when you ask.
 
 ## Reporting a vulnerability
 

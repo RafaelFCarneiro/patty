@@ -238,7 +238,9 @@ A documentação técnica completa (em inglês) vive em [`docs/`](./): arquitetu
 
 ## Contribuindo
 
-Contribuições são bem-vindas. Comece pelo [`CONTRIBUTING.md`](../CONTRIBUTING.md): abra uma issue primeiro, depois siga o gate e os passos de revisão de lá.
+Issues e ideias são bem-vindas. Código de fora ainda não pode ser incorporado enquanto não houver um acordo de
+contribuição; o motivo e como uma mudança é feita estão no [`CONTRIBUTING.md`](../CONTRIBUTING.md) (em inglês). Problemas
+de segurança vão pelo [`SECURITY.md`](../SECURITY.md), nunca em uma issue pública.
 
 ---
 
