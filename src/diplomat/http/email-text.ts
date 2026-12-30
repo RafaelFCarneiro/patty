@@ -1,3 +1,6 @@
+import { fillText } from './fill-text.js';
+import { AUTH_MESSAGES } from '../../models/auth/message.js';
+import { EMAIL_INVALID_MESSAGE } from '../../models/auth/password.js';
 import type { Locale } from '../../models/locale.js';
 
 /**
@@ -19,6 +22,8 @@ export type EmailText = {
   savedMessage: string;
   back: string;
   logOut: string;
+  anotherAccount: string;
+  alreadySaved: string;
   invalidEmail: string;
   emailTaken: string;
   invalidPassword: string;
@@ -27,6 +32,16 @@ export type EmailText = {
 };
 
 export type EmailTextKey = keyof EmailText;
+
+/** Said alike by every page that takes an e-mail. */
+export const EMAIL_REFUSALS: Readonly<Record<Locale, Pick<EmailText, 'invalidEmail' | 'emailTaken'>>> = {
+  en: { invalidEmail: EMAIL_INVALID_MESSAGE, emailTaken: AUTH_MESSAGES.usernameTaken },
+  pt: { invalidEmail: 'Informe um endereço de e-mail válido.', emailTaken: 'Esse e-mail já está em uso.' },
+  es: {
+    invalidEmail: 'Introduce una dirección de correo electrónico válida.',
+    emailTaken: 'Ese correo electrónico ya está en uso.',
+  },
+};
 
 const EN: EmailText = {
   title: '{product} — e-mail',
@@ -43,11 +58,13 @@ const EN: EmailText = {
   savedMessage: 'Sign in with {email} from now on.',
   back: 'Back to the dashboards',
   logOut: 'Log out',
-  invalidEmail: 'Enter a valid e-mail address.',
-  emailTaken: 'That e-mail is already in use.',
+  ...EMAIL_REFUSALS.en,
   invalidPassword: 'That password is not right. Nothing was changed.',
   rateLimited: 'Too many attempts. Wait a few minutes and try again.',
   tryAgain: 'Could not complete the request. Try again.',
+  anotherAccount:
+    'That page was opened by another account. Nothing was changed; this one is for the account signed in now.',
+  alreadySaved: 'Your e-mail was already saved. To change it, enter your password too.',
 };
 
 const PT: EmailText = {
@@ -65,11 +82,12 @@ const PT: EmailText = {
   savedMessage: 'De agora em diante, entre com {email}.',
   back: 'Voltar aos painéis',
   logOut: 'Sair',
-  invalidEmail: 'Informe um endereço de e-mail válido.',
-  emailTaken: 'Esse e-mail já está em uso.',
+  ...EMAIL_REFUSALS.pt,
   invalidPassword: 'Essa senha não está certa. Nada foi alterado.',
   rateLimited: 'Tentativas demais. Espere alguns minutos e tente de novo.',
   tryAgain: 'Não foi possível concluir o pedido. Tente de novo.',
+  anotherAccount: 'Essa página foi aberta por outra conta. Nada foi alterado; esta é da conta conectada agora.',
+  alreadySaved: 'Seu e-mail já foi salvo. Para alterá-lo, informe também sua senha.',
 };
 
 const ES: EmailText = {
@@ -89,18 +107,15 @@ const ES: EmailText = {
   savedMessage: 'A partir de ahora, inicia sesión con {email}.',
   back: 'Volver a los paneles',
   logOut: 'Cerrar sesión',
-  invalidEmail: 'Introduce una dirección de correo electrónico válida.',
-  emailTaken: 'Ese correo electrónico ya está en uso.',
+  ...EMAIL_REFUSALS.es,
   invalidPassword: 'Esa contraseña no es correcta. No se cambió nada.',
   rateLimited: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
   tryAgain: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
+  anotherAccount: 'Esa página se abrió con otra cuenta. No se cambió nada; esta es de la cuenta conectada ahora.',
+  alreadySaved: 'Tu correo electrónico ya estaba guardado. Para cambiarlo, introduce también tu contraseña.',
 };
 
 export const EMAIL_TEXT: Readonly<Record<Locale, EmailText>> = { en: EN, pt: PT, es: ES };
 
-const PLACEHOLDER = /\{(\w+)\}/g;
-
 export const emailText = (locale: Locale, key: EmailTextKey, values: Readonly<Record<string, string>> = {}): string =>
-  EMAIL_TEXT[locale][key].replace(PLACEHOLDER, (placeholder, name: string) =>
-    name in values ? String(values[name]) : placeholder,
-  );
+  fillText(EMAIL_TEXT[locale][key], values);

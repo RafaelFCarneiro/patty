@@ -13,8 +13,8 @@ export const PasswordSchema = z
  *  normalizes through it, so a `LoginInput`/`ClaimOwnerInput` reaching a controller already holds it. */
 export const normalizeUsername = (raw: string): string => raw.trim().normalize('NFKC').toLowerCase();
 
-export const EMAIL_MAX_LENGTH = 254;
-export const EMAIL_REQUIRED_MESSAGE = 'an e-mail is required';
+const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_INVALID_MESSAGE = 'Enter a valid e-mail address.';
 
 // A browser's e-mail field rewrites an accented domain to punycode, while the sign-in field sends it as typed: saved
 // that way, the person could never type it back.
@@ -32,9 +32,9 @@ export const EmailSchema = z
   .pipe(
     z
       .string()
-      .max(EMAIL_MAX_LENGTH, EMAIL_REQUIRED_MESSAGE)
-      .pipe(z.email(EMAIL_REQUIRED_MESSAGE))
-      .refine(hasNoPunycodeLabel, EMAIL_REQUIRED_MESSAGE),
+      .max(EMAIL_MAX_LENGTH, EMAIL_INVALID_MESSAGE)
+      .pipe(z.email(EMAIL_INVALID_MESSAGE))
+      .refine(hasNoPunycodeLabel, EMAIL_INVALID_MESSAGE),
   );
 
 /** `username` is already normalized (`normalizeUsername`) — the schemas that produce these inputs do it. */

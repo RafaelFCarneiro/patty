@@ -1,34 +1,50 @@
+import type { Result } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
+import { guard, okOr } from '../../common/result.js';
 import { authErrors } from '../../models/auth/errors.js';
 import { USER_ENTITY_TAG } from '../../models/auth/entity.js';
-import { INVITE_PATH, INVITE_CODE_PARAM } from '../../models/auth/origin.js';
-import { type UserEntity, UserRole } from '../../models/auth/owner.js';
+import { INVITE_PATH, INVITE_CODE_PARAM, isUiPath } from '../../models/auth/origin.js';
+import { type ClaimedUserEntity, type UserEntity, UserRole } from '../../models/auth/owner.js';
 import { EmailSchema } from '../../models/auth/password.js';
-import { PrincipalVia } from '../../models/auth/principal.js';
+import { type Principal, PrincipalVia } from '../../models/auth/principal.js';
 import {
   ActorKind,
   type AdminChange,
   INVITE_TTL_MS,
   type Actor,
   type InviteEntity,
+  type EmailHold,
   UserStatus,
   type UserSummary,
   CHANGE_BLOCKS_SELF,
 } from '../../models/auth/users.js';
+import { READ_METHODS } from '../../models/auth/scope.js';
 import { hasCredentials, isActiveUser, formatSetupCode, normalizeSetupCode } from './owner.js';
 import { millis, toIso } from './time.js';
 import * as persistence from '../persistence.js';
 import type { Persistable } from '@rfc0/effect-runner';
 
-export const isEmail = (name: string): boolean => EmailSchema.safeParse(name).success;
+const isEmail = (name: string): boolean => EmailSchema.safeParse(name).success;
 
-// Wider than `isEmail`: an old username could hold an accented address, which is as personal as any other.
 const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
 
 export const looksLikeEmail = (name: string): boolean => EMAIL_SHAPE.test(name);
 
 export const needsEmail = (user: UserEntity): boolean => user.username !== null && !isEmail(user.username);
+
+export const guardSignedIn = (principal: Principal, user: UserEntity | null): Result<ClaimedUserEntity, AppError> =>
+  guard(principal.via === PrincipalVia.enum.session, authErrors.sessionRequired).andThen(() =>
+    okOr(isActiveUser(user) ? user : null, authErrors.unauthenticated),
+  );
+
+/** Only what opens a page is held: a posted form is never lost, and log out always works. */
+export const isHeldForEmail = ({ needsEmail: isNeeded, method, route, exempt }: EmailHold): boolean =>
+  isNeeded === true &&
+  READ_METHODS.includes(method) &&
+  route !== undefined &&
+  isUiPath(route) &&
+  !exempt.includes(route);
 
 export const renamed = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
 

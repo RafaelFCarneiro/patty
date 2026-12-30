@@ -4,6 +4,7 @@ import { PASSWORD_STDIN_FLAG } from '../../wire/in/cli.js';
 import { isExportConfirmation } from '../../logic/auth/key-export.js';
 import { KEY_EXPORT_CONFIRMATION_ANSWER, type AdminCredentials } from '../../models/auth/key-export.js';
 import { normalizeUsername, PasswordSchema, EmailSchema } from '../../models/auth/password.js';
+import { EMAIL_REQUIRED_MESSAGE } from './messages.js';
 import { invalidAnswer, PromptFailureCode, type InvalidAnswer, type PromptEnded, type Terminal } from './terminal.js';
 
 export const MAX_PROMPT_ATTEMPTS = 3;
@@ -49,7 +50,9 @@ const decode =
       : err(invalidAnswer(parsed.error.issues[0]?.message ?? PROMPT_MESSAGES.invalidAnswer));
   };
 
-const decodeEmail = decode(EmailSchema);
+const checkedEmail = decode(EmailSchema);
+const decodeEmail = (raw: string): Answer<string> =>
+  checkedEmail(raw).mapErr(() => invalidAnswer(EMAIL_REQUIRED_MESSAGE));
 const decodePassword = decode(PasswordSchema);
 
 /** An invalid answer is asked again (and told why) until the attempts run out; an ended prompt is never retried. */

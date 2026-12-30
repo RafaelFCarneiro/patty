@@ -3,6 +3,7 @@ import { startsAtSetup } from '../../../controllers/auth/owner.js';
 import { acceptsBearer, credentialOf } from '../../../logic/auth/bearer.js';
 import { csrfVerdict, isLoopbackRequest, preSessionCsrfVerdict } from '../../../logic/auth/origin.js';
 import { defaultScopeForMethod, hasScope } from '../../../logic/auth/scope.js';
+import { isHeldForEmail } from '../../../logic/auth/users.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { AuthMode } from '../../../models/auth/mode.js';
 import { type CsrfRequest, isUiPath } from '../../../models/auth/origin.js';
@@ -36,7 +37,6 @@ import { resolveBearerPrincipal, resolvePrincipal, type Resolution } from '../se
  *     bearer request carries no ambient credential, so it skips the CSRF check. Otherwise (no header, or a `/ui`
  *     path, where a bearer is never accepted) the session cookie's user. No credential → 401 + a Bearer challenge
  *     (anything not under `/ui`, a dashboard's frame page and page script) or a redirect to setup/login (`/ui`). The
- *     A signed-in person who still signs in with a username is sent from every `/ui` page to add an e-mail first. The
  *     principal's scopes are then checked against the matched route's declared scope. Only `PUBLIC_ROUTES` skip all
  *     of this.
  * stdio never reaches this hook: it is trusted and acts as the owner too (`OWNER_PRINCIPAL`).
@@ -61,20 +61,6 @@ const loginRedirectTarget = (req: FastifyRequest): string => {
   return next === req.url && !isLoginOrSetup(pathOf(next))
     ? `${LOGIN_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`
     : LOGIN_PATH;
-};
-
-// Only what opens a page: a form posted from one opened before an update is not lost, and log out always works.
-const PAGE_METHODS: readonly string[] = ['GET', 'HEAD'];
-
-const isHeldForEmail = (req: FastifyRequest, principal: Principal): boolean => {
-  const route = req.routeOptions.url;
-  return (
-    principal.emailNeeded === true &&
-    PAGE_METHODS.includes(req.method) &&
-    route !== undefined &&
-    isUiPath(route) &&
-    !EMAIL_EXEMPT_ROUTES.includes(route)
-  );
 };
 
 const emailRedirectTarget = (req: FastifyRequest): string =>
@@ -141,7 +127,13 @@ const authenticateSession = async (auth: RequiredAuth, req: FastifyRequest, repl
   // Cookie-authenticated, so unsafe methods (including POST /mcp) must come from our own origin.
   const verdict = csrfVerdict(csrfInput(req, auth.publicUrl));
   if (verdict) return reject(reply, verdict);
-  if (isHeldForEmail(req, resolved.principal)) return reply.redirect(emailRedirectTarget(req), SEE_OTHER);
+  const held = isHeldForEmail({
+    needsEmail: resolved.principal.needsEmail,
+    method: req.method,
+    route: req.routeOptions.url,
+    exempt: EMAIL_EXEMPT_ROUTES,
+  });
+  if (held) return reply.redirect(emailRedirectTarget(req), SEE_OTHER);
   return admit(auth, req, reply, resolved.principal);
 };
 

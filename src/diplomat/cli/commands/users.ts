@@ -12,7 +12,7 @@ import {
 } from '../../../controllers/auth/users.js';
 import { inviteLink } from '../../../logic/auth/users.js';
 import { UserRole } from '../../../models/auth/owner.js';
-import { EmailSchema, EMAIL_REQUIRED_MESSAGE } from '../../../models/auth/password.js';
+import { EmailSchema } from '../../../models/auth/password.js';
 import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
@@ -33,7 +33,7 @@ import {
   type CliIo,
   type Shell,
 } from '../io.js';
-import { CLI_MESSAGES } from '../messages.js';
+import { CLI_MESSAGES, EMAIL_REQUIRED_MESSAGE } from '../messages.js';
 
 export const USERS_HELP = `
 Usage: ${NPX_COMMAND} users <command>

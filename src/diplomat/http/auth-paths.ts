@@ -53,7 +53,7 @@ export const UI_FRAME_PATH = `${UI_FRAME_PREFIX}:name`;
 
 /**
  * The signed-in `/ui` routes a person who still has to add an e-mail is NOT sent away from: the page that adds it, and
- * what a page loads rather than a person opens. A new page is left out, so it asks for the e-mail too.
+ * what a page loads rather than a person opens.
  */
 export const EMAIL_EXEMPT_ROUTES: readonly string[] = [
   EMAIL_PATH,

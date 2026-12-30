@@ -1,3 +1,5 @@
+import { EMAIL_REFUSALS } from './email-text.js';
+import { fillText } from './fill-text.js';
 import type { Locale } from '../../models/locale.js';
 
 /**
@@ -80,8 +82,8 @@ const EN: SetupText = {
   invalidSetupCode: 'That setup code is not valid or has expired. Restart {product} to get a new one.',
   newerPage: 'A newer setup page was opened; use that tab, or ask Claude again for a new one.',
   setupUnavailable: 'Setup has already been completed. Log in instead.',
-  usernameTaken: 'That e-mail is already in use.',
-  usernameInvalid: 'Enter a valid e-mail address.',
+  usernameTaken: EMAIL_REFUSALS.en.emailTaken,
+  usernameInvalid: EMAIL_REFUSALS.en.invalidEmail,
   passwordTooShort: 'The password needs at least {min} characters.',
   passwordsDiffer: 'The two passwords are not the same.',
   invalidGrant: 'This sign-in request has expired or was already answered. Your login can still be created.',
@@ -123,8 +125,8 @@ const PT: SetupText = {
   invalidSetupCode: 'Esse código de configuração não é válido ou expirou. Reinicie o {product} para obter um novo.',
   newerPage: 'Uma página de configuração mais nova foi aberta; use aquela aba, ou peça de novo ao Claude.',
   setupUnavailable: 'A configuração já foi concluída. Faça login.',
-  usernameTaken: 'Esse e-mail já está em uso.',
-  usernameInvalid: 'Informe um endereço de e-mail válido.',
+  usernameTaken: EMAIL_REFUSALS.pt.emailTaken,
+  usernameInvalid: EMAIL_REFUSALS.pt.invalidEmail,
   passwordTooShort: 'A senha precisa de pelo menos {min} caracteres.',
   passwordsDiffer: 'As duas senhas não são iguais.',
   invalidGrant: 'Este pedido de conexão expirou ou já foi respondido. Seu login ainda pode ser criado.',
@@ -167,8 +169,8 @@ const ES: SetupText = {
     'Ese código de configuración no es válido o ha caducado. Reinicia {product} para obtener uno nuevo.',
   newerPage: 'Se abrió una página de configuración más reciente; usa esa pestaña, o pide a Claude otra nueva.',
   setupUnavailable: 'La configuración ya se completó. Inicia sesión.',
-  usernameTaken: 'Ese correo electrónico ya está en uso.',
-  usernameInvalid: 'Introduce una dirección de correo electrónico válida.',
+  usernameTaken: EMAIL_REFUSALS.es.emailTaken,
+  usernameInvalid: EMAIL_REFUSALS.es.invalidEmail,
   passwordTooShort: 'La contraseña necesita al menos {min} caracteres.',
   passwordsDiffer: 'Las dos contraseñas no son iguales.',
   invalidGrant: 'Esta solicitud de conexión caducó o ya fue respondida. Tu acceso aún se puede crear.',
@@ -178,14 +180,9 @@ const ES: SetupText = {
 
 export const SETUP_TEXT: Readonly<Record<Locale, SetupText>> = { en: EN, pt: PT, es: ES };
 
-const PLACEHOLDER = /\{(\w+)\}/g;
-
 /** The text for `key` in `locale`, its `{name}` placeholders filled; an unknown placeholder stays as written. */
 export const setupText = (
   locale: Locale,
   key: SetupTextKey,
   values: Readonly<Record<string, string | number>> = {},
-): string =>
-  SETUP_TEXT[locale][key].replace(PLACEHOLDER, (placeholder, name: string) =>
-    name in values ? String(values[name]) : placeholder,
-  );
+): string => fillText(SETUP_TEXT[locale][key], values);

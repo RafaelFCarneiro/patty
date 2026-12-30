@@ -42,6 +42,8 @@ const keyExportStopMessage = (stop: KeyExportStop): string =>
 const endedCredentials = (revoked: RevokedCredentials): string =>
   `sessions ended: ${revoked.sessionsEnded}, tokens and sign-ins revoked: ${revoked.tokensRevoked}`;
 
+export const EMAIL_REQUIRED_MESSAGE = 'an e-mail is required';
+
 /** What the command line says to the person who ran it. */
 export const CLI_MESSAGES = {
   ownerClaimed: (username: string) =>

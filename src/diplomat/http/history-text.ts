@@ -1,3 +1,4 @@
+import { fillText } from './fill-text.js';
 import type { Locale } from '../../models/locale.js';
 
 /**
@@ -82,13 +83,8 @@ const ES: HistoryText = {
 
 export const HISTORY_TEXT: Readonly<Record<Locale, HistoryText>> = { en: EN, pt: PT, es: ES };
 
-const PLACEHOLDER = /\{(\w+)\}/g;
-
 export const historyText = (
   locale: Locale,
   key: HistoryTextKey,
   values: Readonly<Record<string, string | number>> = {},
-): string =>
-  HISTORY_TEXT[locale][key].replace(PLACEHOLDER, (placeholder, name: string) =>
-    name in values ? String(values[name]) : placeholder,
-  );
+): string => fillText(HISTORY_TEXT[locale][key], values);

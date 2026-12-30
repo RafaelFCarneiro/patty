@@ -155,17 +155,25 @@ const STEP_UP_PASSWORD = z.string().min(1, 'Enter your password to confirm.').ma
 /** `POST /ui/access/users`: invite a new user. */
 export const InviteUserFormSchema = z.object({ username: EmailSchema, role: UserRole, password: STEP_UP_PASSWORD });
 
-/** `POST /ui/access/email`. `next` comes only from the form that adds a first e-mail; the flow decides from the stored
- *  user whether the password is needed. */
 export const EmailFormSchema = z.object({
   email: EmailSchema,
   password: z.string().max(PASSWORD_MAX_LENGTH).optional(),
-  next: z
-    .string()
-    .optional()
-    .catch(undefined)
-    .transform((raw) => (raw === undefined ? undefined : safeNextPath(raw))),
 });
+
+const GivenNextSchema = z
+  .string()
+  .optional()
+  .catch(undefined)
+  .transform((raw) => (raw === undefined ? undefined : safeNextPath(raw)));
+
+/** `GET /ui/access/email`. */
+export const EmailQuerySchema = z.object({ next: GivenNextSchema });
+
+/** What a `POST /ui/access/email` says besides the e-mail, decoded apart so a refused one keeps it. `next` comes only
+ *  from the form that adds a first e-mail. */
+export const EmailContextSchema = z
+  .object({ account: z.string().max(LOGIN_FIELD_MAX_LENGTH).catch(''), next: GivenNextSchema })
+  .catch({ account: '', next: undefined });
 
 /** The actions that only re-ask the admin's password: reissue, disable. */
 export const StepUpFormSchema = z.object({ password: STEP_UP_PASSWORD });

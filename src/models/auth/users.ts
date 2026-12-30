@@ -3,6 +3,7 @@ import { withPersistenceMeta } from '@rfc0/effect-runner';
 import { Id } from '../id.js';
 import { DemoCountry } from '../demo/core.js';
 import { InstanceKind } from '../instance.js';
+import type { Locale } from '../locale.js';
 import { LoginDuration, type ClientGrantEntity } from './grant.js';
 import type { UserRole, UserEntity } from './owner.js';
 import type { Principal } from './principal.js';
@@ -89,10 +90,20 @@ export type Actor =
       /** The step-up password, for the actions that ask for it. */ password?: string;
     };
 
-export type LoginName = { username: string; emailNeeded: boolean };
-/** `email` is already normalized; `password` is asked only when the login name already is an e-mail. */
-export type SaveEmailInput = { email: string; password?: string };
+export type LoginName = { username: string; needsEmail: boolean };
+export type EmailNotice = LoginName & { locale: Locale };
+/** `email` is already normalized; `password` is asked only when the login name already is an e-mail. `account` is the
+ *  user the form was shown to. */
+export type SaveEmailInput = { account: string; email: string; password?: string };
 export type SavedEmail = { passwordVerified: boolean };
+
+export type EmailHold = {
+  needsEmail?: boolean;
+  method: string;
+  /** The route pattern the router matched; none for a request no route answers. */
+  route?: string;
+  exempt: readonly string[];
+};
 
 export type InviteUserInput = { username: string; role: UserRole };
 

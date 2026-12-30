@@ -1,3 +1,4 @@
+import { authErrors } from './auth/errors.js';
 import { PASSWORD_MAX_LENGTH } from './auth/password.js';
 import { z } from 'zod';
 import { IsoDate } from './date.js';
@@ -263,10 +264,7 @@ export const historyErrors = {
     code: 'validation',
     issues: ['cursor is malformed, stale, or does not match the requested page — start a fresh first page'],
   } satisfies ValidationError,
-  anotherAccount: {
-    code: 'validation',
-    issues: ['this page was opened by another account — open it again'],
-  } satisfies ValidationError,
+  anotherAccount: authErrors.anotherAccount,
 };
 
 export type HistoryFilter = {

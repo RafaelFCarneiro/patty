@@ -29,25 +29,18 @@ export type AuthSubcommand = z.infer<typeof AuthSubcommand>;
 const OPTION_MAX_LENGTH = 256;
 const PATH_MAX_LENGTH = 4096;
 
-const namedLogin = (flag: string) =>
-  z
-    .string()
-    .transform(normalizeUsername)
-    .pipe(
-      z
-        .string()
-        .min(1, { error: `--${flag} must not be empty` })
-        .max(OPTION_MAX_LENGTH),
-    );
+const loginNameSchema = (empty?: { error: string }) =>
+  z.string().transform(normalizeUsername).pipe(z.string().min(1, empty).max(OPTION_MAX_LENGTH));
 
-// Only normalized: a setup run again on an instance that has its login must succeed whatever it names. A new login's
-// e-mail is checked where the credentials are collected.
-const claimName = namedLogin('username').optional();
+const flagNameSchema = (flag: string) => loginNameSchema({ error: `--${flag} must not be empty` });
+
+// Only normalized: a setup run again on an instance that has its login must succeed whatever it names.
+const ClaimNameSchema = flagNameSchema('username').optional();
 
 export const ClaimOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: claimName,
+    username: ClaimNameSchema,
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], username: flags.username }));
 export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
@@ -56,7 +49,7 @@ export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
 export const ResetOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    user: namedLogin('user').optional(),
+    user: flagNameSchema('user').optional(),
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], user: flags.user }));
 export type ResetOptions = z.infer<typeof ResetOptionsSchema>;
@@ -83,7 +76,7 @@ const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
 export const SetupOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: claimName,
+    username: ClaimNameSchema,
     profile: ProfileSchema.optional(),
     [DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_DEMO_FLAG]: z.boolean().default(false),
@@ -166,10 +159,7 @@ export const InviteOptionsSchema = z
 export type InviteOptions = z.infer<typeof InviteOptionsSchema>;
 
 /** A person named on the command line is only normalized: an unknown name is a clear "no such user". */
-export const TargetUsernameSchema = z
-  .string()
-  .transform(normalizeUsername)
-  .pipe(z.string().min(1).max(OPTION_MAX_LENGTH));
+export const TargetUsernameSchema = loginNameSchema();
 
 export const KeySubcommand = z.enum(['export', 'import']);
 export type KeySubcommand = z.infer<typeof KeySubcommand>;

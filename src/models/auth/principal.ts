@@ -22,8 +22,7 @@ export const PrincipalSchema = z.object({
   sessionId: Id.optional(),
   /** What the person calls this caller, copied into change history: a token's name. A browser session has none. */
   callerName: z.string().optional(),
-  /** This session's person still signs in with a username, and is asked for an e-mail before any page. */
-  emailNeeded: z.boolean().optional(),
+  needsEmail: z.boolean().optional(),
 });
 export type Principal = z.infer<typeof PrincipalSchema>;
 
