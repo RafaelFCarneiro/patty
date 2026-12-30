@@ -42,6 +42,7 @@ const bootShell = async (
     getElementById: () => makeStubElement(),
     querySelector: () => makeStubElement(),
     querySelectorAll: () => [],
+    createTextNode: (text: string) => ({ ...makeStubElement(), textContent: text }),
     createElement: (tag: string) => {
       let href = '';
       const el = makeStubElement();
