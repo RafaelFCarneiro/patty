@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { redactSecretQuery, withoutQueryParameters } from '../../../../src/logic/auth/redact.js';
-import { REDACTED, SECRET_QUERY_PARAMS } from '../../../../src/models/auth/redact.js';
+import {
+  errorForLog,
+  loggedMessageOf,
+  redactSecretQuery,
+  withoutQueryParameters,
+} from '../../../../src/logic/auth/redact.js';
+import { MAX_LOGGED_CAUSES, REDACTED, SECRET_QUERY_PARAMS } from '../../../../src/models/auth/redact.js';
 
 describe('redactSecretQuery', () => {
   it('names the invite code parameter as a secret', () => {
@@ -48,5 +53,46 @@ describe('withoutQueryParameters', () => {
 
   it('leaves any other message as it is', () => {
     expect(withoutQueryParameters('connect ECONNREFUSED')).toBe('connect ECONNREFUSED');
+  });
+});
+
+describe('errorForLog', () => {
+  const failed = (message: string, cause?: Error) =>
+    Object.assign(new TypeError(message, { cause }), { params: ['ana@example.com'], code: 'E_DB' });
+
+  it('keeps the type, the code and every cause, without any bound value', () => {
+    const error = failed('Failed query: select ?\nparams: ana@example.com', new Error('constraint\nparams: bo@x.co'));
+
+    const logged = errorForLog(error);
+
+    expect(logged).toMatchObject({ type: 'TypeError', code: 'E_DB' });
+    expect(logged.message).toBe(`Failed query: select ?\nparams: ${REDACTED}: constraint\nparams: ${REDACTED}`);
+    expect(logged.stack).toContain('caused by: Error: constraint');
+    expect(JSON.stringify(logged)).not.toMatch(/ana@|bo@/);
+  });
+
+  it('ends on a cause chain that loops', () => {
+    const loop = new Error('again');
+    loop.cause = loop;
+
+    expect(errorForLog(loop).message.split(': ')).toHaveLength(MAX_LOGGED_CAUSES);
+  });
+
+  it('names what was thrown when it is no Error', () => {
+    expect(errorForLog('boom')).toMatchObject({ type: 'string', message: '', stack: '' });
+  });
+});
+
+describe('loggedMessageOf', () => {
+  const error = new Error('Failed query: select ?\nparams: ana@example.com');
+  const clean = `Failed query: select ?\nparams: ${REDACTED}`;
+
+  it('takes the message of an error given alone or as `err`', () => {
+    expect(loggedMessageOf(error)).toBe(clean);
+    expect(loggedMessageOf({ err: error })).toBe(clean);
+  });
+
+  it.each([undefined, null, 'text', { err: 'text' }, {}])('has none for %j', (first) => {
+    expect(loggedMessageOf(first)).toBeUndefined();
   });
 });

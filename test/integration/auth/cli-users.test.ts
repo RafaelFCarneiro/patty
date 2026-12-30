@@ -6,7 +6,7 @@ import { runCli } from '../../../src/diplomat/cli/commands.js';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../src/diplomat/cli/io.js';
 import { runUsersCommand, USERS_HELP } from '../../../src/diplomat/cli/commands/users.js';
 import { INVITE_PATH } from '../../../src/models/auth/origin.js';
-import { EMAIL_REQUIRED_MESSAGE } from '../../../src/models/auth/password.js';
+import { EMAIL_REQUIRED_MESSAGE } from '../../../src/diplomat/cli/messages.js';
 import { DEFAULT_PROFILE } from '../../../src/models/auth/sign-in.js';
 import { NPX_COMMAND } from '../../../src/models/package.js';
 import type { AppContext } from '../app-builder.js';
@@ -23,6 +23,7 @@ import {
   userRow,
   userRows,
   USERS_URL,
+  useOldUsername,
 } from './user-helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
@@ -290,6 +291,21 @@ describe('users role', () => {
     expect(await cli.run('role', 'owner@example.com', 'member')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('last_admin');
     expect(await userRow(ctx, 'owner@example.com')).toMatchObject({ role: 'admin' });
+  });
+});
+
+describe('a person who has not added an e-mail', () => {
+  it('is still managed by their username', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    const cli = harness(ctx);
+    expect(await cli.run('invite', 'ana@example.com')).toBe(EXIT_OK);
+    await useOldUsername(ctx, 'ana@example.com', 'ana');
+
+    for (const args of [['disable'], ['enable'], ['role', 'admin'], ['reissue']]) {
+      const [command = '', ...rest] = args;
+      expect(await cli.run(command, 'ana', ...rest), command).toBe(EXIT_OK);
+    }
   });
 });
 

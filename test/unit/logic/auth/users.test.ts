@@ -7,6 +7,9 @@ import {
   loggedIn,
   looksLikeEmail,
   needsEmail,
+  guardSignedIn,
+  isHeldForEmail,
+  renamed,
   formatInviteCode,
   guardAdminChange,
   inviteLink,
@@ -314,5 +317,67 @@ describe('a login made with a username', () => {
     expect(looksLikeEmail('aná@example.com')).toBe(true);
     expect(looksLikeEmail('ana')).toBe(false);
     expect(looksLikeEmail('ana@home')).toBe(false);
+  });
+});
+
+describe('needsEmail', () => {
+  it.each(['ana', 'ana@home', 'aná@example.com', 'ana@xn--exmple-cua.example.com'])('asks %j for an e-mail', (name) => {
+    expect(needsEmail(user('u1', { username: name }))).toBe(true);
+  });
+
+  it('asks nothing of someone who has one, or who has no login name yet', () => {
+    expect(needsEmail(user('u1', { username: 'ana@example.com' }))).toBe(false);
+    expect(needsEmail(user('u1', { username: null }))).toBe(false);
+  });
+
+  it('is what renaming to an e-mail ends, changing nothing else', () => {
+    const before = user('u1', { username: 'ana' });
+
+    const after = renamed(before, 'ana@example.com');
+
+    expect(after).toEqual({ ...before, username: 'ana@example.com' });
+    expect(needsEmail(after)).toBe(false);
+  });
+});
+
+describe('guardSignedIn', () => {
+  const session = sessionPrincipal('u1');
+
+  it('gives the active user of a browser session', () => {
+    expect(guardSignedIn(session, user('u1'))._unsafeUnwrap().id).toBe('u1');
+  });
+
+  it('refuses any other way in', () => {
+    const token = sessionPrincipal('u1', PrincipalVia.enum.token);
+
+    expect(guardSignedIn(token, user('u1'))._unsafeUnwrapErr()).toEqual(authErrors.sessionRequired);
+  });
+
+  it.each([
+    ['absent', null],
+    ['disabled', user('u1', { disabledAt: NOW.toISOString() })],
+    ['unclaimed', invited('u1')],
+  ])('refuses a person who is %s', (_name, found) => {
+    expect(guardSignedIn(session, found)._unsafeUnwrapErr()).toEqual(authErrors.unauthenticated);
+  });
+});
+
+describe('isHeldForEmail', () => {
+  const held = { needsEmail: true, method: 'GET', route: '/ui/:name', exempt: ['/ui/events'] };
+
+  it('holds a page a person opens', () => {
+    expect(isHeldForEmail(held)).toBe(true);
+    expect(isHeldForEmail({ ...held, method: 'HEAD' })).toBe(true);
+  });
+
+  it.each([
+    ['someone who needs no e-mail', { needsEmail: false }],
+    ['a caller with no such flag', { needsEmail: undefined }],
+    ['a form posted', { method: 'POST' }],
+    ['a request no route answers', { route: undefined }],
+    ['the API', { route: '/api/status' }],
+    ['an exempt route', { route: '/ui/events' }],
+  ])('lets through %s', (_name, change) => {
+    expect(isHeldForEmail({ ...held, ...change })).toBe(false);
   });
 });

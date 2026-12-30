@@ -234,6 +234,31 @@ describe('callerViews', () => {
   });
 });
 
+describe('a browser entry that kept a login name shaped like an e-mail', () => {
+  const stored = [
+    { via: 'session', callerName: 'ana@example.com' },
+    { via: 'session', callerName: 'aná@exemplo.com.br' },
+    { via: 'session', callerName: null },
+    { via: 'session', callerName: 'ana' },
+    { via: 'session', callerName: 'ana@home' },
+    { via: 'token', callerName: 'bot@example.com' },
+  ] as const;
+
+  it('lists no such name, and its callers once', () => {
+    expect(callerViews([...stored])).toEqual([
+      { via: 'session' },
+      { via: 'session', name: 'ana' },
+      { via: 'session', name: 'ana@home' },
+      { via: 'token', name: 'bot@example.com' },
+    ]);
+  });
+
+  it('cannot be filtered by it, while a token of that shape can', () => {
+    expect(namesMatching([...stored], 'ana@example.com')).toEqual([]);
+    expect(namesMatching([...stored], 'bot@example.com')).toEqual(['bot@example.com']);
+  });
+});
+
 describe('actionView', () => {
   const listedIn = (locale: Locale) => ({ locale, maxReferences: MAX_LISTED_REFERENCES });
   const refs = (count: number) =>

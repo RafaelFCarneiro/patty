@@ -8,7 +8,8 @@ import {
   type PromptIo,
 } from '../../../../src/diplomat/cli/prompt.js';
 import { invalidAnswer, promptEnded, type PromptEnded, type Terminal } from '../../../../src/diplomat/cli/terminal.js';
-import { EMAIL_REQUIRED_MESSAGE, PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
+import { EMAIL_REQUIRED_MESSAGE } from '../../../../src/diplomat/cli/messages.js';
+import { PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
 
 const GOOD_PASSWORD = 'correct horse battery staple';
 
@@ -69,7 +70,7 @@ describe('collectNewCredentials at a terminal', () => {
     expect(asked).not.toContain(PROMPT_MESSAGES.email);
   });
 
-  it('tells why and asks again after an name that is not an e-mail, then accepts a valid one', async () => {
+  it('tells why and asks again after a name that is not an e-mail, then accepts a valid one', async () => {
     const { terminal, told } = scriptedTerminal({
       visible: ['ana', 'ana@example.com'],
       secret: [GOOD_PASSWORD, GOOD_PASSWORD],

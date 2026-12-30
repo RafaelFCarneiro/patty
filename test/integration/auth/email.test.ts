@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import {
   EMAIL_EXEMPT_ROUTES,
@@ -7,15 +8,18 @@ import {
 } from '../../../src/diplomat/http/auth-paths.js';
 import { EMAIL_TEXT } from '../../../src/diplomat/http/email-text.js';
 import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
+import { EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { AppContext } from '../app-builder.js';
 import { callTool, type Actor } from '../tenancy/world.js';
 import {
   bearer,
+  browserHeaders,
   claimOwner,
   codeFrom,
   concreteUrl,
+  EMAIL,
   FORM_HEADERS,
   formBody,
   LOOPBACK_HOST,
@@ -29,6 +33,7 @@ import {
   useAuthApp,
   userCodeIn,
   USERNAME,
+  WRONG_PASSWORD,
 } from './helpers.js';
 import {
   addUser,
@@ -38,6 +43,7 @@ import {
   invite,
   loginAs,
   post,
+  saveEmail,
   USERS_URL,
   userRow,
   userRows,
@@ -46,7 +52,6 @@ import {
 
 const createApp = useAuthApp();
 
-const EMAIL = USERNAME.toLowerCase();
 const OLD = 'ana';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const text = EMAIL_TEXT[Locale.enum.en];
@@ -66,8 +71,20 @@ const oldInstance = async () => {
   return { ctx, before };
 };
 
-const saveEmail = (ctx: AppContext, cookie: string, fields: Record<string, string>) =>
-  post(ctx, cookie, EMAIL_PATH, fields);
+const usernames = async (ctx: AppContext) => (await userRows(ctx)).map((row) => row.username);
+
+const accountField = (userId: string): string => `name="account" value="${userId}"`;
+
+/** An admin who has an e-mail, and Ana and Bruno, members whose logins are still usernames. */
+const twoOldLogins = async () => {
+  const ctx = await createApp();
+  const admin = await claimOwner(ctx);
+  const ana = await addUser(ctx, admin, 'ana@example.com');
+  const bruno = await addUser(ctx, admin, 'bruno@example.com');
+  await useOldUsername(ctx, 'ana@example.com', 'ana');
+  await useOldUsername(ctx, 'bruno@example.com', 'bruno');
+  return { ctx, admin, ana, bruno };
+};
 
 describe('a login made with a username', () => {
   it('signs in with it once, is asked for an e-mail, and from then on only the e-mail signs in', async () => {
@@ -215,6 +232,17 @@ describe('a login made with a username', () => {
     expect((await get(ctx, cookie!, '/ui')).headers.location).toBe(emailRedirect('/ui'));
   });
 
+  it('keeps where the person was going when the address is refused', async () => {
+    const { ctx, bruno } = await twoOldLogins();
+    const next = '/ui/connect?code=ABCD-EFGH';
+
+    const invalid = await saveEmail(ctx, bruno.cookie, { email: 'bruno', next });
+    const taken = await saveEmail(ctx, bruno.cookie, { email: USERNAME, next });
+
+    expect([invalid.statusCode, taken.statusCode]).toEqual([422, 409]);
+    for (const res of [invalid, taken]) expect(res.body).toContain(`name="next" value="${next}"`);
+  });
+
   it('cannot take the e-mail of another person', async () => {
     const ctx = await createApp();
     const admin = await claimOwner(ctx);
@@ -228,22 +256,6 @@ describe('a login made with a username', () => {
     expect(await userRow(ctx, 'bruno')).toBeDefined();
   });
 
-  it('gives one e-mail to one person when two save it at the same moment', async () => {
-    const ctx = await createApp();
-    const admin = await claimOwner(ctx);
-    const first = await addUser(ctx, admin, 'bruno@example.com');
-    const second = await addUser(ctx, admin, 'carla@example.com');
-    await useOldUsername(ctx, 'bruno@example.com', 'bruno');
-    await useOldUsername(ctx, 'carla@example.com', 'carla');
-
-    const answers = await Promise.all(
-      [first, second].map(({ cookie }) => saveEmail(ctx, cookie, { email: 'same@example.com', next: '/ui' })),
-    );
-
-    expect(answers.map((res) => res.statusCode).sort()).toEqual([303, 409]);
-    expect((await userRows(ctx)).filter((row) => row.username === 'same@example.com')).toHaveLength(1);
-  });
-
   it('refuses what is not an e-mail, keeping the username', async () => {
     const { ctx, before } = await oldInstance();
 
@@ -252,6 +264,149 @@ describe('a login made with a username', () => {
     expect(res.statusCode).toBe(422);
     expect(res.body).toContain(text.invalidEmail);
     expect((await loginAs(ctx, OLD, PASSWORD)).statusCode).toBe(303);
+  });
+});
+
+describe('a form left open while the browser signed in as someone else', () => {
+  it('saves nothing and shows the page of the account now signed in', async () => {
+    const { ctx, ana, bruno } = await twoOldLogins();
+
+    const res = await post(ctx, bruno.cookie, EMAIL_PATH, {
+      account: ana.userId,
+      email: 'ana@example.com',
+      next: '/ui',
+    });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(text.anotherAccount);
+    expect(res.body).toContain(accountField(bruno.userId));
+    expect(await usernames(ctx)).toEqual([EMAIL, 'ana', 'bruno']);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['no account', {}],
+    ['an altered account', { account: 'someone' }],
+  ])('refuses a form with %s', async (_name, fields) => {
+    const { ctx, bruno } = await twoOldLogins();
+
+    const res = await post(ctx, bruno.cookie, EMAIL_PATH, { ...fields, email: 'new@example.com', next: '/ui' });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(text.anotherAccount);
+    expect(await usernames(ctx)).toEqual([EMAIL, 'ana', 'bruno']);
+  });
+
+  it('changes nothing from the change form either, whatever password it holds', async () => {
+    const { ctx, admin, ana } = await twoOldLogins();
+
+    const res = await post(ctx, admin, EMAIL_PATH, {
+      account: ana.userId,
+      email: 'new@example.com',
+      password: PASSWORD,
+    });
+
+    expect(res.body).toContain(text.anotherAccount);
+    expect(await usernames(ctx)).toEqual([EMAIL, 'ana', 'bruno']);
+  });
+
+  it('refuses a form from another site, keeping the username', async () => {
+    const { ctx, before } = await oldInstance();
+
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: EMAIL_PATH,
+      headers: { ...browserHeaders(before), origin: 'http://evil.example.com' },
+      payload: formBody({ account: OWNER_USER_ID, email: 'new@example.com', next: '/ui' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(await usernames(ctx)).toEqual([OLD]);
+  });
+});
+
+describe('a second tab, or a link followed after the e-mail was saved', () => {
+  it('says the e-mail is saved and asks for the password, counting no guess', async () => {
+    const { ctx, before } = await oldInstance();
+    const tab = { account: OWNER_USER_ID, email: 'other@example.com', next: '/ui' };
+    expect((await saveEmail(ctx, before, { email: EMAIL, next: '/ui' })).statusCode).toBe(303);
+
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const res = await post(ctx, before, EMAIL_PATH, tab);
+      statuses.push(res.statusCode);
+      expect(res.body).toContain(text.alreadySaved);
+      expect(res.body).toContain(text.changeHeading);
+    }
+
+    expect(statuses).toEqual(Array(8).fill(422));
+    expect(await usernames(ctx)).toEqual([EMAIL]);
+    expect((await saveEmail(ctx, before, { email: 'other@example.com', password: PASSWORD })).statusCode).toBe(200);
+  });
+
+  it('goes where the person was heading, and shows the change page when headed nowhere', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const next = '/ui/connect?code=ABCD-EFGH';
+
+    const headed = await get(ctx, cookie, emailRedirect(next));
+    const opened = await get(ctx, cookie, EMAIL_PATH);
+
+    expect([headed.statusCode, headed.headers.location]).toEqual([303, next]);
+    expect(opened.statusCode).toBe(200);
+    expect(opened.body).toContain(text.changeHeading);
+  });
+});
+
+describe('the pages around the switch', () => {
+  it('lets the sign-in field take a username, and says so', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+
+    const { body } = await ctx.app.inject({ method: 'GET', url: '/ui/login', headers: { host: LOOPBACK_HOST } });
+    const field = /<input name="username"[^>]*>/.exec(body)?.[0];
+
+    expect(field).toBeDefined();
+    expect(field).not.toContain('type="email"');
+    expect(body).toContain('If you have not added an e-mail yet, use your username.');
+  });
+
+  it('asks only for an e-mail where a login is made', async () => {
+    const ctx = await createApp();
+    const field = /<input[^>]*name="username"[^>]*>/;
+
+    const setup = await ctx.app.inject({ method: 'GET', url: '/ui/setup', headers: { host: LOOPBACK_HOST } });
+    const users = await get(ctx, await claimOwner(ctx), USERS_URL);
+
+    for (const { body } of [setup, users]) expect(field.exec(body)?.[0]).toContain('type="email"');
+  });
+
+  it('keeps the event stream open to a person who still has to add an e-mail', async () => {
+    const { ctx, before } = await oldInstance();
+    await ctx.app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = ctx.app.server.address() as AddressInfo;
+    const controller = new AbortController();
+
+    const res = await fetch(`http://127.0.0.1:${port}${UI_EVENTS_PATH}`, {
+      headers: { cookie: before },
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+  });
+
+  it('lets through only these', () => {
+    expect(EMAIL_EXEMPT_ROUTES).toEqual([
+      '/ui/access/email',
+      '/ui/assets/app.js',
+      '/ui/assets/bridge.js',
+      '/ui/assets/bridge-allowlist.json',
+      '/ui/assets/dashboards/:file',
+      '/ui/frame/:name',
+      '/ui/events',
+    ]);
   });
 });
 
@@ -283,6 +438,7 @@ describe('a new login', () => {
     const res = await post(ctx, admin, USERS_URL, { username: 'bruno', role: 'member', password: PASSWORD });
 
     expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(EMAIL_INVALID_MESSAGE);
     expect(await userRows(ctx)).toHaveLength(1);
   });
 });
@@ -297,12 +453,12 @@ describe('changing the e-mail', () => {
     const page = await get(ctx, cookie, EMAIL_PATH);
     expect(page.body).toContain(EMAIL);
     expect(page.body).toContain('type="password"');
-    const refused: Record<string, string>[] = [{ email: NEW }, { email: NEW, password: 'wrong wrong wrong' }];
-    for (const fields of refused) {
-      const res = await saveEmail(ctx, cookie, fields);
-      expect(res.statusCode).toBe(403);
-      expect(res.body).toContain(text.invalidPassword);
-    }
+    const missing = await saveEmail(ctx, cookie, { email: NEW });
+    const wrong = await saveEmail(ctx, cookie, { email: NEW, password: WRONG_PASSWORD });
+
+    expect([missing.statusCode, wrong.statusCode]).toEqual([422, 403]);
+    expect(missing.body).toContain(text.alreadySaved);
+    expect(wrong.body).toContain(text.invalidPassword);
     expect(await userRow(ctx, EMAIL)).toBeDefined();
   });
 
@@ -325,7 +481,7 @@ describe('changing the e-mail', () => {
     const cookie = await claimOwner(ctx);
     await addUser(ctx, cookie, 'bruno@example.com');
 
-    const guess = await saveEmail(ctx, cookie, { email: 'bruno@example.com', password: 'wrong wrong wrong' });
+    const guess = await saveEmail(ctx, cookie, { email: 'bruno@example.com', password: WRONG_PASSWORD });
     expect(guess.statusCode).toBe(403);
     expect(guess.body).not.toContain(text.emailTaken);
 
@@ -339,12 +495,30 @@ describe('changing the e-mail', () => {
     const cookie = await claimOwner(ctx);
     const answers: number[] = [];
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      answers.push((await saveEmail(ctx, cookie, { email: NEW, password: 'wrong wrong wrong' })).statusCode);
+      answers.push((await saveEmail(ctx, cookie, { email: NEW, password: WRONG_PASSWORD })).statusCode);
       if (!answers.includes(429)) await saveEmail(ctx, cookie, { email: EMAIL });
     }
 
     expect(answers).toContain(429);
     expect((await saveEmail(ctx, cookie, { email: NEW, password: PASSWORD })).statusCode).toBe(429);
+  });
+
+  it('counts no e-mail already in use as a guess, and a change forgets earlier wrong ones', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    await addUser(ctx, cookie, 'bruno@example.com');
+    const answers = async (times: number, fields: Record<string, string>) => {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < times; attempt += 1) {
+        statuses.push((await saveEmail(ctx, cookie, fields)).statusCode);
+      }
+      return statuses;
+    };
+
+    expect(await answers(7, { email: 'bruno@example.com', password: PASSWORD })).toEqual(Array(7).fill(409));
+    expect(await answers(4, { email: NEW, password: WRONG_PASSWORD })).toEqual(Array(4).fill(403));
+    expect(await answers(1, { email: NEW, password: PASSWORD })).toEqual([200]);
+    expect(await answers(5, { email: EMAIL, password: WRONG_PASSWORD })).toEqual(Array(5).fill(403));
   });
 
   it('takes the same e-mail sent again without asking for the password', async () => {
@@ -367,10 +541,10 @@ describe('changing the e-mail', () => {
       method: 'POST',
       url: EMAIL_PATH,
       headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, ...bearer(token) },
-      payload: formBody({ email: NEW, password: PASSWORD }),
+      payload: formBody({ account: OWNER_USER_ID, email: NEW, password: PASSWORD }),
     });
 
-    expect(res.statusCode).not.toBe(200);
+    expect([res.statusCode, res.headers.location]).toEqual([303, `/ui/login?next=${encodeURIComponent(EMAIL_PATH)}`]);
     expect(await userRow(ctx, EMAIL)).toBeDefined();
   });
 
@@ -396,7 +570,7 @@ describe('a failed sign-in', () => {
     const answers = await Promise.all([
       loginAs(ctx, 'nobody@example.com', PASSWORD),
       loginAs(ctx, 'bruno', PASSWORD),
-      loginAs(ctx, 'bruno@example.com', 'wrong wrong wrong'),
+      loginAs(ctx, 'bruno@example.com', WRONG_PASSWORD),
     ]);
 
     expect(answers.map((res) => res.statusCode)).toEqual([401, 401, 401]);

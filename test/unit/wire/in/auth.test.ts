@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LANDING_PATH } from '../../../../src/models/auth/origin.js';
-import { normalizeUsername, EMAIL_REQUIRED_MESSAGE } from '../../../../src/models/auth/password.js';
+import { normalizeUsername, EMAIL_INVALID_MESSAGE } from '../../../../src/models/auth/password.js';
 import {
   ClaimedCodeEchoSchema,
   ClaimInviteFormSchema,
@@ -134,11 +134,11 @@ describe('SetupFormSchema', () => {
     'ana@@example.com',
     '<ana@example.com>',
     'aná@example.com',
-    'ana@xn--exmple-cua.com',
+    'ana@xn--exmple-cua.example.com',
     `${'a'.repeat(250)}@example.com`,
   ])('refuses %j, which is not an e-mail', (username) => {
     const parsed = SetupFormSchema.safeParse({ ...valid, username });
-    expect(parsed.error?.issues.map((issue) => issue.message)).toContain(EMAIL_REQUIRED_MESSAGE);
+    expect(parsed.error?.issues.map((issue) => issue.message)).toContain(EMAIL_INVALID_MESSAGE);
   });
 
   it('validates the NORMALIZED e-mail, so an expanding character cannot slip past the length limit', () => {

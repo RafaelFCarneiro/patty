@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { httpLoggerOptions } from '../../../src/composition/http-surface.js';
 import { EMAIL_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import type { HistoryPage } from '../../../src/models/history.js';
 import type { AppContext } from '../app-builder.js';
 import { callTool, type Actor } from '../tenancy/world.js';
@@ -10,21 +11,17 @@ import {
   bearer,
   browserHeaders,
   claimOwner,
+  EMAIL,
   formBody,
   LOOPBACK_HOST,
   LOOPBACK_ORIGIN,
   mintToken,
   PASSWORD,
   useAuthApp,
-  USERNAME,
 } from './helpers.js';
 import { useOldUsername } from './user-helpers.js';
 
-/** An e-mail is personal data: nothing an AI reads and no log line holds it. */
-
 const createApp = useAuthApp();
-
-const EMAIL = USERNAME.toLowerCase();
 
 const changeFromTheBrowser = async (ctx: AppContext, cookie: string, tag: string) => {
   const res = await ctx.app.inject({
@@ -99,13 +96,31 @@ describe('the change history', () => {
   });
 });
 
+describe('a token whose name looks like an e-mail', () => {
+  it('is still named in the history and filters by that name', async () => {
+    const { ctx, cookie, token } = await browserWorld();
+    const name = 'bot@example.com';
+    const { token: named } = await mintToken(ctx, cookie, { name });
+    const created = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/tags',
+      headers: { host: LOOPBACK_HOST, ...bearer(named) },
+      payload: { name: 'from-token' },
+    });
+    expect(created.statusCode).toBe(201);
+
+    const { pages } = await changesBothWays(ctx, token, { who: name });
+
+    for (const page of pages) expect(page.items.map((item) => item.caller)).toEqual([{ via: 'token', name }]);
+  });
+});
+
 describe('the server log', () => {
   const apps: FastifyInstance[] = [];
   afterEach(async () => {
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
-  /** The whole surface under the real logger options, with its lines captured instead of printed. */
   const logged = async (ctx: AppContext) => {
     const lines: string[] = [];
     const options = httpLoggerOptions(true);
@@ -126,12 +141,17 @@ describe('the server log', () => {
     await useOldUsername(ctx, EMAIL, 'ana');
     const { app, log } = await logged(ctx);
 
-    await browserPost(app, '', '/ui/login', { username: 'ana', password: PASSWORD });
-    await app.inject({ method: 'GET', url: '/ui', headers: { host: LOOPBACK_HOST, cookie } });
-    await browserPost(app, cookie, EMAIL_PATH, { email: 'ana@example.com', next: '/ui' });
-    await browserPost(app, cookie, EMAIL_PATH, { email: 'new@example.com', password: PASSWORD });
-    await browserPost(app, '', '/ui/login', { username: 'new@example.com', password: PASSWORD });
+    const account = OWNER_USER_ID;
+    const answers = [
+      await browserPost(app, '', '/ui/login', { username: 'ana', password: PASSWORD }),
+      await app.inject({ method: 'GET', url: '/ui', headers: { host: LOOPBACK_HOST, cookie } }),
+      await browserPost(app, cookie, EMAIL_PATH, { account, email: 'ana@example.com', next: '/ui' }),
+      await browserPost(app, cookie, EMAIL_PATH, { account, email: 'new@example.com', password: PASSWORD }),
+      await browserPost(app, '', '/ui/login', { username: 'new@example.com', password: PASSWORD }),
+    ];
 
+    expect(answers.map((res) => res.statusCode)).toEqual([303, 303, 303, 200, 303]);
+    for (const res of answers) expect(String(res.headers.location ?? '')).not.toMatch(/@|%40/i);
     expect(log()).toContain('request completed');
     expect(log()).not.toMatch(/@example\.com|%40example/i);
   });
@@ -155,7 +175,8 @@ describe('the server log', () => {
     const { app, log } = await logged(ctx);
     await ctx.db.run(sql`CREATE TRIGGER broken BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'broken'); END`);
 
-    const res = await browserPost(app, cookie, EMAIL_PATH, { email: 'new@example.com', password: PASSWORD });
+    const fields = { account: OWNER_USER_ID, email: 'new@example.com', password: PASSWORD };
+    const res = await browserPost(app, cookie, EMAIL_PATH, fields);
 
     expect(res.statusCode).toBe(500);
     expect(log()).toContain('broken');

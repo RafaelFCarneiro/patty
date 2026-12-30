@@ -217,7 +217,7 @@ describe('auth hook — required mode', () => {
       scopes: [...ALL_SCOPES],
       via: PrincipalVia.enum.session,
       sessionId: expect.any(String),
-      emailNeeded: false,
+      needsEmail: false,
     });
     await probe.close();
   });
