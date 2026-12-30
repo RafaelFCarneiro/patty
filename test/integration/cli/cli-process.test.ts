@@ -71,19 +71,19 @@ const claudeCodeConfig = () => join(home, '.claude', 'mcp.json');
 
 describe('patty auth setup (the binary)', () => {
   it('claims with --password-stdin, then says it is already claimed on a re-run (exit 0 both times)', async () => {
-    const first = patty(['auth', 'setup', '--username', 'Rafael', '--password-stdin'], `${PASSWORD}\n`);
+    const first = patty(['auth', 'setup', '--username', 'Owner@example.com', '--password-stdin'], `${PASSWORD}\n`);
     expect(first.exit).toBe(0);
-    expect(first.stdout).toContain(CLI_MESSAGES.ownerClaimed('rafael'));
+    expect(first.stdout).toContain(CLI_MESSAGES.ownerClaimed('owner@example.com'));
 
     const { rows, sessionCount } = await owner();
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.username).toBe('rafael');
+    expect(rows[0]?.username).toBe('owner@example.com');
     expect(await verifyPassword(rows[0]?.password_hash ?? '', PASSWORD)).toBe(true);
     expect(sessionCount).toBe(0);
 
     const again = patty(['auth', 'setup']);
     expect(again.exit).toBe(0);
-    expect(again.stdout).toContain(CLI_MESSAGES.alreadyClaimed('rafael'));
+    expect(again.stdout).toContain(CLI_MESSAGES.alreadyClaimed('owner@example.com'));
   });
 
   it('with no TTY and no --password-stdin exits non-zero with instructions and writes nothing', async () => {
@@ -94,23 +94,26 @@ describe('patty auth setup (the binary)', () => {
   });
 
   it('never prints the password', () => {
-    const result = patty(['auth', 'setup', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    const result = patty(['auth', 'setup', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
     expect(result.stdout + result.stderr).not.toContain(PASSWORD);
   });
 });
 
 describe('patty setup <client> (the binary)', () => {
   it('on a fresh database claims the owner, then writes the client config', async () => {
-    const result = patty(['setup', 'claude-code', '--config', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    const result = patty(
+      ['setup', 'claude-code', '--config', '--username', 'owner@example.com', '--password-stdin'],
+      PASSWORD,
+    );
 
     expect(result.exit).toBe(0);
-    expect(result.stdout).toContain(CLI_MESSAGES.ownerClaimed('rafael'));
+    expect(result.stdout).toContain(CLI_MESSAGES.ownerClaimed('owner@example.com'));
     expect(JSON.parse(readFileSync(claudeCodeConfig(), 'utf8'))).toEqual({ mcpServers: { patty: STDIO_ENTRY } });
-    expect((await owner()).rows[0]?.username).toBe('rafael');
+    expect((await owner()).rows[0]?.username).toBe('owner@example.com');
   });
 
   it('without --config prints the plugin install commands and writes no config', () => {
-    const result = patty(['setup', 'claude-code', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    const result = patty(['setup', 'claude-code', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
 
     expect(result.exit).toBe(0);
     SETUP_MESSAGES.pluginInstall(CLAUDE_CODE_PLUGIN).forEach((line) => expect(result.stdout).toContain(line));
@@ -127,7 +130,7 @@ describe('patty setup <client> (the binary)', () => {
   });
 
   it('is safe to re-run: skips the claim and still merges the config idempotently', async () => {
-    patty(['auth', 'setup', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    patty(['auth', 'setup', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
     mkdirSync(join(home, '.claude'), { recursive: true });
     writeFileSync(claudeCodeConfig(), JSON.stringify({ mcpServers: { other: { command: 'x' } }, theme: 'dark' }));
 
@@ -136,7 +139,7 @@ describe('patty setup <client> (the binary)', () => {
     const second = patty(['setup', 'claude-code', '--config']);
 
     expect([first.exit, second.exit]).toEqual([0, 0]);
-    expect(first.stdout).toContain(CLI_MESSAGES.alreadyClaimed('rafael'));
+    expect(first.stdout).toContain(CLI_MESSAGES.alreadyClaimed('owner@example.com'));
     expect(readFileSync(claudeCodeConfig(), 'utf8')).toBe(written);
     expect(JSON.parse(written)).toEqual({
       mcpServers: { other: { command: 'x' }, patty: STDIO_ENTRY },
@@ -154,7 +157,7 @@ describe('patty setup <client> (the binary)', () => {
 
 describe('patty auth reset-password (the binary)', () => {
   it('replaces the hash so only the new password verifies, and reports the counts', async () => {
-    patty(['auth', 'setup', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    patty(['auth', 'setup', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
 
     const result = patty(['auth', 'reset-password', '--password-stdin'], NEW_PASSWORD);
 
@@ -167,7 +170,7 @@ describe('patty auth reset-password (the binary)', () => {
   });
 
   it('fails clearly for an unknown user', () => {
-    patty(['auth', 'setup', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    patty(['auth', 'setup', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
     const result = patty(['auth', 'reset-password', '--user', 'ghost', '--password-stdin'], NEW_PASSWORD);
     expect(result.exit).toBe(1);
     expect(result.stderr).toContain('ghost');
@@ -176,7 +179,7 @@ describe('patty auth reset-password (the binary)', () => {
 
 describe('patty setup <client> — the sign-in step (the binary)', () => {
   it('without a terminal skips the offer with a one-line hint naming the pinned login command (exit 0)', () => {
-    const result = patty(['setup', 'claude-code', '--username', 'rafael', '--password-stdin'], PASSWORD);
+    const result = patty(['setup', 'claude-code', '--username', 'owner@example.com', '--password-stdin'], PASSWORD);
     expect(result.exit).toBe(0);
     expect(result.stdout).toContain(LOGIN_MESSAGES.skippedNoTerminal('default'));
     expect(result.stdout).toContain('npx @rfc0/patty@latest login --profile default');
@@ -184,7 +187,7 @@ describe('patty setup <client> — the sign-in step (the binary)', () => {
 
   it('with --profile writes PATTY_PROFILE into the client entry and names that profile in the hint', () => {
     const result = patty(
-      ['setup', 'claude-code', '--config', '--username', 'rafael', '--password-stdin', '--profile', 'work'],
+      ['setup', 'claude-code', '--config', '--username', 'owner@example.com', '--password-stdin', '--profile', 'work'],
       PASSWORD,
     );
     expect(result.exit).toBe(0);
@@ -255,9 +258,9 @@ describe('an older build against a newer database (the binary)', () => {
   });
 
   it.each([
-    [['auth', 'setup', '--username', 'rafael', '--password-stdin'], PASSWORD],
+    [['auth', 'setup', '--username', 'owner@example.com', '--password-stdin'], PASSWORD],
     [['auth', 'reset-password', '--password-stdin'], NEW_PASSWORD],
-    [['setup', 'claude-code', '--username', 'rafael', '--password-stdin'], PASSWORD],
+    [['setup', 'claude-code', '--username', 'owner@example.com', '--password-stdin'], PASSWORD],
     [['login'], ''],
     [['logout'], ''],
   ] as const)('patty %s exits non-zero with the version-guard message and changes nothing', async (args, stdin) => {

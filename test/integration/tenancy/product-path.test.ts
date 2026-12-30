@@ -39,7 +39,7 @@ describe('B, created through the product path', () => {
       role: string;
       password_hash: string | null;
       last_login_at: string | null;
-    }>(sql`SELECT id, role, password_hash, last_login_at FROM users WHERE username = 'user-b'`);
+    }>(sql`SELECT id, role, password_hash, last_login_at FROM users WHERE username = 'user-b@example.com'`);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: b.world.userId, role: 'member' });
     expect(rows[0]?.password_hash).toMatch(/^\$argon2id\$/);
