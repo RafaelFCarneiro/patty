@@ -161,3 +161,8 @@ export const sessionPrincipalFor = async (
   if (row === undefined) throw new Error(`no session for ${userId}`);
   return { userId, role, scopes: [...ALL_SCOPES], via: PrincipalVia.enum.session, sessionId: row.id };
 };
+
+/** A login as an earlier version left it: a username, which no flow creates any more. */
+export const useOldUsername = async (ctx: AppContext, email: string, username: string): Promise<void> => {
+  await ctx.db.run(sql`UPDATE users SET username = ${username} WHERE username = ${email}`);
+};

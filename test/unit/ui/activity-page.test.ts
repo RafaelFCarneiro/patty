@@ -347,6 +347,21 @@ describe('activity.html filters', () => {
 
     expect(plain(html(fragment, 'filter-who'))).toContain('Muse · Access token Muse · Connected app');
   });
+
+  it('lists the browser, which has no name, beside an older entry that kept a username, and selects each', async () => {
+    const callers = [{ via: 'session' }, { via: 'session', name: 'ana' }];
+    const { fragment, api } = await opened(serving(pageOf([action()], { callers })));
+    const options = () => html(fragment, 'filter-who');
+    expect(options()).toContain('{&quot;via&quot;:&quot;session&quot;}');
+    expect(options()).toContain('>ana</option>');
+
+    for (const chosen of [{ via: 'session' }, { who: 'ana', via: 'session' }]) {
+      element(fragment, 'filter-who').value = JSON.stringify(chosen);
+      await fragment.scope.applyFilters();
+      expect(queryOf(api.sent.at(-1)?.url)).toEqual(chosen);
+      expect(element(fragment, 'filter-who').value).toBe(JSON.stringify(chosen));
+    }
+  });
 });
 
 describe('activity.html loads older actions', () => {

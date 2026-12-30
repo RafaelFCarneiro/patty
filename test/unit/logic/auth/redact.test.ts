@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redactSecretQuery } from '../../../../src/logic/auth/redact.js';
+import { redactSecretQuery, withoutQueryParameters } from '../../../../src/logic/auth/redact.js';
 import { REDACTED, SECRET_QUERY_PARAMS } from '../../../../src/models/auth/redact.js';
 
 describe('redactSecretQuery', () => {
@@ -26,4 +26,27 @@ describe('redactSecretQuery', () => {
       expect(redactSecretQuery(url)).toBe(url);
     },
   );
+});
+
+describe('withoutQueryParameters', () => {
+  const failure = 'Failed query: select * from "users" where "username" = ?\nparams: ana@example.com,1';
+
+  it('drops the bound values of a failed statement and keeps the statement', () => {
+    expect(withoutQueryParameters(failure)).toBe(
+      `Failed query: select * from "users" where "username" = ?\nparams: ${REDACTED}`,
+    );
+  });
+
+  it('drops them from a stack too, keeping its frames and what follows', () => {
+    const stack = `Error: ${failure}\n    at run (session.js:1:1)\ncaused by: Error: ${failure}`;
+
+    const clean = withoutQueryParameters(stack);
+
+    expect(clean).not.toContain('ana@example.com');
+    expect(clean).toContain('    at run (session.js:1:1)\ncaused by: Error: Failed query');
+  });
+
+  it('leaves any other message as it is', () => {
+    expect(withoutQueryParameters('connect ECONNREFUSED')).toBe('connect ECONNREFUSED');
+  });
 });

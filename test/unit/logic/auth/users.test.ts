@@ -5,6 +5,8 @@ import {
   disabledUser,
   enabledUser,
   loggedIn,
+  looksLikeEmail,
+  needsEmail,
   formatInviteCode,
   guardAdminChange,
   inviteLink,
@@ -295,5 +297,22 @@ describe('the guards on taking an admin away', () => {
   it.each(cases)('%s', (_label, change, actingUserId, targetId, everyone, expected) => {
     const verdict = guardAdminChange(change, { actingUserId, target: target(targetId, everyone), users: everyone });
     expect(verdict?.code ?? null).toBe(expected);
+  });
+});
+
+describe('a login made with a username', () => {
+  it.each(['ana', 'ana.b', 'ana@example', 'aná@example.com'])('%j still needs an e-mail', (username) => {
+    expect(needsEmail(user('u1', { username }))).toBe(true);
+  });
+
+  it('needs none once it is an e-mail, or when nobody has claimed it', () => {
+    expect(needsEmail(user('u1', { username: 'ana@example.com' }))).toBe(false);
+    expect(needsEmail(user('u1', { username: null }))).toBe(false);
+  });
+
+  it('is told from an e-mail by shape alone in a stored history name, so an odd address is hidden too', () => {
+    expect(looksLikeEmail('aná@example.com')).toBe(true);
+    expect(looksLikeEmail('ana')).toBe(false);
+    expect(looksLikeEmail('ana@home')).toBe(false);
   });
 });
