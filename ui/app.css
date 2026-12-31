@@ -627,6 +627,10 @@ header,
   font-size: 1.5rem;
 }
 
+.auth-card a {
+  color: var(--accent-primary);
+}
+
 .auth-lede {
   margin: 0 0 1.5rem;
   color: var(--text-muted);
@@ -699,11 +703,6 @@ header,
 .tokens-card h2 {
   margin: 2rem 0 1rem;
   font-size: 1.1rem;
-}
-
-.tokens-card a,
-.auth-lede a {
-  color: var(--accent-primary);
 }
 
 .tokens-card code {
