@@ -792,9 +792,9 @@ Arguments, all optional:
   for a set of references, or `{ field, contentChanged: true }` (a dashboard's HTML is never copied). Values are raw;
   a reference is `{ id, name }`, the name as it was, in the person's language. In a list a set is cut at 20, with `more`
   saying how many were left out; with `action` it is whole.
+- `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
 - A change made in the browser carries no name, so the sign-in e-mail is not recorded with it. An entry recorded
   by an earlier version keeps its username; a stored browser name that looks like an e-mail is left out of the answer.
-- `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
 - An unknown `action` or `record`, or another person's, is an empty page, not an error.
 
 **Errors:** `validation` (a date that is not one, `limit` out of range, a malformed cursor, or one from the other kind
