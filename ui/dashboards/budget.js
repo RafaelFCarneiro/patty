@@ -193,6 +193,7 @@ var trendChart = null;
 var currentDisplayCurrency = '';
 // True once the person picks a currency; until then the selection follows the base currency.
 var displayCurrencyChosen = false;
+let latestLoad = 0;
 
 // Sync the reference selectors to ?month&year query params (deep links) or today's date, instead
 // of always loading the HTML's static placeholder selection — mirrors pending.html's pattern.
@@ -338,11 +339,14 @@ async function fetchAllTransactionsForMonth(year, month) {
     return items;
 }
 
+// Loads can overlap (a month change, a live update): only the latest one still on screen writes into the page.
 async function loadDashboardData() {
     const month = parseInt(document.getElementById('month-select').value);
     const year = parseInt(document.getElementById('year-select').value);
 
     const isActiveFragment = window.PATTY.current();
+    const load = ++latestLoad;
+    const isLatest = () => isActiveFragment() && load === latestLoad;
     const incomeListEl = document.getElementById('income-categories-list');
     const expenseListEl = document.getElementById('expense-categories-list');
 
@@ -362,7 +366,7 @@ async function loadDashboardData() {
             fetchBudgetStatus(month, year, currentDisplayCurrency),
             fetchAllTransactionsForMonth(year, month)
         ]);
-        if (!isActiveFragment()) return;
+        if (!isLatest()) return;
 
         // Calculate Income totals and categories
         const incomeTotalEff = {};
@@ -543,11 +547,11 @@ async function loadDashboardData() {
             effExpense: valueIn(totalBudgetEffective, compareChartCurrency),
             pendExpense: valueIn(totalBudgetPending, compareChartCurrency)
         });
-        renderTrendChart(year, month);
+        renderTrendChart(year, month, isLatest);
 
     } catch (err) {
         console.error('Error loading budget dashboard:', err);
-        if (!isActiveFragment()) return;
+        if (!isLatest()) return;
         incomeListEl.innerHTML = `
             <div class="state-container" style="color: #f43f5e">
                 <i class="fa-solid fa-triangle-exclamation"></i>
@@ -944,10 +948,9 @@ function renderMonthlyCompareChart(data) {
     });
 }
 
-async function renderTrendChart(selectedYear, selectedMonth) {
+async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
     const ctx = document.getElementById('trendChart');
     if (!ctx) return;
-    const isActiveFragment = window.PATTY.current();
 
     if (trendChart) {
         trendChart.destroy();
@@ -959,7 +962,7 @@ async function renderTrendChart(selectedYear, selectedMonth) {
 
     // Fetch budget status for the selected month to get the monthly budget limit, per currency
     const bStatus = await fetchBudgetStatus(selectedMonth, selectedYear);
-    if (!isActiveFragment()) return;
+    if (!isLatest()) return;
     const monthlyLimitByCurrency = {};
     if (bStatus && Array.isArray(bStatus.categories)) {
         bStatus.categories.forEach(cg => {
@@ -971,7 +974,7 @@ async function renderTrendChart(selectedYear, selectedMonth) {
 
     // Fetch all transactions for the selected month
     const txs = await fetchAllTransactionsForMonth(selectedYear, selectedMonth);
-    if (!isActiveFragment()) return;
+    if (!isLatest()) return;
     const monthlyIncomeByCurrency = {};
     txs.forEach(tx => {
         if (tx.type === 'income') addMultiCurrency(monthlyIncomeByCurrency, tx.currency, Number(tx.amount) || 0);

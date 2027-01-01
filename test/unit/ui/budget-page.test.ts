@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contract, PATH } from './api-contract.js';
 import { BudgetStatusOutSchema } from '../../../src/wire/out/budgets.js';
 import { BUDGET_STATUS, CARD_TRANSACTION, INCOME_TRANSACTION, TRANSACTION } from './api-examples.js';
-import { LANGUAGES, loadFragment } from './fragment-sandbox.js';
+import { LANGUAGES, later, loadFragment } from './fragment-sandbox.js';
 
 // ui/dashboards/budget.html against the API: it only reads, so what it asks for and what it reads of the answers.
 
@@ -149,6 +149,23 @@ describe('budget.html over months', () => {
     const { list } = await pageOn('en-US', { '2026-12': [{ ...december, subCategory: '<b>x</b>' }] });
     expect(list).toContain('&lt;b&gt;x&lt;/b&gt;: only in December');
     expect(list).not.toContain('<b>x</b>');
+  });
+
+  it('keeps the month chosen last when an older one answers after it, charts included', async () => {
+    const { fragment, show } = await pageOn('en-US', { '2026-12': [december], '2027-1': [open] });
+    const answer = fragment.sandbox.fetch;
+    fragment.sandbox.fetch = async (url: string) => {
+      if (url.includes('month=12')) await later(20);
+      return answer(url);
+    };
+    const chartsBefore = fragment.charts.length;
+
+    await Promise.all([show(12, 2026), show(1, 2027)]);
+    await later(40);
+
+    expect(html(fragment, 'expense-categories-list')).toContain('1,500');
+    expect(html(fragment, 'expense-categories-list')).not.toContain('3,000');
+    expect(fragment.charts.slice(chartsBefore)).toHaveLength(2);
   });
 
   it('shows the empty state for a month with no budget and no spend', async () => {
