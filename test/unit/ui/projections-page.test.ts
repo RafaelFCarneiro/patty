@@ -561,6 +561,7 @@ describe('projections.html filters', () => {
       }));
     };
     fragment.document.getElementById('heatmap-months-select').value = '1';
+    fragment.document.getElementById('year-select').value = String(YEAR);
     fragment.document.getElementById('month-select').value = '3';
     fragment.document.getElementById('month-select').fireEvent('change');
     fragment.document.getElementById('month-select').value = '4';
