@@ -160,6 +160,12 @@ const planOngoing = (
   if (blocking) return err(duplicateOf(facts, budget, blocking));
   const [running, checked] = R.partition(same, (sibling) => covers(sibling, startMonth));
   const updated = running.map((sibling) => ({ ...sibling, endMonth: previousMonth(startMonth) }));
+  const twin = running.find(({ id, startMonth: start }) =>
+    [...checked, ...updated].some(
+      (other) => other.id !== id && hasSameMonths(other, { startMonth: start, endMonth: previousMonth(startMonth) }),
+    ),
+  );
+  if (twin) return err(duplicateOf(facts, budget, twin));
   return ok({ checked, updated, inserted: [budget], answer: budget });
 };
 
@@ -217,8 +223,16 @@ const addsSharedMonths = (row: MonthSpan, existing: MonthSpan, sibling: MonthSpa
   return overlaps(row, sibling) && !(startsShared && endsShared);
 };
 
+const swapsPriority = (row: Budget, existing: Budget, sibling: Budget): boolean =>
+  row.id === existing.id &&
+  row.startMonth === existing.startMonth &&
+  sibling.startMonth === existing.startMonth &&
+  endsWithin(row, sibling) !== endsWithin(existing, sibling);
+
 const collides = (row: Budget, existing: Budget, sibling: Budget): boolean =>
-  hasSameMonths(row, sibling) || (row.kind === BudgetKind.enum.ongoing && addsSharedMonths(row, existing, sibling));
+  hasSameMonths(row, sibling) ||
+  swapsPriority(row, existing, sibling) ||
+  (row.kind === BudgetKind.enum.ongoing && addsSharedMonths(row, existing, sibling));
 
 export const planUpdate = (facts: BudgetUpdateFacts): Result<BudgetChange, BudgetError> => {
   const moved = applyTerms(facts);

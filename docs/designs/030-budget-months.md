@@ -67,6 +67,8 @@ A month after the budget's end is refused, so a repeated raise by the same id re
 one the month before. If the existing one starts in the same month or later, it is refused as `duplicate_budget`. A
 temporary budget is a duplicate only of a temporary one with exactly the same months. An update never ends another
 budget: one that would make two ongoing budgets overlap, or two temporary ones cover the same months, is refused.
+Two budgets that start together are told apart by their end, so an update (a raise included) that moves an end past the
+other's, and would change which of the two applies in the months they share, is refused too.
 
 **Concurrency.** A create or update reads every budget of the target, currency and period with its version; the ones the
 decision rests on and the batch does not write are checked in the same batch, and the unique index catches two creates
@@ -112,7 +114,11 @@ its history.
 - A stopped budget with a later one scheduled comes back when the later one starts: an update never touches another
   budget, so the later one is deleted separately.
 - Raising the longer of two overlapping temporary budgets from a later month makes its new part the most recently
-  started, so it wins from then on.
+  started, so it wins from then on. When the two start together and its past part would end before the other, the raise
+  is refused, as it would change past months: create a temporary budget for the months of the new limit instead.
+- Changing a start month can change which of two overlapping temporary budgets applies, past months included: the
+  latest start wins.
+- A create at the same moment as a raise is not seen by it, so two temporary budgets starting together can still swap.
 - Every budget of a category, ended ones included, must be deleted before the category can be.
 - On the Activity page the line of a new or deleted budget shows its limit and period; its kind and months show when the
   action is opened.

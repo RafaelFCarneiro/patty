@@ -687,6 +687,12 @@ describe('planCreate', () => {
     expect(create([later])._unsafeUnwrapErr()).toEqual(duplicateWith(later));
   });
 
+  it.each(['2026-05', '2026-07'])('refuses one from %s that would leave two others the same months', (startMonth) => {
+    const open = stored('open', { startMonth: '2026-03' });
+    const ending = stored('ending', { startMonth: '2026-03', endMonth: '2026-06' });
+    expect(create([open, ending], { startMonth })._unsafeUnwrapErr()).toEqual(duplicateWith(open));
+  });
+
   it('refuses a temporary one only for exactly the same months, and never ends anything', () => {
     const running = stored('running', {});
     const december = stored('dec', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });
@@ -828,6 +834,26 @@ describe('planUpdate', () => {
     expect(update(season, { limit: 1800 }, [earlier])._unsafeUnwrapErr()).toEqual(duplicateWith(earlier));
     const twin = stored('d', { startMonth: '2026-04' });
     expect(update(running, { limit: 1800 }, [twin])._unsafeUnwrapErr()).toEqual(duplicateWith(twin));
+  });
+
+  it.each<[string, MonthSpan & { kind: BudgetKind }, MonthSpan, Omit<UpdateBudget, 'id'>]>([
+    ['raise', { kind: temporary, endMonth: '2026-06' }, { endMonth: '2026-05' }, { limit: 1800 }],
+    ['earlier end', { kind: temporary, endMonth: '2026-06' }, { endMonth: '2026-05' }, { endMonth: '2026-03' }],
+    ['later end', { kind: temporary, endMonth: '2026-03' }, { endMonth: '2026-05' }, { endMonth: '2026-06' }],
+    ['raise of one with no end', { kind: ongoing }, { endMonth: '2026-06' }, { limit: 1800 }],
+  ])('refuses a %s that changes which of two budgets starting together applies', (_what, months, other, input) => {
+    const together = stored('b', { kind: months.kind, startMonth: '2026-01', ...other });
+    const existing = stored('a', { startMonth: '2026-01', ...months });
+    expect(update(existing, input, [together])._unsafeUnwrapErr()).toEqual(duplicateWith(together));
+  });
+
+  it.each<[string, string, string]>([
+    ['the one that applies already', '2026-05', '2026-06'],
+    ['one whose past part still ends later', '2026-06', '2026-02'],
+  ])('raises %s of two temporary budgets starting together', (_what, endMonth, otherEnd) => {
+    const season = stored('a', { kind: temporary, startMonth: '2026-01', endMonth });
+    const together = stored('b', { kind: temporary, startMonth: '2026-01', endMonth: otherEnd });
+    expect(update(season, { limit: 1800 }, [together])._unsafeUnwrap().inserted).toHaveLength(1);
   });
 
   it('refuses a temporary budget moved onto another’s months', () => {

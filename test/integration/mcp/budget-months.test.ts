@@ -332,6 +332,17 @@ describe('budgets over months: raising again', () => {
       undefined,
     ]);
   });
+
+  it('is refused when a month already past would change its limit', async () => {
+    const months = { category: 'Transport', startMonth: '2026-01' };
+    const longer = await surface.create(food({ ...months, limit: 100, endMonth: '2026-06' }));
+    const shorter = await surface.create(food({ ...months, limit: 200, endMonth: '2026-05' }));
+
+    const raised = await surface.update(longer.body.id, { limit: 300 });
+
+    expect(raised.body.error).toMatchObject({ code: 'duplicate_budget', id: shorter.body.id });
+    expect(await limitsIn(surface, ['2026-02', '2026-06'], 'Transport')).toEqual([200, 100]);
+  });
 });
 
 describe('budget_fit reads the month asked for', () => {

@@ -622,7 +622,8 @@ the computer running PATTY.
   Errors: `unknown_category`/`ambiguous_category`/`unknown_sub_category`/`ambiguous_sub_category` (name
   resolution), `validation` (neither or both of `category`/`subCategory` given, or an end before the start),
   `not_expense_category` (an income-kind category can't be budgeted — a budget caps spending), `duplicate_budget` (for
-  `ongoing`: one already starts that month or later and overlaps; for `temporary`: one has exactly the same months).
+  `ongoing`: one already starts that month or later and overlaps, or ending the running ones would leave two with the
+  same months; for `temporary`: one has exactly the same months).
   `duplicate_budget` carries `category`, `subCategory?`, `currency`, `period` and the budget in the way: its `id`,
   `startMonth?` and `endMonth?`.
 - `update_budget`: `id` (required, from `create_budget`/`list_budgets`), and any of `limit`, `fromMonth`,
@@ -632,8 +633,10 @@ the computer running PATTY.
   have a new id**. A limit equal to the current one never splits. The target and currency are fixed at creation.
   It never touches another budget: a later one of the same target stays, and is deleted separately.
   Errors: `unknown_budget`, `validation` (`fromMonth` without `limit` or after the budget's end, an end before the
-  start, removing a temporary budget's end), `duplicate_budget` (two `ongoing` budgets would overlap, or two of one
-  kind would cover the same months; same fields as on create).
+  start, removing a temporary budget's end), `duplicate_budget` (two `ongoing` budgets would overlap, two of one
+  kind would cover the same months, or the new end, a raise's included, would change which of two starting together
+  applies; same fields as on create). To raise past such a budget, create a `temporary` one for the new limit's
+  months.
 - `delete_budget`: `id` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm),
   `wouldDelete` being the budget as `create_budget` returns it. Removes one row, past months included, and does not
   bring back a budget it replaced; to stop a budget and keep its history, set `endMonth`. **Idempotent** — an
