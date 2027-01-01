@@ -6,6 +6,7 @@
   --chart-grid: rgba(255, 255, 255, 0.08);
   --accent-primary: #8b5cf6;
   --accent-primary-glow: rgba(139, 92, 246, 0.35);
+  --link-on-card: #a78bfa;
   --income-color: #10b981;
   --income-glow: rgba(16, 185, 129, 0.25);
   --expense-color: #f43f5e;
@@ -628,7 +629,7 @@ header,
 }
 
 .auth-card a {
-  color: var(--accent-primary);
+  color: var(--link-on-card);
 }
 
 .auth-lede {
