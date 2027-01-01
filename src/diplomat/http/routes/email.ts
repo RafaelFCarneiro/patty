@@ -68,13 +68,18 @@ const refusalOf = (error: AppError): Shown => ({
   ...REFUSALS[error.code],
 });
 
+const COUNTED_REFUSALS: readonly AppError['code'][] = [
+  authErrors.invalidCredentials.code,
+  authErrors.usernameTaken('').code,
+];
+
 const saveThrottled = async ({ auth, limiter }: EmailContext, req: FastifyRequest, input: SaveEmailInput) => {
   const { userId } = req.principal!;
   const saved = await limiter.attempt(req.ip, userId, () =>
     auth.runEffects(() => emailController.save(auth.deps, req.principal!, input)),
   );
   if (saved.isOk() && saved.value.passwordVerified) limiter.recordSuccess(req.ip, userId);
-  else if (saved.isOk() || saved.error.code !== authErrors.invalidCredentials.code) limiter.forgive(req.ip, userId);
+  else if (saved.isOk() || !COUNTED_REFUSALS.includes(saved.error.code)) limiter.forgive(req.ip, userId);
   return saved;
 };
 

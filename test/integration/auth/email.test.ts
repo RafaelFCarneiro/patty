@@ -7,6 +7,7 @@ import {
   UI_EVENTS_PATH,
 } from '../../../src/diplomat/http/auth-paths.js';
 import { EMAIL_TEXT } from '../../../src/diplomat/http/email-text.js';
+import { MAX_FAILURES_PER_IP_AND_USERNAME } from '../../../src/diplomat/http/rate-limiter.js';
 import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
 import { Locale } from '../../../src/models/locale.js';
@@ -237,6 +238,16 @@ describe('a login made with a username', () => {
 
     expect([invalid.statusCode, taken.statusCode]).toEqual([422, 409]);
     for (const res of [invalid, taken]) expect(res.body).toContain(`name="next" value="${CONNECT}"`);
+  });
+
+  it('cannot try address after address to learn which are in use', async () => {
+    const { ctx, bruno } = await twoOldLogins();
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt <= MAX_FAILURES_PER_IP_AND_USERNAME; attempt += 1) {
+      statuses.push((await saveEmail(ctx, bruno.cookie, { email: USERNAME })).statusCode);
+    }
+
+    expect(statuses).toEqual([...Array<number>(MAX_FAILURES_PER_IP_AND_USERNAME).fill(409), 429]);
   });
 
   it('cannot take the e-mail of another person', async () => {
@@ -531,7 +542,7 @@ describe('changing the e-mail', () => {
     expect(limited.body).toContain(text.rateLimited);
   });
 
-  it('counts no e-mail already in use as a guess, and a change forgets earlier wrong ones', async () => {
+  it('counts an e-mail already in use like a wrong password, and a change forgets both', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);
     await addUser(ctx, cookie, 'bruno@example.com');
@@ -543,8 +554,8 @@ describe('changing the e-mail', () => {
       return statuses;
     };
 
-    expect(await answers(7, { email: 'bruno@example.com', password: PASSWORD })).toEqual(Array(7).fill(409));
-    expect(await answers(4, { email: NEW, password: WRONG_PASSWORD })).toEqual(Array(4).fill(403));
+    expect(await answers(2, { email: 'bruno@example.com', password: PASSWORD })).toEqual(Array(2).fill(409));
+    expect(await answers(2, { email: NEW, password: WRONG_PASSWORD })).toEqual(Array(2).fill(403));
     expect(await answers(1, { email: NEW, password: PASSWORD })).toEqual([200]);
     expect(await answers(5, { email: EMAIL, password: WRONG_PASSWORD })).toEqual(Array(5).fill(403));
   });

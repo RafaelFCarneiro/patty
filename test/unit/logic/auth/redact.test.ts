@@ -96,13 +96,10 @@ describe('withoutQueryParameters', () => {
     );
   });
 
-  it('drops them from a stack too, keeping its frames and what follows', () => {
-    const stack = `Error: ${failure}\n    at run (session.js:1:1)\ncaused by: Error: ${failure}`;
-
-    const clean = withoutQueryParameters(stack);
-
-    expect(clean).not.toContain('ana@example.com');
-    expect(clean).toContain('    at run (session.js:1:1)\ncaused by: Error: Failed query');
+  it('drops a bound value that looks like a stack frame', () => {
+    expect(withoutQueryParameters('select ?\nparams: login\n    at ana@example.com')).toBe(
+      `select ?\nparams: ${REDACTED}`,
+    );
   });
 
   it('leaves any other message as it is', () => {
@@ -123,6 +120,25 @@ describe('errorForLog', () => {
     expect(logged.message).toBe(`Failed query: select ?\nparams: ${REDACTED}: constraint\nparams: ${REDACTED}`);
     expect(logged.stack).toContain('caused by: Error: constraint');
     expect(JSON.stringify(logged)).not.toMatch(/ana@|bo@/);
+  });
+
+  it('keeps the frames of the stack, and nothing of a bound value that looks like one', () => {
+    const error = failed('select ?\nparams: login\n    at ana@example.com,$&');
+    const frames = error.stack?.slice(error.stack.indexOf('$&') + 2);
+
+    expect(frames).toContain('\n    at ');
+    expect(errorForLog(error)).toMatchObject({
+      message: `select ?\nparams: ${REDACTED}`,
+      stack: `TypeError: select ?\nparams: ${REDACTED}${frames}`,
+    });
+  });
+
+  it.each(['rewritten', ''])('drops the bound values from a stack that no longer holds its message, %j', (message) => {
+    const error = failed('select ?\nparams: login\n    at ana@example.com');
+    const { stack } = error;
+    Object.assign(error, { message, stack });
+
+    expect(errorForLog(error).stack).toBe(`TypeError: select ?\nparams: ${REDACTED}`);
   });
 
   it('ends on a cause chain that loops', () => {

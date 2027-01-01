@@ -34,7 +34,8 @@ const replaceLoginName = (deps: AuthDeps, principal: Principal, user: ClaimedUse
     // Before the name is looked up, so a wrong password never learns whether someone uses that e-mail.
     const needsPassword = !needsEmail(user);
     if (needsPassword) yield* confirmPassword(deps, user, input.password);
-    yield* guard((await deps.users.findByUsername(input.email)) === null, authErrors.usernameTaken(input.email));
+    const holder = await deps.users.findByUsername(input.email);
+    yield* guard(holder === null || holder.id === user.id, authErrors.usernameTaken(input.email));
     const persist: Persistable[] = [
       persistence.check({ entity: SESSION_ENTITY_TAG, id: session.id, version: session.version }),
       persistence.update({

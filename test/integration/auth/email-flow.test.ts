@@ -94,6 +94,29 @@ describe('what changes while the e-mail is being saved', () => {
     expect(await usernames(ctx)).toEqual(['ana']);
   });
 
+  it.each([
+    ['add', 'ana'],
+    ['change', EMAIL],
+  ])('lets two tabs of one person %s the same e-mail at once', async (_name, before) => {
+    const { ctx, deps, principal } = await signedIn();
+    if (before !== EMAIL) await useOldUsername(ctx, EMAIL, before);
+    let reads = 0;
+    const users = {
+      ...deps.users,
+      findByUsername: async (name: string) => {
+        reads += 1;
+        if (reads === 1) expect((await run(ctx, deps, principal)).isOk()).toBe(true);
+        return deps.users.findByUsername(name);
+      },
+    };
+
+    const result = await run(ctx, { ...deps, users }, principal);
+
+    expect(result.isOk()).toBe(true);
+    expect(reads).toBe(1);
+    expect(await usernames(ctx)).toEqual([NEW]);
+  });
+
   it('gives one e-mail to one person when another takes it after it was found free', async () => {
     const ctx = await createApp();
     const admin = await claimOwner(ctx);

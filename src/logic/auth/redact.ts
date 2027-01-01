@@ -7,10 +7,20 @@ import {
   SECRET_QUERY_PARAMS,
 } from '../../models/auth/redact.js';
 
-// A failed statement's message lists its bound values after this line, and the stack repeats it up to its first frame.
-const QUERY_PARAMETERS = /(\nparams: )[\s\S]*?(?=\n {4}at |$)/g;
+// A failed statement's message lists its bound values from this line to its end.
+const QUERY_PARAMETERS = /(\nparams: )[\s\S]*$/;
+const STACK_FRAMES = /^(\n {4}at |$)/;
 
 export const withoutQueryParameters = (text: string): string => text.replace(QUERY_PARAMETERS, `$1${REDACTED}`);
+
+// A bound value can hold a line that looks like a frame, so the frames start where the message itself ends.
+const stackForLog = ({ message, stack = '' }: Error): string => {
+  const frames = stack.slice(stack.indexOf(message) + message.length);
+  const isIntact = stack.includes(message) && STACK_FRAMES.test(frames);
+  return isIntact
+    ? `${withoutQueryParameters(stack.slice(0, stack.length - frames.length))}${frames}`
+    : withoutQueryParameters(stack);
+};
 
 const chainOf = (error: unknown, depth = 0): Error[] =>
   error instanceof Error && depth < MAX_LOGGED_CAUSES ? [error, ...chainOf(error.cause, depth + 1)] : [];
@@ -21,7 +31,7 @@ export const errorForLog = (error: unknown) => {
   return {
     type: chain[0]?.constructor.name ?? typeof error,
     message: chain.map((link) => withoutQueryParameters(link.message)).join(': '),
-    stack: chain.map((link) => withoutQueryParameters(link.stack ?? '')).join('\ncaused by: '),
+    stack: chain.map(stackForLog).join('\ncaused by: '),
     code: (error as { code?: unknown } | null)?.code,
   };
 };

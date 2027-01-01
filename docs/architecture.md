@@ -723,10 +723,10 @@ new page is held by default; the rule is `logic/auth/users.ts`'s `isHeldForEmail
 `POST`s, `/api`, `/mcp`, bearer credentials and `disabled` mode are not held. `/ui/access/email` (`routes/email.ts`,
 `email-pages.ts`, its words in `email-text.ts` in en, pt and es; `controllers/auth/email.ts`) is session-only, never a
 tool or an `/api` route: it adds a first e-mail without a password and changes one with it (decided from the stored
-name, behind an attempt limiter of its own, the password checked before whether the e-mail is taken), and ends no
-session, token or grant. Both forms carry the user id they were shown to, and a post for another account is refused. A
-post without a password where one is needed is no guess (no strike), and a `GET` with `next` from someone who already
-has an e-mail goes straight there.
+name, behind an attempt limiter of its own that counts a wrong password and an e-mail in use, the password checked
+first), and ends no session, token or grant. Both forms carry the user id they were shown to, and a post for another
+account is refused. A post without a password where one is needed is no guess (no strike), and a `GET` with `next` from
+someone who already has an e-mail goes straight there.
 
 **E-mails stay out of what others read.** A session principal has no `callerName`, so a change made in the browser is
 recorded as via `session` with no name; reading the history also leaves out a stored browser name that looks like an
