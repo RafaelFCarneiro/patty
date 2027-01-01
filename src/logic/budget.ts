@@ -205,9 +205,20 @@ const applyLimit = (
   return { updated: [{ ...moved, endMonth: previousMonth(fromMonth) }], inserted: [later], answer: later };
 };
 
+const startsWithin = (span: MonthSpan, { startMonth }: MonthSpan): boolean =>
+  startMonth === undefined || !startsBefore(span, startMonth);
+
+const endsWithin = ({ endMonth }: MonthSpan, limits: MonthSpan): boolean =>
+  limits.endMonth === undefined || (endMonth !== undefined && endMonth <= limits.endMonth);
+
+const addsSharedMonths = (row: MonthSpan, existing: MonthSpan, sibling: MonthSpan): boolean => {
+  const startsShared = startsWithin(row, existing) || startsWithin(sibling, existing);
+  const endsShared = endsWithin(row, existing) || endsWithin(sibling, existing);
+  return overlaps(row, sibling) && !(startsShared && endsShared);
+};
+
 const collides = (row: Budget, existing: Budget, sibling: Budget): boolean =>
-  hasSameMonths(row, sibling) ||
-  (row.kind === BudgetKind.enum.ongoing && overlaps(row, sibling) && !overlaps(existing, sibling));
+  hasSameMonths(row, sibling) || (row.kind === BudgetKind.enum.ongoing && addsSharedMonths(row, existing, sibling));
 
 export const planUpdate = (facts: BudgetUpdateFacts): Result<BudgetChange, BudgetError> => {
   const moved = applyTerms(facts);

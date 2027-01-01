@@ -26,6 +26,7 @@ import {
   type BudgetEntity,
   type BudgetViewInput,
   type CreateBudget,
+  type MonthSpan,
   type UpdateBudget,
 } from '../../../src/models/budget.js';
 import { Locale } from '../../../src/models/locale.js';
@@ -799,6 +800,24 @@ describe('planUpdate', () => {
   it('still raises one of two ongoing budgets that already overlap', () => {
     const other = stored('b', { startMonth: '2026-03' });
     expect(update(running, { limit: 1800 }, [other])._unsafeUnwrap().inserted).toHaveLength(1);
+  });
+
+  it.each<[string, MonthSpan, MonthSpan, Omit<UpdateBudget, 'id'>]>([
+    ['a later end', { startMonth: '2026-01', endMonth: '2026-06' }, { startMonth: '2026-03' }, { endMonth: '2026-12' }],
+    ['no end', { startMonth: '2026-01', endMonth: '2026-06' }, { startMonth: '2026-03' }, { endMonth: null }],
+    ['an earlier start', { startMonth: '2026-04' }, { endMonth: '2026-06' }, { startMonth: '2026-02' }],
+  ])('refuses %s that adds months shared with an ongoing budget it already overlaps', (_what, months, other, input) => {
+    const overlapped = stored('b', other);
+    expect(update(stored('a', months), input, [overlapped])._unsafeUnwrapErr()).toEqual(duplicateWith(overlapped));
+  });
+
+  it.each<[string, Omit<UpdateBudget, 'id'>]>([
+    ['ends it earlier', { endMonth: '2026-04' }],
+    ['starts it earlier, where the other does not apply', { startMonth: '2025-10' }],
+    ['raises it', { limit: 1800 }],
+  ])('accepts an update that %s while it overlaps another ongoing budget', (_what, input) => {
+    const first = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
+    expect(update(first, input, [stored('b', { startMonth: '2026-03' })]).isOk()).toBe(true);
   });
 
   it('refuses a split that would take the exact months of another budget', () => {
