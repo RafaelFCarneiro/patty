@@ -186,15 +186,18 @@ const applyTerms = ({ existing, input }: BudgetUpdateFacts): BudgetEntity => ({
   }),
 });
 
-const refusalOf = (
-  { input, fromMonth }: BudgetUpdateFacts,
-  { kind, startMonth, endMonth }: BudgetEntity,
-): BudgetError | undefined => {
+const restatesLimit = ({ existing, input }: BudgetUpdateFacts, moved: BudgetEntity): boolean =>
+  input.limit === existing.limit && input.fromMonth === undefined && !hasSameMonths(moved, existing);
+
+const refusalOf = (facts: BudgetUpdateFacts, moved: BudgetEntity): BudgetError | undefined => {
+  const { input, fromMonth } = facts;
+  const { kind, startMonth, endMonth } = moved;
   if (kind === BudgetKind.enum.temporary && endMonth === undefined) return budgetErrors.temporaryNeedsEnd;
   if (!isNotAfter(startMonth, endMonth)) return budgetErrors.endBeforeStart;
   if (input.limit === undefined) {
     return input.fromMonth === undefined ? undefined : budgetErrors.fromMonthWithoutLimit;
   }
+  if (restatesLimit(facts, moved)) return undefined;
   return endMonth !== undefined && fromMonth > endMonth ? budgetErrors.endsBefore(endMonth) : undefined;
 };
 

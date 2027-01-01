@@ -782,6 +782,21 @@ describe('planUpdate', () => {
     expect(update(existing, input)._unsafeUnwrapErr()).toEqual(error);
   });
 
+  it('ends a budget in a past month when its own limit is given along', () => {
+    const change = update(running, { endMonth: '2026-02', limit: 1500 })._unsafeUnwrap();
+    expect(change).toMatchObject({ updated: [{ ...running, endMonth: '2026-02' }], inserted: [] });
+  });
+
+  it.each<Omit<UpdateBudget, 'id'>>([
+    { limit: 1500 },
+    { limit: 1500, fromMonth: '2026-05' },
+    { limit: 1500, fromMonth: '2026-05', endMonth: '2026-03' },
+  ])('refuses %o on an ended budget, where it would not apply', (input) => {
+    const ended = stored('a', { startMonth: '2026-01', endMonth: '2026-02' });
+    const error = budgetErrors.endsBefore(input.endMonth ?? '2026-02');
+    expect(update(ended, input)._unsafeUnwrapErr()).toEqual(error);
+  });
+
   it('removes the end of an ongoing budget past a temporary one, which is no sibling of it', () => {
     const ending = stored('a', { startMonth: '2026-01', endMonth: '2026-06' });
     const december = stored('b', { kind: temporary, startMonth: '2026-12', endMonth: '2026-12' });

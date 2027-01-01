@@ -5,7 +5,8 @@ import { Id } from './id.js';
 import { CurrencyCode } from './money.js';
 import { InputYearMonth, YearMonth } from './date.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
-import type { NotFound, ValidationError } from './error.js';
+import { validationWithRemedy, type NotFound, type ValidationError } from './error.js';
+import { Remedy } from './remedy.js';
 
 export const BudgetPeriod = z.enum(['monthly']);
 export type BudgetPeriod = z.infer<typeof BudgetPeriod>;
@@ -211,8 +212,9 @@ export const budgetErrors = {
   targetRequired: validation('exactly one of category or subCategory is required'),
   endBeforeStart: validation('endMonth must not be before startMonth'),
   fromMonthWithoutLimit: validation('fromMonth says when a new limit starts: give the limit too'),
-  temporaryNeedsEnd: validation(
+  temporaryNeedsEnd: validationWithRemedy(
     'a budget created with an end month keeps one: for a limit with no end, create a budget without endMonth',
+    Remedy.enum.create_budget,
   ),
   endsBefore: (endMonth: YearMonth): BudgetError =>
     validation(

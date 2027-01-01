@@ -61,7 +61,8 @@ category's budget and its sub-category's are different targets, so both still co
 - otherwise it ends the month before, and a new one of the same kind starts there with the old end month. Both writes
   go in one batch.
 
-A month after the budget's end is refused, so a repeated raise by the same id records nothing twice.
+A month after the budget's end is refused, so a repeated raise by the same id records nothing twice. The limit a budget
+already has, repeated along with new months and without `fromMonth`, is not a new limit: only the months change.
 
 **Ongoing budgets of one target and currency don't overlap.** Creating one while another is running ends the running
 one the month before. If the existing one starts in the same month or later, it is refused as `duplicate_budget`. A

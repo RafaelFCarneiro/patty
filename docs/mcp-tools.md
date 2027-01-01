@@ -626,17 +626,17 @@ the computer running PATTY.
   same months; for `temporary`: one has exactly the same months).
   `duplicate_budget` carries `category`, `subCategory?`, `currency`, `period` and the budget in the way: its `id`,
   `startMonth?` and `endMonth?`.
-- `update_budget`: `id` (required, from `create_budget`/`list_budgets`), and any of `limit`, `fromMonth`,
-  `startMonth`, `endMonth` (`null` removes the end), `period`. New months are applied first, then the new limit, which
-  applies from `fromMonth` (default: this month): a budget starting then or later is changed in place, otherwise it ends
-  the month before and a new one carries the limit to the old end. It returns the budget holding the limit, **which may
-  have a new id**. A limit equal to the current one never splits. The target and currency are fixed at creation.
-  It never touches another budget: a later one of the same target stays, and is deleted separately.
-  Errors: `unknown_budget`, `validation` (`fromMonth` without `limit` or after the budget's end, an end before the
-  start, removing a temporary budget's end), `duplicate_budget` (two `ongoing` budgets would overlap, two of one
-  kind would cover the same months, or the new end, a raise's included, would change which of two starting together
-  applies; same fields as on create). To raise past such a budget, create a `temporary` one for the new limit's
-  months.
+- `update_budget`: `id` (required, from `create_budget`/`list_budgets`), and any of `limit`, `fromMonth`, `startMonth`,
+  `endMonth` (`null` removes the end), `period`. New months are applied first, then the new limit, which applies from
+  `fromMonth` (default: this month): a budget starting then or later is changed in place, otherwise it ends the month
+  before and a new one carries the limit to the old end. It returns the budget holding the limit, **which may have a new
+  id**. A limit equal to the current one never splits, and sent with new months but no `fromMonth` it changes only the
+  months. The target and currency are fixed at creation. It never touches another budget: a later one of the same target
+  stays, and is deleted separately. Errors: `unknown_budget`, `validation` (`fromMonth` without `limit` or after the
+  budget's end, an end before the start, removing a temporary budget's end, with a `hint` to create one instead),
+  `duplicate_budget` (two `ongoing` budgets would overlap, two of one kind would cover the same months, or the new end,
+  a raise's included, would change which of two starting together applies; same fields as on create). To raise past such
+  a budget, create a `temporary` one for the new limit's months.
 - `delete_budget`: `id` (required), `confirmation?`. [Confirmed by its preview](#deletes-preview-then-confirm),
   `wouldDelete` being the budget as `create_budget` returns it. Removes one row, past months included, and does not
   bring back a budget it replaced; to stop a budget and keep its history, set `endMonth`. **Idempotent** — an

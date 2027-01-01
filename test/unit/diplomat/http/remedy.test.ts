@@ -3,6 +3,7 @@ import { documentationContext } from '../../../../src/diplomat/http/context.js';
 import { remedyHint, remedyRoute, withRouteHint } from '../../../../src/diplomat/http/remedy.js';
 import { buildRouteDefinitions } from '../../../../src/diplomat/http/routes.js';
 import { accountErrors } from '../../../../src/models/account.js';
+import { budgetErrors } from '../../../../src/models/budget.js';
 import { cardErrors } from '../../../../src/models/credit-card.js';
 import { ConfirmationErrorCode, confirmationError, DeleteTarget } from '../../../../src/models/deletion.js';
 import { notFound } from '../../../../src/models/error.js';
@@ -44,6 +45,10 @@ describe('REST remedy translation', () => {
     expect(withRouteHint(accountErrors.creditRejected(Remedy.enum.create_credit_card))).toMatchObject({
       hint: 'use POST /api/credit-cards',
     });
+  });
+
+  it('hints a refused removal of a temporary budget’s end with the budget create route', () => {
+    expect(withRouteHint(budgetErrors.temporaryNeedsEnd)).toMatchObject({ hint: 'use POST /api/budgets' });
   });
 
   it('leaves an error without a remedy exactly as it was', () => {

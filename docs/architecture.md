@@ -1038,13 +1038,13 @@ consume (§ OpenAPI contract), and `registerRoutes` mounts it, the UI shell/asse
 **Edges own their vocabulary; domain errors are edge-neutral.** A domain error never names a tool, a route or a CLI
 command. When the fix for a rejected call is another operation, the error carries `remedy: Remedy` (`models/remedy.ts`,
 a zod enum of domain operations: `pay_bill`, `revert_bill_payment`, `create_`/`update_`/`delete_credit_card`,
-`update_`/`delete_account_transaction`, `update_`/`delete_card_transaction`) beside a neutral message (one constant per
-message, in the model); `formatAppError` stays neutral. Each edge translates at its reply: `diplomat/mcp/remedy.ts`
-holds a `satisfies Record<Remedy, ToolName>` table and answers `error.hint = "use <tool>"`; `diplomat/http/remedy.ts`
-holds a `satisfies Record<Remedy, { method, path }>` table that the route definitions themselves spread
-(`...REMEDY_ROUTE.pay_bill`, so each path is typed once) and `replyError` answers `error.hint = "use <METHOD /route>"`.
-The mechanism (`withRemedyHint`, `common/errors.ts`) drops `remedy` and adds `hint`; an error without a remedy is
-untouched. A new remedy fails typecheck until both edges map it.
+`update_`/`delete_account_transaction`, `update_`/`delete_card_transaction`, `create_budget`, and a delete per entity)
+beside a neutral message (one constant per message, in the model); `formatAppError` stays neutral. Each edge translates
+at its reply: `diplomat/mcp/remedy.ts` holds a `satisfies Record<Remedy, ToolName>` table and answers `error.hint = "use
+<tool>"`; `diplomat/http/remedy.ts` holds a `satisfies Record<Remedy, { method, path }>` table that the route
+definitions themselves spread (`...REMEDY_ROUTE.pay_bill`, so each path is typed once) and `replyError` answers
+`error.hint = "use <METHOD /route>"`. The mechanism (`withRemedyHint`, `common/errors.ts`) drops `remedy` and adds
+`hint`; an error without a remedy is untouched. A new remedy fails typecheck until both edges map it.
 
 **Contract snapshots.** `test/unit/diplomat/http/__snapshots__/openapi.json` (the whole OpenAPI document) and
 `test/unit/diplomat/mcp/__snapshots__/surface.json` (`tools/list`, resources, templates, prompts) pin the edge's

@@ -59,9 +59,8 @@ const getBudgetStatusRoute: RouteDefinition = {
 };
 
 const createBudgetRoute: RouteDefinition = {
-  method: 'post',
+  ...REMEDY_ROUTE.create_budget,
   scope: WRITE_SCOPE,
-  path: '/api/budgets',
   tags: [BUDGETS_TAG],
   summary: 'Create a budget; a new ongoing one (no endMonth) ends the running one the month before',
   request: { body: jsonBody(CreateBudgetSchema) },

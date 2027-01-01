@@ -19,6 +19,7 @@ export const REMEDY_ROUTE = {
   delete_account_transaction: { method: 'delete', path: '/api/accounts/transactions/:id' },
   delete_card_transaction: { method: 'delete', path: '/api/credit-cards/transactions/:id' },
   delete_account: { method: 'delete', path: '/api/accounts/:name' },
+  create_budget: { method: 'post', path: '/api/budgets' },
   delete_budget: { method: 'delete', path: '/api/budgets/:id' },
   delete_category: { method: 'delete', path: '/api/categories/:name' },
   delete_sub_category: { method: 'delete', path: '/api/sub-categories/:name' },
