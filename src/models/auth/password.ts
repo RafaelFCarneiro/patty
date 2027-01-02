@@ -20,7 +20,7 @@ export const normalizeUsername = (raw: string): string => raw.trim().normalize('
 export const EMAIL_MAX_LENGTH = 254;
 export const EMAIL_EXAMPLE = 'name@example.com';
 export const EMAIL_INVALID_MESSAGE = `Enter a valid e-mail address, in the format ${EMAIL_EXAMPLE}.`;
-export const EMAIL_CHARACTERS_MESSAGE = `${PRODUCT_NAME} does not accept e-mail addresses with accents, other non-English characters or symbols like # and / yet. Use another one, in the format ${EMAIL_EXAMPLE}.`;
+export const EMAIL_CHARACTERS_MESSAGE = `${PRODUCT_NAME} does not accept e-mail addresses with accents, other non-English characters, symbols like # and /, or a domain part that starts with xn-- yet. Use another one, in the format ${EMAIL_EXAMPLE}.`;
 
 export const EMAIL_TOO_LONG_MESSAGE = `That e-mail address is too long: an address has at most ${EMAIL_MAX_LENGTH} characters. Use a shorter one.`;
 

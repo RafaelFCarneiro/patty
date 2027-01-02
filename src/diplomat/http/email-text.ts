@@ -55,13 +55,13 @@ export const EMAIL_REFUSALS: Readonly<
   },
   pt: {
     invalidEmail: `Informe um endereço de e-mail válido, no formato ${EMAIL_EXAMPLE}.`,
-    emailCharacters: `O ${PRODUCT_NAME} ainda não aceita e-mails com acentos, outros caracteres fora do inglês ou símbolos como # e /. Use outro, no formato ${EMAIL_EXAMPLE}.`,
+    emailCharacters: `O ${PRODUCT_NAME} ainda não aceita e-mails com acentos, outros caracteres fora do inglês, símbolos como # e / ou uma parte do domínio que comece com xn--. Use outro, no formato ${EMAIL_EXAMPLE}.`,
     emailTooLong: `Esse endereço de e-mail é longo demais: um endereço tem no máximo ${EMAIL_MAX_LENGTH} caracteres. Use um mais curto.`,
     emailTaken: 'Esse e-mail já está em uso. Use outro.',
   },
   es: {
     invalidEmail: `Introduce una dirección de correo electrónico válida, con el formato ${EMAIL_EXAMPLE}.`,
-    emailCharacters: `${PRODUCT_NAME} todavía no acepta correos electrónicos con acentos, otros caracteres fuera del inglés o símbolos como # y /. Usa otro, con el formato ${EMAIL_EXAMPLE}.`,
+    emailCharacters: `${PRODUCT_NAME} todavía no acepta correos electrónicos con acentos, otros caracteres fuera del inglés, símbolos como # y / o una parte del dominio que empiece por xn--. Usa otro, con el formato ${EMAIL_EXAMPLE}.`,
     emailTooLong: `Esa dirección de correo electrónico es demasiado larga: una dirección tiene como máximo ${EMAIL_MAX_LENGTH} caracteres. Usa una más corta.`,
     emailTaken: 'Ese correo electrónico ya está en uso. Usa otro.',
   },

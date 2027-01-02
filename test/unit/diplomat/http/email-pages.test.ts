@@ -29,3 +29,9 @@ describe('the e-mail page text', () => {
     expect(html).toContain('value="/ui/a&quot;b"');
   });
 });
+
+describe('the refusal of characters', () => {
+  it.each(Locale.options)('names the domains it refuses though they look plain: %s', (locale) => {
+    expect(EMAIL_TEXT[locale].emailCharacters).toContain('xn--');
+  });
+});
