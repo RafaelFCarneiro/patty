@@ -16,8 +16,9 @@ The planner is a Claude session on Opus. It:
    into one prompt). The maintainer carries them to the implementer (a Claude Code session on Sonnet).
 3. **Reviews.** A deep review of each round the implementer hands back (see below), and a re-review after large
    fix rounds.
-4. **Answers "needs a closer look".** Copilot summaries marked that way come to the planner: reproduce the claim in
-   the code, classify it, and either write the fix prompt or the thread reply.
+4. **Answers "needs a closer look".** The implementer's triage answers each such Copilot summary (`workflow.md` step
+   7). The planner checks every one, reproduces in the code any left without an answer, and writes the fix prompt or
+   the reply for it.
 5. **Checks releases** on the local instance when the session can reach it (see "Where things are").
 
 The maintainer (Rafael) validates designs, creates branches, worktrees and PRs, merges, approves releases and decides
@@ -35,11 +36,13 @@ Read first, in full: <design / ADR / docs that matter>.
 3. <step: controllers / edges> …
 4. Tests: <the cases, each proving one rule; fixes come with a test that fails on the old code>.
 5. Docs: <which docs and sections>.
+Guidance: every refusal says what is wrong and what to do next, for a person and for an AI (CLAUDE.md § Rules › Product surface, Clear guidance).
 Gate: npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check.
 Squash title: <type(scope): description>
 Before handing back: run the gate (and /patty-review if feature-sized), fix what it finds, and end with a list of
 deviations and known limits.
-On PR review comments: run patty-review-triage first; fix only the valid ones and reply to the rest.
+On PR review comments and summaries: run patty-review-triage first; fix only the valid ones and reply to the rest.
+List every "needs a closer look" summary with its answer in the hand-back.
 ```
 
 When a prompt changes what the design says, the design is updated in the same branch.
@@ -50,7 +53,9 @@ and the list of deviations and known limits (the orchestrator runs `/patty-revie
 from `.claude/skills/patty-orchestrate/SKILL.md` § The goal, adapted to the branch.
 
 **Fix prompt** — `On <branch>, before merge:` followed by numbered items, each with the file, the change and the test,
-ending with the gate. Optional items are marked "Optional".
+ending with the gate. It asks that every refusal says what is wrong and what to do next
+(`CLAUDE.md` § Rules › Product surface, *Clear guidance*). Optional items are marked "Optional"; a clear-guidance item
+never is.
 
 ## How to review
 
@@ -74,11 +79,16 @@ this change and if the PR description."*
    - **Fit with the goal** — a table: what was asked → status.
    - **What's right** — briefly; it tells the implementer what to keep.
    - **Should change** — each finding with `path:line`, why it matters and the fix; blocking first.
-   - **Nits** — safe to leave.
+   - **Nits** — safe to leave. Never a clear-guidance finding.
    - **Comments** — keep/remove for each new comment (keep only what a name, a structure or a test cannot say).
    - **effect-runner** — whether anything belongs in `@rfc0/effect-runner` instead.
+   - **"Needs a closer look" summaries** — each one with its answer. Do not recommend the merge while one has none.
    - **PR description** — what it should say (what, why, visible change, data change and backup, tests, known limits).
    - **One fix prompt**, then **Merge**: the squash title, the release it gives, and the live check.
+   - **For the maintainer to decide** — old unclear messages and anything proposed to wait; "none" when empty.
+
+   A clear-guidance finding (`CLAUDE.md` § Rules › Product surface, *Clear guidance*) is blocking: never a nit, a known
+   limit or a wording matter, and no stop rule turns it into a reply.
 5. **An `@rfc0/effect-runner` change follows the same loop with that repo's own rules**, `/engine-review` and its
    `docs/process/workflow.md` (release: a `chore: release` PR, a GitHub Release, then the npm approval).
 6. **Verify before claiming.** Read the code a finding points at; run the arithmetic or the scenario; check
@@ -104,8 +114,12 @@ this change and if the PR description."*
 ## Copilot rounds
 
 Each comment is valid (fix it, with a test that fails on the old code), already covered (reply with the rule or test),
-bounded (reply with the bound), or a recurring class (one shared fix). After the second round, only correctness, data
-or contract issues are fixed. A reply names the fixing SHA, or the rule, test or bound.
+bounded (reply with the bound), or a recurring class (one shared fix). After the second round, only correctness, data,
+contract or clear-guidance issues are fixed. An unclear message is valid, never bounded or out of scope, in any round.
+A reply names the fixing SHA, or the rule, test or bound.
+
+Findings named only in a "needs a closer look" summary count like comments. The review lists every such summary with
+its answer, and the planner does not approve (recommend merging) a PR while one has none.
 
 ## Releases
 

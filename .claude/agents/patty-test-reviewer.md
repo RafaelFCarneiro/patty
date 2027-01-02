@@ -27,5 +27,8 @@ Check:
    the intended one.
 6. **UI.** Dashboard tests cover each language for the texts the change adds, and late answers after a reload
    (`PATTY.current()`).
+7. **Guidance.** Each refusal the change adds, changes or can now show has a test for what it says to do next (its
+   message, hint or remedy), not only for its code (`CLAUDE.md` § Rules › Product surface, *Clear guidance*). A missing
+   one is blocking.
 
 Report as `test file:line — issue — the input or assertion that fixes it`, grouped as blocking / should change.
