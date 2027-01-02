@@ -34,6 +34,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
         cat_no_limit: "No Limit",
+        note_limit_covers: "Only {amount} is in a sub-category with a limit.",
         note_only_in: "only in {month}",
         note_until: "until {month}",
         note_month_year: "{month} {year}",
@@ -90,6 +91,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
         cat_no_limit: "Sem Limite",
+        note_limit_covers: "Só {amount} está em uma subcategoria com limite.",
         note_only_in: "só em {month}",
         note_until: "até {month}",
         note_month_year: "{month} de {year}",
@@ -146,6 +148,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
         cat_no_limit: "Sin Límite",
+        note_limit_covers: "Solo {amount} está en una subcategoría con límite.",
         note_only_in: "solo en {month}",
         note_until: "hasta {month}",
         note_month_year: "{month} de {year}",
@@ -223,6 +226,88 @@ function lineNote(line, yearOnScreen, currency) {
     const note = text.fill(onlyOne ? 'note_only_in' : 'note_until', { month: monthLabel(line.endMonth, yearOnScreen) });
     const subject = line.subCategory && currency ? `${line.subCategory} (${currency})` : line.subCategory || currency;
     return subject ? `${subject}: ${note}` : note;
+}
+
+function sumByCurrency(items, currencyOf, amountOf) {
+    return items.reduce((map, item) => {
+        addMultiCurrency(map, currencyOf(item), amountOf(item));
+        return map;
+    }, {});
+}
+
+// A sub-category limit is part of its category's limit in the same currency: it counts only where there is none.
+function countedLines(lines) {
+    const withCategoryLimit = new Set(lines.filter(line => !line.subCategory).map(line => line.currency));
+    return lines.filter(line => !line.subCategory || !withCategoryLimit.has(line.currency));
+}
+
+// A category's limit, and the spending that limit covers.
+function coverageOf(lines) {
+    const counted = countedLines(lines);
+    const sum = (amountOf) => sumByCurrency(counted, line => line.currency, line => Number(amountOf(line)) || 0);
+    return {
+        limit: sum(line => line.limit),
+        committed: sum(line => line.committed?.amount),
+        effective: sum(line => line.effective?.amount),
+        pending: sum(line => line.pending?.amount),
+        remaining: sum(line => line.remaining)
+    };
+}
+
+function statusGroups(status) {
+    return status && Array.isArray(status.categories) ? status.categories : [];
+}
+
+// What was spent, each expense once; a currency with a limit and no expense yet reads as zero.
+function spendingOf(txs, limit) {
+    const zeros = Object.fromEntries(Object.keys(limit).map(currency => [currency, 0]));
+    const sum = (items) => mergeCurrencyMaps(zeros, sumByCurrency(items, tx => tx.currency, tx => tx.amount));
+    return {
+        committed: sum(txs),
+        effective: sum(txs.filter(tx => tx.status === 'effective')),
+        pending: sum(txs.filter(tx => tx.status !== 'effective'))
+    };
+}
+
+function noteLines(lines, year) {
+    return lines.map(line => {
+        const sameTarget = lines.filter(other => other.subCategory === line.subCategory);
+        const severalCurrencies = new Set(sameTarget.map(other => other.currency)).size > 1;
+        return lineNote(line, year, severalCurrencies ? line.currency : null);
+    }).filter(Boolean);
+}
+
+// One row per category that has a budget or an expense in the month.
+function expenseRows(status, txItems, year) {
+    const linesByName = new Map(statusGroups(status).map(group => [group.category, group.lines || []]));
+    const txsByName = new Map();
+    txItems.filter(tx => tx.type === 'expense').forEach(tx => {
+        const name = tx.categoryName || UNCATEGORIZED_KEY;
+        txsByName.set(name, [...(txsByName.get(name) || []), tx]);
+    });
+
+    return [...new Set([...linesByName.keys(), ...txsByName.keys()])].map(name => {
+        const lines = linesByName.get(name) || [];
+        const txs = txsByName.get(name) || [];
+        const covered = coverageOf(lines);
+        const spent = spendingOf(txs, covered.limit);
+        const hasLimit = Object.values(covered.limit).some(amount => amount > 0);
+        const remaining = hasLimit
+            ? covered.remaining
+            : Object.fromEntries(Object.entries(spent.committed).map(([currency, amount]) => [currency, -amount]));
+        return { name, limit: covered.limit, covered, spent, remaining, notes: noteLines(lines, year), txs };
+    });
+}
+
+// Says how much of a row's spending its limit covers, when that is not all of it.
+function coverageNotes(row) {
+    return Object.keys(row.limit)
+        .map(currency => [
+            formatCurrency(valueIn(row.covered.committed, currency), currency),
+            formatCurrency(valueIn(row.spent.committed, currency), currency)
+        ])
+        .filter(([covered, spent]) => covered !== spent)
+        .map(([covered]) => text.fill('note_limit_covers', { amount: covered }));
 }
 
 function categoryLabel(catName) {
@@ -405,91 +490,13 @@ async function loadDashboardData() {
             addMultiCurrency(totalIncome, c, incomeTotalPend[c]);
         }
 
-        // Process Budget Status (fetched via REST, GET /api/budgets/status) for all currencies
-        const totalBudgetLimit = {};
-        const totalBudgetCommitted = {};
-        const totalBudgetEffective = {};
-        const totalBudgetPending = {};
-
-        const budgetCategoryMap = {};
-
-        if (budgetStatus && Array.isArray(budgetStatus.categories)) {
-            budgetStatus.categories.forEach(catGroup => {
-                const catName = catGroup.category;
-                const lines = catGroup.lines || [];
-
-                lines.forEach(line => {
-                    const curr = line.currency || DEFAULT_CURRENCY;
-                    const limit = Number(line.limit) || 0;
-                    const committed = Number(line.committed?.amount) || 0;
-                    const effective = Number(line.effective?.amount) || 0;
-                    const pending = Number(line.pending?.amount) || 0;
-                    const remaining = Number(line.remaining) || 0;
-
-                    addMultiCurrency(totalBudgetLimit, curr, limit);
-                    addMultiCurrency(totalBudgetCommitted, curr, committed);
-                    addMultiCurrency(totalBudgetEffective, curr, effective);
-                    addMultiCurrency(totalBudgetPending, curr, pending);
-
-                    if (!budgetCategoryMap[catName]) {
-                        budgetCategoryMap[catName] = {
-                            limit: {},
-                            committed: {},
-                            effective: {},
-                            pending: {},
-                            remaining: {},
-                            notes: [],
-                            txs: []
-                        };
-                    }
-
-                    const sameTarget = lines.filter(other => other.subCategory === line.subCategory);
-                    const severalCurrencies = new Set(sameTarget.map(other => other.currency)).size > 1;
-                    const note = lineNote(line, year, severalCurrencies ? line.currency : null);
-                    if (note) budgetCategoryMap[catName].notes.push(note);
-
-                    addMultiCurrency(budgetCategoryMap[catName].limit, curr, limit);
-                    addMultiCurrency(budgetCategoryMap[catName].committed, curr, committed);
-                    addMultiCurrency(budgetCategoryMap[catName].effective, curr, effective);
-                    addMultiCurrency(budgetCategoryMap[catName].pending, curr, pending);
-                    addMultiCurrency(budgetCategoryMap[catName].remaining, curr, remaining);
-                });
-            });
-        }
-
-        // Add expense transactions and populate txs lists
-        txItems.forEach(tx => {
-            if (tx.type === 'expense') {
-                const catName = tx.categoryName || UNCATEGORIZED_KEY;
-                const curr = tx.currency || DEFAULT_CURRENCY;
-                const amt = Number(tx.amount) || 0;
-
-                if (!budgetCategoryMap[catName]) {
-                    budgetCategoryMap[catName] = {
-                        limit: {},
-                        committed: {},
-                        effective: {},
-                        pending: {},
-                        remaining: {},
-                        notes: [],
-                        txs: []
-                    };
-                }
-
-                budgetCategoryMap[catName].txs.push(tx);
-
-                // If this category didn't have budget lines from budgetStatus, accumulate transaction amounts
-                if (Object.keys(budgetCategoryMap[catName].limit).length === 0) {
-                    addMultiCurrency(budgetCategoryMap[catName].committed, curr, amt);
-                    if (tx.status === 'effective') {
-                        addMultiCurrency(budgetCategoryMap[catName].effective, curr, amt);
-                    } else {
-                        addMultiCurrency(budgetCategoryMap[catName].pending, curr, amt);
-                    }
-                    addMultiCurrency(budgetCategoryMap[catName].remaining, curr, -amt);
-                }
-            }
-        });
+        const rows = expenseRows(budgetStatus, txItems, year);
+        const totalOf = (mapOf) => mergeCurrencyMaps(...rows.map(mapOf));
+        const totalExpense = totalOf(row => row.spent.committed);
+        const totalExpenseEffective = totalOf(row => row.spent.effective);
+        const totalExpensePending = totalOf(row => row.spent.pending);
+        const totalBudgetLimit = totalOf(row => row.limit);
+        const totalBudgetCommitted = totalOf(row => row.covered.committed);
 
         // Render KPI Cards
         document.getElementById('kpi-income-val').textContent = formatMultiCurrency(totalIncome);
@@ -528,24 +535,26 @@ async function loadDashboardData() {
         }
 
         document.getElementById('income-categories-total').textContent = formatMultiCurrency(totalIncome);
-        document.getElementById('expense-categories-total').textContent = formatMultiCurrency(totalBudgetCommitted);
+        document.getElementById('expense-categories-total').textContent = formatMultiCurrency(totalExpense);
 
         // Render Income Categories List
         renderIncomeCategories(incomeCats, totalIncome);
 
         // Render Expense vs Budget Categories List
-        renderExpenseBudgetCategories(budgetCategoryMap);
+        renderExpenseBudgetCategories(rows);
 
         // Render Charts — Chart.js needs single numeric series, so pick ONE real currency (never a
         // converted/blended total; the KPI cards above already show every currency correctly).
-        const compareChartCurrency = primaryCurrencyOf(mergeCurrencyMaps(totalIncome, totalBudgetLimit));
+        const planned = mergeCurrencyMaps(totalIncome, totalBudgetLimit);
+        const compareChartCurrency = primaryCurrencyOf(Object.keys(planned).length ? planned : totalExpense);
         renderMonthlyCompareChart({
             currency: compareChartCurrency,
             effIncome: valueIn(incomeTotalEff, compareChartCurrency),
             pendIncome: valueIn(incomeTotalPend, compareChartCurrency),
             limitExpense: valueIn(totalBudgetLimit, compareChartCurrency),
-            effExpense: valueIn(totalBudgetEffective, compareChartCurrency),
-            pendExpense: valueIn(totalBudgetPending, compareChartCurrency)
+            effExpense: valueIn(totalExpenseEffective, compareChartCurrency),
+            pendExpense: valueIn(totalExpensePending, compareChartCurrency),
+            coveredExpense: valueIn(totalBudgetCommitted, compareChartCurrency)
         });
         renderTrendChart(year, month, isLatest);
 
@@ -655,15 +664,12 @@ function renderIncomeCategories(incomeCats, totalIncome) {
     listEl.innerHTML = html;
 }
 
-function renderExpenseBudgetCategories(budgetCategoryMap) {
+function renderExpenseBudgetCategories(rows) {
     const listEl = document.getElementById('expense-categories-list');
-    const catNames = Object.keys(budgetCategoryMap).sort((a, b) => {
-        const bVal = magnitudeOf(budgetCategoryMap[b].committed) || magnitudeOf(budgetCategoryMap[b].limit);
-        const aVal = magnitudeOf(budgetCategoryMap[a].committed) || magnitudeOf(budgetCategoryMap[a].limit);
-        return bVal - aVal;
-    });
+    const sizeOf = (row) => magnitudeOf(row.spent.committed) || magnitudeOf(row.limit);
+    const sortedRows = [...rows].sort((a, b) => sizeOf(b) - sizeOf(a));
 
-    if (catNames.length === 0) {
+    if (sortedRows.length === 0) {
         listEl.innerHTML = `
             <div class="state-container">
                 <i class="fa-regular fa-folder-open"></i>
@@ -673,20 +679,20 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
     }
 
     let html = '';
-    catNames.forEach((catName, idx) => {
-        const data = budgetCategoryMap[catName];
+    sortedRows.forEach((data, idx) => {
+        const hasLimit = Object.values(data.limit).some(v => v > 0);
         // A displayed pct/over-budget flag/progress bar can only read one real currency's own
         // limit-vs-committed — never a blended total across currencies (formatMultiCurrency below
         // still shows every currency correctly as text).
-        const rowCurrency = primaryCurrencyOf(mergeCurrencyMaps(data.limit, data.committed));
+        const rowCurrency = primaryCurrencyOf(hasLimit ? data.limit : data.spent.committed);
         const rowLimit = valueIn(data.limit, rowCurrency);
-        const rowCommitted = valueIn(data.committed, rowCurrency);
+        const rowCommitted = valueIn(data.covered.committed, rowCurrency);
         const rowRemaining = valueIn(data.remaining, rowCurrency);
         const isOver = rowLimit > 0 && rowCommitted > rowLimit;
         const pctUsed = rowLimit > 0 ? (rowCommitted / rowLimit) * 100 : 0;
 
-        const rowEffective = valueIn(data.effective, rowCurrency);
-        const rowPending = valueIn(data.pending, rowCurrency);
+        const rowEffective = valueIn(data.covered.effective, rowCurrency);
+        const rowPending = valueIn(data.covered.pending, rowCurrency);
 
         let effPct = rowLimit > 0 ? (rowEffective / rowLimit) * 100 : 0;
         let pendPct = rowLimit > 0 ? (rowPending / rowLimit) * 100 : 0;
@@ -703,10 +709,10 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
         else if (pctUsed > 80) barClass = 'budget-warn';
 
         const rowId = `exp-cat-${idx}`;
-        const hasLimit = Object.values(data.limit).some(v => v > 0);
         const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.limit)}` : '';
-        const valLabel = `${formatMultiCurrency(data.committed)} ${limitStr}`;
-        const notes = data.notes.map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
+        // Beside a limit, "/" separates spent from limit, so several spent currencies take another mark.
+        const valLabel = `${formatMultiCurrency(data.spent.committed, hasLimit ? ' · ' : undefined)} ${limitStr}`;
+        const notes = [...coverageNotes(data), ...data.notes].map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
         const pctLabel = hasLimit ? pctUsed.toFixed(1) + '%' : text.t('cat_no_limit');
 
         html += `
@@ -714,7 +720,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
                 <div class="category-row-header" role="button" tabindex="0" aria-expanded="false" data-action="toggle-row" data-row="${rowId}">
                     <div class="cat-meta-info">
                         <div class="cat-name-label">
-                            <i class="fa-solid fa-chevron-down"></i> ${window.PATTY.escapeHtml(categoryLabel(catName))}
+                            <i class="fa-solid fa-chevron-down"></i> ${window.PATTY.escapeHtml(categoryLabel(data.name))}
                         </div>
                         <div>
                             <span class="cat-val-label">${valLabel}</span>
@@ -723,12 +729,12 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
                     </div>
                     ${notes}
                     <div class="proportion-bar-container">
-                        <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(data.effective)}"></div>
-                        <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(data.pending)}"></div>
+                        <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(hasLimit ? data.covered.effective : data.spent.effective)}"></div>
+                        <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(hasLimit ? data.covered.pending : data.spent.pending)}"></div>
                     </div>
                     <div class="cat-breakdown-text">
-                        <span>${text.t('kpi_effective')} <strong>${formatMultiCurrency(data.effective)}</strong></span>
-                        <span>${text.t('kpi_pending')} <strong>${formatMultiCurrency(data.pending)}</strong></span>
+                        <span>${text.t('kpi_effective')} <strong>${formatMultiCurrency(data.spent.effective)}</strong></span>
+                        <span>${text.t('kpi_pending')} <strong>${formatMultiCurrency(data.spent.pending)}</strong></span>
                         <span>${text.t('kpi_remaining')} <strong style="color: ${rowRemaining < 0 ? '#f43f5e' : '#10b981'}">${formatMultiCurrency(data.remaining)}</strong></span>
                     </div>
                 </div>
@@ -816,7 +822,7 @@ function renderMonthlyCompareChart(data) {
         compareChart.destroy();
     }
 
-    var remainingExpense = Math.max(0, data.limitExpense - (data.effExpense + data.pendExpense));
+    var remainingExpense = Math.max(0, data.limitExpense - data.coveredExpense);
 
     compareChart = new Chart(ctx, {
         type: 'bar',
@@ -963,14 +969,8 @@ async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
     // Fetch budget status for the selected month to get the monthly budget limit, per currency
     const bStatus = await fetchBudgetStatus(selectedMonth, selectedYear);
     if (!isLatest()) return;
-    const monthlyLimitByCurrency = {};
-    if (bStatus && Array.isArray(bStatus.categories)) {
-        bStatus.categories.forEach(cg => {
-            (cg.lines || []).forEach(l => {
-                addMultiCurrency(monthlyLimitByCurrency, l.currency, Number(l.limit) || 0);
-            });
-        });
-    }
+    const monthlyLimitByCurrency = mergeCurrencyMaps(
+        ...statusGroups(bStatus).map(group => coverageOf(group.lines || []).limit));
 
     // Fetch all transactions for the selected month
     const txs = await fetchAllTransactionsForMonth(selectedYear, selectedMonth);
