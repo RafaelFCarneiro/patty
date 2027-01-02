@@ -29,6 +29,7 @@ import { registerConnectRoutes } from './routes/connect.js';
 import { registerSetupRoutes } from './routes/setup.js';
 import { registerInviteRoutes } from './routes/invite.js';
 import { registerTokenRoutes } from './routes/tokens.js';
+import { registerEmailRoutes } from './routes/email.js';
 import { registerHistoryClearingRoutes } from './routes/history-clearing.js';
 import { registerUserRoutes } from './routes/users.js';
 import { registerProtectedResourceMetadataRoutes } from './routes/well-known.js';
@@ -83,6 +84,7 @@ const registerAccountPages = (app: FastifyInstance, auth: RequiredAuth, tenancy:
   registerAuthRoutes(app, auth);
   registerSetupRoutes(app, auth);
   registerTokenRoutes(app, auth);
+  registerEmailRoutes(app, auth, tenancy);
   registerHistoryClearingRoutes(app, auth, tenancy);
   registerConnectRoutes(app, auth);
   registerUserRoutes(app, auth);

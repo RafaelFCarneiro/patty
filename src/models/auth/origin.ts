@@ -27,6 +27,7 @@ export type SetupFragmentParam = z.infer<typeof SetupFragmentParam>;
 /** The invite page: the link an admin hands a new user, `…/ui/access/invite?code=…`; the code may also be typed in. */
 export const INVITE_PATH = `${UI_ROOT_PATH}/access/invite`;
 export const INVITE_CODE_PARAM = 'code';
+export const NEXT_PARAM = 'next';
 
 /** Everything the same-origin (CSRF) decision reads from a request. */
 export type CsrfRequest = {

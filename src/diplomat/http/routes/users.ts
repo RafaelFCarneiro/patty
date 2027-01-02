@@ -39,7 +39,7 @@ import type { AuthRoutesContext } from '../context.js';
 import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
 import { createAttemptLimiter, type AttemptLimiter } from '../rate-limiter.js';
 import { requireAdmin, requireSession } from '../session.js';
-import { renderInvitedPage, renderUsersPage } from '../user-pages.js';
+import { renderInvitedPage, renderUsersPage, takenInviteHint } from '../user-pages.js';
 
 const INVALID_FORM_STATUS = httpStatus(validation([]));
 
@@ -78,9 +78,16 @@ const showUsers = async (pages: UserPages, req: FastifyRequest, reply: FastifyRe
   return page(reply, status, await renderUsersPage({ users: users.value, cap, error }));
 };
 
-const refused = (pages: UserPages, req: FastifyRequest, reply: FastifyReply, error: AppError) => {
+const hintFor = async ({ ctx }: UserPages, req: FastifyRequest, error: AppError): Promise<string> => {
+  if (error.code !== 'username_taken') return '';
+  const users = await listUsers(ctx.deps, sessionActor(req));
+  const invited = { username: error.username, actingUserId: req.principal!.userId };
+  return ` ${takenInviteHint(users.unwrapOr([]), invited)}`;
+};
+
+const refused = async (pages: UserPages, req: FastifyRequest, reply: FastifyReply, error: AppError) => {
   const { status, message } = refusalOf(error);
-  return showUsers(pages, req, reply, status, message);
+  return showUsers(pages, req, reply, status, message + (await hintFor(pages, req, error)));
 };
 
 /**

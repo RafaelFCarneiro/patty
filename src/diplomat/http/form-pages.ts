@@ -1,7 +1,9 @@
+import type { ZodError } from 'zod';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { fromAcceptLanguage } from '../../logic/locale.js';
 import { authErrors } from '../../models/auth/errors.js';
+import { EMAIL_CHARACTERS_MESSAGE, EMAIL_TOO_LONG_MESSAGE, PASSWORD_MAX_LENGTH } from '../../models/auth/password.js';
 import type { Locale } from '../../models/locale.js';
 import { CSP_HEADER, NO_SNIFF, NO_STORE, REFERRER_POLICY_HEADER, SEVERED_OPENER } from './security-headers.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
@@ -9,10 +11,25 @@ import { HTML_CONTENT_TYPE } from './ui-files.js';
 /** Server-rendered, form-posting pages (the sign-in pages and the token pages): one set of headers and one
  *  urlencoded parser, so no page can be a little less locked down than its neighbour. */
 
-export const FORM_BODY_LIMIT_BYTES = 8 * 1024;
+// Urlencoding spends up to twelve bytes on a character, and setup posts the password twice.
+const URLENCODED_BYTES_PER_CHARACTER = 12;
+const OTHER_FIELDS_BYTES = 8 * 1024;
+export const FORM_BODY_LIMIT_BYTES = 2 * PASSWORD_MAX_LENGTH * URLENCODED_BYTES_PER_CHARACTER + OTHER_FIELDS_BYTES;
 
 // A wrong step-up password is a refused action inside a valid session, not a missing credential.
 export const STEP_UP_REFUSED_STATUS = httpStatus(authErrors.sessionRequired);
+
+const TOO_BIG: ZodError['issues'][number]['code'] = 'too_big';
+
+export const isPasswordTooLong = ({ issues: [first] }: ZodError): boolean =>
+  first?.path[0] === 'password' && first.code === TOO_BIG;
+
+const EMAIL_REFUSAL_KEYS: ReadonlyMap<string | undefined, 'emailCharacters' | 'emailTooLong'> = new Map([
+  [EMAIL_CHARACTERS_MESSAGE, 'emailCharacters'],
+  [EMAIL_TOO_LONG_MESSAGE, 'emailTooLong'],
+]);
+
+export const emailRefusalKey = ({ issues: [first] }: ZodError) => EMAIL_REFUSAL_KEYS.get(first?.message);
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 

@@ -1,7 +1,7 @@
 import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import { AccountType } from '../models/account.js';
-import type { Principal } from '../models/auth/principal.js';
+import { PrincipalVia, type Principal } from '../models/auth/principal.js';
 import type { ValidationError } from '../models/error.js';
 import {
   ActionCursorSchema,
@@ -43,6 +43,7 @@ import {
   type TouchedRecord,
 } from '../models/history.js';
 import type { Locale } from '../models/locale.js';
+import { looksLikeEmail } from './auth/users.js';
 import { localizeCategoryName } from './category.js';
 import { CURSOR_VERSION, decodeCursor, encodeCursor } from '../models/page.js';
 
@@ -160,7 +161,7 @@ const upperBound = (instant: string): string | undefined => (instant.startsWith(
 export const namesMatching = (callers: readonly HistoryCaller[], who: string): string[] =>
   R.pipe(
     callers,
-    R.map((caller) => caller.callerName),
+    R.map(shownName),
     R.filter(R.isNonNull),
     R.filter((name) => name.toLowerCase() === who.toLowerCase()),
     R.unique(),
@@ -198,15 +199,20 @@ export const actionCursor = ({ at, id }: ActionKey): string =>
 export const changeCursor = (action: string, { detail, id }: ChangeKey): string =>
   encodeCursor({ v: CURSOR_VERSION, kind: HistoryCursorKind.enum.changes, action, detail, id });
 
-const callerView = ({ via, callerName }: HistoryCaller): CallerView => ({
-  via,
-  ...(callerName === null ? {} : { name: callerName }),
-});
+// A browser entry kept the username of its day, and that may be an e-mail: it stays stored and is never read out.
+const shownName = ({ via, callerName }: HistoryCaller): string | null =>
+  via === PrincipalVia.enum.session && callerName !== null && looksLikeEmail(callerName) ? null : callerName;
+
+const callerView = (caller: HistoryCaller): CallerView => {
+  const name = shownName(caller);
+  return { via: caller.via, ...(name === null ? {} : { name }) };
+};
 
 export const callerViews = (callers: readonly HistoryCaller[]): CallerView[] =>
   R.pipe(
     callers,
     R.map(callerView),
+    R.uniqueBy((caller) => JSON.stringify([caller.via, caller.name])),
     R.sortBy(
       (caller) => caller.via,
       (caller) => caller.name ?? '',
@@ -306,6 +312,39 @@ export const firstPageCallers = (
   { cursor }: Pick<ListChanges, 'cursor'>,
   callers: readonly HistoryCaller[],
 ): { callers?: CallerView[] } => (cursor === undefined ? { callers: callerViews(callers) } : {});
+
+const UNKNOWN_NAME_HINT = 'No caller has that name: `who` takes one from `callers`.';
+const NO_HISTORY_HINT = 'The history has no changes yet.';
+const OTHER_FILTERS_HINT =
+  'That caller made changes, but none match the other filters: widen or leave out some of them.';
+const UNNAMED_BROWSER_HINT = `Newer changes made in the browser carry no name: to see them, use \`via\` \`${PrincipalVia.enum.session}\` without \`who\`.`;
+
+const isBrowser = (caller: HistoryCaller): boolean => caller.via === PrincipalVia.enum.session;
+
+const isNamed =
+  (who: string) =>
+  (caller: HistoryCaller): boolean =>
+    shownName(caller)?.toLowerCase() === who.toLowerCase();
+
+const emptyHints = (callers: readonly HistoryCaller[], who: string, via?: PrincipalVia): string[] => {
+  if (callers.length === 0) return [NO_HISTORY_HINT];
+  const named = callers.filter(isNamed(who));
+  const hasUnnamedBrowser = callers.some((caller) => isBrowser(caller) && shownName(caller) === null);
+  const mayBeBrowser = via === PrincipalVia.enum.session || named.length === 0 || named.some(isBrowser);
+  return [
+    named.length === 0 ? UNKNOWN_NAME_HINT : OTHER_FILTERS_HINT,
+    ...(mayBeBrowser && hasUnnamedBrowser ? [UNNAMED_BROWSER_HINT] : []),
+  ];
+};
+
+export const emptyPageHint = (
+  { who, via, cursor }: Pick<ListChanges, 'who' | 'via' | 'cursor'>,
+  items: readonly ActionView[],
+  callers: readonly HistoryCaller[],
+): { hint?: string } =>
+  who === undefined || cursor !== undefined || items.length > 0
+    ? {}
+    : { hint: emptyHints(callers, who, via).join(' ') };
 
 /** A page out of what was read with one to spare, and the cursor after it when there was one more. */
 export const pageOf = <T>(found: readonly T[], limit: number, cursorOf: (last: T) => string) => {

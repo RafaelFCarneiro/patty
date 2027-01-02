@@ -3436,7 +3436,7 @@
             "minLength": 1
           },
           "via": {
-            "description": "How the caller connected; `owner` is this computer without sign-in, which has no name",
+            "description": "How the caller connected; `session` is the browser and `owner` this computer without sign-in, neither with a name",
             "type": "string",
             "enum": [
               "session",

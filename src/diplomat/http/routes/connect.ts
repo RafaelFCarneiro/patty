@@ -6,8 +6,9 @@ import { authErrors } from '../../../models/auth/errors.js';
 import type { ApproveGrantInput, Consent } from '../../../models/auth/grant.js';
 import { AUTH_MESSAGES } from '../../../models/auth/message.js';
 import { CONNECT_CODE_PARAM } from '../../../models/auth/origin.js';
+import { isOverPasswordLimit } from '../../../models/auth/password.js';
 import { validation } from '../../../models/error.js';
-import { ConnectDecision, ConnectFormSchema, ConnectQuerySchema } from '../../../wire/in/auth.js';
+import { ConnectDecision, ConnectFormSchema, ConnectQuerySchema, type ConnectForm } from '../../../wire/in/auth.js';
 import { CONNECT_PATH } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { renderConnectPage, renderConnectResultPage } from '../connect-pages.js';
@@ -108,15 +109,23 @@ const answeredPage = (reply: FastifyReply, decision: ConnectDecision) =>
     ? result(reply, OK_STATUS, HEADINGS.approved, MESSAGES.approved, { answered: true })
     : result(reply, OK_STATUS, HEADINGS.denied, MESSAGES.denied, { answered: true });
 
+type Refusal = { status: number; error: string };
+
+const WRONG_PASSWORD: Refusal = { status: STEP_UP_REFUSED_STATUS, error: AUTH_MESSAGES.invalidPassword };
+const PASSWORD_TOO_LONG: Refusal = { status: INVALID_FORM_STATUS, error: AUTH_MESSAGES.passwordTooLong };
+
+const isTooLongToApprove = ({ decision, password = '' }: ConnectForm): boolean =>
+  decision === ConnectDecision.enum.approve && isOverPasswordLimit(password);
+
 // The request stays pending: the same consent page again, with the person's choices kept and the password field empty.
-const retryConsent = async (reply: FastifyReply, consent: Consent, input: ApproveGrantInput) =>
+const retryConsent = async (reply: FastifyReply, consent: Consent, input: ApproveGrantInput, refusal: Refusal) =>
   page(
     reply,
-    STEP_UP_REFUSED_STATUS,
+    refusal.status,
     await renderConnectPage({
       ...consent,
       choice: { access: input.access, duration: input.duration },
-      error: AUTH_MESSAGES.invalidPassword,
+      error: refusal.error,
     }),
   );
 
@@ -129,9 +138,10 @@ const submitDecision = (pages: ConnectPages) => async (req: FastifyRequest, repl
   const consent = await lookUp(pages, req.ip, req.principal!.userId, code);
   if (consent === null) return invalid(reply);
   const input: ApproveGrantInput = { userCode: code, access, duration, password };
+  if (isTooLongToApprove(parsed.data)) return retryConsent(reply, consent, input, PASSWORD_TOO_LONG);
   const answered = await answerGrant(pages, req, decision, input);
   if (answered.isOk()) return answeredPage(reply, decision);
-  if (isWrongPassword(answered.error)) return retryConsent(reply, consent, input);
+  if (isWrongPassword(answered.error)) return retryConsent(reply, consent, input, WRONG_PASSWORD);
   return answered.error.code === authErrors.rateLimited.code
     ? limited(reply)
     : failed(pages, reply, req.ip, answered.error);

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { AUTH_MESSAGES } from '../../../../src/models/auth/message.js';
 import { DEFAULT_LANDING_PATH } from '../../../../src/models/auth/origin.js';
-import { normalizeUsername } from '../../../../src/models/auth/password.js';
+import {
+  normalizeUsername,
+  EMAIL_CHARACTERS_MESSAGE,
+  EMAIL_INVALID_MESSAGE,
+  EMAIL_TOO_LONG_MESSAGE,
+} from '../../../../src/models/auth/password.js';
 import {
   ClaimedCodeEchoSchema,
   ClaimInviteFormSchema,
@@ -69,6 +75,24 @@ describe('LoginFormSchema', () => {
     });
   });
 
+  it.each([
+    ['padded with spaces', `  ${'a'.repeat(242)}@example.com  `],
+    ['with far more spaces than letters', 'ana@example.com'.padEnd(2000)],
+  ])('takes every e-mail setup takes, typed the same way: %s', (_label, typed) => {
+    const setup = SetupFormSchema.safeParse({
+      code: 'ABCD',
+      username: typed,
+      password: 'a long enough passphrase',
+      passwordConfirm: 'a long enough passphrase',
+    });
+    expect(setup.data?.username).toBeDefined();
+    expect(LoginFormSchema.safeParse({ username: typed, password: 'x' }).data?.username).toBe(setup.data?.username);
+  });
+
+  it('bounds the size of the name', () => {
+    expect(LoginFormSchema.safeParse({ username: 'a'.repeat(2000), password: 'x' }).success).toBe(false);
+  });
+
   it('turns an off-site next into the default rather than failing the form', () => {
     expect(LoginFormSchema.parse({ username: 'a', password: 'x', next: '//evil.example' }).next).toBe(
       DEFAULT_LANDING_PATH,
@@ -98,14 +122,14 @@ describe('SetupOpenedFieldsSchema', () => {
 describe('SetupFormSchema', () => {
   const valid = {
     code: 'ABCD-EFGH',
-    username: '  Rafael ',
+    username: '  Ana@Example.COM ',
     password: 'correct horse battery',
     passwordConfirm: 'correct horse battery',
   };
   const withPassword = (password: string) => ({ ...valid, password, passwordConfirm: password });
 
-  it('normalizes the username', () => {
-    expect(SetupFormSchema.parse(valid).username).toBe('rafael');
+  it('normalizes the e-mail', () => {
+    expect(SetupFormSchema.parse(valid).username).toBe('ana@example.com');
   });
 
   it('enforces the password policy: at least 12 characters, no composition rules', () => {
@@ -127,20 +151,45 @@ describe('SetupFormSchema', () => {
     expect(SetupFormSchema.safeParse({ ...opened, intent: 'launch' }).success).toBe(false);
   });
 
-  it.each(['ab', 'has space', 'semi;colon', '<script>', 'x'.repeat(65)])('rejects the username %j', (username) => {
-    expect(SetupFormSchema.safeParse({ ...valid, username }).success).toBe(false);
+  it.each(['ana', 'ana@example', 'ana example@example.com', 'ana@@example.com', '<ana@example.com>'])(
+    'refuses %j, which is not an e-mail',
+    (username) => {
+      const parsed = SetupFormSchema.safeParse({ ...valid, username });
+      expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_INVALID_MESSAGE]);
+      expect(EMAIL_INVALID_MESSAGE).toBe('Enter a valid e-mail address, in the format name@example.com.');
+    },
+  );
+
+  it.each([
+    'aná@example.com',
+    'ana@exámple.com',
+    'ana@xn--exmple-cua.example.com',
+    'aná',
+    '安娜@example.com',
+    'a#b@example.com',
+  ])('says that the characters of %j are not accepted yet, and the format', (username) => {
+    const parsed = SetupFormSchema.safeParse({ ...valid, username });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_CHARACTERS_MESSAGE]);
+    expect(EMAIL_CHARACTERS_MESSAGE).toMatch(/^PATTY does not accept .* accents.* yet\. .*name@example\.com\.$/);
   });
 
-  it('validates the NORMALIZED username, so an expanding character cannot slip past the length limit', () => {
-    // NFKC turns each 'ﬃ' into 'ffi': 30 of them pass a raw-length check of 64 but store 90 characters.
-    expect(SetupFormSchema.safeParse({ ...valid, username: 'ﬃ'.repeat(30) }).success).toBe(false);
-    // …and a name that is only long-enough after normalization is accepted in its normalized form.
-    expect(SetupFormSchema.parse({ ...valid, username: 'ﬃ' }).username).toBe('ffi');
-    expect(SetupFormSchema.safeParse({ ...valid, username: `${'a'.repeat(63)}ﬃ` }).success).toBe(false);
+  it('says that an address is too long, and how long one may be', () => {
+    const parsed = SetupFormSchema.safeParse({ ...valid, username: `${'a'.repeat(250)}@example.com` });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_TOO_LONG_MESSAGE]);
+    expect(EMAIL_TOO_LONG_MESSAGE).toContain('at most 254 characters');
   });
 
-  it('trims before validating, so padding cannot satisfy the minimum length', () => {
-    expect(SetupFormSchema.safeParse({ ...valid, username: '  a  ' }).success).toBe(false);
+  it('validates the NORMALIZED e-mail, so an expanding character cannot slip past the length limit', () => {
+    // NFKC turns each 'ﬃ' into 'ffi': the raw value is under the limit, the stored one is not.
+    expect(SetupFormSchema.safeParse({ ...valid, username: `${'ﬃ'.repeat(100)}@example.com` }).success).toBe(false);
+    expect(SetupFormSchema.parse({ ...valid, username: 'ﬃ@example.com' }).username).toBe('ffi@example.com');
+  });
+
+  it('refuses the same name in an invitation', () => {
+    expect(InviteUserFormSchema.safeParse({ username: 'ana', role: 'member', password: 'x' }).success).toBe(false);
+    expect(InviteUserFormSchema.parse({ username: ' Ana@Example.com ', role: 'member', password: 'x' }).username).toBe(
+      'ana@example.com',
+    );
   });
 
   it('requires a code', () => {
@@ -190,23 +239,17 @@ describe('CreateTokenFormSchema', () => {
 describe('the user-management forms', () => {
   const PASSWORD = 'correct horse battery staple';
 
-  it('normalizes the invited username like every other username, and takes a role from the enum', () => {
-    expect(InviteUserFormSchema.parse({ username: '  Ana ', role: 'member', password: PASSWORD })).toEqual({
-      username: 'ana',
-      role: 'member',
-      password: PASSWORD,
-    });
-    expect(InviteUserFormSchema.safeParse({ username: 'ana', role: 'owner', password: PASSWORD }).success).toBe(false);
-    expect(InviteUserFormSchema.safeParse({ username: 'ab', role: 'member', password: PASSWORD }).success).toBe(false);
-    expect(InviteUserFormSchema.safeParse({ username: 'a b c', role: 'member', password: PASSWORD }).success).toBe(
-      false,
-    );
+  it('normalizes the invited e-mail like every other login, and takes a role from the enum', () => {
+    const invite = { username: '  Ana@Example.com ', role: 'member', password: PASSWORD };
+    expect(InviteUserFormSchema.parse(invite)).toEqual({ ...invite, username: 'ana@example.com' });
+    expect(InviteUserFormSchema.safeParse({ ...invite, role: 'owner' }).success).toBe(false);
+    expect(InviteUserFormSchema.safeParse({ ...invite, username: 'a b c' }).success).toBe(false);
   });
 
   it.each([
     [
       'InviteUserFormSchema',
-      (password?: string) => InviteUserFormSchema.safeParse({ username: 'ana', role: 'admin', password }),
+      (password?: string) => InviteUserFormSchema.safeParse({ username: 'ana@example.com', role: 'admin', password }),
     ],
     ['StepUpFormSchema', (password?: string) => StepUpFormSchema.safeParse({ password })],
     ['SetRoleFormSchema', (password?: string) => SetRoleFormSchema.safeParse({ role: 'member', password })],
@@ -234,7 +277,8 @@ describe('the user-management forms', () => {
     expect(ClaimInviteFormSchema.safeParse({ code: 'ABCD', password: 'short' }).success).toBe(false);
     expect(ClaimInviteFormSchema.safeParse({ code: 'ABCD', password: 'a'.repeat(12) }).success).toBe(true);
     expect(ClaimInviteFormSchema.safeParse({ code: '', password: PASSWORD }).success).toBe(false);
-    expect(ClaimInviteFormSchema.safeParse({ code: 'x'.repeat(65), password: PASSWORD }).success).toBe(false);
+    const longCode = ClaimInviteFormSchema.safeParse({ code: 'x'.repeat(65), password: PASSWORD });
+    expect(longCode.error?.issues.map((issue) => issue.message)).toEqual([AUTH_MESSAGES.invalidInvite]);
   });
 
   it('echoes back only what a person could have typed into the code field', () => {

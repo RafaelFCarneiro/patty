@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import type { AppContext } from '../app-builder.js';
+import { EMAIL_PATH } from '../../../src/diplomat/http/auth-paths.js';
 import { UserRole } from '../../../src/models/auth/owner.js';
 import { PrincipalVia, type Principal } from '../../../src/models/auth/principal.js';
 import { ALL_SCOPES } from '../../../src/models/auth/scope.js';
@@ -160,4 +161,17 @@ export const sessionPrincipalFor = async (
   );
   if (row === undefined) throw new Error(`no session for ${userId}`);
   return { userId, role, scopes: [...ALL_SCOPES], via: PrincipalVia.enum.session, sessionId: row.id };
+};
+
+const ACCOUNT_FIELD = /name="account" value="([^"]+)"/;
+
+/** The e-mail form as the person has it open: the page is read for the account it was shown to, then posted. */
+export const saveEmail = async (ctx: AppContext, cookie: string, fields: Record<string, string>) => {
+  const account = ACCOUNT_FIELD.exec((await get(ctx, cookie, EMAIL_PATH)).body)?.[1] ?? '';
+  return post(ctx, cookie, EMAIL_PATH, { account, ...fields });
+};
+
+/** A login as an earlier version left it: a username, which no flow creates any more. */
+export const useOldUsername = async (ctx: AppContext, email: string, username: string): Promise<void> => {
+  await ctx.db.run(sql`UPDATE users SET username = ${username} WHERE username = ${email}`);
 };

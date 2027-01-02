@@ -1,4 +1,5 @@
 import * as R from 'remeda';
+import { INVITE_ANOTHER, LOGIN_JUST_CHANGED, RESET_BY_INVITE, TAKEN_LOGIN } from '../../models/auth/message.js';
 import { PASSWORD_MIN_LENGTH } from '../../models/auth/password.js';
 import { UserRole } from '../../models/auth/owner.js';
 import {
@@ -68,15 +69,33 @@ const roleForm = (user: UserSummary): string =>
       passwordField(`Your password to change the role of ${nameOf(user)}`),
   );
 
+const ROW_LABEL = { reissue: 'Reissue invite', reset: 'Reset password', enable: 'Enable' } as const;
+
+const TAKEN_HINT: Readonly<Record<UserStatus, string>> = {
+  invited: `${TAKEN_LOGIN.invited}: use “${ROW_LABEL.reissue}” on their row for a new invite, ${INVITE_ANOTHER}.`,
+  active: `${TAKEN_LOGIN.active}: use “${ROW_LABEL.reset}” on their row ${RESET_BY_INVITE}, ${INVITE_ANOTHER}.`,
+  disabled: `${TAKEN_LOGIN.disabled}: use “${ROW_LABEL.enable}” on their row, then “${ROW_LABEL.reissue}” or “${ROW_LABEL.reset}” there if they need a new invite, ${INVITE_ANOTHER}.`,
+};
+const OWN_EMAIL_HINT = 'It is your own: invite another e-mail.';
+
+export const takenInviteHint = (
+  users: readonly UserSummary[],
+  { username, actingUserId }: { username: string; actingUserId: string },
+): string => {
+  const holder = R.find(users, (user) => user.username === username);
+  if (holder === undefined) return LOGIN_JUST_CHANGED;
+  return holder.id === actingUserId ? OWN_EMAIL_HINT : TAKEN_HINT[holder.status];
+};
+
 // Typed by the status, so a new status cannot exist without its actions.
 const ACTIONS: Readonly<Record<UserStatus, (user: UserSummary) => string>> = {
   invited: (user) =>
-    stepUpForm(user, UserAction.enum.reissue, 'Reissue invite') + stepUpForm(user, UserAction.enum.disable, 'Disable'),
+    stepUpForm(user, UserAction.enum.reissue, ROW_LABEL.reissue) + stepUpForm(user, UserAction.enum.disable, 'Disable'),
   active: (user) =>
     roleForm(user) +
-    stepUpForm(user, UserAction.enum.reissue, 'Reset password') +
+    stepUpForm(user, UserAction.enum.reissue, ROW_LABEL.reset) +
     stepUpForm(user, UserAction.enum.disable, 'Disable'),
-  disabled: (user) => stepUpForm(user, UserAction.enum.enable, 'Enable'),
+  disabled: (user) => stepUpForm(user, UserAction.enum.enable, ROW_LABEL.enable),
 };
 
 const statusCell = (user: UserSummary): string =>
@@ -86,7 +105,7 @@ const statusCell = (user: UserSummary): string =>
 
 const row = (user: UserSummary): string =>
   `<tr data-user="${escapeHtml(nameOf(user))}">` +
-  `<td>${escapeHtml(nameOf(user))}</td>` +
+  `<td class="user-name">${escapeHtml(nameOf(user))}</td>` +
   `<td>${user.role}</td>` +
   `<td class="user-status-${user.status}">${statusCell(user)}</td>` +
   `<td>${when(user.createdAt)}</td>` +
@@ -96,7 +115,7 @@ const row = (user: UserSummary): string =>
 
 const table = (users: readonly UserSummary[]): string =>
   '<div class="tokens-scroll"><table class="tokens-table"><thead><tr>' +
-  '<th>Username</th><th>Role</th><th>Status</th><th>Created</th><th>Last login</th><th></th>' +
+  '<th>E-mail</th><th>Role</th><th>Status</th><th>Created</th><th>Last login</th><th></th>' +
   `</tr></thead><tbody>${R.map(users, row).join('')}</tbody></table></div>`;
 
 export const renderUsersPage = async (fields: {

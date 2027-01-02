@@ -135,6 +135,46 @@ describe('activity.html lists what changed', () => {
     expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
   });
 
+  it.each([
+    ['en-US', 'Nothing matches these filters.', 'choose “Signed in on the web” in “Who”.'],
+    ['pt-BR', 'Nada corresponde a esses filtros.', 'escolha “Login no navegador” em “Quem”.'],
+    ['es', 'Nada coincide con estos filtros.', 'elige “Sesión en el navegador” en “Quién”.'],
+  ])('says where browser changes are when a name finds nothing (%s)', async (locale, nothing, step) => {
+    const callers = [{ via: 'session' }, { via: 'session', name: 'ana' }];
+    const { fragment } = await opened(serving(pageOf([], { callers })), locale);
+
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'ana', via: 'session' });
+    await fragment.scope.applyFilters();
+
+    expect(textOf(fragment, 'activity-state')).toContain(nothing);
+    expect(textOf(fragment, 'activity-state')).toContain(step);
+  });
+
+  it.each([
+    ['there are none without a name', CALLERS],
+    ['the name is a token', [...CALLERS, { via: 'session' }]],
+  ])('does not point at browser changes when %s', async (_why, callers) => {
+    const { fragment } = await opened(serving(pageOf([], { callers })));
+
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'Muse', via: 'token' });
+    await fragment.scope.applyFilters();
+
+    expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
+  });
+
+  it('points at browser changes as soon as the first one arrives', async () => {
+    const named = [{ via: 'session', name: 'ana' }];
+    const { fragment } = await opened(serving(pageOf([], { callers: named })));
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'ana', via: 'session' });
+    await fragment.scope.applyFilters();
+    expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
+
+    fragment.sandbox.fetch = serving(pageOf([], { callers: [...named, { via: 'session' }] })).fetch;
+    await fragment.scope.lookForNewActivity(() => true);
+
+    expect(textOf(fragment, 'activity-state')).toContain('choose “Signed in on the web” in “Who”.');
+  });
+
   it('shows why a load was refused', async () => {
     const api = contract().refuse('GET', PATH.changes, STATUS.unprocessable, validation(['bad cursor']));
     const { fragment } = await opened(api);
@@ -346,6 +386,21 @@ describe('activity.html filters', () => {
     const { fragment } = await opened(serving(pageOf([action()], { callers })));
 
     expect(plain(html(fragment, 'filter-who'))).toContain('Muse · Access token Muse · Connected app');
+  });
+
+  it('lists the browser, which has no name, beside an older entry that kept a username, and selects each', async () => {
+    const callers = [{ via: 'session' }, { via: 'session', name: 'ana' }];
+    const { fragment, api } = await opened(serving(pageOf([action()], { callers })));
+    const options = () => html(fragment, 'filter-who');
+    expect(options()).toContain('{&quot;via&quot;:&quot;session&quot;}');
+    expect(options()).toContain('>ana</option>');
+
+    for (const chosen of [{ via: 'session' }, { who: 'ana', via: 'session' }]) {
+      element(fragment, 'filter-who').value = JSON.stringify(chosen);
+      await fragment.scope.applyFilters();
+      expect(queryOf(api.sent.at(-1)?.url)).toEqual(chosen);
+      expect(element(fragment, 'filter-who').value).toBe(JSON.stringify(chosen));
+    }
   });
 });
 

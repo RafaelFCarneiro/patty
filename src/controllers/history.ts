@@ -10,7 +10,6 @@ import { SESSION_ENTITY_TAG, USER_ENTITY_TAG } from '../models/auth/entity.js';
 import { PrincipalVia, type Principal } from '../models/auth/principal.js';
 import {
   HISTORY_CLEARING_ENTITY_TAG,
-  historyErrors,
   MAX_CHANGES_PER_ACTION,
   type ClearHistory,
   type HistoryCaller,
@@ -67,7 +66,11 @@ export const list = (deps: Deps, input: ListChanges): ResultAsync<HistoryPage, A
     const read = action
       ? yield* readAction(deps, { ...input, action }, filter)
       : yield* listActions(deps, input, filter);
-    return ok({ ...read, ...historyLogic.firstPageCallers(input, callers) });
+    return ok({
+      ...read,
+      ...historyLogic.firstPageCallers(input, callers),
+      ...historyLogic.emptyPageHint(input, read.items, callers),
+    });
   });
 
 export const clearingNotice = async (
@@ -84,7 +87,7 @@ export const clear = (
 ): ResultAsync<FlowOutcome<null>, AppError> =>
   safeTry(async function* () {
     yield* guard(principal.via === PrincipalVia.enum.session, authErrors.sessionRequired);
-    yield* guard(input.account === principal.userId, historyErrors.anotherAccount);
+    yield* guard(input.account === principal.userId, authErrors.anotherAccount);
     const user = await deps.users.findById(principal.userId);
     const account = yield* okOr(await confirmedUser(deps, user, input.password), authErrors.invalidCredentials);
     const session = yield* okOr(

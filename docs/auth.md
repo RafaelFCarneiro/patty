@@ -134,15 +134,15 @@ person's, and `install` never makes them silently; it stops, explains, and waits
 An instance starts with **one owner**, and every path to the data you already have leads to it. Other people join by
 [invitation](#users-roles-and-invitations).
 
-- A migration inserts the owner row — a stable id, role `admin`, **no username or password** — on **every** database,
+- A migration inserts the owner row — a stable id, role `admin`, **no e-mail or password** — on **every** database,
   fresh or existing. It touches no other table; your accounts, transactions, budgets and settings are unchanged.
 - The owner *is* the "default user": requests in `disabled` mode (and a stdio session under it) act as it. Beyond being the first
   administrator it is nothing special: once another administrator stands, an admin can demote or disable it like anyone else.
 - **Setup claims the owner; it never creates a user.** `/ui/setup` and `patty auth setup` both set the existing
-  owner's username and password. The **only** flow that inserts a user is an admin's *invite*, and claiming an invite only updates the row
+  owner's e-mail and password. The **only** flow that inserts a user is an admin's *invite*, and claiming an invite only updates the row
   the invite created — so a database that already holds your data can never end up with an empty account the data doesn't belong to.
 - **Setup is for an owner nobody has ever held.** If an admin later reissues the owner's invite (a password reset), the owner keeps its
-  username; it is recovered with that invite, not with a setup code, and `/ui/setup` stays closed.
+  e-mail (or username); it is recovered with that invite, not with a setup code, and `/ui/setup` stays closed.
 
 **An existing database (for example, one built up over stdio) therefore keeps all its data.** Upgrade, claim the owner
 once ([First setup](#first-setup)), and log in to the data you already have. Nothing is copied or migrated.
@@ -159,9 +159,9 @@ Every database starts with an unclaimed owner, so every new local install claims
 Connect a client (a plugin, or a config entry) and ask Claude anything about your finances. While the owner is
 unclaimed, the stdio process opens a page in your default browser and Claude's first answer is:
 
-*PATTY: let's create your login. A page opened in your browser: choose a username and a password there, then ask me again.*
+*PATTY: let's create your login. A page opened in your browser: enter your e-mail and choose a password there, then ask me again.*
 
-On that page you choose a **username** and a **password** (twice; at least 12 characters), and — ticked by default — approve
+On that page you enter your **e-mail** and choose a **password** (twice; at least 12 characters), and — ticked by default — approve
 this Claude session's sign-in (access and duration as on [the sign-in page](#what-you-see)). One submit creates the
 login and approves the sign-in in one write, so Claude's next question just works. Untick it to only create the login.
 
@@ -192,7 +192,7 @@ npx @rfc0/patty@latest setup claude-code     # or copilot, vscode, codex, claude
 
 In order, it:
 
-1. **Claims the owner**, if nobody holds its login yet. It asks for a **username**, then a **password** twice, with no
+1. **Claims the owner**, if nobody holds its login yet. It asks for your **e-mail**, then a **password** twice, with no
    echo (a bad answer is asked again, three tries at most; the rules are the ones `/ui/setup` applies — a password of at
    least 12 characters, no other rules). If the owner is already claimed it says so in one line and skips the step.
 2. **Installs PATTY in the client.** A plugin client (`claude-code`, `copilot`, `vscode`, `codex`) gets the commands that
@@ -217,9 +217,10 @@ npx @rfc0/patty@latest auth setup
   remove it with `npm rm -g @rfc0/patty`. An older build refuses to run against a database a newer one has
   migrated — see [Refusing an older build](#refusing-an-older-build).
 - **Scripted installs.** With no terminal there is nothing to ask, so the command fails with instructions —
-  *before* it writes any config — instead of hanging. Give it the username and pipe the password in:
-  `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --username rafael --password-stdin`
-  (stdin must be a pipe or a file, not a terminal).
+  *before* it writes any config — instead of hanging. Give it the e-mail and pipe the password in:
+  `printf %s "$PASSWORD" | npx @rfc0/patty@latest setup claude-code --username ana@example.com --password-stdin`
+  (stdin must be a pipe or a file, not a terminal). On an instance that already has its login, the same command still
+  succeeds with whatever name it gives: the step is skipped.
 - **An upgrade keeps its data.** Authentication is now on by default, so after upgrading the browser dashboard
   (`/ui`) asks for a login. Run `auth setup` (or `setup <client>` again) **once**: it claims the existing owner, and the
   accounts and transactions you already have are what you see after logging in. Nothing is copied or migrated, and a
@@ -248,7 +249,7 @@ takes the port over later, it prints a new code then, which replaces the old one
 │
 │     7QXM-4RTC-HK2V-N8WP-D3ZB
 │
-│ Open http://127.0.0.1:51737/ui/setup and enter the code, then choose a username and password,
+│ Open http://127.0.0.1:51737/ui/setup and enter the code, then enter your e-mail and a password,
 │ or run `npx @rfc0/patty@latest auth setup` in a terminal.
 ```
 
@@ -256,7 +257,7 @@ takes the port over later, it prints a new code then, which replaces the old one
 docker compose logs patty        # Docker
 ```
 
-- Open `/ui/setup`, enter the code, choose a **username** and a **password** (at least 12 characters, no other
+- Open `/ui/setup`, enter the code, enter your **e-mail** and choose a **password** (12 to 1,024 characters, no other
   rules — a long passphrase is best). You are logged in straight away. The page and the banner both also name the
   terminal route, [`auth setup`](#first-setup): a stdio-spawned process's stderr lands in the client's log files, where
   the code is hard to find.
@@ -271,9 +272,9 @@ Without the code nobody can claim an exposed instance: there is no window in whi
 ## Login, sessions, logout
 
 - **Passwords** are hashed with **argon2id** (`@node-rs/argon2`, OWASP first-choice parameters: 46 MiB, 1 pass,
-  1 lane) and verified in constant time. Usernames are case-insensitive (stored lower-cased).
-- **Login** (`/ui/login`) fails with one message — "Invalid username or password." — for an unknown user, a wrong
-  password, a disabled user, or the not-yet-claimed owner. An unknown username is verified against a dummy hash so it
+  1 lane) and verified in constant time. E-mails are case-insensitive (stored lower-cased).
+- **Login** (`/ui/login`) fails with one message — "Invalid e-mail or password." — for an unknown user, a wrong
+  password, a disabled user, or the not-yet-claimed owner. An unknown name is verified against a dummy hash so it
   takes as long as a wrong password.
 - A **session** is an opaque 256-bit random token in the `patty_session` cookie
   (`HttpOnly`, `SameSite=Lax`, `Path=/`, plus `Secure` when `PUBLIC_URL` is `https`). The database stores only the
@@ -289,6 +290,27 @@ Without the code nobody can claim an exposed instance: there is no window in whi
 - The `next` parameter that returns you to the page you were on is accepted only if it is a same-origin path under
   `/ui`; anything else lands on `/ui`.
 - A [disabled](#disabling-a-user) user or a deleted session is rejected on the next request.
+
+### The sign-in e-mail
+
+A login is an e-mail. PATTY only checks that it looks like one: it sends no message and does not confirm that the
+address is yours. Capital letters do not matter. PATTY does not put it in logs, URLs, MCP tool results or new change
+history entries. An older history entry whose stored username looks like an e-mail stays stored and is not shown.
+
+- **A new login** (first setup in the browser or a terminal, an invitation) takes an e-mail. The terminal options keep
+  their names: `--username`, `--user` and `users invite <e-mail>`.
+- **A login made with a username** keeps working until its owner saves an e-mail, however long that takes. The next time
+  they open the browser, sign in with the username and password as before: every page asks for the e-mail first, and
+  then continues to the page they wanted. From then on only the e-mail signs in. Nothing else changes: data, AI clients,
+  tokens and other sessions stay. `/api`, `/mcp` and stdio are not held.
+- **Changing it:** `/ui/access/email` (linked from the access tokens page), with your password. An e-mail another person
+  uses is refused. No tool and no `/api` route does this. A form left open while the browser signed in as someone else
+  changes nothing.
+- **A typo at save time** would leave you unsure what to type. `npx @rfc0/patty@latest users list` in the terminal shows
+  every login as stored; sign in with what it shows and change it, or run `auth reset-password --user <that>` if the
+  password is lost too.
+- **Addresses with accented or other non-ASCII characters, internationalized (`xn--`) domains, or symbols like `#` and
+  `/` are not accepted yet**, and the message says so.
 
 ## Signing in Claude (stdio)
 
@@ -400,11 +422,11 @@ Unknown commands (`patty bogus`, `patty auth bogus`) print the usage and exit no
 
 ## Reset a password
 
-There is no recovery email; recovery is a terminal command, trusted the same way as [`auth setup`](#first-setup):
+PATTY sends no recovery e-mail; recovery is a terminal command, trusted the same way as [`auth setup`](#first-setup):
 
 ```bash
 npx @rfc0/patty@latest auth reset-password            # the owner
-npx @rfc0/patty@latest auth reset-password --user ana # a named user
+npx @rfc0/patty@latest auth reset-password --user ana@example.com # a named user
 ```
 
 It asks for the new password twice, no echo (or `--password-stdin`), then in **one write**:
@@ -415,12 +437,13 @@ It asks for the new password twice, no echo (or `--password-stdin`), then in **o
   shows what existed).
 
 (For someone who should choose their own password instead, [`users reissue`](#reissue-and-password-resets) clears it and issues an invite.) It prints how many sessions ended and tokens were revoked. A session created by a login in the instant between the command reading the user's sessions and committing is not ended by that run; run it again if the server was busy. Other users' rows are never touched. An unknown `--user` is a
-clear error before any password is asked; an unclaimed owner is pointed at `auth setup`.
+clear error before any password is asked (`--user` takes the e-mail, or the old username of someone who has not saved
+one); an owner never set up is pointed at `auth setup`, and someone whose password was cleared at `users reissue`.
 
 ## Users, roles and invitations
 
 Several people can share one instance, each seeing only their own finances (the shared defaults aside — see the [threat model](#threat-model-so-far)).
-There is no self-registration, and **an administrator never learns anyone's password**: an admin creates a user by choosing a username and a role, and the
+There is no self-registration, and **an administrator never learns anyone's password**: an admin creates a user with their e-mail and a role, and the
 person sets their own password by claiming an invite.
 
 | Role | May |
@@ -436,20 +459,20 @@ The Access page links to Users for admins only.
 
 ### Inviting someone
 
-At **`/ui/access/users`** (admins), *Invite a user* takes a username, a role and **your own password again** (like creating a token: a script running in a dashboard page
+At **`/ui/access/users`** (admins), *Invite a user* takes an e-mail, a role and **your own password again** (like creating a token: a script running in a dashboard page
 holds your session but not your password, so it cannot invite anyone on its own). The result page shows a **link and a code, once** — PATTY keeps only the code's SHA-256 —
 valid for **72 hours** and for a single use. Send them privately: whoever opens the link first chooses the password.
 
-- The user exists straight away as `invited`: a username and a role, no password, so nobody can log in as them yet. Usernames are unique, case-insensitively, among everyone —
+- The user exists straight away as `invited`: an e-mail and a role, no password, so nobody can log in as them yet. E-mails are unique, case-insensitively, among everyone —
   invited and disabled users included.
 - **At most one unclaimed invite per user:** issuing a new one removes the previous one in the same write.
-- From a terminal: `npx @rfc0/patty@latest users invite ana [--admin]` prints the code (no password — the terminal holds the database key) and, when `PUBLIC_URL` is set, the link. Without it the
+- From a terminal: `npx @rfc0/patty@latest users invite ana@example.com [--admin]` prints the code (no password — the terminal holds the database key) and, when `PUBLIC_URL` is set, the link. Without it the
   terminal prints only the claim page's path, `/ui/access/invite`: it starts no server, so it cannot know which process on
   `HOST:PORT` serves this database, and a link there could hand the code to another one. Type the code on that page.
 
 ### Claiming an invite
 
-The link opens **`/ui/access/invite?code=…`** (two segments under `/ui/access`, like the token and user pages, so it can never shadow a dashboard — the one-segment `/ui/:name` namespace) (the code may also be typed in): the page shows the form for the invite code and a password (at least 12 characters, no other rules —
+The link opens **`/ui/access/invite?code=…`** (two segments under `/ui/access`, like the token and user pages, so it can never shadow a dashboard — the one-segment `/ui/:name` namespace) (the code may also be typed in): the page shows the form for the invite code and a password (12 to 1,024 characters, no other rules —
 the same as `/ui/setup`). Claiming **updates the row the invite created** (it sets the password and stamps the first login), spends the invite, and starts a session, so the person
 **lands signed in**.
 
@@ -460,15 +483,15 @@ the same as `/ui/setup`). Claiming **updates the row the invite created** (it se
 
 ### Reissue and password resets
 
-*Reissue invite* (or `users reissue ana`) works on a user who has not claimed their invite yet — it replaces it — **and as an admin-driven password reset** for one who has: in the same write it clears their
+*Reissue invite* (or `users reissue ana@example.com`) works on a user who has not claimed their invite yet — it replaces it — **and as an admin-driven password reset** for one who has: in the same write it clears their
 password and **deletes every session and revokes every token and Claude sign-in** they hold, so the new invite is the only way back in. (It asks your password; a disabled user must be enabled first.)
 This is different from the terminal's [`auth reset-password`](#reset-a-password), where the *operator chooses* the new password.
 
 ### Disabling a user
 
-*Disable* (or `users disable ana`) sets `disabled_at` and, **in the same write**, deletes every session and revokes every personal access token and stdio sign-in of that user. There is no instant at which the user is
+*Disable* (or `users disable ana@example.com`) sets `disabled_at` and, **in the same write**, deletes every session and revokes every personal access token and stdio sign-in of that user. There is no instant at which the user is
 disabled but a credential still works: the next request on every channel — login, a session cookie, a bearer token, a Claude sign-in over stdio, and a sign-in they had approved but not yet picked up — is refused.
-Users are **disabled, never deleted**: their rows stay theirs, and their username stays taken.
+Users are **disabled, never deleted**: their rows stay theirs, and their e-mail stays taken.
 
 *Enable* (it asks your password too) only restores the ability to log in. The sessions, tokens and sign-ins ended at the disable stay ended; the person logs in again and signs their clients in again.
 
@@ -587,7 +610,8 @@ Send `Authorization: Bearer ptk_…` — see [`mcp-clients.md`](mcp-clients.md#d
 
 PATTY records what was added, edited and deleted in your records, when and by whom; you read it with `list_changes`
 ([`mcp-tools.md`](mcp-tools.md#list_changes)) or `GET /api/changes`, and you see only what you did. Any credential with
-read access reads all of it, including what other clients did.
+read access reads all of it, including what other clients did. A change made in the browser has no name, only
+`session`. An older entry keeps the username stored with it, unless that looks like an e-mail: then it is not shown.
 
 Only you can clear it, at **`/ui/access/history`** (auth `required` only), signed in in the browser (the Activity page
 links to it):
@@ -639,14 +663,14 @@ script) has no browser to defend.
 ## Brute-force protection
 
 Login, setup and [invite claims](#claiming-an-invite) are rate-limited in process, per client IP **and** per client IP
-and submitted username together (for a claim, per code): 5 failures at one username from one IP, and 20 per IP in any 15
+and submitted name together (for a claim, per code): 5 failures at one name from one IP, and 20 per IP in any 15
 minutes, then `429` — even for the correct password — until the window clears. The password re-asks (token creation,
-connect approval, user administration, clearing the change history) are limited the same way, by IP and by IP and user,
-each with its own count. No count is per username alone, so wrong guesses from another address never block yours. A
-successful login clears your address's count for that username. Failures are counted for unknown usernames too, so the
-limiter reveals nothing. People who share an address share its limits, and guesses at one username from many addresses
-are not capped in total: each address has both limits and the password check is slow. Behind a reverse proxy set
-`TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one username, or 20 at any names, from
+connect approval, user administration, changing the e-mail, clearing the change history) are limited the same way, by IP
+and by IP and user, each with its own count. No count is per username alone, so wrong guesses from another address never
+block yours. A successful login clears your address's count for that name. Failures are counted for unknown names too,
+so the limiter reveals nothing. People who share an address share its limits, and guesses at one name from many
+addresses are not capped in total: each address has both limits and the password check is slow. Behind a reverse proxy
+set `TRUST_PROXY`, or every client shares the proxy's IP, and 5 failed logins at one name, or 20 at any names, from
 anyone block everyone behind it. Name the proxy's address or CIDR (`TRUST_PROXY=loopback` for a proxy on the same
 machine, which is the setting for Tailscale Serve) rather than `true`: `true` trusts any client's `X-Forwarded-For`,
 which lets an attacker pick the IP the limiter sees, or send a new one on every guess and escape both limits. A hop
@@ -664,25 +688,27 @@ cannot read your OS keychain, so the key goes to a file it mounts as a secret. T
   (ADR-035 §2): the file is the one thing that lets anyone with a copy of the database read it, and it is easy to forget,
   sync or back up next to the data. So it is **interactive only** — with no terminal it is refused before the database is
   opened, and there is no `--password-stdin` (the flag is an unknown-flag error), so it cannot be scripted. A bad
-  destination is refused before anything is asked. It then asks for **an administrator's username and password** (no
-  echo) and checks them against the stored hash like the dashboard's step-up flows do; while the owner is unclaimed
-  there is no password to check, so it points to `auth setup` instead. An unknown user, a wrong password, a member and a
-  disabled user all get the same refusal and each costs one full password check. A fixed delay follows a wrong answer and
-  a run allows three attempts, then exits non-zero having written nothing (a CLI run is its own process, so it cannot
-  share the server's in-memory login limiter). After that it says what the file is — the key that decrypts the database;
-  keep it somewhere safe, never where a backup of the database lives, and delete it once used — and writes only after
-  you type `yes`. Ctrl-C or Ctrl-D at any prompt writes nothing. The administrators are read from the database as it is
-  (nothing is migrated or seeded), so a database older than the users table (migration 0018) cannot be checked: start a
-  current build once to migrate it, then export. It resolves the key the way the server does (file, then env var, then keychain),
-  proves it by opening your database with it and reading once, and only then writes. The file is created owner-only (`0600`), is never overwritten (there is no `--force`), and cannot be in
-  the database's own directory or under it (real paths are compared, so a relative path or a symlink does not get around it).
-  A keychain that cannot be read or written (locked, access denied) is an error — `KEYCHAIN_LOCKED_MESSAGE`, with nothing written — never "no key":
-  no key is generated, stored or imported after a failed read (`@napi-rs/keyring` 2 throws on a store failure; `null` means only "nothing stored").
-  The key is never printed, logged or put in an error. The check "the keychain is empty" and the store are one step under
-  a per-user key lock (`~/.patty/db-key.lock`, held by the OS, so a dead process lets go), the same lock the server
-  takes when it generates a key on first start: another process that writes a key in the gap is never replaced, and the
-  import refuses as above. A server whose keychain already holds a key never takes the lock. A writer waits up to 60 s
-  for the lock (a keychain may sit on an unlock prompt) before failing with a message to try again.
+  destination is refused before anything is asked. It then asks for **an administrator's e-mail (or username) and
+  password** (no echo) and checks them against the stored hash like the dashboard's step-up flows do; while the owner is
+  unclaimed there is no password to check, so it points to `auth setup` instead. An unknown user, a wrong password, a
+  member and a disabled user all get the same refusal and each costs one full password check. A fixed delay follows a
+  wrong answer and a run allows three attempts, then exits non-zero having written nothing (a CLI run is its own
+  process, so it cannot share the server's in-memory login limiter). After that it says what the file is — the key that
+  decrypts the database; keep it somewhere safe, never where a backup of the database lives, and delete it once used —
+  and writes only after you type `yes`. Ctrl-C or Ctrl-D at any prompt writes nothing. The administrators are read from
+  the database as it is (nothing is migrated or seeded), so a database older than the users table (migration 0018)
+  cannot be checked: start a current build once to migrate it, then export. It resolves the key the way the server does
+  (file, then env var, then keychain), proves it by opening your database with it and reading once, and only then
+  writes. The file is created owner-only (`0600`), is never overwritten (there is no `--force`), and cannot be in the
+  database's own directory or under it (real paths are compared, so a relative path or a symlink does not get around
+  it). A keychain that cannot be read or written (locked, access denied) is an error — `KEYCHAIN_LOCKED_MESSAGE`, with
+  nothing written — never "no key": no key is generated, stored or imported after a failed read (`@napi-rs/keyring` 2
+  throws on a store failure; `null` means only "nothing stored"). The key is never printed, logged or put in an error.
+  The check "the keychain is empty" and the store are one step under a per-user key lock (`~/.patty/db-key.lock`, held
+  by the OS, so a dead process lets go), the same lock the server takes when it generates a key on first start: another
+  process that writes a key in the gap is never replaced, and the import refuses as above. A server whose keychain
+  already holds a key never takes the lock. A writer waits up to 60 s for the lock (a keychain may sit on an unlock
+  prompt) before failing with a message to try again.
 - `db export --to <file>` writes a consistent, still-encrypted snapshot (`VACUUM INTO`, the same mechanism as the
   [backups made before a migration](#backups-made-before-a-migration)), owner-only, never overwriting. It is standalone (no
   `-wal` file) and opens with the same key. It prints the row counts of the accounts and transactions tables (counts only)
@@ -695,7 +721,7 @@ cannot read your OS keychain, so the key goes to a file it mounts as a secret. T
    pull or build a newer one first (a too-old image refuses the database at startup and changes nothing).
 2. **Stop every PATTY client** (Claude Desktop/Code, VS Code), so nothing writes after the snapshot.
 3. **Export the key and the data**, in the directory that holds `compose.yaml`. `key export` asks for an administrator's
-   username and password and a confirmation, so run it in a terminal:
+   e-mail (or username) and password and a confirmation, so run it in a terminal:
 
    ```bash
    (umask 077; npx @rfc0/patty@latest key export --to ./patty_db_key)
@@ -720,7 +746,7 @@ cannot read your OS keychain, so the key goes to a file it mounts as a secret. T
    `docker compose up -d`.
 6. **Sign in.**
    - **You already claimed the owner on npm** (you ran `setup` or `auth setup`): no setup code is printed. Log in at
-     <http://127.0.0.1:51737/ui/login> with the same username and password.
+     <http://127.0.0.1:51737/ui/login> with the same e-mail (or username) and password.
    - **You never claimed it:** `docker compose logs patty` shows the setup code; claim it at `/ui/setup`
      ([The setup code](#the-setup-code)).
 7. **Verify.** The dashboard shows your accounts and transactions. `db export`'s counts are for the whole database (every user, credit accounts included), while the dashboard is scoped to the signed-in user and its accounts page leaves credit accounts out. With one user and no credit accounts they match exactly; otherwise expect the dashboard to show the same or fewer.
@@ -846,7 +872,7 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
 - Guessing credentials online (argon2id, rate limits, one generic error, constant-time unknown-user path).
 - Someone claiming an exposed fresh instance before you (the setup code lives only in your logs).
 - A leaked database file or backup yielding passwords or sessions (only hashes are stored; the database is encrypted).
-- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite link; passwords, tokens and codes are never
+- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite or connect link and the `who` filter of the history, which can be an e-mail, also inside a `next` parameter; passwords, tokens and codes are never
   logged — the one deliberate exception is the setup code's single log line).
 - A leaked database yielding usable access tokens (only SHA-256 is stored; the plaintext is shown once).
 - A read-only token doing anything but reading (REST route scope, MCP tool scope checked at the edge and again in the tool).
@@ -890,13 +916,12 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
   an explicit opt-out and not the default.
 - **Eavesdropping.** PATTY serves plain HTTP. Across a network, put a TLS-terminating reverse proxy in front
   (and set `PUBLIC_URL`/`TRUST_PROXY`); Phase 3 documents and supports that deployment.
-- **Guessing from many addresses.** Failures are counted by username and network address together, so a stranger can't
-  lock the owner out from their own address, but guesses at one username from many addresses are not capped in total.
+- **Guessing from many addresses.** Failures are counted by sign-in name and network address together, so a stranger
+  can't lock the owner out from their own address, but guesses at one name from many addresses are not capped in total.
   The same holds for the password re-asks: a stolen session used from many addresses is not capped in total. One IPv6
-  machine can switch between many addresses, each with its own limits. Someone
-  who shares the owner's address (the same NAT, or a proxy without `TRUST_PROXY`) can still block it for 15 minutes.
-  PATTY supports private networks only until a second login factor exists
-  ([ADR-040](adr/040-exposed-deployments.md)).
+  machine can switch between many addresses, each with its own limits. Someone who shares the owner's address (the same
+  NAT, or a proxy without `TRUST_PROXY`) can still block it for 15 minutes. PATTY supports private networks only until a
+  second login factor exists ([ADR-040](adr/040-exposed-deployments.md)).
 - **A restarted process forgetting rate-limit state.** The limiter is in memory.
 - **One person reading another's data when you hold the key.** Users are isolated **logically (row by row) inside one encrypted database, not cryptographically**: every owned row carries its user and every read and write goes through that user's scoped dependencies, but there is one database key per instance, and whoever holds the key and the volume (or the `.bak` files beside it) can read every user's data. Admins manage *who can sign in*, not a wall between people and the operator. Some data is shared on purpose: the seeded default categories and bundled dashboards (read-only for everyone) and exchange rates (market data any signed-in user with write scope can refresh).
 - **An invite or a password reset handed to the wrong person.** The link and code are bearer secrets for up to 72 hours; whoever claims first becomes that user. Send them privately, and reissue if in doubt (it also ends every credential the user held).

@@ -156,12 +156,14 @@ export const refuseUnknownSubcommand = (io: CliIo, group: string, name: string, 
 
 export const exitCodeOf = (succeeded: boolean): number => (succeeded ? EXIT_OK : EXIT_FAILURE);
 
+export type ParsedFlags<T> = { positionals: string[]; options: T } | { error: string };
+
 export const parseFlags = <T>(
   args: readonly string[],
   options: ParseArgsConfig['options'],
   schema: ZodType<T, unknown>,
   maxPositionals: number,
-): { positionals: string[]; options: T } | { error: string } => {
+): ParsedFlags<T> => {
   try {
     const parsed = parseArgs({ args: [...args], options, allowPositionals: true, strict: true });
     const extra = parsed.positionals[maxPositionals];

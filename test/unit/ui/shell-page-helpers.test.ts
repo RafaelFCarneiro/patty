@@ -241,6 +241,7 @@ const APP_ERROR_CODES = {
   invalid_setup_code: true,
   setup_unavailable: true,
   unknown_user: true,
+  password_not_set: true,
   owner_unclaimed: true,
   rate_limited: true,
   forbidden_origin: true,

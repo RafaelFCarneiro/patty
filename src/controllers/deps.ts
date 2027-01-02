@@ -116,6 +116,8 @@ export type StepUpDeps = { secrets: StepUpSecrets };
 
 export type HistoryClearingDeps = Pick<AuthDeps, 'users' | 'sessions' | 'secrets' | 'clock'>;
 
+export type EmailPageDeps = Pick<AuthDeps, 'users'> & Pick<Deps, 'locale'>;
+
 /** What authorizing a key export needs: the users of a database as it is (unmigrated) and the password check. */
 export type KeyExportDeps = StepUpDeps & {
   users: () => Promise<Result<UserEntity[], string>>;

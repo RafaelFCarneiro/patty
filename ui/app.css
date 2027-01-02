@@ -6,6 +6,7 @@
   --chart-grid: rgba(255, 255, 255, 0.08);
   --accent-primary: #8b5cf6;
   --accent-primary-glow: rgba(139, 92, 246, 0.35);
+  --link-on-card: #a78bfa;
   --income-color: #10b981;
   --income-glow: rgba(16, 185, 129, 0.25);
   --expense-color: #f43f5e;
@@ -620,11 +621,16 @@ header,
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
+  overflow-wrap: break-word; /* an e-mail has up to 254 characters and may hold no space or hyphen */
 }
 
 .auth-card h1 {
   margin: 0 0 0.25rem;
   font-size: 1.5rem;
+}
+
+.auth-card a {
+  color: var(--link-on-card);
 }
 
 .auth-lede {
@@ -699,11 +705,6 @@ header,
 .tokens-card h2 {
   margin: 2rem 0 1rem;
   font-size: 1.1rem;
-}
-
-.tokens-card a,
-.auth-lede a {
-  color: var(--accent-primary);
 }
 
 .tokens-card code {
@@ -862,6 +863,10 @@ header,
 }
 
 /* --- User management: /ui/access/users; each row's actions are small forms --- */
+.user-name {
+  min-width: 12rem; /* a long e-mail wraps, and a short one is not broken into letters */
+  overflow-wrap: anywhere;
+}
 .user-actions {
   min-width: 21rem;
 }

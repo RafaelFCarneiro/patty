@@ -1,10 +1,11 @@
 import { PRIVATE_FILE_MODE, type ExportedRowCounts } from '../../models/export.js';
 import { DB_KEY_KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE } from '../../models/auth/sign-in.js';
-import { AUTH_MESSAGES, TERMINAL_SETUP_HINT } from '../../models/auth/message.js';
+import { STDIO_MESSAGES, TERMINAL_SETUP_HINT } from '../../models/auth/message.js';
 import { EXPORT_DECLINED_CODE, USERS_UNREADABLE_CODE, type KeyExportStop } from '../../models/auth/key-export.js';
 import { KeyImportRefusal } from '../../models/key-import.js';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from '../../models/package.js';
 import { INVITE_PATH } from '../../models/auth/origin.js';
+import type { UsersSubcommand } from '../../wire/in/cli.js';
 import type { PasswordReset } from '../../models/auth/password.js';
 import type { IssuedInvite, RevokedCredentials, UserSummary } from '../../models/auth/users.js';
 
@@ -30,9 +31,12 @@ const NOTHING_WRITTEN = 'nothing was written';
 const usersUnreadableMessage = (reason: string): string =>
   `cannot read the users of the database (${reason}). If it was last used by an older version, start ${PRODUCT_NAME} once (it migrates the database after its safety copy) and run the export again; ${NOTHING_WRITTEN}`;
 
+const KEY_EXPORT_WRONG_LOGIN =
+  'That is not the login of an active administrator. Check the e-mail (or the username, if they have not added an e-mail) and the password.';
+
 const FIXED_STOP_MESSAGES = {
   owner_unclaimed: `no administrator has a login yet, so there is no password to ask for: finish setting up ${PRODUCT_NAME} first ${TERMINAL_SETUP_HINT}`,
-  invalid_credentials: `${AUTH_MESSAGES.invalidCredentials} Too many attempts; ${NOTHING_WRITTEN}.`,
+  invalid_credentials: `${KEY_EXPORT_WRONG_LOGIN} Too many attempts; ${NOTHING_WRITTEN}. \`${NPX_COMMAND} users list\` shows the administrators, and \`${NPX_COMMAND} auth reset-password --user <e-mail or username>\` replaces a forgotten password; then run the export again.`,
   [EXPORT_DECLINED_CODE]: `not confirmed; ${NOTHING_WRITTEN}`,
 } as const satisfies Record<Exclude<KeyExportStop['code'], typeof USERS_UNREADABLE_CODE>, string>;
 
@@ -42,16 +46,21 @@ const keyExportStopMessage = (stop: KeyExportStop): string =>
 const endedCredentials = (revoked: RevokedCredentials): string =>
   `sessions ended: ${revoked.sessionsEnded}, tokens and sign-ins revoked: ${revoked.tokensRevoked}`;
 
+/** A login can start with a dash, which the command line takes for an option unless `--` comes before it. */
+export const usersCommand = (command: UsersSubcommand, username: string): string =>
+  `\`${NPX_COMMAND} users ${command} ${username.startsWith('-') ? '-- ' : ''}"${username}"\``;
+
 /** What the command line says to the person who ran it. */
 export const CLI_MESSAGES = {
   ownerClaimed: (username: string) =>
-    `Owner claimed: "${username}". Log in to the dashboard (/ui) with this username and your password.`,
+    `Owner claimed: "${username}". Log in to the dashboard (/ui) with this e-mail and your password.`,
   alreadyClaimed: (username: string) => `${PRODUCT_NAME} is already set up: the owner is "${username}".`,
   passwordReset: (reset: PasswordReset) => `Password reset for "${reset.username}".`,
   sessionsEnded: (count: number) => `Sessions ended: ${count}`,
   tokensRevoked: (count: number) => `Access tokens revoked: ${count}`,
   resetting: (username: string) => `Choose a new password for "${username}".`,
   noUsers: 'No users.',
+  findUser: `Run \`${NPX_COMMAND} users list\` to see the name each person signs in with: once they add an e-mail, it replaces their username.${STDIO_MESSAGES.ownerUnclaimedHint}`,
   userRow: (user: UserSummary) =>
     [
       (user.username ?? '(not set up yet)').padEnd(24),
@@ -82,6 +91,7 @@ export const CLI_MESSAGES = {
     ].join('\n'),
   keyExportNeedsTerminal:
     'exporting the database key needs a person at a terminal: run this command in an interactive terminal (it cannot be scripted)',
+  keyExportWrongLogin: KEY_EXPORT_WRONG_LOGIN,
   keyExportStopped: keyExportStopMessage,
   keyExportWarning: (path: string) =>
     [

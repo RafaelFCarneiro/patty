@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { okAsync } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
+import { EMAIL_CHARACTERS_MESSAGE, EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { createToken } from '../../../src/controllers/auth/access-tokens.js';
 import { resetPassword } from '../../../src/controllers/auth/password.js';
 import { approveGrant, redeemGrant, startGrant } from '../../../src/controllers/auth/grants.js';
@@ -94,13 +95,17 @@ describe('invite → claim → login', () => {
   it('lets an admin invite a person who then chooses their own password and lands signed in', async () => {
     const { ctx, owner } = await withOwner();
 
-    const { res, code, link } = await invite(ctx, owner, { username: 'Ana' });
+    const { res, code, link } = await invite(ctx, owner, { username: 'Ana@example.com' });
     expect(res.statusCode).toBe(200);
     expect(code).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
     expect(link).toBe(`${LOOPBACK_ORIGIN}/ui/access/invite?code=${code}`);
 
     // The unclaimed row exists with a username and role but no password; the invite stores only a hash.
-    expect(await userRow(ctx, 'ana')).toMatchObject({ role: 'member', password_hash: null, disabled_at: null });
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({
+      role: 'member',
+      password_hash: null,
+      disabled_at: null,
+    });
     const [stored] = await inviteRows(ctx);
     expect(stored).toMatchObject({ used_at: null });
     expect(stored?.code_hash).toMatch(/^[0-9a-f]{64}$/);
@@ -125,20 +130,22 @@ describe('invite → claim → login', () => {
     // Claiming UPDATED the row that existed: still two users, the password is an argon2id hash, the invite is spent.
     const rows = await userRows(ctx);
     expect(rows).toHaveLength(2);
-    expect(await userRow(ctx, 'ana')).toMatchObject({ password_hash: expect.stringMatching(/^\$argon2id\$/) });
-    expect((await userRow(ctx, 'ana'))?.last_login_at).not.toBeNull();
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({
+      password_hash: expect.stringMatching(/^\$argon2id\$/),
+    });
+    expect((await userRow(ctx, 'ana@example.com'))?.last_login_at).not.toBeNull();
     expect((await inviteRows(ctx))[0]?.used_at).not.toBeNull();
 
     // And the password works at the ordinary login.
-    const login = await loginAs(ctx, 'Ana');
+    const login = await loginAs(ctx, 'Ana@example.com');
     expect(login.statusCode).toBe(303);
     expect(sessionCookieOf(login)).toBeDefined();
   });
 
   it('gives an invited admin the user-management pages and an invited member none', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
-    const ana = await addUser(ctx, owner, 'ana');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
 
     expect((await get(ctx, boss.cookie, USERS_URL)).statusCode).toBe(200);
     expect((await get(ctx, ana.cookie, USERS_URL)).statusCode).toBe(404);
@@ -146,32 +153,32 @@ describe('invite → claim → login', () => {
 
   it('lists each user with role, status and last login', async () => {
     const { ctx, owner } = await withOwner();
-    await mustInvite(ctx, owner, { username: 'bob' });
-    await addUser(ctx, owner, 'ana');
+    await mustInvite(ctx, owner, { username: 'bob@example.com' });
+    await addUser(ctx, owner, 'ana@example.com');
 
     const page = (await get(ctx, owner, USERS_URL)).body;
-    expect(page).toMatch(/data-user="rafael"[\s\S]*?admin[\s\S]*?active/);
-    expect(page).toMatch(/data-user="ana"[\s\S]*?member[\s\S]*?active/);
-    expect(page).toMatch(/data-user="bob"[\s\S]*?invited \(expires /);
+    expect(page).toMatch(/data-user="owner@example.com"[\s\S]*?admin[\s\S]*?active/);
+    expect(page).toMatch(/data-user="ana@example.com"[\s\S]*?member[\s\S]*?active/);
+    expect(page).toMatch(/data-user="bob@example.com"[\s\S]*?invited \(expires /);
   });
 
   it('spends an invite on its first use: a second claim is refused and changes no password', async () => {
     const { ctx, owner } = await withOwner();
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
     await mustClaim(ctx, code);
-    const before = await userRow(ctx, 'ana');
+    const before = await userRow(ctx, 'ana@example.com');
 
     const again = await claim(ctx, code, 'a different passphrase');
 
     expect(again.statusCode).toBe(403);
     expect(sessionCookieOf(again)).toBeUndefined();
-    expect(await userRow(ctx, 'ana')).toEqual(before);
-    expect((await loginAs(ctx, 'ana', 'a different passphrase')).statusCode).toBe(401);
+    expect(await userRow(ctx, 'ana@example.com')).toEqual(before);
+    expect((await loginAs(ctx, 'ana@example.com', 'a different passphrase')).statusCode).toBe(401);
   });
 
   it('refuses an expired invite, and a foreign or mistyped code, with the very same page', async () => {
     const { ctx, owner } = await withOwner();
-    const expired = await mustInvite(ctx, owner, { username: 'late' });
+    const expired = await mustInvite(ctx, owner, { username: 'late@example.com' });
     await ctx.db.run(sql`UPDATE invites SET expires_at = ${new Date(Date.now() - HOUR_MS).toISOString()}`);
 
     const refusals = [
@@ -186,51 +193,102 @@ describe('invite → claim → login', () => {
       expect(refusal.body).toContain('not valid, has expired, or was already used');
     }
     expect(new Set(refusals.map((r) => r.body.replace(/value="[^"]*"/, '')))).toHaveProperty('size', 1);
-    expect((await userRow(ctx, 'late'))?.password_hash).toBeNull();
+    expect((await userRow(ctx, 'late@example.com'))?.password_hash).toBeNull();
   });
 
   it('refuses an invite whose user has been disabled', async () => {
     const { ctx, owner } = await withOwner();
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
-    await post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, 'ana')}/disable`, { password: PASSWORD });
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
+    await post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, 'ana@example.com')}/disable`, { password: PASSWORD });
 
     expect((await claim(ctx, code)).statusCode).toBe(403);
   });
 
   it('keeps usernames unique, case-insensitively, for the owner, the invited and the disabled alike', async () => {
     const { ctx, owner } = await withOwner();
-    await mustInvite(ctx, owner, { username: 'ana' });
+    await mustInvite(ctx, owner, { username: 'ana@example.com' });
 
-    for (const taken of ['ana', 'ANA', 'Rafael', ' ana ']) {
+    for (const taken of ['ana@example.com', 'ANA@example.com', 'Owner@example.com', ' ana@example.com ']) {
       const { res } = await invite(ctx, owner, { username: taken });
       expect(res.statusCode, taken).toBe(409);
-      expect(res.body).toContain('already taken');
+      expect(res.body).toContain('already in use');
     }
     expect(await userRows(ctx)).toHaveLength(2);
+  });
+
+  describe('names a button that the row of the taken e-mail has', () => {
+    const TAKEN = 'ana@example.com';
+    const rowOf = (body: string) => body.split('<tr ').find((row) => row.startsWith(`data-user="${TAKEN}"`)) ?? '';
+    const disableAna = async (ctx: AppContext, owner: string) =>
+      post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, TAKEN)}/disable`, { password: PASSWORD });
+
+    it.each([
+      ['invited', 'Reissue invite', (ctx: AppContext, owner: string) => mustInvite(ctx, owner, { username: TAKEN })],
+      ['active', 'Reset password', (ctx: AppContext, owner: string) => addUser(ctx, owner, TAKEN)],
+      [
+        'disabled',
+        'Enable',
+        async (ctx: AppContext, owner: string) => {
+          await addUser(ctx, owner, TAKEN);
+          await disableAna(ctx, owner);
+        },
+      ],
+    ])('when that person is %s: %s', async (status, button, prepare) => {
+      const { ctx, owner } = await withOwner();
+      await prepare(ctx, owner);
+
+      const { res } = await invite(ctx, owner, { username: TAKEN });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toContain(`use “${button}” on their row`);
+      expect(res.body).toContain('or invite another e-mail.');
+      if (status === 'disabled') expect(res.body).toContain('then “Reissue invite” or “Reset password” there');
+      expect(rowOf(res.body)).toContain(`>${button}</button>`);
+    });
+
+    it('and none when it is the e-mail of the person inviting', async () => {
+      const { ctx, owner } = await withOwner();
+
+      const { res } = await invite(ctx, owner, { username: 'owner@example.com' });
+
+      expect(res.body).toContain('That e-mail is already in use. It is your own: invite another e-mail.');
+    });
+  });
+
+  it.each([
+    ['ana@example', EMAIL_INVALID_MESSAGE],
+    ['aná@example.com', EMAIL_CHARACTERS_MESSAGE],
+  ])('refuses to invite %j, saying why', async (username, message) => {
+    const { ctx, owner } = await withOwner();
+
+    const { res } = await invite(ctx, owner, { username });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(message);
   });
 
   it('answers a concurrent invite of one username with the ordinary taken page, not a database error', async () => {
     const { ctx, owner } = await withOwner();
 
     const results = await Promise.all([
-      invite(ctx, owner, { username: 'ana' }),
-      invite(ctx, owner, { username: 'ana' }),
+      invite(ctx, owner, { username: 'ana@example.com' }),
+      invite(ctx, owner, { username: 'ana@example.com' }),
     ]);
 
     expect(results.map(({ res }) => res.statusCode).sort()).toEqual([200, 409]);
-    expect(results.find(({ res }) => res.statusCode === 409)?.res.body).toContain('already taken');
+    expect(results.find(({ res }) => res.statusCode === 409)?.res.body).toContain('already in use');
     expect(await userRows(ctx)).toHaveLength(2);
   });
 
   it('sets a username and a password under the same rules as setup', async () => {
     const { ctx, owner } = await withOwner();
     expect((await invite(ctx, owner, { username: 'ab' })).res.statusCode).toBe(422);
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
 
     const tooShort = await claim(ctx, code, 'short');
 
     expect(tooShort.statusCode).toBe(422);
-    expect((await userRow(ctx, 'ana'))?.password_hash).toBeNull();
+    expect((await userRow(ctx, 'ana@example.com'))?.password_hash).toBeNull();
     // The invite survives a rejected password.
     expect((await claim(ctx, code)).statusCode).toBe(303);
   });
@@ -252,7 +310,7 @@ describe('the owner cannot be claimed into a name another user holds', () => {
     const run = bindAuthRunEffects(ctx.authRunEffects);
     (
       await run(() =>
-        inviteUser(authDepsOf(ctx), { kind: ActorKind.enum.terminal }, { username: 'ana', role: 'member' }),
+        inviteUser(authDepsOf(ctx), { kind: ActorKind.enum.terminal }, { username: 'ana@example.com', role: 'member' }),
       )
     )._unsafeUnwrap();
 
@@ -262,15 +320,15 @@ describe('the owner cannot be claimed into a name another user holds', () => {
       headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
       payload: formBody({
         code: codeFrom(ctx.announced),
-        username: 'Ana',
+        username: 'Ana@example.com',
         password: PASSWORD,
         passwordConfirm: PASSWORD,
       }),
     });
 
     expect(res.statusCode).toBe(409);
-    expect(res.body).toContain('already taken');
-    expect((await userRow(ctx, 'ana'))?.password_hash).toBeNull();
+    expect(res.body).toContain('already in use. Use another one.');
+    expect((await userRow(ctx, 'ana@example.com'))?.password_hash).toBeNull();
     expect((await userRows(ctx)).filter((row) => row.username === null)).toHaveLength(1); // the owner, still unclaimed
   });
 });
@@ -281,7 +339,7 @@ describe('a user invited before the owner was set up can still sign in', () => {
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const issued = (
       await run(() =>
-        inviteUser(authDepsOf(ctx), { kind: ActorKind.enum.terminal }, { username: 'ana', role: 'member' }),
+        inviteUser(authDepsOf(ctx), { kind: ActorKind.enum.terminal }, { username: 'ana@example.com', role: 'member' }),
       )
     )._unsafeUnwrap();
     const before = await ctx.app.inject({ method: 'GET', url: '/ui', headers: { host: LOOPBACK_HOST } });
@@ -295,7 +353,7 @@ describe('a user invited before the owner was set up can still sign in', () => {
     expect(page.headers.location).toContain('/ui/login');
     const login = await ctx.app.inject({ method: 'GET', url: '/ui/login', headers: { host: LOOPBACK_HOST } });
     expect(login.statusCode).toBe(200);
-    expect((await loginAs(ctx, 'ana')).statusCode).toBe(303);
+    expect((await loginAs(ctx, 'ana@example.com')).statusCode).toBe(303);
     // The owner can still be claimed at the setup address.
     const setup = await ctx.app.inject({ method: 'GET', url: '/ui/setup', headers: { host: LOOPBACK_HOST } });
     expect(setup.statusCode).toBe(200);
@@ -306,8 +364,8 @@ describe('step-up: the admin’s password is asked again', () => {
   it('refuses an invite with a wrong or missing password and creates nobody', async () => {
     const { ctx, owner } = await withOwner();
 
-    const wrong = await invite(ctx, owner, { username: 'ana', password: 'not the password' });
-    const missing = await post(ctx, owner, USERS_URL, { username: 'ana', role: 'member' });
+    const wrong = await invite(ctx, owner, { username: 'ana@example.com', password: 'not the password' });
+    const missing = await post(ctx, owner, USERS_URL, { username: 'ana@example.com', role: 'member' });
 
     expect(wrong.res.statusCode).toBe(403);
     expect(wrong.code).toBe('');
@@ -318,7 +376,7 @@ describe('step-up: the admin’s password is asked again', () => {
 
   it('asks again for reissue, disable, enable, role and the sign-in cap', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const id = ana.userId;
     const attempts: Array<[string, Record<string, string>]> = [
       [`${USERS_URL}/${id}/reissue`, {}],
@@ -334,33 +392,35 @@ describe('step-up: the admin’s password is asked again', () => {
       expect(none.statusCode, url).toBe(422);
     }
 
-    expect(await userRow(ctx, 'ana')).toMatchObject({ role: 'member', disabled_at: null });
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ role: 'member', disabled_at: null });
     expect((await get(ctx, ana.cookie, '/ui/access/tokens')).statusCode).toBe(200);
     expect(await ctx.db.all(sql`SELECT * FROM settings`)).toEqual([DEFAULT_SETTINGS_ROW]);
   });
 
   it('leaves a disabled user disabled when the password typed to enable them is wrong', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     await post(ctx, owner, `${USERS_URL}/${ana.userId}/disable`, { password: PASSWORD });
 
     const wrong = await post(ctx, owner, `${USERS_URL}/${ana.userId}/enable`, { password: 'not the password' });
 
     expect(wrong.statusCode).toBe(403);
-    expect(await userRow(ctx, 'ana')).toMatchObject({ disabled_at: expect.any(String) });
-    expect((await loginAs(ctx, 'ana')).statusCode).toBe(401);
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ disabled_at: expect.any(String) });
+    expect((await loginAs(ctx, 'ana@example.com')).statusCode).toBe(401);
   });
 
   it('counts wrong step-up passwords like wrong logins: a run of them is throttled', async () => {
     const { ctx, owner } = await withOwner();
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 7; attempt += 1) {
-      statuses.push((await invite(ctx, owner, { username: 'ana', password: 'not the password' })).res.statusCode);
+      statuses.push(
+        (await invite(ctx, owner, { username: 'ana@example.com', password: 'not the password' })).res.statusCode,
+      );
     }
     expect(statuses.slice(0, 5)).toEqual([403, 403, 403, 403, 403]);
     expect(statuses.slice(5)).toEqual([429, 429]);
     // Even the right password waits out the window.
-    expect((await invite(ctx, owner, { username: 'ana' })).res.statusCode).toBe(429);
+    expect((await invite(ctx, owner, { username: 'ana@example.com' })).res.statusCode).toBe(429);
   });
 });
 
@@ -373,8 +433,8 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 
   it('replaces the invite of someone who has not claimed one: the old code stops working', async () => {
     const { ctx, owner } = await withOwner();
-    const first = await mustInvite(ctx, owner, { username: 'ana' });
-    const id = await userIdOf(ctx, 'ana');
+    const first = await mustInvite(ctx, owner, { username: 'ana@example.com' });
+    const id = await userIdOf(ctx, 'ana@example.com');
 
     const reissued = await post(ctx, owner, `${USERS_URL}/${id}/reissue`, { password: PASSWORD });
     const second = /data-testid="invite-code">([0-9A-Z-]+)</.exec(reissued.body)?.[1];
@@ -390,8 +450,8 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 
   it('lets two concurrent reissues both answer, leaving exactly one open invite', async () => {
     const { ctx, owner } = await withOwner();
-    await mustInvite(ctx, owner, { username: 'ana' });
-    const id = await userIdOf(ctx, 'ana');
+    await mustInvite(ctx, owner, { username: 'ana@example.com' });
+    const id = await userIdOf(ctx, 'ana@example.com');
 
     const reissues = await Promise.all([
       post(ctx, owner, `${USERS_URL}/${id}/reissue`, { password: PASSWORD }),
@@ -404,7 +464,7 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 
   it('resets a claimed user: password gone, every session, token and sign-in revoked, old invite dead', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const { pat, stdio } = await holdEverything(ctx, ana.cookie);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/status', headers: bearer(pat.token) })).statusCode).toBe(
       200,
@@ -418,7 +478,7 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
     const code = /data-testid="invite-code">([0-9A-Z-]+)</.exec(reissued.body)![1]!;
 
     // Everything the user held is ended, in the database …
-    expect(await userRow(ctx, 'ana')).toMatchObject({ password_hash: null, disabled_at: null });
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ password_hash: null, disabled_at: null });
     expect(await countRows(ctx, 'sessions', ana.userId)).toBe(0);
     expect(await liveTokenCount(ctx, ana.userId)).toBe(0);
     expect(await countRows(ctx, 'access_tokens', ana.userId)).toBe(2); // the rows stay, revoked
@@ -428,17 +488,17 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
       401,
     );
     expect((await stdio.resolve()).kind).toBe('not_signed_in');
-    expect((await loginAs(ctx, 'ana')).statusCode).toBe(401);
+    expect((await loginAs(ctx, 'ana@example.com')).statusCode).toBe(401);
     // The invite already used is gone from the unclaimed set; only the new one claims.
     expect((await inviteRows(ctx)).filter((row) => row.used_at === null)).toHaveLength(1);
     const claimed = await claim(ctx, code, 'a brand new passphrase');
     expect(claimed.statusCode).toBe(303);
-    expect((await loginAs(ctx, 'ana', 'a brand new passphrase')).statusCode).toBe(303);
+    expect((await loginAs(ctx, 'ana@example.com', 'a brand new passphrase')).statusCode).toBe(303);
   });
 
   it('changes nothing when the step-up password is wrong', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const { pat } = await holdEverything(ctx, ana.cookie);
 
     const refused = await post(ctx, owner, `${USERS_URL}/${ana.userId}/reissue`, { password: 'not the password' });
@@ -448,12 +508,12 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
     expect((await ctx.app.inject({ method: 'GET', url: '/api/status', headers: bearer(pat.token) })).statusCode).toBe(
       200,
     );
-    expect(await userRow(ctx, 'ana')).toMatchObject({ password_hash: expect.stringContaining('argon2id') });
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ password_hash: expect.stringContaining('argon2id') });
   });
 
   it('refuses to reset a disabled user until they are enabled', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     await post(ctx, owner, `${USERS_URL}/${ana.userId}/disable`, { password: PASSWORD });
 
     const refused = await post(ctx, owner, `${USERS_URL}/${ana.userId}/reissue`, { password: PASSWORD });
@@ -464,7 +524,7 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 
   it('refuses to reset the only admin, who would be left with no way in', async () => {
     const { ctx, owner } = await withOwner();
-    const refused = await post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, 'rafael')}/reissue`, {
+    const refused = await post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, 'owner@example.com')}/reissue`, {
       password: PASSWORD,
     });
     expect(refused.statusCode).toBe(409);
@@ -474,8 +534,8 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 
   it('gives a reset owner an invite rather than a setup page: the instance is not "unclaimed"', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
-    await post(ctx, boss.cookie, `${USERS_URL}/${await userIdOf(ctx, 'rafael')}/reissue`, {
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
+    await post(ctx, boss.cookie, `${USERS_URL}/${await userIdOf(ctx, 'owner@example.com')}/reissue`, {
       password: MEMBER_PASSWORD,
     });
 
@@ -490,7 +550,7 @@ describe('reissue: a new invite, and an admin-driven password reset', () => {
 describe('disable and enable', () => {
   it('ends every credential at once and blocks login, bearer and stdio', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const pat = await mintFor(ctx, ana.cookie);
     const stdio = await stdioSignedIn(ctx, ana.cookie);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/status', headers: bearer(pat.token) })).statusCode).toBe(
@@ -500,10 +560,10 @@ describe('disable and enable', () => {
     const disabled = await post(ctx, owner, `${USERS_URL}/${ana.userId}/disable`, { password: PASSWORD });
 
     expect(disabled.statusCode).toBe(303);
-    expect(await userRow(ctx, 'ana')).toMatchObject({ disabled_at: expect.any(String) });
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ disabled_at: expect.any(String) });
     expect(await countRows(ctx, 'sessions', ana.userId)).toBe(0);
     expect(await liveTokenCount(ctx, ana.userId)).toBe(0);
-    expect((await loginAs(ctx, 'ana')).statusCode).toBe(401);
+    expect((await loginAs(ctx, 'ana@example.com')).statusCode).toBe(401);
     expect((await get(ctx, ana.cookie, '/ui/access/tokens')).statusCode).toBe(303);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/status', headers: bearer(pat.token) })).statusCode).toBe(
       401,
@@ -513,7 +573,7 @@ describe('disable and enable', () => {
 
   it('keeps a disabled user from redeeming a sign-in they had already approved', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const { session } = stdioSessionFor(ctx);
     await approveConnect(ctx, ana.cookie, userCodeIn(await session.resolve()), {});
 
@@ -525,7 +585,7 @@ describe('disable and enable', () => {
 
   it('restores login only: the earlier session, token and sign-in stay dead', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const pat = await mintFor(ctx, ana.cookie);
     const stdio = await stdioSignedIn(ctx, ana.cookie);
     await post(ctx, owner, `${USERS_URL}/${ana.userId}/disable`, { password: PASSWORD });
@@ -533,8 +593,8 @@ describe('disable and enable', () => {
     const enabled = await post(ctx, owner, `${USERS_URL}/${ana.userId}/enable`, { password: PASSWORD });
 
     expect(enabled.statusCode).toBe(303);
-    expect(await userRow(ctx, 'ana')).toMatchObject({ disabled_at: null });
-    const login = await loginAs(ctx, 'ana');
+    expect(await userRow(ctx, 'ana@example.com')).toMatchObject({ disabled_at: null });
+    const login = await loginAs(ctx, 'ana@example.com');
     expect(login.statusCode).toBe(303);
     expect((await get(ctx, sessionCookieOf(login)!, '/ui/access/tokens')).statusCode).toBe(200);
     expect((await get(ctx, ana.cookie, '/ui/access/tokens')).statusCode).toBe(303);
@@ -547,8 +607,8 @@ describe('disable and enable', () => {
 
   it('leaves everyone else’s credentials alone', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
-    const bob = await addUser(ctx, owner, 'bob');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
+    const bob = await addUser(ctx, owner, 'bob@example.com');
     const bobsToken = await mintFor(ctx, bob.cookie);
 
     await post(ctx, owner, `${USERS_URL}/${ana.userId}/disable`, { password: PASSWORD });
@@ -562,8 +622,8 @@ describe('disable and enable', () => {
 
   it('refuses an admin disabling or demoting themself', async () => {
     const { ctx, owner } = await withOwner();
-    await addUser(ctx, owner, 'boss', 'admin');
-    const self = await userIdOf(ctx, 'rafael');
+    await addUser(ctx, owner, 'boss@example.com', 'admin');
+    const self = await userIdOf(ctx, 'owner@example.com');
 
     const disable = await post(ctx, owner, `${USERS_URL}/${self}/disable`, { password: PASSWORD });
     const demote = await post(ctx, owner, `${USERS_URL}/${self}/role`, { role: 'member', password: PASSWORD });
@@ -571,23 +631,23 @@ describe('disable and enable', () => {
     expect(disable.statusCode).toBe(409);
     expect(disable.body).toContain('cannot disable or demote yourself');
     expect(demote.statusCode).toBe(409);
-    expect(await userRow(ctx, 'rafael')).toMatchObject({ role: 'admin', disabled_at: null });
+    expect(await userRow(ctx, 'owner@example.com')).toMatchObject({ role: 'admin', disabled_at: null });
   });
 
   it('lets one admin disable or demote another while one remains', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
 
     const demote = await post(ctx, owner, `${USERS_URL}/${boss.userId}/role`, { role: 'member', password: PASSWORD });
     expect(demote.statusCode).toBe(303);
-    expect(await userRow(ctx, 'boss')).toMatchObject({ role: 'member' });
+    expect(await userRow(ctx, 'boss@example.com')).toMatchObject({ role: 'member' });
     // The demoted admin's very next request already finds the pages gone.
     expect((await get(ctx, boss.cookie, USERS_URL)).statusCode).toBe(404);
   });
 
   it('promotes a member to admin', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     await post(ctx, owner, `${USERS_URL}/${ana.userId}/role`, { role: 'admin', password: PASSWORD });
     expect((await get(ctx, ana.cookie, USERS_URL)).statusCode).toBe(200);
   });
@@ -603,7 +663,7 @@ describe('disable and enable', () => {
 describe('a credential cannot be issued to a user after theirs were ended', () => {
   it('does not let a sign-in approved before a disable be redeemed after the user is enabled again', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const { session } = stdioSessionFor(ctx);
     await approveConnect(ctx, ana.cookie, userCodeIn(await session.resolve()), {});
 
@@ -616,7 +676,7 @@ describe('a credential cannot be issued to a user after theirs were ended', () =
 
   it('does not let a token mint that read the user before a disable commit after it', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const input = { name: 'raced', access: 'write' as const, expiry: '30' as const, password: MEMBER_PASSWORD };
@@ -640,7 +700,7 @@ describe('a credential cannot be issued to a user after theirs were ended', () =
 describe('a token request cannot outlive the session it came through', () => {
   it('refuses a token retried after a disable and re-enable ended its session, and mints nothing', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const anaSession = await sessionPrincipalFor(ctx, ana.userId);
@@ -674,11 +734,11 @@ describe('a row that is only checked is not written or announced', () => {
 
   it('leaves the acting admin’s row at its version when they invite someone', async () => {
     const { ctx, owner } = await withOwner();
-    const adminId = await userIdOf(ctx, 'rafael');
+    const adminId = await userIdOf(ctx, 'owner@example.com');
     const before = await versionOf(ctx, adminId);
     const events = announced(ctx);
 
-    await addUser(ctx, owner, 'ana');
+    await addUser(ctx, owner, 'ana@example.com');
 
     expect(await versionOf(ctx, adminId)).toBe(before);
     expect(events.flatMap((event) => event.entities)).toContain(USER_ENTITY_TAG);
@@ -686,11 +746,14 @@ describe('a row that is only checked is not written or announced', () => {
 
   it('leaves the admins left standing and the settings row at their versions, writing only what changed', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
     const settingsVersion = () =>
       ctx.db.all<{ version: number }>(sql`SELECT version FROM settings`).then((rows) => rows[0]?.version);
-    const [rootBefore, settingsBefore] = [await versionOf(ctx, await userIdOf(ctx, 'rafael')), await settingsVersion()];
+    const [rootBefore, settingsBefore] = [
+      await versionOf(ctx, await userIdOf(ctx, 'owner@example.com')),
+      await settingsVersion(),
+    ];
 
     // Disabling the other admin checks the owner (acting and left standing) and the sign-in redemption checks settings.
     await post(ctx, owner, `${USERS_URL}/${boss.userId}/disable`, { password: PASSWORD });
@@ -698,13 +761,13 @@ describe('a row that is only checked is not written or announced', () => {
     await approveConnect(ctx, ana.cookie, userCodeIn(await session.resolve()), {});
     await session.resolve();
 
-    expect(await versionOf(ctx, await userIdOf(ctx, 'rafael'))).toBe(rootBefore);
+    expect(await versionOf(ctx, await userIdOf(ctx, 'owner@example.com'))).toBe(rootBefore);
     expect(await settingsVersion()).toBe(settingsBefore);
   });
 
   it('stamps credentials_changed_at and moves the version of a user who is issued a credential', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const stamp = async () =>
       (
         await ctx.db.all<{ at: string | null; version: number }>(
@@ -755,9 +818,9 @@ describe('a revocation cannot miss a credential issued while it was reading', ()
 
   const world = async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
-    const adminId = await userIdOf(ctx, 'rafael');
+    const adminId = await userIdOf(ctx, 'owner@example.com');
     return {
       ctx,
       owner,
@@ -823,7 +886,10 @@ describe('a revocation cannot miss a credential issued while it was reading', ()
     });
 
     const reset = await run(() =>
-      resetPassword(withTokenList(deps, hook.read), { username: 'ana', password: 'a brand new passphrase' }),
+      resetPassword(withTokenList(deps, hook.read), {
+        userId: ana.userId,
+        password: 'a brand new passphrase',
+      }),
     );
 
     expect(reset.isOk()).toBe(true);
@@ -875,8 +941,8 @@ describe('a revocation cannot miss a credential issued while it was reading', ()
 
   it('f. an invite issued to an unclaimed user during a disable (after pruning) is removed', async () => {
     const { ctx, owner, deps, admin, run } = await world();
-    await mustInvite(ctx, owner, { username: 'bob' });
-    const bobId = await userIdOf(ctx, 'bob');
+    await mustInvite(ctx, owner, { username: 'bob@example.com' });
+    const bobId = await userIdOf(ctx, 'bob@example.com');
     await ctx.db.run(sql`DELETE FROM invites`);
     let code = '';
     const hook = issuingDuringFirstRead(deps.invites.listUnclaimedByUser, async () => {
@@ -919,7 +985,7 @@ describe('a revocation cannot miss a credential issued while it was reading', ()
 describe('a password reset ends every way in, approved sign-in requests included', () => {
   const worldWithAna = async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     return { ctx, ana, deps: authDepsOf(ctx), run: bindAuthRunEffects(ctx.authRunEffects) };
   };
 
@@ -932,7 +998,7 @@ describe('a password reset ends every way in, approved sign-in requests included
     const anaSession = await sessionPrincipalFor(ctx, ana.userId);
     (await run(() => approveGrant(deps, anaSession, approval)))._unsafeUnwrap();
 
-    const reset = await run(() => resetPassword(deps, { username: 'ana', password: 'a brand new passphrase' }));
+    const reset = await run(() => resetPassword(deps, { userId: ana.userId, password: 'a brand new passphrase' }));
 
     expect(reset.isOk()).toBe(true);
     expect(await ctx.db.all(sql`SELECT status FROM client_grants`)).toEqual([{ status: GrantStatus.enum.expired }]);
@@ -945,7 +1011,7 @@ describe('a password reset ends every way in, approved sign-in requests included
 describe('a request authorized before a change to its author cannot outlive that change', () => {
   it('refuses a sign-in approval that commits after the approver was disabled', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const { session } = stdioSessionFor(ctx);
@@ -968,7 +1034,7 @@ describe('a request authorized before a change to its author cannot outlive that
 
   it('refuses a sign-in approval retried through a session a password reset deleted, and mints nothing', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const { session } = stdioSessionFor(ctx);
@@ -977,9 +1043,9 @@ describe('a request authorized before a change to its author cannot outlive that
     const input = approvalFor(userCode);
 
     const stale = (await approveGrant(deps, principal, input))._unsafeUnwrap();
-    expect((await run(() => resetPassword(deps, { username: 'ana', password: 'a brand new passphrase' }))).isOk()).toBe(
-      true,
-    );
+    expect(
+      (await run(() => resetPassword(deps, { userId: ana.userId, password: 'a brand new passphrase' }))).isOk(),
+    ).toBe(true);
     expect(await ctx.db.all(sql`SELECT id FROM sessions WHERE user_id = ${ana.userId}`)).toEqual([]);
     let first = true;
     const approved = await run(() => {
@@ -998,7 +1064,7 @@ describe('a request authorized before a change to its author cannot outlive that
 
   it('refuses an invitation sent by an admin who was demoted after it was authorized', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const actor: Actor = {
@@ -1006,7 +1072,7 @@ describe('a request authorized before a change to its author cannot outlive that
       principal: await sessionPrincipalFor(ctx, boss.userId, UserRole.enum.admin),
       password: MEMBER_PASSWORD,
     };
-    const input = { username: 'late-guest', role: UserRole.enum.member };
+    const input = { username: 'late-guest@example.com', role: UserRole.enum.member };
 
     const stale = (await inviteUser(deps, actor, input))._unsafeUnwrap();
     await post(ctx, owner, `${USERS_URL}/${boss.userId}/role`, { role: 'member', password: PASSWORD });
@@ -1018,12 +1084,12 @@ describe('a request authorized before a change to its author cannot outlive that
     });
 
     expect(invited.isErr()).toBe(true);
-    expect(await userRow(ctx, 'late-guest')).toBeUndefined();
+    expect(await userRow(ctx, 'late-guest@example.com')).toBeUndefined();
   });
 
   it('refuses an invitation retried through an admin session that a disable and re-enable ended', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     const actor: Actor = {
@@ -1031,7 +1097,7 @@ describe('a request authorized before a change to its author cannot outlive that
       principal: await sessionPrincipalFor(ctx, boss.userId, UserRole.enum.admin),
       password: MEMBER_PASSWORD,
     };
-    const input = { username: 'late-guest', role: UserRole.enum.member };
+    const input = { username: 'late-guest@example.com', role: UserRole.enum.member };
 
     const invitesBefore = await inviteRows(ctx);
     const stale = (await inviteUser(deps, actor, input))._unsafeUnwrap();
@@ -1047,7 +1113,7 @@ describe('a request authorized before a change to its author cannot outlive that
     });
 
     expect(invited._unsafeUnwrapErr()).toEqual(authErrors.unauthenticated);
-    expect(await userRow(ctx, 'late-guest')).toBeUndefined();
+    expect(await userRow(ctx, 'late-guest@example.com')).toBeUndefined();
     expect(await inviteRows(ctx)).toEqual(invitesBefore);
   });
 });
@@ -1055,7 +1121,7 @@ describe('a request authorized before a change to its author cannot outlive that
 describe('a redemption cannot outlive a cap lowered while it was in flight', () => {
   const redeemRacingCap = async (settingBefore?: '30d') => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
     if (settingBefore) {
@@ -1108,11 +1174,11 @@ describe('the last active admin survives concurrent changes (version conflict)',
 
   it('refuses the second of two admins disabling each other from the same stale read', async () => {
     const { ctx, owner } = await withOwner();
-    await addUser(ctx, owner, 'boss', 'admin');
+    await addUser(ctx, owner, 'boss@example.com', 'admin');
     const deps = authDepsOf(ctx);
     const run = bindAuthRunEffects(ctx.authRunEffects);
-    const rootId = await userIdOf(ctx, 'rafael');
-    const bossId = await userIdOf(ctx, 'boss');
+    const rootId = await userIdOf(ctx, 'owner@example.com');
+    const bossId = await userIdOf(ctx, 'boss@example.com');
     const principals = new Map([
       [rootId, await sessionPrincipalFor(ctx, rootId, UserRole.enum.admin)],
       [bossId, await sessionPrincipalFor(ctx, bossId, UserRole.enum.admin)],
@@ -1146,13 +1212,13 @@ describe('the last active admin survives concurrent changes (version conflict)',
 
     expect(firstRun.isOk()).toBe(true);
     expect(secondRun.isErr()).toBe(true);
-    expect(await adminRows(ctx)).toEqual([{ username: 'rafael' }]);
+    expect(await adminRows(ctx)).toEqual([{ username: 'owner@example.com' }]);
   });
 
   it('holds over HTTP too: two admins disabling each other at once leave exactly one', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
-    const rootId = await userIdOf(ctx, 'rafael');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
+    const rootId = await userIdOf(ctx, 'owner@example.com');
 
     const [a, b] = await Promise.all([
       post(ctx, owner, `${USERS_URL}/${boss.userId}/disable`, { password: PASSWORD }),
@@ -1165,8 +1231,8 @@ describe('the last active admin survives concurrent changes (version conflict)',
 
   it('holds for demotions too', async () => {
     const { ctx, owner } = await withOwner();
-    const boss = await addUser(ctx, owner, 'boss', 'admin');
-    const rootId = await userIdOf(ctx, 'rafael');
+    const boss = await addUser(ctx, owner, 'boss@example.com', 'admin');
+    const rootId = await userIdOf(ctx, 'owner@example.com');
 
     await Promise.all([
       post(ctx, owner, `${USERS_URL}/${boss.userId}/role`, { role: 'member', password: PASSWORD }),
@@ -1179,7 +1245,7 @@ describe('the last active admin survives concurrent changes (version conflict)',
 
 describe('who can reach user management', () => {
   const forgedPosts = (ownerId: string): Array<[string, Record<string, string>]> => [
-    [USERS_URL, { username: 'mallory', role: 'admin', password: PASSWORD }],
+    [USERS_URL, { username: 'mallory@example.com', role: 'admin', password: PASSWORD }],
     [`${USERS_URL}/sign-in-cap`, { maxSignInDuration: '24h', password: PASSWORD }],
     [`${USERS_URL}/${ownerId}/reissue`, { password: PASSWORD }],
     [`${USERS_URL}/${ownerId}/disable`, { password: PASSWORD }],
@@ -1191,8 +1257,8 @@ describe('who can reach user management', () => {
 
   it('answers a member on every route — the page and each form post — as a page that does not exist', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
-    const ownerId = await userIdOf(ctx, 'rafael');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
+    const ownerId = await userIdOf(ctx, 'owner@example.com');
     const before = { users: await userRows(ctx), invites: await inviteRows(ctx) };
 
     const unknown = await get(ctx, ana.cookie, '/ui/access/nothing-here');
@@ -1217,7 +1283,7 @@ describe('who can reach user management', () => {
 
   it('does not even link to the page for a member, and does for an admin', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     expect((await get(ctx, ana.cookie, '/ui/access/tokens')).body).not.toContain(USERS_URL);
     expect((await get(ctx, owner, '/ui/access/tokens')).body).toContain(USERS_URL);
   });
@@ -1247,7 +1313,7 @@ describe('who can reach user management', () => {
         method: 'POST',
         url: USERS_URL,
         headers: { ...browserHeaders('x=y'), cookie: '', ...bearer(holder.token) },
-        payload: formBody({ username: 'mallory', role: 'admin', password: PASSWORD }),
+        payload: formBody({ username: 'mallory@example.com', role: 'admin', password: PASSWORD }),
       });
       expect(formPost.statusCode).toBe(303);
 
@@ -1289,8 +1355,8 @@ describe('who can reach user management', () => {
 
   it('checks the Origin of every post: a forged cross-site post is refused and does nothing', async () => {
     const { ctx, owner } = await withOwner();
-    const ownerId = await userIdOf(ctx, 'rafael');
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
+    const ownerId = await userIdOf(ctx, 'owner@example.com');
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
     const before = { users: await userRows(ctx), invites: await inviteRows(ctx) };
 
     const evil = { ...browserHeaders(owner), origin: 'http://evil.example' };
@@ -1324,7 +1390,7 @@ describe('who can reach user management', () => {
 describe('the claim page', () => {
   it('never lets the code travel in a Referer, and is locked down like the other sign-in pages', async () => {
     const { ctx, owner } = await withOwner();
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
 
     const shown = await ctx.app.inject({
       method: 'GET',
@@ -1347,10 +1413,10 @@ describe('the claim page', () => {
 
   it('refuses a claim whose Origin is the opaque "null" (what `no-referrer` would send)', async () => {
     const { ctx, owner } = await withOwner();
-    const code = await mustInvite(ctx, owner, { username: 'ana' });
+    const code = await mustInvite(ctx, owner, { username: 'ana@example.com' });
 
     expect((await claim(ctx, code, MEMBER_PASSWORD, { origin: 'null' })).statusCode).toBe(403);
-    expect((await userRow(ctx, 'ana'))?.password_hash).toBeNull();
+    expect((await userRow(ctx, 'ana@example.com'))?.password_hash).toBeNull();
     expect((await claim(ctx, code)).statusCode).toBe(303);
   });
 
@@ -1398,7 +1464,7 @@ describe('the claim page', () => {
 
   it('puts the secret in the rendered result page only once, and never in a later page or the list', async () => {
     const { ctx, owner } = await withOwner();
-    const { res, code } = await invite(ctx, owner, { username: 'ana' });
+    const { res, code } = await invite(ctx, owner, { username: 'ana@example.com' });
     expect(res.headers['cache-control']).toBe('no-store');
     const list = (await get(ctx, owner, USERS_URL)).body;
     expect(list).not.toContain(code);
@@ -1478,7 +1544,7 @@ describe('the sign-in cap', () => {
 describe('a member’s stdio sign-in is the member’s', () => {
   it('acts as the member, with the scopes the member chose', async () => {
     const { ctx, owner } = await withOwner();
-    const ana = await addUser(ctx, owner, 'ana');
+    const ana = await addUser(ctx, owner, 'ana@example.com');
     const session = await stdioSignedIn(ctx, ana.cookie, { access: 'read' });
 
     const outcome = await session.resolve();

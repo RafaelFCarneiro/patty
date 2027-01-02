@@ -235,7 +235,7 @@ describe('POST /ui/setup — the page a stdio process opened', () => {
     });
 
     expect(done.statusCode).toBe(200);
-    expect(await owner(ctx)).toEqual({ username: 'rafael' });
+    expect(await owner(ctx)).toEqual({ username: 'owner@example.com' });
     expect(await grants(ctx)).toEqual([
       {
         status: 'approved',
@@ -256,7 +256,7 @@ describe('POST /ui/setup — the page a stdio process opened', () => {
 
     expect(claimed.statusCode).toBe(303);
     expect(claimed.headers.location).toBe('/ui');
-    expect(await owner(ctx)).toEqual({ username: 'rafael' });
+    expect(await owner(ctx)).toEqual({ username: 'owner@example.com' });
     expect((await grants(ctx)).map((grant) => grant.status)).toEqual(['pending']);
   });
 
@@ -308,7 +308,9 @@ describe('POST /ui/setup — the page a stdio process opened', () => {
     const submit = (username: string) =>
       postSetup(ctx, { intent: 'opened', code: codeFrom(ctx.announced), ...login, username, ...consentTo(userCode) });
 
-    const statuses = (await Promise.all([submit('rafael'), submit('someone')])).map((res) => res.statusCode).sort();
+    const statuses = (await Promise.all([submit('owner@example.com'), submit('someone@example.com')]))
+      .map((res) => res.statusCode)
+      .sort();
 
     expect(statuses[0]).toBe(200);
     expect([403, 404, 409]).toContain(statuses[1]);

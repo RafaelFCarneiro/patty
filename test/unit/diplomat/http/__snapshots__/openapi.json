@@ -34201,10 +34201,10 @@
                 "owner",
                 "stdio"
               ],
-              "description": "How the caller connected; `owner` is this computer without sign-in, which has no name"
+              "description": "How the caller connected; `session` is the browser and `owner` this computer without sign-in, neither with a name"
             },
             "required": false,
-            "description": "How the caller connected; `owner` is this computer without sign-in, which has no name",
+            "description": "How the caller connected; `session` is the browser and `owner` this computer without sign-in, neither with a name",
             "name": "via",
             "in": "query"
           },
@@ -34339,7 +34339,7 @@
                               },
                               "name": {
                                 "type": "string",
-                                "description": "Absent for `owner`, who has no name"
+                                "description": "Absent for `owner` and for the browser (`session`), except an older browser entry that kept a username"
                               }
                             },
                             "required": [
@@ -34816,7 +34816,7 @@
                           },
                           "name": {
                             "type": "string",
-                            "description": "Absent for `owner`, who has no name"
+                            "description": "Absent for `owner` and for the browser (`session`), except an older browser entry that kept a username"
                           }
                         },
                         "required": [
@@ -34824,6 +34824,10 @@
                         ]
                       },
                       "description": "First page only: who can be filtered by"
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "Only when `who` was given and nothing matched: what to try instead"
                     },
                     "nextCursor": {
                       "type": "string",

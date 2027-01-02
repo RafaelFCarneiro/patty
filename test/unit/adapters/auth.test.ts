@@ -5,7 +5,7 @@ import { TokenAccess } from '../../../src/models/auth/token.js';
 import { CHECKBOX_ON, SetupFormSchema } from '../../../src/wire/in/auth.js';
 
 const PASSWORD = 'correct horse battery';
-const claim = { code: 'ABCD-EFGH', username: 'rafael', password: PASSWORD };
+const claim = { code: 'ABCD-EFGH', username: 'ana@example.com', password: PASSWORD };
 const form = (fields: Record<string, string>) =>
   SetupFormSchema.parse({ ...claim, passwordConfirm: PASSWORD, ...fields });
 const consent = {

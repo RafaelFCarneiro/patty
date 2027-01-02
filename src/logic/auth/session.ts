@@ -10,6 +10,7 @@ import {
 } from '../../models/auth/session.js';
 import { hasCredentials } from './owner.js';
 import { millis, toIso } from './time.js';
+import { needsEmail } from './users.js';
 
 export const slidingExpiry = (createdAt: string, now: Date): string =>
   toIso(Math.min(now.getTime() + SESSION_IDLE_TTL_MS, millis(createdAt) + SESSION_ABSOLUTE_MAX_MS));
@@ -36,7 +37,7 @@ export const touched = (session: SessionEntity, now: Date): SessionEntity => ({
 export const sessionPrincipal = (user: UserEntity, session: SessionEntity): Principal => ({
   userId: user.id,
   sessionId: session.id,
-  callerName: user.username ?? undefined,
+  needsEmail: needsEmail(user),
   role: user.role,
   scopes: [...ALL_SCOPES],
   via: PrincipalVia.enum.session,

@@ -6,6 +6,8 @@ import {
   LOGOUT_PATH,
   TOKENS_PATH,
   UI_APP_CSS_PATH,
+  UI_APP_SCRIPT_PATH,
+  UI_EVENTS_PATH,
   UI_BRIDGE_ALLOWLIST_PATH,
   UI_BRIDGE_SCRIPT_PATH,
   UI_CORE_SCRIPT_PATH,
@@ -154,7 +156,7 @@ const endWhenSessionLapses = (req: FastifyRequest, reply: FastifyReply, session:
  * part of the `/api` JSON contract.
  */
 const registerUiEventsRoute = (app: FastifyInstance, subscribe: ChangeSubscribe, session?: SessionRecheck): void => {
-  app.get(`${UI_ROOT_PATH}/events`, (req, reply) => {
+  app.get(UI_EVENTS_PATH, (req, reply) => {
     // Without a principal, open no stream rather than everyone's events.
     const userId = req.principal?.userId;
     if (userId === undefined) return replyError(reply, authErrors.unauthenticated);
@@ -200,7 +202,7 @@ export const registerUiRoutes = (
   app.get(UI_ROOT_PATH, serveShell);
   app.get(`${UI_ROOT_PATH}/:name`, serveShell);
   app.get(UI_APP_CSS_PATH, async (_req, reply) => serveUiFile(reply, APP_CSS_PATH, CSS_CONTENT_TYPE));
-  app.get(`${UI_ROOT_PATH}/assets/app.js`, async (_req, reply) => serveUiFile(reply, APP_JS_PATH, JS_CONTENT_TYPE));
+  app.get(UI_APP_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, APP_JS_PATH, JS_CONTENT_TYPE));
   app.get(UI_MONEY_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, MONEY_JS_PATH, JS_CONTENT_TYPE));
   app.get(UI_CORE_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, CORE_JS_PATH, JS_CONTENT_TYPE));
   app.get(UI_FRAME_SCRIPT_PATH, async (_req, reply) => serveUiFile(reply, FRAME_JS_PATH, JS_CONTENT_TYPE));

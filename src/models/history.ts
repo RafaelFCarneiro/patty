@@ -220,7 +220,7 @@ const Day = IsoDate.pipe(z.iso.date());
 export const ListChangesSchema = z.object({
   who: z.string().min(1).optional().describe("The caller's name, exact, ignoring case"),
   via: PrincipalVia.optional().describe(
-    'How the caller connected; `owner` is this computer without sign-in, which has no name',
+    'How the caller connected; `session` is the browser and `owner` this computer without sign-in, neither with a name',
   ),
   from: Day.optional().describe('First day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
   to: Day.optional().describe('Last day (YYYY-MM-DD, included), in the time zone of the computer PATTY runs on'),
@@ -264,10 +264,6 @@ export const historyErrors = {
   invalidCursor: {
     code: 'validation',
     issues: ['cursor is malformed, stale, or does not match the requested page — start a fresh first page'],
-  } satisfies ValidationError,
-  anotherAccount: {
-    code: 'validation',
-    issues: ['this page was opened by another account — open it again'],
   } satisfies ValidationError,
 };
 
@@ -363,7 +359,10 @@ export type ChangeView = z.infer<typeof ChangeViewSchema>;
 
 const CallerViewSchema = z.object({
   via: PrincipalVia,
-  name: z.string().optional().describe('Absent for `owner`, who has no name'),
+  name: z
+    .string()
+    .optional()
+    .describe('Absent for `owner` and for the browser (`session`), except an older browser entry that kept a username'),
 });
 export type CallerView = z.infer<typeof CallerViewSchema>;
 
@@ -387,6 +386,7 @@ export type ActionView = z.infer<typeof ActionViewSchema>;
 export const HistoryPageSchema = z.object({
   items: z.array(ActionViewSchema).describe('Newest first'),
   callers: z.array(CallerViewSchema).optional().describe('First page only: who can be filtered by'),
+  hint: z.string().optional().describe('Only when `who` was given and nothing matched: what to try instead'),
   nextCursor: z.string().optional().describe('Opaque cursor for the next page; absent on the last page'),
 });
 export type HistoryPage = z.infer<typeof HistoryPageSchema>;

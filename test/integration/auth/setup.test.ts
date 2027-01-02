@@ -207,13 +207,13 @@ describe('POST /ui/setup', () => {
     const ctx = await createApp();
     const code = codeFrom(ctx.announced);
     const [first, second] = await Promise.all([
-      post(ctx, { code, username: 'first-claimant', password: PASSWORD }),
-      post(ctx, { code, username: 'second-claimant', password: PASSWORD }),
+      post(ctx, { code, username: 'first-claimant@example.com', password: PASSWORD }),
+      post(ctx, { code, username: 'second-claimant@example.com', password: PASSWORD }),
     ]);
 
     // The loser retries on the version conflict, finds the owner claimed, and is refused.
     expect([first.statusCode, second.statusCode].sort()).toEqual([303, 409]);
-    const winner = first.statusCode === 303 ? 'first-claimant' : 'second-claimant';
+    const winner = first.statusCode === 303 ? 'first-claimant@example.com' : 'second-claimant@example.com';
     const users = await owners(ctx);
     expect(users).toHaveLength(1);
     expect(users[0]?.username).toBe(winner);
@@ -224,7 +224,11 @@ describe('POST /ui/setup', () => {
     const before = await owners(ctx);
     expect(before).toEqual([{ id: OWNER_USER_ID, username: null, password_hash: null, role: 'admin' }]);
 
-    const res = await post(ctx, { code: codeFrom(ctx.announced), username: '  Rafael  ', password: PASSWORD });
+    const res = await post(ctx, {
+      code: codeFrom(ctx.announced),
+      username: '  Owner@example.com  ',
+      password: PASSWORD,
+    });
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe('/ui');
     expect(sessionCookieOf(res)).toBeDefined();
@@ -232,7 +236,7 @@ describe('POST /ui/setup', () => {
     const after = await owners(ctx);
     expect(after).toHaveLength(1);
     expect(after[0]?.id).toBe(OWNER_USER_ID);
-    expect(after[0]?.username).toBe('rafael');
+    expect(after[0]?.username).toBe('owner@example.com');
     expect(after[0]?.password_hash).toMatch(/^\$argon2id\$/);
     expect(JSON.stringify(after)).not.toContain(PASSWORD);
   });
@@ -264,12 +268,12 @@ describe('POST /ui/setup', () => {
     const code = codeFrom(ctx.announced);
     expect((await post(ctx, { code, username: USERNAME, password: PASSWORD })).statusCode).toBe(303);
 
-    const again = await post(ctx, { code, username: 'someone-else', password: PASSWORD });
+    const again = await post(ctx, { code, username: 'someone-else@example.com', password: PASSWORD });
     expect(again.statusCode).toBe(409);
     expect(sessionCookieOf(again)).toBeUndefined();
     const users = await owners(ctx);
     expect(users).toHaveLength(1);
-    expect(users[0]?.username).toBe('rafael');
+    expect(users[0]?.username).toBe('owner@example.com');
   });
 
   it('redirects GET /ui/setup to login once the owner is claimed', async () => {

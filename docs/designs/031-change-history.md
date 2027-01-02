@@ -34,7 +34,7 @@ Two owned tables, only ever added to (§ 6 is the one exception).
 | `at` | when the call started, ISO timestamp from the runtime's clock |
 | `via` | `PrincipalVia`: `session`, `token`, `stdio` or `owner` |
 | `credential_id` | the token or session id; null for `owner`. No foreign key |
-| `caller_name` | the token's name, the sign-in's name, or the username, copied; null for `owner` |
+| `caller_name` | the token's or sign-in's name, copied; null for `owner` and a browser session (older: the username) |
 
 Index `(user_id, at, id)`.
 
@@ -87,6 +87,8 @@ runEffectsFor(principal)(flow)
   with it (1.6 times).
 - The caller's name travels on `Principal`: `callerName`, set where a session or a token is turned into a principal, and
   carried through MCP's `AuthInfo` like the rest.
+  Changed 2026-12-30: a browser session sets no `callerName` (the login name is an e-mail); reading hides a stored
+  session name that looks like one.
 
 ### 3. What each entity records
 
@@ -134,13 +136,14 @@ Read scope. One tool and one route over the same controller, which returns a pag
             changes: [{ type, id, label, eventType?, asOf?, change, currency?, detail?, fields }],
             changeCount }],
   callers?: [{ via, name? }],                       // first page only: who can be filtered by
+  hint?: string,                                    // first page, when `who` was given and nothing matched
   nextCursor? }
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected; the way to ask for the owner on this computer, who has no name |
+| `via` | how they connected; asks for the browser (nameless since 2026-12-30) or this computer's owner |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type |
 | `record` | a record's id: that record's own history |
@@ -158,6 +161,8 @@ Read scope. One tool and one route over the same controller, which returns a pag
   clearing page's count does.
 - A set longer than `MAX_LISTED_REFERENCES` is cut in a list (`added` and `removed` each), with `more` saying by how
   many in all; with `action` it is whole.
+- `hint` says what to try when `who` finds nothing: a name from `callers`, wider filters, or the browser's nameless
+  changes.
 - `callers` is on every page asked without a `cursor`, and names every way in that made an action, whatever the filters.
 - An unknown `action` or `record` is an empty page, not an error: another person's id must look like one that never
   existed.
@@ -172,7 +177,7 @@ shared money and date formatting.
 - One line per action: when, who, and what. A single change is a sentence with its old and new values; several are
   counts ("120 transactions added, 1 bill edited"). A line opens to its changes, loading more on demand.
 - Filters: who, dates (each can be cleared alone), type of record. Choosing a record's name shows that record's history,
-  with a way back. Under a type or a record filter, an opened line shows the changes that matched.
+  with a way back. A person's name that finds nothing, while nameless browser changes exist, says where those are. Under a type or a record filter, an opened line shows the changes that matched.
 - The page asks for its own page sizes. Several change events in a row are one read, and reads never overlap. An action
   cleared elsewhere says so when opened.
 - It says that history starts on the day PATTY was updated to a version that records it.

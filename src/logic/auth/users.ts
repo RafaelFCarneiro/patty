@@ -1,24 +1,50 @@
+import { err, ok, type Result } from 'neverthrow';
 import * as R from 'remeda';
 import type { AppError } from '../../common/errors.js';
 import { authErrors } from '../../models/auth/errors.js';
 import { USER_ENTITY_TAG } from '../../models/auth/entity.js';
-import { INVITE_PATH, INVITE_CODE_PARAM } from '../../models/auth/origin.js';
-import { type UserEntity, UserRole } from '../../models/auth/owner.js';
-import { PrincipalVia } from '../../models/auth/principal.js';
+import { INVITE_PATH, INVITE_CODE_PARAM, isUiPath } from '../../models/auth/origin.js';
+import { type ClaimedUserEntity, type UserEntity, UserRole } from '../../models/auth/owner.js';
+import { EmailSchema } from '../../models/auth/password.js';
+import { type Principal, PrincipalVia } from '../../models/auth/principal.js';
 import {
   ActorKind,
   type AdminChange,
   INVITE_TTL_MS,
   type Actor,
   type InviteEntity,
+  type EmailHold,
   UserStatus,
   type UserSummary,
   CHANGE_BLOCKS_SELF,
 } from '../../models/auth/users.js';
+import { READ_METHODS } from '../../models/auth/scope.js';
 import { hasCredentials, isActiveUser, formatSetupCode, normalizeSetupCode } from './owner.js';
 import { millis, toIso } from './time.js';
 import * as persistence from '../persistence.js';
 import type { Persistable } from '@rfc0/effect-runner';
+
+const isEmail = (name: string): boolean => EmailSchema.safeParse(name).success;
+
+const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/u;
+
+export const looksLikeEmail = (name: string): boolean => EMAIL_SHAPE.test(name);
+
+export const needsEmail = (user: UserEntity): boolean => user.username !== null && !isEmail(user.username);
+
+export const guardSignedIn = (principal: Principal, user: UserEntity | null): Result<ClaimedUserEntity, AppError> => {
+  if (principal.via !== PrincipalVia.enum.session) return err(authErrors.sessionRequired);
+  return isActiveUser(user) ? ok(user) : err(authErrors.unauthenticated);
+};
+
+export const isHeldForEmail = ({ needsEmail: isNeeded, method, routePattern, exempt }: EmailHold): boolean =>
+  isNeeded === true &&
+  READ_METHODS.includes(method) &&
+  routePattern !== undefined &&
+  isUiPath(routePattern) &&
+  !exempt.includes(routePattern);
+
+export const renamed = (user: UserEntity, email: string): UserEntity => ({ ...user, username: email });
 
 export const normalizeInviteCode = normalizeSetupCode;
 export const formatInviteCode = formatSetupCode;

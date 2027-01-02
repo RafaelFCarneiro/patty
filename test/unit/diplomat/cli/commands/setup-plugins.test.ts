@@ -51,7 +51,10 @@ const loadSetup = async () => {
   vi.doMock('node:os', () => ({ homedir: () => homeDir }));
   const claim = vi.fn(async () => EXIT_OK);
   const signIn = vi.fn(async () => undefined);
-  vi.doMock('../../../../../src/diplomat/cli/commands/auth.js', () => ({ ensureOwnerClaimed: claim }));
+  vi.doMock('../../../../../src/diplomat/cli/commands/auth.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    ensureOwnerClaimed: claim,
+  }));
   vi.doMock('../../../../../src/diplomat/cli/commands/login.js', () => ({ offerSignIn: signIn }));
   const setup = await import('../../../../../src/diplomat/cli/commands/setup.js');
   const { clientConfigs } = await import('../../../../../src/diplomat/client-config/clients.js');

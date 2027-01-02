@@ -1,15 +1,27 @@
 import { NPX_COMMAND, PRODUCT_NAME } from '../package.js';
+import type { UserStatus } from './users.js';
+import { PASSWORD_MAX_LENGTH } from './password.js';
 import { TOKEN_ENV_VAR } from './sign-in.js';
 
 /** The terminal route to the same owner claim as `/ui/setup` — shown wherever the setup code is. */
 export const TERMINAL_SETUP_COMMAND = `${NPX_COMMAND} auth setup`;
 export const TERMINAL_SETUP_HINT = `or run \`${TERMINAL_SETUP_COMMAND}\` in a terminal`;
 
+export const TAKEN_LOGIN: Readonly<Record<UserStatus, string>> = {
+  invited: 'That person already has a login, not used yet',
+  active: 'That person already has a login',
+  disabled: 'That person already has a login, which is disabled',
+};
+export const LOGIN_JUST_CHANGED = 'Try the same e-mail again, or invite another one.';
+export const INVITE_ANOTHER = 'or invite another e-mail';
+export const RESET_BY_INVITE = 'to clear their password, sign them out everywhere and get a new invite';
+
 export const AUTH_MESSAGES = {
-  invalidCredentials: 'Invalid username or password.',
+  invalidCredentials: 'Invalid e-mail or password.',
   invalidSetupCode: `That setup code is not valid or has expired. Restart ${PRODUCT_NAME} to get a new one.`,
   setupUnavailable: 'Setup has already been completed. Log in instead.',
   unknownUser: 'No such user.',
+  passwordNotSet: 'That person has no password to reset.',
   ownerUnclaimed: `The owner has no login yet. Run \`${TERMINAL_SETUP_COMMAND}\` first.`,
   rateLimited: 'Too many attempts. Wait a few minutes and try again.',
   unauthenticated: 'Authentication required.',
@@ -19,12 +31,13 @@ export const AUTH_MESSAGES = {
   tryAgain: 'Could not complete the request. Try again.',
   invalidToken: 'The access token is invalid, expired or revoked.',
   invalidPassword: 'That password is not correct.',
+  passwordTooLong: `That password is too long: a password has at most ${PASSWORD_MAX_LENGTH} characters. Enter your password again.`,
   insufficientScope: 'The access token does not grant the scope this operation needs.',
   unknownToken: 'No such access token.',
   sessionRequired: 'Access tokens can only be managed from a signed-in browser session.',
   invalidGrant: 'This sign-in request is not valid, has expired, or was already answered.',
   adminRequired: 'Only an administrator can manage users.',
-  usernameTaken: 'That username is already taken.',
+  usernameTaken: 'That e-mail is already in use.',
   cannotChangeSelf: 'You cannot disable or demote yourself. Ask another administrator.',
   lastAdmin: 'That would leave the instance without an active administrator.',
   invalidInvite: 'That invite is not valid, has expired, or was already used. Ask an administrator for a new one.',
@@ -60,8 +73,8 @@ export const STDIO_MESSAGES = {
   ownerUnclaimedHint: ` Owner not set up yet? Run \`${NPX_COMMAND} auth setup\`.`,
   // The page holds the setup code; these words never name it, nor link to the page.
   setupOpened:
-    `${SIGN_IN_PREFIX} let's create your login. A page opened in your browser: choose a username and a password ` +
-    'there, then ask me again.',
+    `${SIGN_IN_PREFIX} let's create your login. A page opened in your browser: enter your e-mail and choose a ` +
+    'password there, then ask me again.',
   invalidEnvToken:
     `${SIGN_IN_PREFIX} ${TOKEN_ENV_VAR} is not a valid access token (malformed, expired or revoked). Create a new one on ` +
     `the Access page of the dashboard, or remove ${TOKEN_ENV_VAR} from this client's environment to sign in with ` +

@@ -1,3 +1,5 @@
+import { BACK_TEXT, PASSWORD_TEXT, RETRY_TEXT } from './form-text.js';
+import { fillText } from './fill-text.js';
 import type { Locale } from '../../models/locale.js';
 
 /**
@@ -17,6 +19,7 @@ export type HistoryText = {
   submit: string;
   back: string;
   invalidPassword: string;
+  passwordTooLong: string;
   rateLimited: string;
   tryAgain: string;
 };
@@ -36,10 +39,10 @@ const EN: HistoryText = {
   passwordLabel: 'Your password',
   passwordHint: 'Asked again so that nothing running in a dashboard page can clear the history on its own.',
   submit: 'Clear the history',
-  back: 'Back to the dashboards',
+  ...BACK_TEXT.en,
   invalidPassword: 'That password is not right. Nothing was removed.',
-  rateLimited: 'Too many attempts. Wait a few minutes and try again.',
-  tryAgain: 'Could not complete the request. Try again.',
+  ...PASSWORD_TEXT.en,
+  ...RETRY_TEXT.en,
 };
 
 const PT: HistoryText = {
@@ -55,10 +58,10 @@ const PT: HistoryText = {
   passwordLabel: 'Sua senha',
   passwordHint: 'Pedida de novo para que nada em uma página de painel possa apagar o histórico sozinho.',
   submit: 'Apagar o histórico',
-  back: 'Voltar aos painéis',
+  ...BACK_TEXT.pt,
   invalidPassword: 'Essa senha não está certa. Nada foi removido.',
-  rateLimited: 'Tentativas demais. Espere alguns minutos e tente de novo.',
-  tryAgain: 'Não foi possível concluir o pedido. Tente de novo.',
+  ...PASSWORD_TEXT.pt,
+  ...RETRY_TEXT.pt,
 };
 
 const ES: HistoryText = {
@@ -74,21 +77,16 @@ const ES: HistoryText = {
   passwordLabel: 'Tu contraseña',
   passwordHint: 'Se pide de nuevo para que nada en una página de panel pueda borrar el historial por sí solo.',
   submit: 'Borrar el historial',
-  back: 'Volver a los paneles',
+  ...BACK_TEXT.es,
   invalidPassword: 'Esa contraseña no es correcta. No se eliminó nada.',
-  rateLimited: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
-  tryAgain: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
+  ...PASSWORD_TEXT.es,
+  ...RETRY_TEXT.es,
 };
 
 export const HISTORY_TEXT: Readonly<Record<Locale, HistoryText>> = { en: EN, pt: PT, es: ES };
-
-const PLACEHOLDER = /\{(\w+)\}/g;
 
 export const historyText = (
   locale: Locale,
   key: HistoryTextKey,
   values: Readonly<Record<string, string | number>> = {},
-): string =>
-  HISTORY_TEXT[locale][key].replace(PLACEHOLDER, (placeholder, name: string) =>
-    name in values ? String(values[name]) : placeholder,
-  );
+): string => fillText(HISTORY_TEXT[locale][key], values);

@@ -10,6 +10,7 @@ import {
   changeKeyOf,
   differenceOf,
   filterOf,
+  emptyPageHint,
   firstPageCallers,
   pageOf,
   namesMatching,
@@ -170,6 +171,26 @@ describe('reading filters', () => {
     expect(filterOf({ limit: 1 }, CALLERS).callerNames).toBeUndefined();
   });
 
+  it('says why a name finds nothing and what to try, on the first page only', () => {
+    const unnamed = { via: 'session', callerName: null } as const;
+    const [muse, ana] = [
+      { via: 'token', callerName: 'Muse' },
+      { via: 'session', callerName: 'ana' },
+    ] as const;
+    const callers = [muse, ana, unnamed];
+    const hintFor = (who: string, among: Parameters<typeof emptyPageHint>[2] = callers) =>
+      emptyPageHint({ who }, [], among).hint;
+
+    expect(hintFor('nobody')).toMatch(/No caller has that name.*`callers`.*`via` `session`/);
+    expect(hintFor('nobody', [muse])).toMatch(/No caller has that name.*`callers`\.$/);
+    expect(hintFor('nobody', [])).toBe('The history has no changes yet.');
+    expect(hintFor('muse')).toMatch(/^That caller made changes.*other filters.*them\.$/);
+    expect(hintFor('ana')).toMatch(/other filters.*`via` `session`/);
+    expect(emptyPageHint({ who: 'muse', via: 'session' }, [], callers).hint).toMatch(/other filters.*without `who`/);
+    expect(emptyPageHint({ who: 'nobody', cursor: 'next' }, [], callers)).toEqual({});
+    expect(emptyPageHint({}, [], callers)).toEqual({});
+  });
+
   it('covers `to` whole, up to the next local midnight', () => {
     expect(boundsOf({ from: '2026-12-31', to: '2026-12-31' })).toEqual({
       since: new Date(2026, 11, 31).toISOString(),
@@ -231,6 +252,31 @@ describe('callerViews', () => {
       { via: 'session', name: 'muse' },
       { via: 'token', name: 'Muse' },
     ]);
+  });
+});
+
+describe('a browser entry that kept a login name shaped like an e-mail', () => {
+  const stored = [
+    { via: 'session', callerName: 'ana@example.com' },
+    { via: 'session', callerName: 'aná@exemplo.com.br' },
+    { via: 'session', callerName: null },
+    { via: 'session', callerName: 'ana' },
+    { via: 'session', callerName: 'ana@home' },
+    { via: 'token', callerName: 'bot@example.com' },
+  ] as const;
+
+  it('lists no such name, and its callers once', () => {
+    expect(callerViews([...stored])).toEqual([
+      { via: 'session' },
+      { via: 'session', name: 'ana' },
+      { via: 'session', name: 'ana@home' },
+      { via: 'token', name: 'bot@example.com' },
+    ]);
+  });
+
+  it('cannot be filtered by it, while a token of that shape can', () => {
+    expect(namesMatching([...stored], 'ana@example.com')).toEqual([]);
+    expect(namesMatching([...stored], 'bot@example.com')).toEqual(['bot@example.com']);
   });
 });
 

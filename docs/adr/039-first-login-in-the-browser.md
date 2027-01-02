@@ -32,8 +32,9 @@ opens a terminal cannot create the owner.
    - A URL fragment is never sent to the server, so it is not in logs or in a `Referer`.
    - The OS opener and the browser receive only the file's path.
    - The tool result says a page was opened, and carries neither the code nor a link.
-3. **One page claims the owner and approves this session.** The page asks for a username and a password (typed
-   twice), then shows the ADR-034 §3 consent for the pending sign-in: the client, the user code, scope and duration.
+3. **One page claims the owner and approves this session.** The page asks for an e-mail (a username before 2026-12-30)
+   and a password (typed twice), then shows the ADR-034 §3 consent for the pending sign-in: the client, the user code,
+   scope and duration.
    - One submit claims the owner under ADR-033 §7, logs the person in, and approves the grant for them.
    - The password chosen in that same request is the approval's step-up.
    - The person may claim without approving; the session then asks to sign in as usual.

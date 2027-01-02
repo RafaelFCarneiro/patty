@@ -27,6 +27,7 @@ The operator guide is [`auth.md`](auth.md); the decision record is
 | SetupPage | `src/composition/sign-in/setup-page.ts`, `src/diplomat/auth/setup-launcher.ts` (rules: `src/logic/auth/setup-launch.ts`) | While the owner is unclaimed: issues a setup code, writes the private launcher file and spawns the OS opener on its path, at most once a minute (a new request within it falls back to the terminal message); deletes the file when the owner is claimed, replaced or the session closes |
 | UserRoutes | `src/diplomat/http/routes/users.ts` (pages: `user-pages.ts`) | `/ui/access/users` and its form posts: the admin-only, session-only user management; `requireAdmin` answers a non-admin with the framework's own not-found reply |
 | InviteRoutes | `src/diplomat/http/routes/invite.ts` | `/ui/access/invite`: where an invited person claims an invite - public like `/ui/setup`, `Referrer-Policy: strict-origin`, rate-limited per address, and per address and code |
+| EmailRoutes | `src/diplomat/http/routes/email.ts` (page: `email-pages.ts`, words: `email-text.ts`; flow: `src/controllers/auth/email.ts`) | `/ui/access/email`: the session-only page that adds a first e-mail or, with the password, changes it |
 | TokenRoutes | `src/diplomat/http/routes/tokens.ts` | `/ui/access/tokens`, `/ui/access/tokens/:id/revoke`: session-only token pages (personal access tokens and stdio sign-ins) |
 | ConnectRoutes | `src/diplomat/http/routes/connect.ts` | `/ui/connect`: the session-only consent page for a stdio / `login` sign-in; throttles failed code lookups |
 | WellKnown | `src/diplomat/http/routes/well-known.ts` | The two Protected Resource Metadata (RFC 9728) routes |
@@ -97,11 +98,11 @@ sequenceDiagram
     Op->>Hook: GET /ui/setup (public)
     Hook->>Routes: pass
     Routes-->>Op: setup form (CSP locked, no-store)
-    Op->>Hook: POST /ui/setup {code, username, password, passwordConfirm}
+    Op->>Hook: POST /ui/setup {code, username (an e-mail), password, passwordConfirm}
     Hook->>Hook: public route — if the browser declared an Origin, it must be ours (forced-login defence)
     Hook->>Routes: pass
-    Routes->>Routes: zod: normalize the username (NFKC, lowercase), password ≥ 12, both passwords equal
-    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and username)
+    Routes->>Routes: zod: e-mail normalized (NFKC, lowercase) and shaped, password ≥ 12, passwords equal
+    Routes->>Routes: rate limiter: reserve a strike (per IP, and per IP and name)
     Routes->>Run: runEffects(claimOwner)
     Run->>Ctl: run the flow
     Ctl->>DB: read the owner — still unclaimed? (else setup_unavailable, 409)
@@ -113,7 +114,7 @@ sequenceDiagram
     Ctl-->>Run: persist: UPDATE owner (username, hash), UPDATE code (usedAt), INSERT session (hash)
     Run->>DB: one transaction, versioned (a concurrent claim conflicts, retries, then gets setup_unavailable)
     Run-->>Routes: the plaintext token (in memory only)
-    Routes->>Routes: clear the IP strike, reset this IP's count for the username
+    Routes->>Routes: clear the IP strike, reset this IP's count for the name
     Routes-->>Op: 303 → /ui + Set-Cookie patty_session (HttpOnly, SameSite=Lax, Secure on https)
 ```
 
@@ -142,7 +143,7 @@ sequenceDiagram
         Cli-->>Op: one line: who owns it. Skip the claim (exit 0 for auth setup)
     else unclaimed
         alt stdin is a terminal
-            Cli->>Op: Username, then Password twice (no echo, 3 tries each, same rules as /ui/setup)
+            Cli->>Op: E-mail, then Password twice (no echo, 3 tries each, same rules as /ui/setup)
         else --username + --password-stdin
             Op->>Cli: password piped on stdin
         else no terminal and no --password-stdin
@@ -184,7 +185,7 @@ sequenceDiagram
         Cli-->>Op: clear error on stderr, exit 1 — no password asked
     else found
         Op->>Cli: new password (twice, no echo) or --password-stdin
-        Cli->>Ctl: runEffects(resetPassword)
+        Cli->>Ctl: runEffects(resetPassword) with the id found, not the name: an e-mail can change hands meanwhile
         Ctl->>DB: that user's sessions and live access tokens
         Ctl-->>Run: persist: UPDATE user (hash) + DELETE each session + UPDATE each live token (revoked_at)
         Run->>DB: one transaction, versioned
@@ -226,7 +227,7 @@ sequenceDiagram
     You->>Routes: POST /ui/setup {intent: launch, code, connect}
     Routes->>Ctl: findOpenedSetup (setup code usable? the consent for the sign-in code)
     Routes-->>You: the form + the consent block (client, profile, code; approve ticked), or "a newer page" (403)
-    You->>Routes: POST /ui/setup {intent: opened, code, connect, username, passwords, approve, access, duration}
+    You->>Routes: POST /ui/setup {intent: opened, code, connect, username=e-mail, passwords, approve, access, duration}
     Routes->>Run: runEffects(claimFromSetup) — the form adapted to a claim with its approval
     Run->>Ctl: claimOwner + the grant still answerable + approvalOf (pure, logic/auth/grant.ts)
     Ctl-->>Run: persist: owner, setup code, session, approved grant — one transaction (any refusal writes nothing)
@@ -254,15 +255,15 @@ sequenceDiagram
     U->>Hook: POST /ui/login {username, password, next}
     Hook->>Hook: public route + Origin check if declared
     Hook->>Routes: pass
-    Routes->>Routes: limited? (IP: 20 per 15 min · IP and username: 5 per 15 min) → 429 page
+    Routes->>Routes: limited? (IP: 20 per 15 min · IP and name: 5 per 15 min) → 429 page
     Routes->>Routes: reserve a strike
     Routes->>Ctl: runEffects(login)
-    Ctl->>DB: user by normalized username
+    Ctl->>DB: user by normalized name (the e-mail, or a username not replaced yet)
     Ctl->>Sec: argon2 verify against the real hash, or a DUMMY hash if the user is unknown or unclaimed (same cost)
     Ctl->>Ctl: canLogin = found AND matches AND claimed AND not disabled
     alt any failure
         Ctl-->>Routes: invalid_credentials (one generic message)
-        Routes-->>U: 401 login page "Invalid username or password." (strike kept)
+        Routes-->>U: 401 login page "Invalid e-mail or password." (strike kept)
     else success
         Ctl-->>Routes: persist: delete expired sessions + INSERT new session (hash)
         Routes-->>U: 303 → next + Set-Cookie patty_session
@@ -296,7 +297,9 @@ flowchart TD
     O -- yes --> P{Origin equals PUBLIC_URL,<br/>or this loopback host's own origin?}
     P -- no --> F
     P -- yes --> Q
-    O -- no --> Q["principal = user, every scope<br/>(a session holds read + write)"] --> Z
+    O -- no --> EM{"GET/HEAD of a non-exempt /ui page<br/>AND the login is a username?"}
+    EM -- yes --> ER["303 → /ui/access/email?next=…"]
+    EM -- no --> Q["principal = user, every scope<br/>(a session holds read + write)"] --> Z
     N{Path under /ui?}
     N -- "no: /api, /mcp, other" --> R["401 JSON unauthenticated<br/>+ WWW-Authenticate: Bearer resource_metadata, scope"]
     N -- yes --> S{Owner unclaimed?}
@@ -446,7 +449,7 @@ sequenceDiagram
     Note over DB: no domain table touched — accounts, transactions … unchanged
     FT-->>You: auth is required by default, so /ui asks for a login, and the sidecar prints a setup code and the `auth setup` hint to stderr. The first stdio tool call answers "not signed in" (with the setup hint while the owner is unclaimed)
     You->>Cli: npx @rfc0/patty@latest setup <client>  (or auth setup) — once
-    Cli->>DB: UPDATE the existing owner row with your username and password hash (never an INSERT of a user)
+    Cli->>DB: UPDATE the existing owner row with your e-mail and password hash (never an INSERT of a user)
     Note over You,DB: log in at /ui — it is the same database, so the same data. Nothing was copied or migrated. Then approve the client's sign-in link once (diagram 8)
 ```
 
@@ -490,7 +493,7 @@ sequenceDiagram
         R-->>P: consent page (CSP, no-store): client name, code, warning, access, duration, Approve / Deny
     end
     P->>R: POST /ui/connect {code, decision, access, duration, password (approve only)} (cookie + same Origin)
-    R->>G: runEffects(approveGrant | denyGrant) — session principal only; approve re-asks the password (step-up), a wrong or missing one leaves the grant pending
+    R->>G: runEffects(approveGrant | denyGrant) — session principal only; approve re-asks the password (step-up), a wrong, missing or too long one leaves the grant pending
     G->>DB: UPDATE grant → approved (approver = this session's user, scopes, duration, approved_at) | denied
 
     loop every 2 s, and on each gated call
@@ -640,7 +643,7 @@ The rules are decided once, in `nextStep`:
 
 ## 12. Invite a user → claim
 
-ADR-033 §5. The admin chooses a username and a role; the person chooses their own password. The only flow that inserts a user is `inviteUser` - claiming only updates that
+ADR-033 §5. The admin types the person's e-mail and chooses a role; the person chooses their own password. The only flow that inserts a user is `inviteUser` - claiming only updates that
 row. Everything below happens in one write each (`inviteUser`, then `claimInvite`).
 
 ```mermaid
@@ -654,16 +657,16 @@ sequenceDiagram
     actor P as Invited person (browser, no login yet)
     participant I as InviteRoutes
 
-    A->>U: POST /ui/access/users {username, role, password} (cookie + same Origin)
+    A->>U: POST /ui/access/users {username (an e-mail), role, password} (cookie + same Origin)
     U->>U: hook - session cookie, CSRF Origin check. preHandlers - via is session, role is admin (a member gets the not-found reply)
-    U->>U: zod - normalized username, role, step-up password. Attempt limiter per address, and per address and admin
+    U->>U: zod - normalized e-mail, role, step-up password. Attempt limiter per address, and per address and admin
     U->>Run: runEffects(inviteUser)
     Run->>Ctl: run the flow
     Ctl->>DB: acting user - active admin? (authorizeActor, else admin_required)
     Ctl->>Ctl: argon2 verify the admin's password (same cost either way, else invalid_credentials)
-    Ctl->>DB: username already taken, case-insensitively? (else username_taken)
+    Ctl->>DB: e-mail already taken, case-insensitively? (else username_taken)
     Ctl->>Ctl: 100-bit invite code, sha256 of its normalized form
-    Ctl-->>Run: persist - INSERT user (username, role, NO password) then INSERT invite (hash, 72 h, unused)
+    Ctl-->>Run: persist - INSERT user (username = e-mail, role, NO password) then INSERT invite (hash, 72 h, unused)
     Run->>DB: one transaction (a racing invite for the same name conflicts, re-runs, answers username_taken)
     Run-->>U: the plaintext code (in memory only)
     U-->>A: 200 page showing link and code ONCE (no-store). Link is PUBLIC_URL or the loopback origin
@@ -672,7 +675,7 @@ sequenceDiagram
     P->>I: GET /ui/access/invite?code=ABCD-... (public)
     I-->>P: form with the code prefilled - Referrer-Policy strict-origin, CSP, no-store
     P->>I: POST /ui/access/invite {code, password}
-    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address, and per address and code
+    I->>I: hook - if the browser declared an Origin it must be ours. zod - password of 12 to 1,024 characters. Limiter per address, and per address and code
     I->>Run: runEffects(claimInvite)
     Run->>Ctl: run the flow
     Ctl->>DB: invite by sha256 of the normalized code - unused and unexpired? user unclaimed and not disabled?
@@ -686,7 +689,7 @@ sequenceDiagram
         Run-->>I: the session token (in memory only)
         I-->>P: 303 to /ui + Set-Cookie patty_session - signed in
     end
-    Note over DB: the code exists in plaintext only on the admin's result page. The request log redacts the code query parameter
+    Note over DB: the code exists in plaintext only on the admin's result page. The request log redacts the code query parameter, also inside next
 ```
 
 A reissue (`reissueInvite`) is the same first half for an existing user: the previous unclaimed invite is removed in the same batch, and for a user who had claimed one the password is cleared and every session, token
@@ -731,3 +734,29 @@ sequenceDiagram
 ```
 
 Enabling (`enableUser`) clears `disabled_at` and nothing else: the person logs in again and signs their clients in again; no earlier credential is revived.
+
+## 14. A username becomes an e-mail
+
+A login made before e-mail sign-in keeps its username until its owner saves an e-mail. Only the browser asks.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User (browser)
+    participant Hook as AuthHook
+    participant Routes as EmailRoutes
+    participant Ctl as Controller (email)
+    participant DB
+
+    U->>Hook: POST /ui/login {username, password} as before
+    U->>Hook: GET /ui/budget (cookie)
+    Hook->>Hook: the signed-in name is not an e-mail
+    Hook-->>U: 303 → /ui/access/email?next=/ui/budget
+    U->>Routes: POST /ui/access/email {account (who the page was opened for), email, next} (cookie + same Origin, no password)
+    Routes->>Ctl: runEffects(save)
+    Ctl->>DB: user, live session, e-mail free?
+    Ctl-->>DB: persist: check the session, UPDATE the user (name, credentials_changed_at)
+    Routes-->>U: 303 → next
+```
+
+The same page changes an e-mail later; then the password is asked again, and guesses are rate-limited.

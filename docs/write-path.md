@@ -97,14 +97,20 @@ engine wiring, appliers, outcomes, and the per-flow notes.
   controllers are unchanged. The seeder holds no write method of its own: it only calls the flows and sets the clock
   `deps.clock()` reads. Marking the database a demo (`markDemoInstance`) and, as the seed's last step, recording that it finished (`completeDemoSeed`, writing `demo_seeded_at` and `demo_country`) are `instance_settings` updates through the auth runner.
 - **Exception — the auth flows (ADR-033) are adapted once at the composition root.** `login`/`claimOwner`/
-  `logout`/`authenticate`/`issueSetupCode`/`pruneExpiredSessions`, the CLI's `claimOwnerLocally`/`resetPassword` (`composition/cli.ts` binds its own runner the same way) and the access-token flows (`createToken`/
-  `revokeToken`/`revokeSignInByHash`/`authenticateToken`, `controllers/auth/access-tokens.ts`) and the stdio sign-in flows (`startGrant`/`approveGrant`/`denyGrant`/`redeemGrant`/`pruneExpiredGrants`, `controllers/auth/grants.ts`) and the user-management flows (`inviteUser`/`reissueInvite`/`claimInvite`/`disableUser`/`enableUser`/`setRole`/`setSignInCap`, `controllers/auth/users.ts`, run from the users and invite pages and the `users` command) are run from several shell sites (the auth hook,
-  the sign-in and token routes, startup), none of which is "the" handler, and a single batch can mix three entities
-  (`claimOwner`: user + setup code + session; `inviteUser`: user + invite). So `adapters/auth.ts`'s `outcomeToDb` (the seven entities'
-  `entityDbAdapter` pairs applied in turn — each rewrites only its own tag) is applied in `composition/auth.ts`'s
-  `bindAuthRunEffects`, which wraps the shell's `RunEffects` once: `runEffects(() => flow().map(outcomeToDb))`.
-  Every auth call site then holds that bound runner, never the raw one. Still exactly once, still outside
-  `diplomat/db`; the controllers are unchanged (`{ persist, response }`).
+  `logout`/`authenticate`/`issueSetupCode`/`pruneExpiredSessions`, the CLI's `claimOwnerLocally`/`resetPassword`
+  (`composition/cli.ts` binds its own runner the same way) and the access-token flows (`createToken`/
+  `revokeToken`/`revokeSignInByHash`/`authenticateToken`, `controllers/auth/access-tokens.ts`) and the stdio sign-in
+  flows (`startGrant`/`approveGrant`/`denyGrant`/`redeemGrant`/`pruneExpiredGrants`, `controllers/auth/grants.ts`) and
+  the user-management flows
+  (`inviteUser`/`reissueInvite`/`claimInvite`/`disableUser`/`enableUser`/`setRole`/`setSignInCap`,
+  `controllers/auth/users.ts`, run from the users and invite pages and the `users` command) and the e-mail save flow
+  (`controllers/auth/email.ts`: a session check in the batch, then the user update under the version read) are run from
+  several shell sites (the auth hook, the sign-in and token routes, startup), none of which is "the" handler, and a
+  single batch can mix three entities (`claimOwner`: user + setup code + session; `inviteUser`: user + invite). So
+  `adapters/auth.ts`'s `outcomeToDb` (the seven entities' `entityDbAdapter` pairs applied in turn — each rewrites only
+  its own tag) is applied in `composition/auth.ts`'s `bindAuthRunEffects`, which wraps the shell's `RunEffects` once:
+  `runEffects(() => flow().map(outcomeToDb))`. Every auth call site then holds that bound runner, never the raw one.
+  Still exactly once, still outside `diplomat/db`; the controllers are unchanged (`{ persist, response }`).
 
 ### The effect runner — PATTY's wiring
 
@@ -275,7 +281,7 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
   are wrapped in `uniqueViolationAsConflict` (`diplomat/db/effects.ts`, which covers `insert` and `update`) so an
   `isUniqueConstraintViolation` is rethrown as `VersionConflict` and the flow retries; the retry's own domain
   check then returns the clean error (`duplicate_name`, `duplicate_budget`) or touches the winning row.
-  The `update` wrap matters for a dashboard rename and a username claim. `delete` stays plain.
+  The `update` wrap matters for a dashboard rename, a claimed or invited e-mail and a saved one. `delete` stays plain.
   `currencyRateApplier` (`UNIQUE(from_code, to_code)`) has the opposite outcome: `set_exchange_rate` is
   upsert-latest, so a concurrent first insert retries into an **update** and both callers succeed. (Rationale:
   ADR-021.)
@@ -304,7 +310,7 @@ the second line. `test/integration/tenancy/scoped-writes.test.ts` pins it.
 
 - **Auth entities** (`user`, `session`, `setup_code`, `access_token`, `client_grant`, `invite`, `instance_settings`;
   `diplomat/db/repos/{users,sessions,setupCodes,accessTokens,clientGrants,invites,instanceSettings}.ts`). `sessionApplier`
-  and `accessTokenApplier` are plain `versionedTableApplier`s; `userApplier` and `inviteApplier` are too, except that they are wrapped in `uniqueViolationAsConflict`, so an `insert` or `update` rethrows a unique-constraint violation as `VersionConflict` (`users.username`, and the partial index that keeps one unclaimed invite per user): two admins inviting the same name, or reissuing for the same user, at once — the loser's retry re-runs the flow, which then answers `username_taken` or replaces the winner's invite; `instanceSettingsApplier` is a plain `versionedTableApplier` (the `settings` singleton row is inserted by a migration, so it is only ever checked or updated). `clientGrantApplier` is wrapped in `uniqueViolationAsConflict` like the others (`insert` and `update`),
+  and `accessTokenApplier` are plain `versionedTableApplier`s; `userApplier` and `inviteApplier` are too, except that they are wrapped in `uniqueViolationAsConflict`, so an `insert` or `update` rethrows a unique-constraint violation as `VersionConflict` (`users.username`, and the partial index that keeps one unclaimed invite per user): two people saving one e-mail, two admins inviting the same name, or reissuing for the same user, at once — the loser's retry re-runs the flow, which then answers `username_taken` or replaces the winner's invite; `instanceSettingsApplier` is a plain `versionedTableApplier` (the `settings` singleton row is inserted by a migration, so it is only ever checked or updated). `clientGrantApplier` is wrapped in `uniqueViolationAsConflict` like the others (`insert` and `update`),
   so a unique-constraint violation is rethrown as `VersionConflict`: `user_code` is unique among PENDING grants (a partial index),
   so two requests drawing the same free code at once collide there, and the retry re-runs `startGrant`, whose
   `freshUserCode` sees the committed row and draws another code (the shape `tagApplier` uses for `tags.name`).

@@ -1,16 +1,24 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 import { describe, expect, it, vi } from 'vitest';
 import { AUTH_HELP, parseClaimArgs, runAuthCommand } from '../../../src/diplomat/cli/commands/auth.js';
 import { type CliIo, EXIT_FAILURE, EXIT_OK } from '../../../src/diplomat/cli/io.js';
 import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
-import { AUTH_POSITIONALS, SETUP_POSITIONALS } from '../../../src/wire/in/cli.js';
+import {
+  AUTH_POSITIONALS,
+  EMAIL_NOT_VALID_MESSAGE,
+  EMAIL_REQUIRED_MESSAGES,
+  SETUP_POSITIONALS,
+} from '../../../src/wire/in/cli.js';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
 import { createSignInInterpreter } from '../../../src/composition/sign-in/interpreter.js';
+import { runSetupCommand } from '../../../src/diplomat/cli/commands/setup.js';
 import { PROMPT_MESSAGES } from '../../../src/diplomat/cli/prompt.js';
 import { accessTokens, sessions, users } from '../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID, UserRole } from '../../../src/models/auth/owner.js';
 import { DEFAULT_PROFILE } from '../../../src/models/auth/sign-in.js';
+import { EMAIL_CHARACTERS_MESSAGE } from '../../../src/models/auth/password.js';
+import { runUsersCommand } from '../../../src/diplomat/cli/commands/users.js';
 import type { AppContext } from '../app-builder.js';
 import {
   authDepsOf,
@@ -26,7 +34,9 @@ import {
   sessionCookieOf,
   useAuthApp,
   USERNAME,
+  EMAIL,
 } from './helpers.js';
+import { useOldUsername } from './user-helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
 import { unusedDemo } from '../../unit/fixtures/demo.js';
 import { unusedService } from '../../unit/fixtures/service.js';
@@ -98,11 +108,11 @@ describe('patty auth setup', () => {
 
     expect(await run('setup', '--username', USERNAME, '--password-stdin')).toBe(EXIT_OK);
 
-    expect(out).toEqual([CLI_MESSAGES.ownerClaimed('rafael')]);
+    expect(out).toEqual([CLI_MESSAGES.ownerClaimed('owner@example.com')]);
     expect(err).toEqual([]);
     const rows = await ownerRows(ctx);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: OWNER_USER_ID, username: 'rafael' });
+    expect(rows[0]).toMatchObject({ id: OWNER_USER_ID, username: 'owner@example.com' });
     expect(rows[0]?.password_hash).toMatch(/^\$argon2id\$/);
     expect(JSON.stringify(rows)).not.toContain(PASSWORD);
     expect(await ctx.db.select().from(sessions)).toEqual([]);
@@ -127,10 +137,15 @@ describe('patty auth setup', () => {
       method: 'POST',
       url: '/ui/setup',
       headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN },
-      payload: formBody({ code, username: 'mallory', password: NEW_PASSWORD, passwordConfirm: NEW_PASSWORD }),
+      payload: formBody({
+        code,
+        username: 'mallory@example.com',
+        password: NEW_PASSWORD,
+        passwordConfirm: NEW_PASSWORD,
+      }),
     });
     expect(reused.statusCode).toBe(409);
-    expect((await ownerRows(ctx))[0]?.username).toBe('rafael');
+    expect((await ownerRows(ctx))[0]?.username).toBe('owner@example.com');
   });
 
   it('on a re-run says who owns it, exits 0 and changes nothing', async () => {
@@ -139,9 +154,9 @@ describe('patty auth setup', () => {
     const before = await ownerRows(ctx);
 
     const second = harness(ctx, { stdin: NEW_PASSWORD });
-    expect(await second.run('setup', '--username', 'mallory', '--password-stdin')).toBe(EXIT_OK);
+    expect(await second.run('setup', '--username', 'mallory@example.com', '--password-stdin')).toBe(EXIT_OK);
 
-    expect(second.out).toEqual([CLI_MESSAGES.alreadyClaimed('rafael')]);
+    expect(second.out).toEqual([CLI_MESSAGES.alreadyClaimed('owner@example.com')]);
     expect(await ownerRows(ctx)).toEqual(before);
   });
 
@@ -150,7 +165,7 @@ describe('patty auth setup', () => {
     await claimOwner(ctx);
     const noInput = harness(ctx);
     expect(await noInput.run('setup')).toBe(EXIT_OK);
-    expect(noInput.out).toEqual([CLI_MESSAGES.alreadyClaimed('rafael')]);
+    expect(noInput.out).toEqual([CLI_MESSAGES.alreadyClaimed('owner@example.com')]);
   });
 
   it('with no terminal and no --password-stdin fails with instructions and writes nothing', async () => {
@@ -199,7 +214,7 @@ describe('patty auth reset-password', () => {
     const now = new Date().toISOString();
     await ctx.db.insert(users).values({
       id: 'user-ana',
-      username: 'ana',
+      username: 'ana@example.com',
       passwordHash: 'not-a-real-hash',
       role: UserRole.enum.member,
       createdAt: now,
@@ -234,7 +249,7 @@ describe('patty auth reset-password', () => {
 
     expect(err).toEqual([]);
     expect(out).toEqual([
-      CLI_MESSAGES.passwordReset({ username: 'rafael', sessionsEnded: 1, tokensRevoked: 1 }),
+      CLI_MESSAGES.passwordReset({ username: 'owner@example.com', sessionsEnded: 1, tokensRevoked: 1 }),
       CLI_MESSAGES.sessionsEnded(1),
       CLI_MESSAGES.tokensRevoked(1),
     ]);
@@ -272,11 +287,65 @@ describe('patty auth reset-password', () => {
   it('resets a named user with --user, leaving the owner alone', async () => {
     const { ctx, cookie } = await world();
     const { run, out } = harness(ctx, { stdin: NEW_PASSWORD });
-    expect(await run('reset-password', '--user', 'ANA', '--password-stdin')).toBe(EXIT_OK);
+    expect(await run('reset-password', '--user', 'ANA@example.com', '--password-stdin')).toBe(EXIT_OK);
 
-    expect(out[0]).toBe(CLI_MESSAGES.passwordReset({ username: 'ana', sessionsEnded: 1, tokensRevoked: 1 }));
+    expect(out[0]).toBe(
+      CLI_MESSAGES.passwordReset({ username: 'ana@example.com', sessionsEnded: 1, tokensRevoked: 1 }),
+    );
     expect((await status(ctx, { cookie })).statusCode).toBe(200);
     expect((await login(ctx, USERNAME, PASSWORD)).statusCode).toBe(303);
+  });
+
+  it('resets the person named, even if someone else takes their e-mail while the password is typed', async () => {
+    const { ctx } = await world();
+    const { io, out } = harness(ctx);
+    const reassign = async () => {
+      const [ana] = await ctx.db.select().from(users).where(eq(users.id, 'user-ana'));
+      await ctx.db.update(users).set({ username: 'ana.new@example.com' }).where(eq(users.id, 'user-ana'));
+      await ctx.db.insert(users).values({ ...ana!, id: 'user-bruno' });
+      return NEW_PASSWORD;
+    };
+
+    const exit = await runAuthCommand(['reset-password', '--user', 'ana@example.com', '--password-stdin'], {
+      ...io,
+      readPasswordFromStdin: reassign,
+    });
+
+    expect(exit).toBe(EXIT_OK);
+    expect(out[0]).toContain('ana.new@example.com');
+    const [bruno] = await ctx.db.select().from(users).where(eq(users.id, 'user-bruno'));
+    expect(bruno?.passwordHash).toBe('not-a-real-hash');
+    expect((await login(ctx, 'ana.new@example.com', NEW_PASSWORD)).statusCode).toBe(303);
+  });
+
+  it('names the login as it is now when it was renamed and cleared during the prompt', async () => {
+    const { ctx } = await world();
+    const { io, err } = harness(ctx);
+    const reissued = async () => {
+      await ctx.db
+        .update(users)
+        .set({ username: 'ana.new@example.com', passwordHash: null })
+        .where(eq(users.id, 'user-ana'));
+      return NEW_PASSWORD;
+    };
+
+    const exit = await runAuthCommand(['reset-password', '--user', 'ana@example.com', '--password-stdin'], {
+      ...io,
+      readPasswordFromStdin: reissued,
+    });
+
+    expect(exit).toBe(EXIT_FAILURE);
+    expect(err.join('\n')).toContain('users reissue "ana.new@example.com"');
+    expect(err.join('\n')).not.toContain('ana@example.com');
+  });
+
+  it('takes a name of any length as an unknown user', async () => {
+    const { ctx } = await world();
+    const { run, err } = harness(ctx);
+
+    expect(await run('reset-password', '--user', 'a'.repeat(300), '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain(CLI_MESSAGES.findUser);
   });
 
   it('answers a clear error for an unknown user — before reading a password — and changes nothing', async () => {
@@ -290,6 +359,8 @@ describe('patty auth reset-password', () => {
 
     expect(exit).toBe(EXIT_FAILURE);
     expect(err.join('\n')).toContain('nobody');
+    expect(err.join('\n')).toContain(CLI_MESSAGES.findUser);
+    expect(err.join('\n')).toContain('auth setup');
     expect(readPassword).not.toHaveBeenCalled();
     expect((await login(ctx, USERNAME, PASSWORD)).statusCode).toBe(303);
     expect((await status(ctx, { cookie })).statusCode).toBe(200);
@@ -324,6 +395,36 @@ describe('patty auth setup (a lost race)', () => {
   });
 });
 
+describe('patty auth reset-password for someone who never chose a password', () => {
+  it('says there is none to reset and how to invite them again', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    const { io, run, err } = harness(ctx, { stdin: PASSWORD });
+    await runUsersCommand(['invite', 'ana@example.com'], io);
+
+    expect(await run('reset-password', '--user', 'ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain('That person has no password to reset.');
+    expect(err.join('\n')).toContain('users reissue "ana@example.com"');
+    expect(err.join('\n')).toContain('If they are disabled, run');
+    expect(err.join('\n')).not.toContain('No such user');
+  });
+});
+
+describe('patty auth setup with an e-mail someone invited already holds', () => {
+  it('asks for another e-mail and leaves the owner unclaimed', async () => {
+    const ctx = await createApp();
+    const { io, run, err } = harness(ctx, { stdin: PASSWORD });
+    await runUsersCommand(['invite', 'ana@example.com'], io);
+
+    expect(await run('setup', '--username', 'ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain('username_taken');
+    expect(err.join('\n')).toContain('Use another e-mail.');
+    expect((await ownerRows(ctx))[0]).toMatchObject({ username: null, password_hash: null });
+  });
+});
+
 describe('patty auth (arguments)', () => {
   it('prints the help for no subcommand and exits 0', async () => {
     const ctx = await createApp();
@@ -335,12 +436,16 @@ describe('patty auth (arguments)', () => {
   it.each([
     [['frobnicate'], 'unknown auth command'],
     [['setup', '--bogus'], 'bogus'],
-    [['setup', '--username'], 'username'],
-    [['setup', '--username', 'a b', '--password-stdin'], 'username'],
+    [['setup', '--username'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '  ', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '-', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
+    [['setup', '--username', 'a b', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
+    [['setup', '--username', 'aná@example.com', '--password-stdin'], EMAIL_CHARACTERS_MESSAGE],
     [['reset-password', '--username', 'x'], 'username'],
-    [['reset-password', 'ana'], 'unexpected argument "ana"'],
+    [['reset-password', 'ana@example.com'], 'unexpected argument "ana@example.com"'],
     [['setup', 'claude-code'], 'unexpected argument "claude-code"'],
-    [['reset-password', '--user', '   ', '--password-stdin'], '--user must not be empty'],
+    [['reset-password', '--user', '   ', '--password-stdin'], 'or leave --user out to reset the owner'],
   ])('rejects %j without touching the database', async (args, mention) => {
     const ctx = await createApp();
     const { run, err } = harness(ctx, { stdin: PASSWORD });
@@ -405,11 +510,11 @@ describe('patty auth — the world changing between planning and writing', () =>
       await harness(ctx, { stdin: PASSWORD }).run('setup', '--username', USERNAME, '--password-stdin');
     });
 
-    expect(await runAuthCommand(['setup', '--username', 'mallory', '--password-stdin'], io)).toBe(EXIT_OK);
+    expect(await runAuthCommand(['setup', '--username', 'mallory@example.com', '--password-stdin'], io)).toBe(EXIT_OK);
 
-    expect(out).toEqual([CLI_MESSAGES.alreadyClaimed('rafael')]);
+    expect(out).toEqual([CLI_MESSAGES.alreadyClaimed('owner@example.com')]);
     expect(err).toEqual([]);
-    expect((await ownerRows(ctx))[0]).toMatchObject({ id: OWNER_USER_ID, username: 'rafael' });
+    expect((await ownerRows(ctx))[0]).toMatchObject({ id: OWNER_USER_ID, username: 'owner@example.com' });
   });
 
   it('reset-password whose target lost its login meanwhile reports the failure and exits non-zero', async () => {
@@ -421,7 +526,90 @@ describe('patty auth — the world changing between planning and writing', () =>
 
     expect(await runAuthCommand(['reset-password', '--password-stdin'], io)).toBe(EXIT_FAILURE);
 
-    expect(err.join('\n')).toContain('owner_unclaimed');
+    expect(err.join('\n')).toContain('password_not_set');
+    expect(err.join('\n')).toContain('users reissue');
     expect(out.join('\n')).not.toContain('password was reset');
+  });
+});
+
+describe('the terminal and e-mail logins', () => {
+  it('says how to give an e-mail that starts with two dashes, instead of that it is missing', async () => {
+    const ctx = await createApp();
+    const { run, err } = harness(ctx, { stdin: PASSWORD });
+
+    expect(await run('setup', '--username', '--ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain("use '--username=-XYZ'");
+    expect(err.join('\n')).not.toContain('ana@example.com');
+    expect(await run('setup', '--username=--ana@example.com', '--password-stdin')).toBe(EXIT_OK);
+  });
+
+  it('does not set up a new login with a name that is not an e-mail, and does not repeat it', async () => {
+    const ctx = await createApp();
+    const { run, err } = harness(ctx, { stdin: PASSWORD });
+
+    expect(await run('setup', '--username', 'ana', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain(EMAIL_NOT_VALID_MESSAGE);
+    expect(err.join('\n')).not.toMatch(/\bana\b/);
+    expect((await ownerRows(ctx)).map((row) => row.password_hash)).toEqual([null]);
+  });
+
+  const oldInstance = async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    await useOldUsername(ctx, EMAIL, 'ana');
+    return ctx;
+  };
+
+  it('runs `auth setup --username <old username>` again on a claimed instance as before', async () => {
+    const ctx = await oldInstance();
+    const { run, out, err } = harness(ctx, { stdin: PASSWORD });
+
+    expect(await run('setup', '--username', 'ana', '--password-stdin')).toBe(EXIT_OK);
+
+    expect(out).toEqual([CLI_MESSAGES.alreadyClaimed('ana')]);
+    expect(err).toEqual([]);
+  });
+
+  it('runs `setup <client> --username <old username>` again on a claimed instance as before', async () => {
+    const ctx = await oldInstance();
+    const { io, out, err } = harness(ctx, { stdin: PASSWORD });
+    const installed = vi.fn(() => okAsync({ lines: [], warnings: [] }));
+    const client = { label: 'A client', run: installed } as unknown as ReturnType<CliIo['clients']['find']>;
+
+    const exit = await runSetupCommand(['some-client', '--username', 'ana', '--password-stdin'], {
+      ...io,
+      clients: { find: () => client },
+    });
+
+    expect({ exit, err }).toEqual({ exit: EXIT_OK, err: [] });
+    expect(out).toContain(CLI_MESSAGES.alreadyClaimed('ana'));
+    expect(installed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [['--username'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['--username', '', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['--username', 'ana@example', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
+  ])('setup of a client says what is wrong with the e-mail of a new login: %j', async (args, message) => {
+    const ctx = await createApp();
+    const { io, err } = harness(ctx, { stdin: PASSWORD });
+    const client = { label: 'A client' } as unknown as ReturnType<CliIo['clients']['find']>;
+    const exit = await runSetupCommand(['some-client', ...args], { ...io, clients: { find: () => client } });
+
+    expect(exit).toBe(EXIT_FAILURE);
+    expect(err).toEqual([CLI_MESSAGES.failure(message)]);
+    expect((await ownerRows(ctx))[0]).toMatchObject({ username: null, password_hash: null });
+  });
+
+  it.each(['ANA', 'Ana@Example.com'])('resets the password of the person named %s', async (name) => {
+    const ctx = await oldInstance();
+    if (name.includes('@')) await useOldUsername(ctx, 'ana', 'ana@example.com');
+
+    const exit = await harness(ctx, { stdin: NEW_PASSWORD }).run('reset-password', '--user', name, '--password-stdin');
+
+    expect(exit).toBe(EXIT_OK);
+    expect((await login(ctx, name, NEW_PASSWORD)).statusCode).toBe(303);
   });
 });

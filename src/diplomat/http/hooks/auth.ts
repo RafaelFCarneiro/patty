@@ -3,15 +3,19 @@ import { startsAtSetup } from '../../../controllers/auth/owner.js';
 import { acceptsBearer, credentialOf } from '../../../logic/auth/bearer.js';
 import { csrfVerdict, isLoopbackRequest, preSessionCsrfVerdict } from '../../../logic/auth/origin.js';
 import { defaultScopeForMethod, hasScope } from '../../../logic/auth/scope.js';
+import { isHeldForEmail } from '../../../logic/auth/users.js';
 import { authErrors } from '../../../models/auth/errors.js';
 import { AuthMode } from '../../../models/auth/mode.js';
 import { type CsrfRequest, isUiPath } from '../../../models/auth/origin.js';
 import { OWNER_PRINCIPAL, type Principal } from '../../../models/auth/principal.js';
 import { safeNextPath } from '../../../wire/in/auth.js';
 import {
+  EMAIL_EXEMPT_ROUTES,
+  emailPathFor,
   isFrameFontRoute,
   isPublicRoute,
   LOGIN_PATH,
+  NEXT_PARAM,
   SEE_OTHER,
   SETUP_PATH,
   UI_DASHBOARD_SCRIPT_PATH,
@@ -38,8 +42,6 @@ import { resolveBearerPrincipal, resolvePrincipal, type Resolution } from '../se
  *     of this.
  * stdio never reaches this hook: it is trusted and acts as the owner too (`OWNER_PRINCIPAL`).
  */
-
-const NEXT_PARAM = 'next';
 
 const pathOf = (url: string): string => url.split('?')[0] ?? url;
 
@@ -120,7 +122,15 @@ const authenticateSession = async (auth: RequiredAuth, req: FastifyRequest, repl
 
   // Cookie-authenticated, so unsafe methods (including POST /mcp) must come from our own origin.
   const verdict = csrfVerdict(csrfInput(req, auth.publicUrl));
-  return verdict ? reject(reply, verdict) : admit(auth, req, reply, resolved.principal);
+  if (verdict) return reject(reply, verdict);
+  const held = isHeldForEmail({
+    needsEmail: resolved.principal.needsEmail,
+    method: req.method,
+    routePattern: req.routeOptions.url,
+    exempt: EMAIL_EXEMPT_ROUTES,
+  });
+  if (held) return reply.redirect(emailPathFor(safeNextPath(req.url)), SEE_OTHER);
+  return admit(auth, req, reply, resolved.principal);
 };
 
 const guardRequest = (auth: RequiredAuth) => async (req: FastifyRequest, reply: FastifyReply) => {

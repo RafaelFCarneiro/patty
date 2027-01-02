@@ -32,7 +32,7 @@ beforeEach(() => {
   dbPath = join(dir, 'patty.db');
   const claimed = spawnSync(
     process.execPath,
-    [TSX_CLI, 'src/main.ts', 'auth', 'setup', '--username', 'rafael', '--password-stdin'],
+    [TSX_CLI, 'src/main.ts', 'auth', 'setup', '--username', 'owner@example.com', '--password-stdin'],
     {
       input: PASSWORD,
       encoding: 'utf8',
@@ -90,7 +90,7 @@ const logIn = async (origin: string): Promise<string> => {
     method: 'POST',
     redirect: 'manual',
     headers: { 'content-type': 'application/x-www-form-urlencoded', origin },
-    body: form({ username: 'rafael', password: PASSWORD }),
+    body: form({ username: 'owner@example.com', password: PASSWORD }),
   });
   const cookie = res.headers.get('set-cookie')?.split(';')[0];
   if (res.status !== 303 || !cookie) throw new Error(`login failed: ${res.status}`);

@@ -5,6 +5,11 @@ import {
   disabledUser,
   enabledUser,
   loggedIn,
+  looksLikeEmail,
+  needsEmail,
+  guardSignedIn,
+  isHeldForEmail,
+  renamed,
   formatInviteCode,
   guardAdminChange,
   inviteLink,
@@ -295,5 +300,75 @@ describe('the guards on taking an admin away', () => {
   it.each(cases)('%s', (_label, change, actingUserId, targetId, everyone, expected) => {
     const verdict = guardAdminChange(change, { actingUserId, target: target(targetId, everyone), users: everyone });
     expect(verdict?.code ?? null).toBe(expected);
+  });
+});
+
+describe('a login made with a username', () => {
+  it.each(['ana', 'ana.b', 'ana@example', 'aná@example.com'])('%j still needs an e-mail', (username) => {
+    expect(needsEmail(user('u1', { username }))).toBe(true);
+  });
+
+  it('needs none once it is an e-mail, or when nobody has claimed it', () => {
+    expect(needsEmail(user('u1', { username: 'ana@example.com' }))).toBe(false);
+    expect(needsEmail(user('u1', { username: null }))).toBe(false);
+  });
+
+  it('is told from an e-mail by shape alone in a stored history name, so an odd address is hidden too', () => {
+    expect(looksLikeEmail('aná@example.com')).toBe(true);
+    expect(looksLikeEmail('ana')).toBe(false);
+    expect(looksLikeEmail('ana@home')).toBe(false);
+  });
+});
+
+describe('renamed', () => {
+  it('ends the need for an e-mail, changing nothing else', () => {
+    const before = user('u1', { username: 'ana' });
+
+    const after = renamed(before, 'ana@example.com');
+
+    expect(after).toEqual({ ...before, username: 'ana@example.com' });
+    expect(needsEmail(after)).toBe(false);
+  });
+});
+
+describe('guardSignedIn', () => {
+  const session = sessionPrincipal('u1');
+
+  it('gives the active user of a browser session', () => {
+    expect(guardSignedIn(session, user('u1'))._unsafeUnwrap().id).toBe('u1');
+  });
+
+  it('refuses any other way in', () => {
+    const token = sessionPrincipal('u1', PrincipalVia.enum.token);
+
+    expect(guardSignedIn(token, user('u1'))._unsafeUnwrapErr()).toEqual(authErrors.sessionRequired);
+  });
+
+  it.each([
+    ['absent', null],
+    ['disabled', user('u1', { disabledAt: NOW.toISOString() })],
+    ['unclaimed', invited('u1')],
+  ])('refuses a person who is %s', (_name, found) => {
+    expect(guardSignedIn(session, found)._unsafeUnwrapErr()).toEqual(authErrors.unauthenticated);
+  });
+});
+
+describe('isHeldForEmail', () => {
+  const held = { needsEmail: true, method: 'GET', routePattern: '/ui/:name', exempt: ['/ui/events'] };
+
+  it('holds a page a person opens', () => {
+    expect(isHeldForEmail(held)).toBe(true);
+    expect(isHeldForEmail({ ...held, method: 'HEAD' })).toBe(true);
+  });
+
+  it.each([
+    ['someone who needs no e-mail', { needsEmail: false }],
+    ['a caller with no such flag', { needsEmail: undefined }],
+    ['a form posted', { method: 'POST' }],
+    ['a request no route answers', { routePattern: undefined }],
+    ['the API', { routePattern: '/api/status' }],
+    ['an exempt route', { routePattern: '/ui/events' }],
+  ])('lets through %s', (_name, change) => {
+    expect(isHeldForEmail({ ...held, ...change })).toBe(false);
   });
 });

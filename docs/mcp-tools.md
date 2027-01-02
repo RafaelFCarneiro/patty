@@ -775,8 +775,8 @@ Arguments, all optional:
 
 | Argument | Meaning |
 |---|---|
-| `who` | the caller's name, exact, ignoring case |
-| `via` | how they connected: `session`, `token`, `stdio` or `owner` (this computer without sign-in, which has no name) |
+| `who` | the caller's name (a token's name, a connected client's), exact, ignoring case |
+| `via` | how they connected: `session`, `token`, `stdio` or `owner` (this computer without sign-in); `session` (the browser) and `owner` have no name |
 | `from`, `to` | days, `YYYY-MM-DD`, both included, in the time zone of the computer PATTY runs on |
 | `type` | record type: `transaction`, `account`, `credit_card`, `bill`, `budget`, `tag`, `category`, `recurring_rule`, `investment_event`, `asset`, `asset_price`, `currency_rate`, `dashboard`, `settings`, `merchant`, `merchant_rule` |
 | `record` | a record's id: that record's own history |
@@ -811,6 +811,10 @@ Arguments, all optional:
 }
 ```
 
+When `who` is given and nothing matches, the first page also has a `hint`: that no caller has that name, or that the
+other filters left their changes out; and, when it may be a person, that newer changes made in the browser carry no name
+(`via: "session"` without `who` lists them).
+
 - One action is one tool call or request that changed something. A duplicate, a preview, a refusal and an edit without
   a difference leave none. `counts` leave out details (changes made on the way, such as a learned merchant; marked
   `detail: true`) unless there is nothing else.
@@ -827,6 +831,8 @@ Arguments, all optional:
   are no value: the field, or that side of it, is left out. A new limit that splits a budget is one action: the old one
   edited (`endMonth`) and a new one created.
 - `callers` comes on a first page only (no `cursor`): every way in that made an action, whatever the filters.
+- A change made in the browser carries no name, so the sign-in e-mail is not recorded with it. An entry recorded
+  by an earlier version keeps its username; a stored browser name that looks like an e-mail is left out of the answer.
 - An unknown `action` or `record`, or another person's, is an empty page, not an error.
 
 **Errors:** `validation` (a date that is not one, `limit` out of range, a malformed cursor, or one from the other kind

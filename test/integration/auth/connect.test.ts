@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { AUTH_MESSAGES } from '../../../src/models/auth/message.js';
+import { PASSWORD_MAX_LENGTH } from '../../../src/models/auth/password.js';
 import {
   CLIENT_GRANT_TTL_MS,
   GrantChannel,
@@ -514,6 +516,7 @@ describe('POST /ui/connect — approving re-asks the password (step-up)', () => 
       /<input[^>]*type="password"[^>]*name="password"|<input[^>]*name="password"[^>]*type="password"/,
     );
     expect(res.body).toContain('autocomplete="current-password"');
+    expect(res.body).not.toContain('maxlength');
     expect(res.body).not.toMatch(/name="password"[^>]*value=/);
     expect(res.headers.location).toBeUndefined();
 
@@ -533,6 +536,35 @@ describe('POST /ui/connect — approving re-asks the password (step-up)', () => 
     }
     expect(await pending(ctx)).toEqual([{ status: 'pending' }]);
     expect(await minted(ctx)).toEqual([]);
+  });
+
+  it('says a password is too long and keeps the request and the choices; denying ignores it', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const code = await requestCode(ctx);
+    const password = 'x'.repeat(PASSWORD_MAX_LENGTH + 1);
+
+    const res = await answerConnect(ctx, cookie, code, { decision: 'approve', access: 'write', password });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(AUTH_MESSAGES.passwordTooLong);
+    expect(radios(res.body, 'access')).toContainEqual({ value: 'write', checked: true });
+    expect(await pending(ctx)).toEqual([{ status: 'pending' }]);
+    expect((await answerConnect(ctx, cookie, code, { decision: 'deny', password })).statusCode).toBe(200);
+  });
+
+  it('measures a password as setup does, where an emoji is one character', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const code = await requestCode(ctx);
+
+    const res = await answerConnect(ctx, cookie, code, {
+      decision: 'approve',
+      password: '😀'.repeat(PASSWORD_MAX_LENGTH),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain(AUTH_MESSAGES.invalidPassword);
   });
 
   it('denies without a password', async () => {

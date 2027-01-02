@@ -2,10 +2,11 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
-import { UsernameSchema, normalizeUsername } from '../../models/auth/password.js';
+import { EMAIL_EXAMPLE, EMAIL_INVALID_MESSAGE, EmailSchema, normalizeUsername } from '../../models/auth/password.js';
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
+import { NPX_COMMAND } from '../../models/package.js';
 import { isHttpsPublicOrigin, TcpPort } from '../../models/proxy-listener.js';
 import { DEFAULT_SERVICE_PROXY_PORT, PUBLIC_URL_FLAG } from '../../models/service.js';
 
@@ -26,26 +27,64 @@ export type CliCommand = z.infer<typeof CliCommand>;
 export const AuthSubcommand = z.enum(['setup', 'reset-password']);
 export type AuthSubcommand = z.infer<typeof AuthSubcommand>;
 
-const OPTION_MAX_LENGTH = 256;
 const PATH_MAX_LENGTH = 4096;
+
+export const USERNAME_FLAG = 'username';
+
+const emailRequired = (example: string): string => `an e-mail is required, for example: ${example}`;
+
+export const EMAIL_REQUIRED_MESSAGES = {
+  prompt: emailRequired(EMAIL_EXAMPLE),
+  flag: emailRequired(`--${USERNAME_FLAG} ${EMAIL_EXAMPLE}`),
+  invite: emailRequired(`${NPX_COMMAND} users invite ${EMAIL_EXAMPLE}`),
+} as const;
+
+export const EMAIL_NOT_VALID_MESSAGE = `that is not a valid e-mail address; use the format ${EMAIL_EXAMPLE}`;
+
+const terminalWords = (message: string): string =>
+  message === EMAIL_INVALID_MESSAGE ? EMAIL_NOT_VALID_MESSAGE : message;
+
+const newEmailSchema = (required: string) =>
+  z
+    .string({ error: required })
+    .transform(normalizeUsername)
+    .pipe(z.string().min(1, required))
+    .pipe(
+      z.string().superRefine((name, context) => {
+        const [issue] = EmailSchema.safeParse(name).error?.issues ?? [];
+        if (issue) context.addIssue({ code: 'custom', message: terminalWords(issue.message) });
+      }),
+    );
+
+export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);
+export const FlagEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.flag);
+export const InviteEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.invite);
+
+/** A person named on the command line is only normalized, at any length: an unknown name is a clear "no such user". */
+const targetNameSchema = (required?: string) =>
+  z.string().transform(normalizeUsername).pipe(z.string().min(1, required));
+
+/** Whether it is an e-mail is checked only when a login is created: on a claimed owner, setup ignores it. */
+const ClaimNameSchema = z
+  .string()
+  .transform(normalizeUsername)
+  .pipe(z.string().min(1, EMAIL_REQUIRED_MESSAGES.flag))
+  .optional();
 
 export const ClaimOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: UsernameSchema.optional(),
+    [USERNAME_FLAG]: ClaimNameSchema,
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], username: flags.username }));
 export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
 
-/** `--user` is only normalized: an unknown name is a clear "no such user", not a validation failure. */
 export const ResetOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    user: z
-      .string()
-      .transform(normalizeUsername)
-      .pipe(z.string().min(1, { error: '--user must not be empty' }).max(OPTION_MAX_LENGTH))
-      .optional(),
+    user: targetNameSchema(
+      '--user must not be empty: give an e-mail (or username), or leave --user out to reset the owner',
+    ).optional(),
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], user: flags.user }));
 export type ResetOptions = z.infer<typeof ResetOptionsSchema>;
@@ -72,7 +111,7 @@ const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
 export const SetupOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: UsernameSchema.optional(),
+    [USERNAME_FLAG]: ClaimNameSchema,
     profile: ProfileSchema.optional(),
     [DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_DEMO_FLAG]: z.boolean().default(false),
@@ -138,7 +177,7 @@ export type LogoutOptions = z.infer<typeof LogoutOptionsSchema>;
 export const UsersSubcommand = z.enum(['list', 'invite', 'reissue', 'disable', 'enable', 'role']);
 export type UsersSubcommand = z.infer<typeof UsersSubcommand>;
 
-/** How many positionals each `users` subcommand takes: none, one username, or a username and a role. */
+/** How many positionals each `users` subcommand takes: none, one login name, or a login name and a role. */
 export const USERS_POSITIONALS: Readonly<Record<UsersSubcommand, number>> = {
   list: 0,
   invite: 1,
@@ -148,17 +187,13 @@ export const USERS_POSITIONALS: Readonly<Record<UsersSubcommand, number>> = {
   role: 2,
 };
 
-/** `users invite <username> [--admin]`: members unless `--admin`. */
+/** `users invite <e-mail> [--admin]`: members unless `--admin`. */
 export const InviteOptionsSchema = z
   .object({ admin: z.boolean().default(false) })
   .transform((flags) => ({ role: flags.admin ? UserRole.enum.admin : UserRole.enum.member }));
 export type InviteOptions = z.infer<typeof InviteOptionsSchema>;
 
-/** A username named on the command line is only normalized: an unknown one is a clear "no such user". */
-export const TargetUsernameSchema = z
-  .string()
-  .transform(normalizeUsername)
-  .pipe(z.string().min(1).max(OPTION_MAX_LENGTH));
+export const TargetUsernameSchema = targetNameSchema();
 
 export const KeySubcommand = z.enum(['export', 'import']);
 export type KeySubcommand = z.infer<typeof KeySubcommand>;

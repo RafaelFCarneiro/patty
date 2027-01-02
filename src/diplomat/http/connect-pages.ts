@@ -1,11 +1,11 @@
 import * as R from 'remeda';
 import { type Consent, type GrantRequest, SignInDuration } from '../../models/auth/grant.js';
 import { CONNECT_PASSWORD_PARAM } from '../../models/auth/origin.js';
-import { PASSWORD_MAX_LENGTH } from '../../models/auth/password.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { sessionOnlyLabel } from '../../logic/auth/grant.js';
 import { ACCESS_LABEL, errorBlock, escapeHtml, fillTemplate, formatMinute } from './auth-pages.js';
 import { CONNECT_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH } from './auth-paths.js';
+import { BACK_TEXT } from './form-text.js';
 import { readCached, UI_ROOT } from './ui-files.js';
 
 const CONNECT_TEMPLATE_PATH = `${UI_ROOT}/connect.html`;
@@ -47,7 +47,6 @@ export const renderConnectPage = async (fields: Consent & { error?: string }): P
     requestedAt: formatMinute(fields.request.createdAt),
     userCode: escapeHtml(fields.request.userCode),
     passwordName: CONNECT_PASSWORD_PARAM,
-    passwordMaxLength: String(PASSWORD_MAX_LENGTH),
     accessOptions: accessOptions(fields.choice.access),
     durationOptions: durationOptions(fields.request, fields.durations, fields.choice.duration),
     error: errorBlock(fields.error),
@@ -59,7 +58,7 @@ const CLOSE_TAB_HINT = 'You can close this tab.';
 // process whose own dashboard could not start) closes as soon as the sign-in is picked up, so a link back to its
 // dashboards would be dead moments later. A page that is only an error keeps the way out while the server still lives.
 const nextStep = (answered: boolean): string =>
-  answered ? `<p>${CLOSE_TAB_HINT}</p>` : `<p><a href="${UI_ROOT_PATH}">Back to the dashboards</a></p>`;
+  answered ? `<p>${CLOSE_TAB_HINT}</p>` : `<p><a href="${UI_ROOT_PATH}">${BACK_TEXT.en.back}</a></p>`;
 
 export const renderConnectResultPage = async (fields: {
   heading: string;

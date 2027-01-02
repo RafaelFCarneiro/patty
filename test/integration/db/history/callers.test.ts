@@ -83,7 +83,7 @@ describe('callers', () => {
 });
 
 describe('a signed-in browser', () => {
-  it('is recorded under the username', async () => {
+  it('is recorded with no name, since the login name is an e-mail', async () => {
     const ctx = await create();
     const cookie = await claimOwner(ctx);
 
@@ -96,7 +96,7 @@ describe('a signed-in browser', () => {
 
     const [owner] = await ctx.db.select().from(users);
     expect((await storedHistory(ctx.db, owner!.id)).actions).toEqual([
-      expect.objectContaining({ via: 'session', callerName: owner!.username }),
+      expect.objectContaining({ via: 'session', callerName: null }),
     ]);
   });
 });

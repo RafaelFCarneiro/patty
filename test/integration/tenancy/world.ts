@@ -65,7 +65,7 @@ export const worldOf = (label: 'A' | 'B', userId: string): World => {
   return {
     label,
     userId,
-    username: `user-${lower}`,
+    username: `user-${lower}@example.com`,
     acc1: { id: `acc-${label}-1`, name: `ZZ-${label} Checking` },
     acc2: { id: `acc-${label}-2`, name: `ZZ-${label} Savings` },
     inv: { id: `acc-${label}-inv`, name: `ZZ-${label} Brokerage` },

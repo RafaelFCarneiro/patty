@@ -50,7 +50,7 @@ beforeAll(async () => {
   ctx = await buildApp({ auth: {}, dbPath: join(dir, 'test.db') });
   await ctx.app.ready();
   const owner = await claimOwner(ctx);
-  const member = await mustClaim(ctx, await mustInvite(ctx, owner, { username: 'bob' }));
+  const member = await mustClaim(ctx, await mustInvite(ctx, owner, { username: 'bob@example.com' }));
   a = await personWith(owner, 'ann');
   b = await personWith(member, 'bob');
 });

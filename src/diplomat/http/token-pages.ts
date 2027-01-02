@@ -12,7 +12,7 @@ import {
   TokenStatus,
 } from '../../models/auth/token.js';
 import { ACCESS_LABEL, errorBlock, escapeHtml, fillTemplate, formatMinute } from './auth-pages.js';
-import { TOKENS_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH, USERS_PATH } from './auth-paths.js';
+import { EMAIL_PATH, TOKENS_PATH, UI_APP_CSS_PATH, UI_ROOT_PATH, USERS_PATH } from './auth-paths.js';
 import { readCached, UI_ROOT } from './ui-files.js';
 
 const TOKENS_TEMPLATE_PATH = `${UI_ROOT}/tokens.html`;
@@ -100,6 +100,7 @@ export const renderTokensPage = async (fields: {
     stylesheet: UI_APP_CSS_PATH,
     action: TOKENS_PATH,
     dashboards: UI_ROOT_PATH,
+    emailPath: EMAIL_PATH,
     usersLink: usersLink(fields.showUsersLink),
     nameMaxLength: String(TOKEN_NAME_MAX_LENGTH),
     accessOptions: accessOptions(),
