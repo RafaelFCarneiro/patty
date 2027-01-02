@@ -65,7 +65,9 @@ password by claiming the invite; users are disabled, never deleted, and the inst
 // The terminal is the trusted local operator: it holds the database key, so it has no session, no user and no step-up.
 const NEEDS_NAME = `an e-mail (or username) is required. ${CLI_MESSAGES.findUser}`;
 
-const NEEDS_ROLE = `a role is required after the e-mail (or username): ${UserRole.options.join(' or ')}. Run \`${NPX_COMMAND} users role <e-mail> <${UserRole.options.join('|')}>\`. ${CLI_MESSAGES.findUser}`;
+const ROLES = UserRole.options.join(' or ');
+const NEEDS_ROLE = `a role is required after the e-mail (or username): ${ROLES}. Run \`${NPX_COMMAND} users role <e-mail> <${UserRole.options.join('|')}>\`. ${CLI_MESSAGES.findUser}`;
+const UNKNOWN_ROLE = `that role does not exist: use ${ROLES}`;
 
 const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 
@@ -201,7 +203,7 @@ const enable = (username: string | undefined, io: CliIo): Promise<number> =>
 const role = (username: string | undefined, rawRole: string | undefined, io: CliIo): Promise<number> => {
   if (username === undefined) return Promise.resolve(exitCodeOf(fail(io, NEEDS_NAME)));
   const chosen = UserRole.safeParse(rawRole);
-  if (!chosen.success) return Promise.resolve(exitCodeOf(fail(io, NEEDS_ROLE)));
+  if (!chosen.success) return Promise.resolve(exitCodeOf(fail(io, rawRole === undefined ? NEEDS_ROLE : UNKNOWN_ROLE)));
   return aboutUser(io, username, async (shell, userId, name) =>
     report(
       io,

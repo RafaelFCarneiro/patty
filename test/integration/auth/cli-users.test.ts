@@ -270,6 +270,15 @@ describe('a command about a person, without saying who', () => {
     expect(cli.err.at(-1)).toContain(CLI_MESSAGES.findUser);
   });
 
+  it('users role with a role that does not exist says so and lists the ones that do', async () => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+
+    expect(await cli.run('role', 'ana@example.com', 'owner')).toBe(EXIT_FAILURE);
+
+    expect(cli.err).toEqual([CLI_MESSAGES.failure('that role does not exist: use admin or member')]);
+  });
+
   it('a name of any length that nobody has is no such user', async () => {
     const ctx = await createApp();
     const cli = harness(ctx);
