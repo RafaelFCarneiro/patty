@@ -82,7 +82,7 @@ this change and if the PR description."*
    - **Nits** — safe to leave. Never a clear-guidance finding.
    - **Comments** — keep/remove for each new comment (keep only what a name, a structure or a test cannot say).
    - **effect-runner** — whether anything belongs in `@rfc0/effect-runner` instead.
-   - **"Needs a closer look" summaries** — each one with its answer. Do not approve the PR while one has none.
+   - **"Needs a closer look" summaries** — each one with its answer. Do not recommend the merge while one has none.
    - **PR description** — what it should say (what, why, visible change, data change and backup, tests, known limits).
    - **One fix prompt**, then **Merge**: the squash title, the release it gives, and the live check.
    - **For the maintainer to decide** — old unclear messages and anything proposed to wait; "none" when empty.
@@ -118,8 +118,8 @@ bounded (reply with the bound), or a recurring class (one shared fix). After the
 contract or clear-guidance issues are fixed. An unclear message is valid, never bounded or out of scope, in any round.
 A reply names the fixing SHA, or the rule, test or bound.
 
-Findings named only in a "needs a closer look" summary count like comments. The review lists every such summary with its
-answer, and the planner does not approve a PR while one has none.
+Findings named only in a "needs a closer look" summary count like comments. The review lists every such summary with
+its answer, and the planner does not approve (recommend merging) a PR while one has none.
 
 ## Releases
 

@@ -36,9 +36,9 @@ The loop every change goes through, who does each step, and when to stop. The ru
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments and the review summaries before
    changing anything: only **valid** findings (correctness, data, contract or clear guidance) become code; **already
    covered** and **bounded** ones get a reply naming the rule, test or bound (an unclear message is never bounded).
-   Copilot can name findings only in a summary marked "needs a closer look": each is reproduced, or the reason it
-   cannot be, and classified like a comment. The implementer's hand-back lists every such summary with its answer.
-   Copilot reviews every push, so collect the round's fixes and push once.
+   Copilot can name a finding in a summary marked "needs a closer look" and in no comment: it is reproduced, or the
+   reason it cannot be is given, and it is classified like a comment. It has no thread, so the implementer's hand-back
+   lists every such summary with its answer. Copilot reviews every push, so collect the round's fixes and push once.
 8. **Cut-off.** After the second Copilot round, only correctness, data, contract or clear-guidance issues are fixed;
    everything else is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared
    place (the shell, a shared rule), never call site by call site.

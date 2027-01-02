@@ -28,14 +28,16 @@ For each comment and summary finding:
      design does not include; the right answer is a reply, not more code.
    - **Recurring class** — the same shape as an earlier finding: propose one fix in the shell or a shared rule instead
      of another call-site patch.
-3. **Draft the reply** for the thread (short, factual, naming the SHA, the rule or the bound).
+3. **Draft the reply** (short, factual, naming the SHA, the rule or the bound): for the thread, or for the hand-back
+   when it is a summary finding.
 
-**Clear guidance.** A comment that a message the change adds, changes or can now show fails one of the rule's three
-points is **Valid**, never bounded or out of scope, however minor the reviewer calls it. Only an old message the change
-neither touches nor can newly show is not fixed: list it under **For the maintainer to decide**.
+**Clear guidance.** A finding (comment or summary) that a message the change adds, changes or can now show fails one
+of the rule's three points is **Valid**, never bounded or out of scope, however minor the reviewer calls it. Only an
+old message the change neither touches nor can newly show is not fixed: list it under **For the maintainer to
+decide**.
 
-**Cut-off.** From the third Copilot round on (count the review rounds on the PR), only **valid** comments are fixed;
-everything else is answered. The cut-off never applies to a clear-guidance comment.
+**Cut-off.** From the third Copilot round on (count the review rounds on the PR), only **valid** findings are fixed;
+everything else is answered. The cut-off never applies to a clear-guidance finding.
 
 List every "needs a closer look" summary with its answer. End with a recommendation: fix (with one unified fix prompt)
 or merge (with the replies).
