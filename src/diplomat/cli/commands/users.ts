@@ -12,7 +12,7 @@ import {
 } from '../../../controllers/auth/users.js';
 import { inviteLink } from '../../../logic/auth/users.js';
 import { UserRole } from '../../../models/auth/owner.js';
-import { EmailSchema } from '../../../models/auth/password.js';
+import { EMAIL_INVALID_MESSAGE, EmailSchema } from '../../../models/auth/password.js';
 import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
@@ -33,7 +33,7 @@ import {
   type CliIo,
   type Shell,
 } from '../io.js';
-import { CLI_MESSAGES, EMAIL_REQUIRED_MESSAGE } from '../messages.js';
+import { CLI_MESSAGES } from '../messages.js';
 
 export const USERS_HELP = `
 Usage: ${NPX_COMMAND} users <command>
@@ -108,7 +108,7 @@ const list = (io: CliIo): Promise<number> =>
 
 const invite = (positionals: readonly string[], options: InviteOptions, io: CliIo): Promise<number> => {
   const username = EmailSchema.safeParse(positionals[0]);
-  if (!username.success) return Promise.resolve(exitCodeOf(fail(io, EMAIL_REQUIRED_MESSAGE)));
+  if (!username.success) return Promise.resolve(exitCodeOf(fail(io, EMAIL_INVALID_MESSAGE)));
   return withShell(
     io,
     async (shell) => {

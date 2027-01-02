@@ -8,8 +8,7 @@ import {
   type PromptIo,
 } from '../../../../src/diplomat/cli/prompt.js';
 import { invalidAnswer, promptEnded, type PromptEnded, type Terminal } from '../../../../src/diplomat/cli/terminal.js';
-import { EMAIL_REQUIRED_MESSAGE } from '../../../../src/diplomat/cli/messages.js';
-import { PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
+import { EMAIL_INVALID_MESSAGE, PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
 
 const GOOD_PASSWORD = 'correct horse battery staple';
 
@@ -72,19 +71,19 @@ describe('collectNewCredentials at a terminal', () => {
 
   it('tells why and asks again after a name that is not an e-mail, then accepts a valid one', async () => {
     const { terminal, told } = scriptedTerminal({
-      visible: ['ana', 'ana@example.com'],
+      visible: ['ana', 'ana@example', 'ana@example.com'],
       secret: [GOOD_PASSWORD, GOOD_PASSWORD],
     });
     const result = await collectNewCredentials(ioFor(terminal), { passwordStdin: false });
     expect(result._unsafeUnwrap().username).toBe('ana@example.com');
-    expect(told).toEqual([EMAIL_REQUIRED_MESSAGE]);
+    expect(told).toEqual([EMAIL_INVALID_MESSAGE, EMAIL_INVALID_MESSAGE]);
   });
 
   it('gives up after the allowed number of bad e-mails, telling the person each time but the last', async () => {
     const bad = Array.from({ length: MAX_PROMPT_ATTEMPTS }, () => 'x');
     const { terminal, told } = scriptedTerminal({ visible: bad });
     const result = await collectNewCredentials(ioFor(terminal), { passwordStdin: false });
-    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_REQUIRED_MESSAGE));
+    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_INVALID_MESSAGE));
     expect(told).toHaveLength(MAX_PROMPT_ATTEMPTS - 1);
   });
 

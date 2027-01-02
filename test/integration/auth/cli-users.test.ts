@@ -6,7 +6,7 @@ import { runCli } from '../../../src/diplomat/cli/commands.js';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../src/diplomat/cli/io.js';
 import { runUsersCommand, USERS_HELP } from '../../../src/diplomat/cli/commands/users.js';
 import { INVITE_PATH } from '../../../src/models/auth/origin.js';
-import { EMAIL_REQUIRED_MESSAGE } from '../../../src/diplomat/cli/messages.js';
+import { EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { DEFAULT_PROFILE } from '../../../src/models/auth/sign-in.js';
 import { NPX_COMMAND } from '../../../src/models/package.js';
 import type { AppContext } from '../app-builder.js';
@@ -175,8 +175,8 @@ describe('users invite', () => {
 
     expect(await cli.run('invite', 'OWNER@EXAMPLE.COM')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('username_taken');
-    expect(await cli.run('invite', 'ana')).toBe(EXIT_FAILURE);
-    expect(cli.err.join('\n')).toContain(EMAIL_REQUIRED_MESSAGE);
+    expect(await cli.run('invite', 'ana@example')).toBe(EXIT_FAILURE);
+    expect(cli.err.join('\n')).toContain(EMAIL_INVALID_MESSAGE);
     expect(await cli.run('invite')).toBe(EXIT_FAILURE);
     expect(await cli.run('invite', 'ana@example.com', 'bob@example.com')).toBe(EXIT_FAILURE);
     expect(await userRows(ctx)).toHaveLength(1);
