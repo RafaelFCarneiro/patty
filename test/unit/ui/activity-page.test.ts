@@ -162,6 +162,19 @@ describe('activity.html lists what changed', () => {
     expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
   });
 
+  it('points at browser changes as soon as the first one arrives', async () => {
+    const named = [{ via: 'session', name: 'ana' }];
+    const { fragment } = await opened(serving(pageOf([], { callers: named })));
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'ana', via: 'session' });
+    await fragment.scope.applyFilters();
+    expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
+
+    fragment.sandbox.fetch = serving(pageOf([], { callers: [...named, { via: 'session' }] })).fetch;
+    await fragment.scope.lookForNewActivity(() => true);
+
+    expect(textOf(fragment, 'activity-state')).toContain('choose “Signed in on the web” in “Who”.');
+  });
+
   it('shows why a load was refused', async () => {
     const api = contract().refuse('GET', PATH.changes, STATUS.unprocessable, validation(['bad cursor']));
     const { fragment } = await opened(api);

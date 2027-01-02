@@ -1,5 +1,5 @@
 import * as R from 'remeda';
-import { INVITE_ANOTHER, RESET_BY_INVITE, TAKEN_LOGIN } from '../../models/auth/message.js';
+import { INVITE_ANOTHER, LOGIN_JUST_CHANGED, RESET_BY_INVITE, TAKEN_LOGIN } from '../../models/auth/message.js';
 import { PASSWORD_MIN_LENGTH } from '../../models/auth/password.js';
 import { UserRole } from '../../models/auth/owner.js';
 import {
@@ -83,8 +83,8 @@ export const takenInviteHint = (
   { username, actingUserId }: { username: string; actingUserId: string },
 ): string => {
   const holder = R.find(users, (user) => user.username === username);
-  if (holder?.id === actingUserId) return OWN_EMAIL_HINT;
-  return TAKEN_HINT[holder?.status ?? UserStatus.enum.active];
+  if (holder === undefined) return LOGIN_JUST_CHANGED;
+  return holder.id === actingUserId ? OWN_EMAIL_HINT : TAKEN_HINT[holder.status];
 };
 
 // Typed by the status, so a new status cannot exist without its actions.

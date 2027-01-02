@@ -216,6 +216,23 @@ describe('users invite with an e-mail someone has', () => {
   });
 });
 
+describe('users invite, when the holder of the e-mail is gone by the time it is explained', () => {
+  it('still says what to do next', async () => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+    await cli.run('invite', 'ana@example.com');
+    const openShell: CliIo['openShell'] = (...args) =>
+      cli.io.openShell(...args).map((shell) => ({
+        ...shell,
+        deps: { ...shell.deps, users: { ...shell.deps.users, listAll: async () => [] } },
+      }));
+
+    expect(await runUsersCommand(['invite', 'ana@example.com'], { ...cli.io, openShell })).toBe(EXIT_FAILURE);
+
+    expect(cli.err.at(-1)).toContain('Try the same e-mail again, or invite another one.');
+  });
+});
+
 describe('a command about a person, without saying who', () => {
   it.each([['reissue'], ['disable'], ['enable']])('users %s says where to find the name', async (command) => {
     const ctx = await createApp();

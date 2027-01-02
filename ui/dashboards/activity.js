@@ -212,6 +212,7 @@ async function lookForNewActivity(isActiveFragment) {
         const page = await fetchPage({});
         if (!isActiveFragment() || ticket !== listTicket) return;
         takeCallers(page);
+        if (page.items.length === 0 && actions.length === 0) return showState(emptyText());
         if (signatureOf(page.items) === signatureOf(actions.slice(0, ACTIONS_PER_PAGE))) return;
         if (hasOlderPages || olderReads[ticket] > 0 || Object.keys(opened).length > 0) {
             newNotice.hidden = false;

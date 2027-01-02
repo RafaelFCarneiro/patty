@@ -20,7 +20,7 @@ import {
   type UserSummary,
   UserStatus,
 } from '../../../models/auth/users.js';
-import { INVITE_ANOTHER, RESET_BY_INVITE, TAKEN_LOGIN } from '../../../models/auth/message.js';
+import { INVITE_ANOTHER, LOGIN_JUST_CHANGED, RESET_BY_INVITE, TAKEN_LOGIN } from '../../../models/auth/message.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   InviteOptionsSchema,
@@ -88,9 +88,9 @@ const ONLY_ADMIN_HINT = `It is the login of the only administrator: invite anoth
 const isActiveAdmin = (user: UserSummary): boolean =>
   user.role === UserRole.enum.admin && user.status === UserStatus.enum.active;
 
-const takenHint = (users: readonly UserSummary[], username: string): string | null => {
+const takenHint = (users: readonly UserSummary[], username: string): string => {
   const holder = users.find((user) => user.username === username);
-  if (holder === undefined) return null;
+  if (holder === undefined) return LOGIN_JUST_CHANGED;
   if (isActiveAdmin(holder) && users.filter(isActiveAdmin).length === 1) return ONLY_ADMIN_HINT;
   return TAKEN_HINT[holder.status]((command) => `\`${NPX_COMMAND} users ${command} "${username}"\``);
 };
@@ -122,8 +122,7 @@ const aboutUser = (
 const refusedInvite = async (io: CliIo, shell: Shell, error: AppError, username: string): Promise<number> => {
   if (error.code !== 'username_taken') return refused(io, error, username);
   const users = await listUsers(shell.deps, TERMINAL);
-  const hint = takenHint(users.unwrapOr([]), username);
-  return hint === null ? refused(io, error, username) : failed(io, `${formatAppError(error)} ${hint}`);
+  return failed(io, `${formatAppError(error)} ${takenHint(users.unwrapOr([]), username)}`);
 };
 
 const printIssued = (io: CliIo, shell: Shell, issued: IssuedInvite): void => {

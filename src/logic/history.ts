@@ -326,11 +326,11 @@ const isNamed =
   (caller: HistoryCaller): boolean =>
     shownName(caller)?.toLowerCase() === who.toLowerCase();
 
-const emptyHints = (callers: readonly HistoryCaller[], who: string): string[] => {
+const emptyHints = (callers: readonly HistoryCaller[], who: string, via?: PrincipalVia): string[] => {
   if (callers.length === 0) return [NO_HISTORY_HINT];
   const named = callers.filter(isNamed(who));
   const hasUnnamedBrowser = callers.some((caller) => isBrowser(caller) && shownName(caller) === null);
-  const mayBeBrowser = named.length === 0 || named.some(isBrowser);
+  const mayBeBrowser = via === PrincipalVia.enum.session || named.length === 0 || named.some(isBrowser);
   return [
     named.length === 0 ? UNKNOWN_NAME_HINT : OTHER_FILTERS_HINT,
     ...(mayBeBrowser && hasUnnamedBrowser ? [UNNAMED_BROWSER_HINT] : []),
@@ -338,11 +338,13 @@ const emptyHints = (callers: readonly HistoryCaller[], who: string): string[] =>
 };
 
 export const emptyPageHint = (
-  { who, cursor }: Pick<ListChanges, 'who' | 'cursor'>,
+  { who, via, cursor }: Pick<ListChanges, 'who' | 'via' | 'cursor'>,
   items: readonly ActionView[],
   callers: readonly HistoryCaller[],
 ): { hint?: string } =>
-  who === undefined || cursor !== undefined || items.length > 0 ? {} : { hint: emptyHints(callers, who).join(' ') };
+  who === undefined || cursor !== undefined || items.length > 0
+    ? {}
+    : { hint: emptyHints(callers, who, via).join(' ') };
 
 /** A page out of what was read with one to spare, and the cursor after it when there was one more. */
 export const pageOf = <T>(found: readonly T[], limit: number, cursorOf: (last: T) => string) => {

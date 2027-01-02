@@ -12,6 +12,7 @@ export const TAKEN_LOGIN: Readonly<Record<UserStatus, string>> = {
   active: 'That person already has a login',
   disabled: 'That person already has a login, which is disabled',
 };
+export const LOGIN_JUST_CHANGED = 'Try the same e-mail again, or invite another one.';
 export const INVITE_ANOTHER = 'or invite another e-mail';
 export const RESET_BY_INVITE = 'to clear their password, sign them out everywhere and get a new invite';
 

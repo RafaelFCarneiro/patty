@@ -82,7 +82,7 @@ const hintFor = async ({ ctx }: UserPages, req: FastifyRequest, error: AppError)
   if (error.code !== 'username_taken') return '';
   const users = await listUsers(ctx.deps, sessionActor(req));
   const invited = { username: error.username, actingUserId: req.principal!.userId };
-  return users.isOk() ? ` ${takenInviteHint(users.value, invited)}` : '';
+  return ` ${takenInviteHint(users.unwrapOr([]), invited)}`;
 };
 
 const refused = async (pages: UserPages, req: FastifyRequest, reply: FastifyReply, error: AppError) => {
