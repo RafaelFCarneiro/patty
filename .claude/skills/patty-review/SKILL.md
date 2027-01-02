@@ -46,10 +46,14 @@ Write:
 1. **Fit with the goal** — a table: what was asked → status.
 2. **What's right** — briefly; it tells the implementer what to keep.
 3. **Should change** — each finding with `path:line`, why it matters and the fix. Blocking first.
-4. **Nits and known limits** — safe to leave; write the limits down.
+4. **Nits and known limits** — safe to leave; write the limits down. Never a clear-guidance finding.
 5. **Comments** — keep/remove table for new comments.
 6. **One fix prompt** — every change in one prompt, ending with the gate
    (`npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check`).
 7. **Merge** — the squash title, the release it gives, and the live check after release.
+8. **For the maintainer to decide** — old unclear messages and anything proposed to wait; "none" when empty.
 
 Apply `docs/process/workflow.md` § When to stop: when only bounded edge cases remain, recommend merging with replies.
+
+A clear-guidance finding (`CLAUDE.md` § Rules › Product surface, *Clear guidance*) is blocking: never drop it as a
+nit, a known limit or a wording matter, and no stop rule turns it into a reply.

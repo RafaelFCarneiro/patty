@@ -42,7 +42,12 @@ Two phases: the verifiers clear the branch on Sonnet first, then you review it o
    review, plus anything they touch. Nits don't need a round.
 5. **Finish.** When your review has no blocking or should-change items, push (`git push -u origin HEAD`) and end with
    that review, the squash title, the PR description ready to paste (bugs fixed first, then deliberate visible
-   changes, then the parity list), and any proposed issues.
+   changes, then the parity list), any proposed issues, and last the list **For the maintainer to decide**: old
+   unclear messages and anything proposed to wait ("none" when empty).
+
+A clear-guidance finding (`CLAUDE.md` § Rules › Product surface, *Clear guidance*) is blocking, yours or a verifier's:
+never drop it as a nit, a known limit or a wording matter, and no stop rule turns it into a reply. One still open when
+you stop, or whose fix is outside the brief, is reported as blocking; do not push the branch as clean.
 
 Your deep review always includes:
 - **Comment rule and `resolve.ts`**, checked by you even when the verifiers passed: any new comment that a name, a
@@ -86,5 +91,6 @@ Set after the command, adapted to the branch:
 /goal The branch is pushed; the latest gate output is shown green except the root-only write_failed case in
 test/unit/diplomat/client-config/clients.test.ts;
 /patty-review has no blocking or should-change findings on the final diff; and the last deep review, written after
-reading the final diff, has none either and ends with the squash title, the PR description and any proposed issues.
+reading the final diff, has none either and ends with the squash title, the PR description, any proposed issues and
+the list For the maintainer to decide.
 ```

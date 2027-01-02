@@ -28,7 +28,8 @@ Check:
    prevent it and test it where possible. A limit nobody tried to close is a finding.
 6. **Siblings.** When a path is unsafe, list every other path to the same result and report them as one finding.
 
-Severity: **blocking** when data leaks, is lost or is wrong; **should change** when a person is left stuck or without
-an explanation; anything else is a **known limit** to write down, not code.
+Severity: **blocking** when data leaks, is lost or is wrong, or when a person or an AI is left stuck or without an
+explanation (`CLAUDE.md` § Rules › Product surface, *Clear guidance*); anything else is a **known limit** to write down,
+not code.
 
 Report each finding as: severity, title, `path:line`, the numbered steps, and whether you ran it or read it.

@@ -34,12 +34,12 @@ The loop every change goes through, who does each step, and when to stop. The ru
    clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.
 7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
-   **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a
-   reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner. Copilot reviews
-   every push, so collect the round's fixes and push once.
-8. **Cut-off.** After the second Copilot round, only correctness, data or contract issues are fixed; everything else
-   is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared place (the
-   shell, a shared rule), never call site by call site.
+   **valid** comments (correctness, data, contract or clear guidance) become code; **already covered** and
+   **bounded** ones get a reply naming the rule, test or bound (an unclear message is never bounded). A summary marked
+   "needs a closer look" goes to the planner. Copilot reviews every push, so collect the round's fixes and push once.
+8. **Cut-off.** After the second Copilot round, only correctness, data, contract or clear-guidance issues are fixed;
+   everything else is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared
+   place (the shell, a shared rule), never call site by call site.
 9. **Re-review.** When a fix round was large, the planner reviews again (back to step 5).
 10. **Merge.** Squash with a Conventional Commit title (it decides the version); the design's status moves to Done. A
     merge with no releasing commit (`docs:`, `chore:`, `test:` …) ends the loop here.
@@ -91,6 +91,8 @@ large PRs draw more review rounds.
 - **Quality:** constants over literals, declarative style, names with module context, function shape, comments only
   where code and tests cannot say it.
 - **Product surface:** UI text from the i18n tables; MCP and REST equivalence; create, read, update and delete.
+- **Clear guidance:** every message the change adds, changes or can now show (`CLAUDE.md` § Rules › Product surface,
+  *Clear guidance*).
 - **Tests:** each fix is proven by a test that fails on the old code; race tests make the race happen; no test
   depends on another or on shared state it leaves behind.
 - **Runtime** (UI, HTTP and authentication changes): the running code under refusals, endings, event order, other
@@ -101,7 +103,11 @@ large PRs draw more review rounds.
 
 ## When to stop
 
-Review findings are fixed when they are correctness, data or contract issues. Once a reviewer's rounds only narrow
+Review findings are fixed when they are correctness, data, contract or clear-guidance issues. No stop rule turns a
+clear-guidance finding into a reply: only the maintainer postpones one (`CLAUDE.md` § Rules › Product surface, *Clear
+guidance*).
+
+Once a reviewer's rounds only narrow
 an edge case that the server rules already bound (a duplicate limited by "cannot exceed what remains", a stale
 answer covered by `PATTY.current()`), answer it in the thread with the bound and merge. A recurring class of finding
 is fixed once, in the shell or a shared rule, not per call site.

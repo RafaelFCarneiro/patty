@@ -1,6 +1,6 @@
 ---
 name: patty-surface-reviewer
-description: Reviews a PATTY branch's product surface — UI text from the i18n tables, MCP and REST equivalence, create/read/update/delete for each domain, tool-only clients, and the dashboard guide. Use when a change touches a domain, a tool, a route or a dashboard.
+description: Reviews a PATTY branch's product surface — UI text from the i18n tables, MCP and REST equivalence, create/read/update/delete for each domain, tool-only clients, the dashboard guide, and clear guidance in every message a person or an AI reads. Use when a change touches a domain, a tool, a route, a dashboard or a message.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
@@ -27,6 +27,12 @@ Check:
    built from tools alone (`get_api_contract`, `get_dashboard_guide`).
 5. **Guide.** A new shell class, `window.PATTY` member or dashboard rule is in the guide and in `docs/ui.md`; the guide
    names only what exists.
+6. **Clear guidance** (`CLAUDE.md` § Rules › Product surface, *Clear guidance*). List every message the change adds,
+   changes or can now show, terminal included. A message reused for a new case is one it can now show: follow each
+   kind of bad or missing input to the answer it gets. Read each message twice: as a person who does not know PATTY,
+   and as an AI that sees only the answer. Report each failure as **blocking**, with the message as it is and a
+   proposed one. Old unclear messages the change does not touch go in a separate list, **For the maintainer to
+   decide**.
 
 Report as `path:line — gap — the fix`, with a final table per touched domain: create / read / update / delete × MCP /
 REST.
