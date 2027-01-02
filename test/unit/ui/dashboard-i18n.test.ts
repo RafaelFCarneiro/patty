@@ -511,7 +511,7 @@ describe('budget.html follows the PATTY language', () => {
     expect(scope.text.t('header_title')).toBe(table.header_title);
     expect(scope.text.t('reference_label')).toBe(table.reference_label);
     expect(scope.text.fill('kpi_converted_excluded', { n: 2 })).toBe(table.kpi_converted_excluded.replace('{n}', '2'));
-    expect(await errorStateIn(tag)).toContain(table.error_loading_income);
+    expect(await errorStateIn(tag)).toContain(table.error_loading_month);
   });
 
   it('words the header, a label and the error state differently in each language', async () => {
@@ -563,37 +563,16 @@ describe('budget.html follows the PATTY language', () => {
     });
   });
 
-  describe('the trend chart of a superseded load', () => {
-    const answerAfter = (requested: string[]) => (url: string) => {
-      requested.push(url);
-      return later(20).then(() => ({ ok: true, json: () => Promise.resolve({ items: [] }) }));
-    };
-
-    it('stops after the budget fetch: no transaction fetch starts', async () => {
-      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
-      const requested: string[] = [];
-      sandbox.fetch = answerAfter(requested);
-      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
-      supersede();
-      await pending;
-      expect(requested).toEqual([expect.stringContaining('/api/budgets/status')]);
-      expect(charts).toEqual([]);
-    });
-
-    it('stops after the transaction fetch: no chart is created and the replacement chart stays', async () => {
-      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
-      const requested: string[] = [];
-      sandbox.fetch = answerAfter(requested);
-      const replacement = { destroy() {} };
-      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
-      await later(30);
-      supersede();
-      scope.trendChart = replacement;
-      await pending;
-      expect(requested).toHaveLength(2);
-      expect(charts).toEqual([]);
-      expect(scope.trendChart).toBe(replacement);
-    });
+  it('draws no chart for a superseded load, and leaves the replacement chart alone', async () => {
+    const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+    sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve({ items: [] }) }));
+    const replacement = { destroy() {} };
+    const pending = scope.loadDashboardData();
+    supersede();
+    scope.trendChart = replacement;
+    await pending;
+    expect(charts).toEqual([]);
+    expect(scope.trendChart).toBe(replacement);
   });
 });
 
@@ -1139,9 +1118,9 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     await pending;
 
     expect(list.innerHTML).toContain(scope.TRANSLATIONS.pt.loading_incomes);
-    expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_income);
-    expect(list.innerHTML).not.toContain('error_loading_income');
-    expect(scope.text.t('error_loading_income')).toBe(scope.TRANSLATIONS.pt.error_loading_income);
+    expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_month);
+    expect(list.innerHTML).not.toContain('error_loading_month');
+    expect(scope.text.t('error_loading_month')).toBe(scope.TRANSLATIONS.pt.error_loading_month);
     expect(scope.categoryLabel(scope.UNCATEGORIZED_KEY)).toBe(scope.TRANSLATIONS.pt.cat_uncategorized);
   });
 });
