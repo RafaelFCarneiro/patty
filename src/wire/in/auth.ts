@@ -107,7 +107,7 @@ export const CreateTokenFormSchema = z.object({
     .string()
     .trim()
     .min(1, 'Give the token a name.')
-    .max(TOKEN_NAME_MAX_LENGTH, `A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters.`),
+    .max(TOKEN_NAME_MAX_LENGTH, `A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters. Use a shorter one.`),
   access: TokenAccess,
   expiry: TokenExpiry,
   password: z

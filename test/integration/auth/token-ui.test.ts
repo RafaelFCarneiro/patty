@@ -156,7 +156,7 @@ describe('/ui/access/tokens', () => {
     });
     expect([res.statusCode, res.body]).toEqual([
       422,
-      expect.stringContaining(`A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters.`),
+      expect.stringContaining(`A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters. Use a shorter one.`),
     ]);
   });
 

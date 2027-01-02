@@ -82,7 +82,9 @@ export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
 export const ResetOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    user: targetNameSchema('--user must not be empty').optional(),
+    user: targetNameSchema(
+      '--user must not be empty: give an e-mail (or username), or leave --user out to reset the owner',
+    ).optional(),
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], user: flags.user }));
 export type ResetOptions = z.infer<typeof ResetOptionsSchema>;

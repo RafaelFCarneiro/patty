@@ -445,7 +445,7 @@ describe('patty auth (arguments)', () => {
     [['reset-password', '--username', 'x'], 'username'],
     [['reset-password', 'ana@example.com'], 'unexpected argument "ana@example.com"'],
     [['setup', 'claude-code'], 'unexpected argument "claude-code"'],
-    [['reset-password', '--user', '   ', '--password-stdin'], '--user must not be empty'],
+    [['reset-password', '--user', '   ', '--password-stdin'], 'or leave --user out to reset the owner'],
   ])('rejects %j without touching the database', async (args, mention) => {
     const ctx = await createApp();
     const { run, err } = harness(ctx, { stdin: PASSWORD });
