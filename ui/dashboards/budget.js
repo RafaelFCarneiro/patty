@@ -29,7 +29,7 @@ const TRANSLATIONS = {
         kpi_committed: "Committed:",
         kpi_usage: "Usage:",
         kpi_balance_desc: "Estimated monthly net result based on active budgets",
-        chart_compare_title: "Monthly Comparison (Incomes vs Budget)",
+        chart_compare_title: "Monthly Comparison (Incomes vs Expenses)",
         chart_trend_title: "Projected Cash Flow Trend",
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
@@ -60,6 +60,7 @@ const TRANSLATIONS = {
         chart_lbl_committed: "Currently Committed",
         chart_lbl_proj_income: "Projected Incomes",
         chart_lbl_budget_exp: "Budgeted Expenses",
+        chart_lbl_expenses: "Expenses",
         chart_lbl_net_balance: "Projected Net Balance",
         cat_uncategorized: "Uncategorized",
         january: "January", february: "February", march: "March", april: "April",
@@ -86,7 +87,7 @@ const TRANSLATIONS = {
         kpi_committed: "Comprometido:",
         kpi_usage: "Uso:",
         kpi_balance_desc: "Resultado mensal estimado com base no orçamento estipulado",
-        chart_compare_title: "Comparativo Mensal (Receitas x Orçamento)",
+        chart_compare_title: "Comparativo Mensal (Receitas x Despesas)",
         chart_trend_title: "Tendência de Fluxo de Caixa Projetado",
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
@@ -117,6 +118,7 @@ const TRANSLATIONS = {
         chart_lbl_committed: "Comprometido Atual",
         chart_lbl_proj_income: "Receitas Projetadas",
         chart_lbl_budget_exp: "Despesa Orçada",
+        chart_lbl_expenses: "Despesas",
         chart_lbl_net_balance: "Saldo Líquido Orçado",
         cat_uncategorized: "Sem Categoria",
         january: "Janeiro", february: "Fevereiro", march: "Março", april: "Abril",
@@ -143,7 +145,7 @@ const TRANSLATIONS = {
         kpi_committed: "Comprometido:",
         kpi_usage: "Uso:",
         kpi_balance_desc: "Resultado mensual estimado según presupuesto activo",
-        chart_compare_title: "Comparativo Mensual (Ingresos vs Presupuesto)",
+        chart_compare_title: "Comparativo Mensual (Ingresos vs Gastos)",
         chart_trend_title: "Tendencia de Flujo de Caja Proyectado",
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
@@ -174,6 +176,7 @@ const TRANSLATIONS = {
         chart_lbl_committed: "Comprometido Actual",
         chart_lbl_proj_income: "Ingresos Proyectados",
         chart_lbl_budget_exp: "Gasto Presupuestado",
+        chart_lbl_expenses: "Gastos",
         chart_lbl_net_balance: "Saldo Neto Proyectado",
         cat_uncategorized: "Sin Categoría",
         january: "Enero", february: "Febrero", march: "Marzo", april: "Abril",
@@ -387,16 +390,11 @@ function followBaseCurrency() {
 }
 
 async function fetchBudgetStatus(month, year, displayCurrency) {
-    try {
-        const params = new URLSearchParams({ month: String(month), year: String(year) });
-        if (displayCurrency) params.set('displayCurrency', displayCurrency);
-        const res = await fetch(`/api/budgets/status?${params.toString()}`);
-        if (!res.ok) return null;
-        return await res.json();
-    } catch (err) {
-        console.error('Error fetching budget status:', err);
-        return null;
-    }
+    const params = new URLSearchParams({ month: String(month), year: String(year) });
+    if (displayCurrency) params.set('displayCurrency', displayCurrency);
+    const res = await fetch(`/api/budgets/status?${params.toString()}`);
+    if (!res.ok) throw new Error(`budget status answered ${res.status}`);
+    return res.json();
 }
 
 // A page that cannot be read fails the load: a partial list would show as a smaller total.
@@ -575,7 +573,12 @@ async function loadDashboardData() {
             pendExpense: valueIn(totalExpensePending, compareChartCurrency),
             coveredExpense: valueIn(totalBudgetCommitted, compareChartCurrency)
         });
-        renderTrendChart(year, month, isLatest).catch(err => console.error('Error loading the trend chart:', err));
+        renderTrendChart(year, month, {
+            limit: totalBudgetLimit,
+            income: totalIncome,
+            expense: totalExpense,
+            txs: txItems
+        });
 
     } catch (err) {
         console.error('Error loading budget dashboard:', err);
@@ -848,7 +851,7 @@ function renderMonthlyCompareChart(data) {
     compareChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: [text.t('chart_lbl_proj_income'), text.t('chart_lbl_budget_exp')],
+            labels: [text.t('chart_lbl_proj_income'), text.t('chart_lbl_expenses')],
             datasets: [
                 {
                     label: text.t('kpi_effective'),
@@ -975,7 +978,7 @@ function renderMonthlyCompareChart(data) {
     });
 }
 
-async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
+function renderTrendChart(selectedYear, selectedMonth, { limit, income, expense, txs }) {
     const ctx = document.getElementById('trendChart');
     if (!ctx) return;
 
@@ -987,27 +990,10 @@ async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
     const daysInMonth = new Date(selectedYear, selectedMonth, 0).getDate();
     const numWeeks = daysInMonth > 28 ? 5 : 4;
 
-    // Fetch budget status for the selected month to get the monthly budget limit, per currency
-    const bStatus = await fetchBudgetStatus(selectedMonth, selectedYear);
-    if (!isLatest()) return;
-    const monthlyLimitByCurrency = mergeCurrencyMaps(
-        ...statusGroups(bStatus).map(group => coverageOf(group.lines || []).limit));
-
-    // Fetch all transactions for the selected month
-    const txs = await fetchAllTransactionsForMonth(selectedYear, selectedMonth);
-    if (!isLatest()) return;
-    const monthlyIncomeByCurrency = {};
-    txs.forEach(tx => {
-        if (tx.type === 'income') addMultiCurrency(monthlyIncomeByCurrency, tx.currency, Number(tx.amount) || 0);
-    });
-
     // A line chart needs a single numeric series, so pick ONE real currency (never a
     // converted/blended total) — weekly figures below only include that currency's own transactions.
-    const monthlyExpenseByCurrency = sumByCurrency(
-        txs.filter(tx => tx.type === TYPE_EXPENSE), tx => tx.currency, tx => tx.amount);
-    const trendCurrency = chartCurrencyOf(
-        mergeCurrencyMaps(monthlyLimitByCurrency, monthlyIncomeByCurrency), monthlyExpenseByCurrency);
-    const totalMonthlyLimit = valueIn(monthlyLimitByCurrency, trendCurrency);
+    const trendCurrency = chartCurrencyOf(mergeCurrencyMaps(limit, income), expense);
+    const totalMonthlyLimit = valueIn(limit, trendCurrency);
 
     const labels = ["1"];
     const incomeData = [0];

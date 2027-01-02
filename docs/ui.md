@@ -138,7 +138,8 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   the category has none. A row's amount and its Effective and Pending show all its spending; its percentage, bar,
   over-budget mark and Remaining measure the covered part, with a note when that is less than the spending in a
   currency that has a limit. The Committed and Usage figures and the comparison chart's unused limit use covered
-  spending only. A read that fails shows an error and no figures. `budget.html` shows the limits of the month on
+  spending only. The comparison chart is incomes against all expenses, and the trend chart draws from the same two
+  reads as the rest of the page. A read that fails shows an error and no figures. `budget.html` shows the limits of the month on
   screen, with a note under a category
   for each line whose budget has an end ("only in December" for a one-month temporary one, otherwise "until June", with
   the year when it is not the one on screen); a note names the sub-category, and the currency when its target has more

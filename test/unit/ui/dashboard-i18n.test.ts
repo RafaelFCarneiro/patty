@@ -563,37 +563,16 @@ describe('budget.html follows the PATTY language', () => {
     });
   });
 
-  describe('the trend chart of a superseded load', () => {
-    const answerAfter = (requested: string[]) => (url: string) => {
-      requested.push(url);
-      return later(20).then(() => ({ ok: true, json: () => Promise.resolve({ items: [] }) }));
-    };
-
-    it('stops after the budget fetch: no transaction fetch starts', async () => {
-      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
-      const requested: string[] = [];
-      sandbox.fetch = answerAfter(requested);
-      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
-      supersede();
-      await pending;
-      expect(requested).toEqual([expect.stringContaining('/api/budgets/status')]);
-      expect(charts).toEqual([]);
-    });
-
-    it('stops after the transaction fetch: no chart is created and the replacement chart stays', async () => {
-      const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
-      const requested: string[] = [];
-      sandbox.fetch = answerAfter(requested);
-      const replacement = { destroy() {} };
-      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
-      await later(30);
-      supersede();
-      scope.trendChart = replacement;
-      await pending;
-      expect(requested).toHaveLength(2);
-      expect(charts).toEqual([]);
-      expect(scope.trendChart).toBe(replacement);
-    });
+  it('draws no chart for a superseded load, and leaves the replacement chart alone', async () => {
+    const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
+    sandbox.fetch = () => later(20).then(() => ({ ok: true, json: () => Promise.resolve({ items: [] }) }));
+    const replacement = { destroy() {} };
+    const pending = scope.loadDashboardData();
+    supersede();
+    scope.trendChart = replacement;
+    await pending;
+    expect(charts).toEqual([]);
+    expect(scope.trendChart).toBe(replacement);
   });
 });
 

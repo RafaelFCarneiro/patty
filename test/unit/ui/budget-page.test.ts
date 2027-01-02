@@ -244,8 +244,7 @@ const pageOver = async (
       ]),
   );
   const compare = fragment.charts.find((chart) => chart.type === 'bar')!.data.datasets.map((set) => set.data[1]);
-  const trendLimit = async () => {
-    await later(20);
+  const trendLimit = () => {
     return fragment.charts.find((chart) => chart.type === 'line')!.data.datasets[1]!.data[0];
   };
   return {
@@ -287,7 +286,7 @@ describe('budget.html counts every expense once', () => {
     expect(page.rows['Food']).toMatchObject({ amounts: '$500.00 / $1,000.00', pct: '50.0%', notes: [] });
     expect(page.total).toBe('$500.00');
     expect([page.limit, page.committed, page.usage]).toEqual(['$1,000.00', '$500.00', '50.0%']);
-    expect(await page.trendLimit()).toBe(1000);
+    expect(page.trendLimit()).toBe(1000);
   });
 
   it('adds up sub-category limits and lists the rest of the category outside them', async () => {
@@ -378,32 +377,61 @@ describe('budget.html counts every expense once', () => {
   it('charts the currency of the spending in a month with no income and no budget', async () => {
     const page = await pageOver({}, [{ category: 'Leisure', amount: 150, currency: 'MXN' }]);
     expect(page.compare).toEqual([150, 0, 0]);
-    await later(20);
     const trend = page.fragment.charts.find((chart) => chart.type === 'line')!;
     expect(trend.data.datasets[2]!.data.at(-1)).toBe(150);
   });
 
+  const refused = async () => ({ ok: false, status: 500 });
+  const pageThenRefused = async (url: string) =>
+    url.includes('cursor=') ? refused() : { ok: true, json: async () => ({ items: [], nextCursor: 'next' }) };
+  const unreachable = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+
   it.each([
-    ['the first page', 'limit='],
-    ['a later page', 'cursor='],
-  ])('shows an error and no figures when %s of transactions fails', async (_case, failing) => {
+    ['the budgets are refused', PATH.budgetStatus, refused],
+    ['the budgets cannot be reached', PATH.budgetStatus, unreachable],
+    ['the transactions are refused', PATH.transactions, refused],
+    ['the transactions cannot be reached', PATH.transactions, unreachable],
+    ['a later page of transactions is refused', PATH.transactions, pageThenRefused],
+  ])('shows an error and no figures when %s', async (_case, path, failure) => {
     const page = await pageOver({ Food: [{ limit: 1000, spent: 500 }] }, [{ category: 'Food', amount: 500 }]);
     const answer = page.fragment.sandbox.fetch;
-    page.fragment.sandbox.fetch = async (url: string) => {
-      if (!url.startsWith(PATH.transactions)) return answer(url);
-      const isFailing = failing === 'limit=' || url.includes(failing);
-      return isFailing
-        ? { ok: false, status: 500 }
-        : { ok: true, json: async () => ({ items: [TRANSACTION], nextCursor: 'next' }) };
-    };
+    page.fragment.sandbox.fetch = async (url: string) => (url.startsWith(path) ? failure(url) : answer(url));
 
     await page.fragment.scope.loadDashboardData();
 
     const text = (id: string) => page.fragment.document.getElementById(id).textContent;
-    expect([text('expense-categories-total'), text('kpi-budget-comm-val')]).toEqual(['—', '—']);
+    expect(['expense-categories-total', 'kpi-budget-limit-val', 'kpi-budget-comm-val'].map(text)).toEqual([
+      '—',
+      '—',
+      '—',
+    ]);
     expect(html(page.fragment, 'expense-categories-list')).toContain('Reload the page to try again.');
     expect(html(page.fragment, 'expense-categories-list')).not.toContain('category-row-container');
     expect(page.fragment.liveCharts()).toEqual([]);
+  });
+
+  it('reads the budgets and each page of transactions once per load', async () => {
+    const { api } = await loadedPage();
+    const urls = api.sent.map((request) => request.url);
+    expect(urls.filter((url) => url.startsWith(PATH.budgetStatus))).toHaveLength(1);
+    expect(urls.filter((url) => url.startsWith(PATH.transactions))).toHaveLength(2);
+  });
+
+  const COMPARE_LABELS: Record<string, [string, string]> = {
+    en: ['Expenses', 'Budgeted Expenses'],
+    pt: ['Despesas', 'Despesa Orçada'],
+    es: ['Gastos', 'Gasto Presupuestado'],
+  };
+
+  it.each(LANGUAGES)('names the bar for all expenses apart from the limit line, in %s', async (locale, key) => {
+    const page = await pageOver({}, [{ category: 'Leisure', amount: 150 }], { locale });
+    const chartOf = (type: string) => page.fragment.charts.find((chart) => chart.type === type)!.data;
+    const [bar, line] = COMPARE_LABELS[key]!;
+    expect(chartOf('bar').labels[1]).toBe(bar);
+    expect(chartOf('line').datasets[1]!.label).toBe(line);
+    expect(page.fragment.scope.text.t('chart_compare_title')).not.toMatch(/Budget|Orçamento|Presupuesto/);
   });
 
   const COVERAGE_NOTES: Record<string, RegExp> = {
