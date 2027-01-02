@@ -96,8 +96,8 @@ const formErrorKey = (error: ZodError): EmailTextKey =>
 
 const submit = (context: EmailContext) => async (req: FastifyRequest, reply: FastifyReply) => {
   const principal = req.principal!;
-  const { account, next: posted } = EmailContextSchema.parse(req.body);
-  const next = account === principal.userId ? posted : undefined;
+  const { account, next } = EmailContextSchema.parse(req.body);
+  if (account !== principal.userId) return show(context, reply, principal, refusalOf(authErrors.anotherAccount));
   const refuse = (shown: Shown) => show(context, reply, principal, { ...shown, next });
   const parsed = EmailFormSchema.safeParse(req.body);
   if (!parsed.success) {

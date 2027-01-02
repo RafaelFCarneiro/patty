@@ -304,6 +304,24 @@ describe('a form left open while the browser signed in as someone else', () => {
     expect(await usernames(ctx)).toEqual([EMAIL, 'ana', 'bruno']);
   });
 
+  it.each([
+    ['not an e-mail', 'ana@example', 0],
+    ['too many attempts', 'ana@example.com', 11],
+  ])(
+    'says so before anything else, so that a retry is not taken for the right page: %s',
+    async (_name, email, earlier) => {
+      const { ctx, ana, bruno } = await twoOldLogins();
+      for (let attempt = 0; attempt < earlier; attempt += 1) await saveEmail(ctx, bruno.cookie, { email: EMAIL });
+
+      const res = await post(ctx, bruno.cookie, EMAIL_PATH, { account: ana.userId, email, next: CONNECT });
+
+      expect(res.statusCode).toBe(422);
+      expect(res.body).toContain(text.anotherAccount);
+      expect(res.body).not.toContain(text.invalidEmail);
+      expect(res.body).not.toContain('ABCD-EFGH');
+    },
+  );
+
   it('changes nothing from the change form either, whatever password it holds', async () => {
     const { ctx, admin, ana } = await twoOldLogins();
 
