@@ -31,7 +31,7 @@ Run the first five, and the runtime one under its condition. A docs-only diff (e
 under `skills/` or `ui/`, which ship in the package) may run only the docs and quality reviewers; the hand-back then
 names the skipped verifiers as a deviation.
 
-If the PR has review comments, also dispatch `patty-review-triage`.
+If the PR has review comments or review summaries, also dispatch `patty-review-triage`.
 
 ## 3. Your own reading
 

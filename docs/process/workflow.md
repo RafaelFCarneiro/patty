@@ -7,8 +7,8 @@ The loop every change goes through, who does each step, and when to stop. The ru
 
 | Role | Who | Does |
 |---|---|---|
-| **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; answers review summaries marked "needs a closer look"; checks the release on the local instance |
-| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
+| **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; checks that every review summary marked "needs a closer look" has its answer, and answers any left without one; checks the release on the local instance |
+| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments and summaries; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
 | **Orchestrator** | A Claude Code session on Opus in auto mode, running `/patty-orchestrate` under `/goal` (optional, per branch) | Starts the Sonnet implementer as a subagent; relays `/patty-review` rounds to it; writes one deep review of the final diff; pushes the branch. Never edits code, never opens the PR |
 | **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture, runtime and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner; the orchestrator passes `model: sonnet`), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
@@ -33,10 +33,12 @@ The loop every change goes through, who does each step, and when to stop. The ru
    written into the design). The findings come back as **one** fix prompt. Steps 4 and 5 repeat until the branch is
    clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.
-7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
-   **valid** comments (correctness, data, contract or clear guidance) become code; **already covered** and
-   **bounded** ones get a reply naming the rule, test or bound (an unclear message is never bounded). A summary marked
-   "needs a closer look" goes to the planner. Copilot reviews every push, so collect the round's fixes and push once.
+7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments and the review summaries before
+   changing anything: only **valid** findings (correctness, data, contract or clear guidance) become code; **already
+   covered** and **bounded** ones get a reply naming the rule, test or bound (an unclear message is never bounded).
+   Copilot can name findings only in a summary marked "needs a closer look": each is reproduced, or the reason it
+   cannot be, and classified like a comment. The implementer's hand-back lists every such summary with its answer.
+   Copilot reviews every push, so collect the round's fixes and push once.
 8. **Cut-off.** After the second Copilot round, only correctness, data, contract or clear-guidance issues are fixed;
    everything else is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared
    place (the shell, a shared rule), never call site by call site.

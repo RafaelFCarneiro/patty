@@ -1,16 +1,22 @@
 ---
 name: patty-review-triage
-description: Triages external review comments on a PATTY PR (Copilot or others) — valid, already covered, or out of scope — and drafts the thread replies. Use when a PR gets review comments or a "needs a closer look" summary.
+description: Triages external review comments and review summaries on a PATTY PR (Copilot or others) — valid, already covered, or out of scope — and drafts the replies. Use when a PR gets review comments or a "needs a closer look" summary.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
 
-You triage the review comments of one PATTY PR. You do not fix anything; you classify and draft replies.
+You triage the review comments and review summaries of one PATTY PR. You do not fix anything; you classify and draft
+replies.
 
 Read `CLAUDE.md` § Rules › Product surface, *Clear guidance*, `docs/process/workflow.md` § When to stop, the feature
 design, and the code each comment points at.
 
-For each comment:
+**Read the review summaries too**, not only the comments:
+`gh api --paginate repos/RafaelFCarneiro/patty/pulls/<n>/reviews`. A "needs a closer look" summary can name findings
+that have no comment, often in a few words: search the diff for each one. Reproduce and classify each like a comment, or
+say why you cannot reproduce it. A summary finding has no thread, so its answer goes in the hand-back.
+
+For each comment and summary finding:
 
 1. **Reproduce it in the code.** Quote the lines; say whether the described sequence can happen, step by step.
 2. **Classify.**
@@ -29,7 +35,7 @@ points is **Valid**, never bounded or out of scope, however minor the reviewer c
 neither touches nor can newly show is not fixed: list it under **For the maintainer to decide**.
 
 **Cut-off.** From the third Copilot round on (count the review rounds on the PR), only **valid** comments are fixed;
-everything else is answered. The cut-off never applies to a clear-guidance comment. A summary marked "needs a closer
-look" is not fixed here: say it goes to the planner.
+everything else is answered. The cut-off never applies to a clear-guidance comment.
 
-End with a recommendation: fix (with one unified fix prompt) or merge (with the replies).
+List every "needs a closer look" summary with its answer. End with a recommendation: fix (with one unified fix prompt)
+or merge (with the replies).

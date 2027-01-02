@@ -28,11 +28,11 @@ Check:
 5. **Guide.** A new shell class, `window.PATTY` member or dashboard rule is in the guide and in `docs/ui.md`; the guide
    names only what exists.
 6. **Clear guidance** (`CLAUDE.md` § Rules › Product surface, *Clear guidance*). List every message the change adds,
-   changes or can now show, terminal included. A message reused for a new case is one it can now show: follow each
-   kind of bad or missing input to the answer it gets. Read each message twice: as a person who does not know PATTY,
-   and as an AI that sees only the answer. Report each failure as **blocking**, with the message as it is and a
-   proposed one. Old unclear messages the change neither
-   touches nor can newly show go in a separate list, **For the maintainer to decide**.
+   changes or can now show, terminal included. A message reused for a new case is one it can now show: follow each kind
+   of bad or missing input to the answer it gets. Read each message twice: as a person who does not know PATTY, and as
+   an AI that sees only the answer. Report each failure as **blocking**, with the message as it is and a proposed one.
+   Old unclear messages the change neither touches nor can newly show go in a separate list, **For the maintainer to
+   decide**.
 
 Report as `path:line — gap — the fix`, with a final table per touched domain: create / read / update / delete × MCP /
 REST.
