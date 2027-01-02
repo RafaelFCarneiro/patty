@@ -437,6 +437,7 @@ describe('budget.html counts every expense once', () => {
     const [bar, line, title] = COMPARE_LABELS[key]!;
     expect(chartOf('bar').labels[1]).toBe(bar);
     expect(chartOf('line').datasets[1]!.label).toBe(line);
+    expect(chartOf('line').datasets[2]!.label).toBe(bar);
     expect(page.fragment.scope.text.t('chart_compare_title')).toBe(title);
   });
 
