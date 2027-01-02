@@ -34,7 +34,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
         cat_no_limit: "No Limit",
-        note_limit_covers: "Only {amount} is in sub-categories with a limit.",
+        note_outside_limit: "{amount} is outside every limit, so the percentage, bar and Remaining do not count it. To limit it, ask your assistant for a budget on the whole category in that currency.",
         note_only_in: "only in {month}",
         note_until: "until {month}",
         note_month_year: "{month} {year}",
@@ -90,7 +90,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
         cat_no_limit: "Sem Limite",
-        note_limit_covers: "Só {amount} está em subcategorias com limite.",
+        note_outside_limit: "{amount} está fora de qualquer limite, por isso o percentual, a barra e o Restante não contam esse valor. Para limitá-lo, peça ao seu assistente um orçamento para a categoria inteira nessa moeda.",
         note_only_in: "só em {month}",
         note_until: "até {month}",
         note_month_year: "{month} de {year}",
@@ -146,7 +146,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
         cat_no_limit: "Sin Límite",
-        note_limit_covers: "Solo {amount} está en subcategorías con límite.",
+        note_outside_limit: "{amount} está fuera de todo límite, por eso el porcentaje, la barra y el Restante no lo cuentan. Para limitarlo, pida a su asistente un presupuesto para toda la categoría en esa moneda.",
         note_only_in: "solo en {month}",
         note_until: "hasta {month}",
         note_month_year: "{month} de {year}",
@@ -314,20 +314,18 @@ function expenseRows(status, txItems, year) {
         const remaining = hasLimit
             ? covered.remaining
             : Object.fromEntries(Object.entries(spent.committed).map(([currency, amount]) => [currency, -amount]));
-        const withCategoryLimit = new Set(lines.filter(line => !line.subCategory).map(line => line.currency));
-        const subOnly = Object.keys(covered.limit).filter(currency => !withCategoryLimit.has(currency));
-        return { name, hasLimit, subOnly, covered, spent, remaining, notes: lineNotes(lines, year), txs };
+        return { name, hasLimit, covered, spent, remaining, notes: lineNotes(lines, year), txs };
     });
 }
 
-function coverageNotes(row) {
-    return row.subOnly
+function outsideLimitNotes(row) {
+    if (!row.hasLimit) return [];
+    return Object.keys(row.spent.committed)
         .map(currency => {
-            const covered = valueIn(row.covered.committed, currency);
-            const spent = valueIn(row.spent.committed, currency);
-            const amount = formatCurrency(covered, currency);
-            const isPart = covered < spent && amount !== formatCurrency(spent, currency);
-            return isPart ? text.fill('note_limit_covers', { amount }) : null;
+            const outside = valueIn(row.spent.committed, currency) - valueIn(row.covered.committed, currency);
+            const amount = formatCurrency(outside, currency);
+            const isShown = outside > 0 && amount !== formatCurrency(0, currency);
+            return isShown ? text.fill('note_outside_limit', { amount }) : null;
         })
         .filter(Boolean);
 }
@@ -747,7 +745,7 @@ function renderExpenseBudgetCategories(rows) {
         const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.covered.limit)}` : '';
         // Beside a limit, "/" separates spent from limit, so several spent currencies take another mark.
         const valLabel = `${formatMultiCurrency(data.spent.committed, hasLimit ? ' · ' : undefined)} ${limitStr}`;
-        const notes = [...coverageNotes(data), ...data.notes].map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
+        const notes = [...outsideLimitNotes(data), ...data.notes].map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
         const pctLabel = hasLimit ? pctUsed.toFixed(1) + '%' : text.t('cat_no_limit');
 
         html += `

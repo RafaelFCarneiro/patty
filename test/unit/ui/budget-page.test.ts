@@ -258,6 +258,9 @@ const pageOver = async (
   };
 };
 
+const outside = (amount: string) =>
+  `${amount} is outside every limit, so the percentage, bar and Remaining do not count it. To limit it, ask your assistant for a budget on the whole category in that currency.`;
+
 describe('budget.html counts every expense once', () => {
   it('puts the spending of a category with no budget in the total, and not in the usage', async () => {
     const page = await pageOver({ Food: [{ limit: 1000, spent: 300 }] }, [
@@ -300,7 +303,7 @@ describe('budget.html counts every expense once', () => {
       amounts: '$450.00 / $300.00',
       pct: '66.7%',
       over: false,
-      notes: ['Only $200.00 is in sub-categories with a limit.'],
+      notes: [outside('$250.00')],
     });
     expect(page.total).toBe('$450.00');
     expect([page.limit, page.committed, page.planned]).toEqual(['$300.00', '$200.00', '-$300.00']);
@@ -311,7 +314,11 @@ describe('budget.html counts every expense once', () => {
       { category: 'Health', amount: 50 },
       { category: 'Health', amount: 700, currency: 'BRL' },
     ]);
-    expect(page.rows['Health']).toMatchObject({ amounts: 'R$700.00 · $50.00 / $500.00', pct: '10.0%', notes: [] });
+    expect(page.rows['Health']).toMatchObject({
+      amounts: 'R$700.00 · $50.00 / $500.00',
+      pct: '10.0%',
+      notes: [outside('R$700.00')],
+    });
     expect(page.total).toBe('R$700.00 / $50.00');
     expect([page.committed, page.usage]).toEqual(['$50.00', '10.0%']);
   });
@@ -342,6 +349,7 @@ describe('budget.html counts every expense once', () => {
       { category: 'Leisure', amount: 150 },
     ]);
     expect(page.rows['Transport']).toMatchObject({
+      notes: [outside('$100.00')],
       widths: [50, 17],
       titles: ['$150.00', '$50.00'],
       breakdown: ['$250.00', '$50.00', '$100.00'],
@@ -443,13 +451,13 @@ describe('budget.html counts every expense once', () => {
     expect(page.fragment.scope.text.t('chart_compare_title')).toBe(title);
   });
 
-  const COVERAGE_NOTES: Record<string, RegExp> = {
-    en: /^Only .*200.* is in sub-categories with a limit\.$/,
-    pt: /^Só .*200.* está em subcategorias com limite\.$/,
-    es: /^Solo .*200.* está en subcategorías con límite\.$/,
+  const OUTSIDE_NOTES: Record<string, RegExp> = {
+    en: /^.*100.* is outside every limit, .*do not count it\. .*ask your assistant for a budget/,
+    pt: /^.*100.* está fora de qualquer limite, .*não contam esse valor\. .*peça ao seu assistente um orçamento/,
+    es: /^.*100.* está fuera de todo límite, .*no lo cuentan\. .*pida a su asistente un presupuesto/,
   };
 
-  it.each(LANGUAGES)('says in %s what a sub-category limit covers', async (locale, key) => {
+  it.each(LANGUAGES)('says in %s what is outside every limit', async (locale, key) => {
     const page = await pageOver(
       { Food: [{ limit: 300, spent: 200, subCategory: 'Restaurants' }] },
       [
@@ -458,7 +466,7 @@ describe('budget.html counts every expense once', () => {
       ],
       { locale },
     );
-    expect(page.rows['Food']!.notes).toEqual([expect.stringMatching(COVERAGE_NOTES[key]!)]);
+    expect(page.rows['Food']!.notes).toEqual([expect.stringMatching(OUTSIDE_NOTES[key]!)]);
   });
 });
 
