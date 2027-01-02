@@ -9,6 +9,7 @@ import {
   ClaimOptionsSchema,
   PASSWORD_STDIN_FLAG,
   ResetOptionsSchema,
+  USERNAME_FLAG,
   type ClaimOptions,
   type ResetOptions,
 } from '../../../wire/in/cli.js';
@@ -19,6 +20,7 @@ import {
   exitCodeOfPrompt,
   fail,
   failed,
+  parseClaimFlags,
   parseFlags,
   withShell,
   type CliIo,
@@ -110,11 +112,11 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
     EXIT_FAILURE,
   );
 
-const CLAIM_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, username: { type: 'string' } } as const;
+const CLAIM_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, [USERNAME_FLAG]: { type: 'string' } } as const;
 const RESET_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, user: { type: 'string' } } as const;
 
 export const parseClaimArgs = (args: readonly string[], maxPositionals: number) =>
-  parseFlags(args, CLAIM_FLAGS, ClaimOptionsSchema, maxPositionals);
+  parseClaimFlags(args, CLAIM_FLAGS, ClaimOptionsSchema, maxPositionals);
 
 const setupFromArgs = async (args: readonly string[], io: CliIo): Promise<number> => {
   const parsed = parseClaimArgs(args, AUTH_POSITIONALS);

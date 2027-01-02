@@ -2,10 +2,11 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
-import { normalizeUsername } from '../../models/auth/password.js';
+import { EmailSchema, normalizeUsername } from '../../models/auth/password.js';
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
+import { NPX_COMMAND } from '../../models/package.js';
 import { isHttpsPublicOrigin, TcpPort } from '../../models/proxy-listener.js';
 import { DEFAULT_SERVICE_PROXY_PORT, PUBLIC_URL_FLAG } from '../../models/service.js';
 
@@ -29,17 +30,48 @@ export type AuthSubcommand = z.infer<typeof AuthSubcommand>;
 const OPTION_MAX_LENGTH = 256;
 const PATH_MAX_LENGTH = 4096;
 
+export const USERNAME_FLAG = 'username';
+
+const EMAIL_EXAMPLE = 'name@example.com';
+const emailRequired = (example: string): string => `an e-mail is required, for example: ${example}`;
+
+/** Said when a new login's e-mail was not given, with what to type in each place that takes one. */
+export const EMAIL_REQUIRED_MESSAGES = {
+  prompt: emailRequired(EMAIL_EXAMPLE),
+  flag: emailRequired(`--${USERNAME_FLAG} ${EMAIL_EXAMPLE}`),
+  invite: emailRequired(`${NPX_COMMAND} users invite ${EMAIL_EXAMPLE}`),
+} as const;
+
+export const EMAIL_NOT_VALID_MESSAGE = `that is not a valid e-mail address; use the format ${EMAIL_EXAMPLE}`;
+
+const newEmailSchema = (required: string) =>
+  z
+    .string({ error: required })
+    .transform(normalizeUsername)
+    .pipe(z.string().min(1, required))
+    .pipe(z.string().refine((name) => EmailSchema.safeParse(name).success, EMAIL_NOT_VALID_MESSAGE));
+
+/** The e-mail of a login being created: typed at the prompt, given to `--username`, or named by `users invite`. */
+export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);
+export const FlagEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.flag);
+export const InviteEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.invite);
+
 const loginNameSchema = (empty?: { error: string }) =>
   z.string().transform(normalizeUsername).pipe(z.string().min(1, empty).max(OPTION_MAX_LENGTH));
 
 const flagNameSchema = (flag: string) => loginNameSchema({ error: `--${flag} must not be empty` });
 
-const ClaimNameSchema = flagNameSchema('username').optional();
+/** Whether it is an e-mail is checked only when a login is created: on a claimed owner, setup ignores it. */
+const ClaimNameSchema = z
+  .string()
+  .transform(normalizeUsername)
+  .pipe(z.string().min(1, EMAIL_REQUIRED_MESSAGES.flag))
+  .optional();
 
 export const ClaimOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: ClaimNameSchema,
+    [USERNAME_FLAG]: ClaimNameSchema,
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], username: flags.username }));
 export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
@@ -75,7 +107,7 @@ const isUsedAlone = (flags: Record<string, unknown>, flag: string): boolean =>
 export const SetupOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    username: ClaimNameSchema,
+    [USERNAME_FLAG]: ClaimNameSchema,
     profile: ProfileSchema.optional(),
     [DEMO_FLAG]: z.boolean().default(false),
     [REMOVE_DEMO_FLAG]: z.boolean().default(false),

@@ -1,9 +1,15 @@
 import { err, errAsync, ok, safeTry, type Result, type ResultAsync } from 'neverthrow';
 import type { ZodType } from 'zod';
-import { PASSWORD_STDIN_FLAG } from '../../wire/in/cli.js';
+import {
+  EMAIL_REQUIRED_MESSAGES,
+  FlagEmailSchema,
+  PASSWORD_STDIN_FLAG,
+  PromptEmailSchema,
+  USERNAME_FLAG,
+} from '../../wire/in/cli.js';
 import { isExportConfirmation } from '../../logic/auth/key-export.js';
 import { KEY_EXPORT_CONFIRMATION_ANSWER, type AdminCredentials } from '../../models/auth/key-export.js';
-import { normalizeUsername, PasswordSchema, EmailSchema } from '../../models/auth/password.js';
+import { normalizeUsername, PasswordSchema } from '../../models/auth/password.js';
 import { invalidAnswer, PromptFailureCode, type InvalidAnswer, type PromptEnded, type Terminal } from './terminal.js';
 
 export const MAX_PROMPT_ATTEMPTS = 3;
@@ -16,11 +22,10 @@ export const PROMPT_MESSAGES = {
   exportConfirmation: `Write the key file? Type ${KEY_EXPORT_CONFIRMATION_ANSWER} to confirm: `,
   passwordsDiffer: 'The two passwords differ.',
   invalidAnswer: 'That is not valid.',
-  usernameNeedsEmail: '--username needs an e-mail: a new login signs in with one.',
-  usernameRequiredWithStdin: `--${PASSWORD_STDIN_FLAG} needs --username <e-mail>: stdin carries only the password.`,
+  usernameRequiredWithStdin: `${EMAIL_REQUIRED_MESSAGES.flag} (with --${PASSWORD_STDIN_FLAG}, stdin carries only the password)`,
   noTerminal:
     'There is no terminal to ask for a password. Run this command in a terminal, or pipe the password in on ' +
-    `stdin with --${PASSWORD_STDIN_FLAG} (choosing the owner's login also needs --username <e-mail>).`,
+    `stdin with --${PASSWORD_STDIN_FLAG} (choosing the owner's login also needs --${USERNAME_FLAG} <e-mail>).`,
 } as const;
 
 export type PromptIo = {
@@ -49,7 +54,8 @@ const decode =
       : err(invalidAnswer(parsed.error.issues[0]?.message ?? PROMPT_MESSAGES.invalidAnswer));
   };
 
-const decodeEmail = decode(EmailSchema);
+const decodePromptEmail = decode(PromptEmailSchema);
+const decodeFlagEmail = decode(FlagEmailSchema);
 const decodePassword = decode(PasswordSchema);
 
 /** An invalid answer is asked again (and told why) until the attempts run out; an ended prompt is never retried. */
@@ -61,7 +67,7 @@ const withRetries = <T>(terminal: Terminal, attempt: () => Asked<T>, attemptsLef
   });
 
 const askEmail = (terminal: Terminal): Asked<string> =>
-  withRetries(terminal, () => terminal.ask(PROMPT_MESSAGES.email).andThen(decodeEmail));
+  withRetries(terminal, () => terminal.ask(PROMPT_MESSAGES.email).andThen(decodePromptEmail));
 
 /** An existing administrator's login. Neither answer is format-checked, so a refusal costs and says the same whatever
  *  was typed (a stored login name may be a username from before e-mails); the password is never echoed. */
@@ -100,11 +106,8 @@ export const collectNewPassword = async (
   return io.terminal ? askNewPassword(io.terminal) : err(invalidAnswer(PROMPT_MESSAGES.noTerminal));
 };
 
-const namedEmail = (username: string): Answer<string> =>
-  decodeEmail(username).mapErr(() => invalidAnswer(PROMPT_MESSAGES.usernameNeedsEmail));
-
 const collectEmail = async (io: PromptIo, options: NewCredentialsOptions): Promise<Result<string, PromptFailure>> => {
-  if (options.username !== undefined) return namedEmail(options.username);
+  if (options.username !== undefined) return decodeFlagEmail(options.username);
   return io.terminal ? askEmail(io.terminal) : err(invalidAnswer(PROMPT_MESSAGES.noTerminal));
 };
 

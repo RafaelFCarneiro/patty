@@ -8,7 +8,8 @@ import {
   type PromptIo,
 } from '../../../../src/diplomat/cli/prompt.js';
 import { invalidAnswer, promptEnded, type PromptEnded, type Terminal } from '../../../../src/diplomat/cli/terminal.js';
-import { EMAIL_INVALID_MESSAGE, PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
+import { PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
+import { EMAIL_NOT_VALID_MESSAGE, EMAIL_REQUIRED_MESSAGES } from '../../../../src/wire/in/cli.js';
 
 const GOOD_PASSWORD = 'correct horse battery staple';
 
@@ -69,21 +70,21 @@ describe('collectNewCredentials at a terminal', () => {
     expect(asked).not.toContain(PROMPT_MESSAGES.email);
   });
 
-  it('tells why and asks again after a name that is not an e-mail, then accepts a valid one', async () => {
+  it('tells an empty answer from a wrong one and asks again, then accepts a valid one', async () => {
     const { terminal, told } = scriptedTerminal({
-      visible: ['ana', 'ana@example', 'ana@example.com'],
+      visible: ['', 'ana@example', 'ana@example.com'],
       secret: [GOOD_PASSWORD, GOOD_PASSWORD],
     });
     const result = await collectNewCredentials(ioFor(terminal), { passwordStdin: false });
     expect(result._unsafeUnwrap().username).toBe('ana@example.com');
-    expect(told).toEqual([EMAIL_INVALID_MESSAGE, EMAIL_INVALID_MESSAGE]);
+    expect(told).toEqual([EMAIL_REQUIRED_MESSAGES.prompt, EMAIL_NOT_VALID_MESSAGE]);
   });
 
   it('gives up after the allowed number of bad e-mails, telling the person each time but the last', async () => {
     const bad = Array.from({ length: MAX_PROMPT_ATTEMPTS }, () => 'x');
     const { terminal, told } = scriptedTerminal({ visible: bad });
     const result = await collectNewCredentials(ioFor(terminal), { passwordStdin: false });
-    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_INVALID_MESSAGE));
+    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_NOT_VALID_MESSAGE));
     expect(told).toHaveLength(MAX_PROMPT_ATTEMPTS - 1);
   });
 
@@ -124,6 +125,11 @@ describe('collectNewCredentials without a terminal', () => {
     expect(result._unsafeUnwrap()).toEqual({ username: 'ana@example.com', password: GOOD_PASSWORD });
   });
 
+  it('says an e-mail is required for an empty --username', async () => {
+    const result = await collectNewCredentials(ioFor(null, GOOD_PASSWORD), { passwordStdin: true, username: '' });
+    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_REQUIRED_MESSAGES.flag));
+  });
+
   it('needs --username with --password-stdin, because stdin carries only the password', async () => {
     const io = ioFor(null, GOOD_PASSWORD);
     const result = await collectNewCredentials(io, { passwordStdin: true });
@@ -143,7 +149,7 @@ describe('collectNewCredentials without a terminal', () => {
   it('rejects a --username that is not an e-mail before reading anything, and says so', async () => {
     const io = ioFor(null, GOOD_PASSWORD);
     const result = await collectNewCredentials(io, { passwordStdin: true, username: 'ana' });
-    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(PROMPT_MESSAGES.usernameNeedsEmail));
+    expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(EMAIL_NOT_VALID_MESSAGE));
     expect(io.readPasswordFromStdin).not.toHaveBeenCalled();
   });
 });

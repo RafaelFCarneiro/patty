@@ -31,15 +31,16 @@ import {
   REMOVE_SKILLS_FLAG,
   SETUP_POSITIONALS,
   SetupOptionsSchema,
+  USERNAME_FLAG,
   type SetupOptions,
 } from '../../../wire/in/cli.js';
-import { EXIT_FAILURE, EXIT_OK, exitCodeOf, fail, parseFlags, type CliIo } from '../io.js';
+import { EXIT_FAILURE, EXIT_OK, exitCodeOf, fail, parseClaimFlags, type CliIo } from '../io.js';
 import { ensureOwnerClaimed } from './auth.js';
 import { offerSignIn } from './login.js';
 
 const SETUP_FLAGS = {
   [PASSWORD_STDIN_FLAG]: { type: 'boolean' },
-  username: { type: 'string' },
+  [USERNAME_FLAG]: { type: 'string' },
   profile: { type: 'string' },
   [DEMO_FLAG]: { type: 'boolean' },
   [REMOVE_DEMO_FLAG]: { type: 'boolean' },
@@ -395,7 +396,7 @@ const runPartialEdit = (io: CliIo, client: string | undefined, options: SetupOpt
 };
 
 export const runSetupCommand = async (args: readonly string[], io: CliIo): Promise<number> => {
-  const parsed = parseFlags(args, SETUP_FLAGS, SetupOptionsSchema, SETUP_POSITIONALS);
+  const parsed = parseClaimFlags(args, SETUP_FLAGS, SetupOptionsSchema, SETUP_POSITIONALS);
   if ('error' in parsed) return exitCodeOf(fail(io, parsed.error));
   const [client] = parsed.positionals;
   const edited = runPartialEdit(io, client, parsed.options);

@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AUTH_HELP, parseClaimArgs, runAuthCommand } from '../../../src/diplomat/cli/commands/auth.js';
 import { type CliIo, EXIT_FAILURE, EXIT_OK } from '../../../src/diplomat/cli/io.js';
 import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
-import { AUTH_POSITIONALS, SETUP_POSITIONALS } from '../../../src/wire/in/cli.js';
+import {
+  AUTH_POSITIONALS,
+  EMAIL_NOT_VALID_MESSAGE,
+  EMAIL_REQUIRED_MESSAGES,
+  SETUP_POSITIONALS,
+} from '../../../src/wire/in/cli.js';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
 import { createSignInInterpreter } from '../../../src/composition/sign-in/interpreter.js';
 import { runSetupCommand } from '../../../src/diplomat/cli/commands/setup.js';
@@ -345,8 +350,10 @@ describe('patty auth (arguments)', () => {
   it.each([
     [['frobnicate'], 'unknown auth command'],
     [['setup', '--bogus'], 'bogus'],
-    [['setup', '--username'], 'username'],
-    [['setup', '--username', 'a b', '--password-stdin'], 'username'],
+    [['setup', '--username'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '  ', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', 'a b', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
     [['reset-password', '--username', 'x'], 'username'],
     [['reset-password', 'ana@example.com'], 'unexpected argument "ana@example.com"'],
     [['setup', 'claude-code'], 'unexpected argument "claude-code"'],
@@ -437,13 +444,14 @@ describe('patty auth — the world changing between planning and writing', () =>
 });
 
 describe('the terminal and e-mail logins', () => {
-  it('does not set up a new login with a name that is not an e-mail, and says --username needs one', async () => {
+  it('does not set up a new login with a name that is not an e-mail, and does not repeat it', async () => {
     const ctx = await createApp();
     const { run, err } = harness(ctx, { stdin: PASSWORD });
 
     expect(await run('setup', '--username', 'ana', '--password-stdin')).toBe(EXIT_FAILURE);
 
-    expect(err.join('\n')).toContain(PROMPT_MESSAGES.usernameNeedsEmail);
+    expect(err.join('\n')).toContain(EMAIL_NOT_VALID_MESSAGE);
+    expect(err.join('\n')).not.toMatch(/\bana\b/);
     expect((await ownerRows(ctx)).map((row) => row.password_hash)).toEqual([null]);
   });
 
@@ -478,6 +486,22 @@ describe('the terminal and e-mail logins', () => {
     expect({ exit, err }).toEqual({ exit: EXIT_OK, err: [] });
     expect(out).toContain(CLI_MESSAGES.alreadyClaimed('ana'));
     expect(installed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [['--username'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['--username', '', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['--username', 'ana@example', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
+  ])('setup of a client says what is wrong with the e-mail of a new login: %j', async (args, message) => {
+    const ctx = await createApp();
+    const { io, err } = harness(ctx, { stdin: PASSWORD });
+    const client = { label: 'A client' } as unknown as ReturnType<CliIo['clients']['find']>;
+    const exit = await runSetupCommand(['some-client', ...args], { ...io, clients: { find: () => client } });
+
+    expect(exit).toBe(EXIT_FAILURE);
+
+    expect(err).toEqual([CLI_MESSAGES.failure(message)]);
+    expect((await ownerRows(ctx))[0]).toMatchObject({ username: null, password_hash: null });
   });
 
   it.each(['ANA', 'Ana@Example.com'])('resets the password of the person named %s', async (name) => {

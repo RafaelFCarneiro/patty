@@ -12,11 +12,12 @@ import {
 } from '../../../controllers/auth/users.js';
 import { inviteLink } from '../../../logic/auth/users.js';
 import { UserRole } from '../../../models/auth/owner.js';
-import { EMAIL_INVALID_MESSAGE, EmailSchema } from '../../../models/auth/password.js';
 import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   InviteOptionsSchema,
+  EMAIL_REQUIRED_MESSAGES,
+  InviteEmailSchema,
   TargetUsernameSchema,
   USERS_POSITIONALS,
   UsersSubcommand,
@@ -107,8 +108,9 @@ const list = (io: CliIo): Promise<number> =>
   );
 
 const invite = (positionals: readonly string[], options: InviteOptions, io: CliIo): Promise<number> => {
-  const username = EmailSchema.safeParse(positionals[0]);
-  if (!username.success) return Promise.resolve(exitCodeOf(fail(io, EMAIL_INVALID_MESSAGE)));
+  const username = InviteEmailSchema.safeParse(positionals[0]);
+  if (!username.success)
+    return Promise.resolve(exitCodeOf(fail(io, username.error.issues[0]?.message ?? EMAIL_REQUIRED_MESSAGES.invite)));
   return withShell(
     io,
     async (shell) => {
