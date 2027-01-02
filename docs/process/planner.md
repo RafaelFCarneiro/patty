@@ -35,7 +35,7 @@ Read first, in full: <design / ADR / docs that matter>.
 3. <step: controllers / edges> …
 4. Tests: <the cases, each proving one rule; fixes come with a test that fails on the old code>.
 5. Docs: <which docs and sections>.
-Guidance: every refusal says what is wrong and what to do next, for a person and for an AI.
+Guidance: every refusal says what is wrong and what to do next, for a person and for an AI (CLAUDE.md § Rules › Product surface, Clear guidance).
 Gate: npm run lint && npm run typecheck && npm run test:all && npm run build && npm run format:check.
 Squash title: <type(scope): description>
 Before handing back: run the gate (and /patty-review if feature-sized), fix what it finds, and end with a list of
@@ -51,8 +51,9 @@ and the list of deviations and known limits (the orchestrator runs `/patty-revie
 from `.claude/skills/patty-orchestrate/SKILL.md` § The goal, adapted to the branch.
 
 **Fix prompt** — `On <branch>, before merge:` followed by numbered items, each with the file, the change and the test,
-ending with the gate. It asks that every refusal says what is wrong and what to do next. Optional items are marked
-"Optional"; a clear-guidance item never is.
+ending with the gate. It asks that every refusal says what is wrong and what to do next
+(`CLAUDE.md` § Rules › Product surface, *Clear guidance*). Optional items are marked "Optional"; a clear-guidance item
+never is.
 
 ## How to review
 

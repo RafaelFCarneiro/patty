@@ -26,7 +26,7 @@ For each comment:
 
 **Clear guidance.** A comment that a message the change adds, changes or can now show fails one of the rule's three
 points is **Valid**, never bounded or out of scope, however minor the reviewer calls it. Only an old message the change
-does not touch is not fixed: list it under **For the maintainer to decide**.
+neither touches nor can newly show is not fixed: list it under **For the maintainer to decide**.
 
 **Cut-off.** From the third Copilot round on (count the review rounds on the PR), only **valid** comments are fixed;
 everything else is answered. The cut-off never applies to a clear-guidance comment. A summary marked "needs a closer
