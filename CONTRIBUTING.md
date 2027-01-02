@@ -46,8 +46,9 @@ reports and end your PR description with any deviations from the design and the 
 - **Description:** what changed and why, any visible change, any data change or migration, the tests that prove it,
   and known limits.
 - **Review comments:** each one is answered — fixed (with the commit), already covered (the rule or test that handles
-  it), or bounded (why no code is needed). After the second review round, only correctness, data or contract issues
-  are fixed.
+  it), or bounded (why no code is needed). After the second review round, only correctness, data, contract or
+  clear-guidance issues are fixed. An unclear message is never bounded (`CLAUDE.md` § Rules › Product surface,
+  *Clear guidance*).
 
 ## What the maintainer does
 

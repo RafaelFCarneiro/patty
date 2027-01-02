@@ -7,8 +7,8 @@ The loop every change goes through, who does each step, and when to stop. The ru
 
 | Role | Who | Does |
 |---|---|---|
-| **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; answers review summaries marked "needs a closer look"; checks the release on the local instance |
-| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
+| **Planner and reviewer** | A Claude session on Opus | Writes feature designs (`docs/designs/`) and ADRs for cross-cutting decisions; writes the implementation and fix prompts; does the deep reviews; checks that every review summary marked "needs a closer look" has its answer, and answers any left without one; checks the release on the local instance |
+| **Implementer** | A Claude Code session on Sonnet | Builds the change from the prompt on its branch; runs the gate and `/patty-review`; triages and fixes review comments and summaries; replies to threads with the fixing SHA. In an orchestrated branch, the orchestrator's subagent, which stops at the gate and the commit |
 | **Orchestrator** | A Claude Code session on Opus in auto mode, running `/patty-orchestrate` under `/goal` (optional, per branch) | Starts the Sonnet implementer as a subagent; relays `/patty-review` rounds to it; writes one deep review of the final diff; pushes the branch. Never edits code, never opens the PR |
 | **Verifier agents** | `.claude/agents/`, run by `/patty-review`; architecture, runtime and triage inherit the caller's model (Sonnet for the implementer, Opus for the planner; the orchestrator passes `model: sonnet`), the other four run on Sonnet (`model:` in each definition) | Check one aspect each and report findings as `file:line`; they do not fix |
 | **External reviewer** | GitHub Copilot (balanced mode) | Reviews the PR |
@@ -33,13 +33,15 @@ The loop every change goes through, who does each step, and when to stop. The ru
    written into the design). The findings come back as **one** fix prompt. Steps 4 and 5 repeat until the branch is
    clean; then the PR is opened.
 6. **Copilot review.** The maintainer requests it on the PR.
-7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments before changing anything: only
-   **valid** comments (correctness, data or contract) become code; **already covered** and **bounded** ones get a
-   reply naming the rule, test or bound. A summary marked "needs a closer look" goes to the planner. Copilot reviews
-   every push, so collect the round's fixes and push once.
-8. **Cut-off.** After the second Copilot round, only correctness, data or contract issues are fixed; everything else
-   is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared place (the
-   shell, a shared rule), never call site by call site.
+7. **Triage, then fix.** The implementer runs `patty-review-triage` on the comments and the review summaries before
+   changing anything: only **valid** findings (correctness, data, contract or clear guidance) become code; **already
+   covered** and **bounded** ones get a reply naming the rule, test or bound (an unclear message is never bounded).
+   Copilot can name a finding in a summary marked "needs a closer look" and in no comment: it is reproduced, or the
+   reason it cannot be is given, and it is classified like a comment. It has no thread, so the implementer's hand-back
+   lists every such summary with its answer. Copilot reviews every push, so collect the round's fixes and push once.
+8. **Cut-off.** After the second Copilot round, only correctness, data, contract or clear-guidance issues are fixed;
+   everything else is answered in the thread. A kind of finding that comes back a third time is fixed once in a shared
+   place (the shell, a shared rule), never call site by call site.
 9. **Re-review.** When a fix round was large, the planner reviews again (back to step 5).
 10. **Merge.** Squash with a Conventional Commit title (it decides the version); the design's status moves to Done. A
     merge with no releasing commit (`docs:`, `chore:`, `test:` …) ends the loop here.
@@ -91,6 +93,8 @@ large PRs draw more review rounds.
 - **Quality:** constants over literals, declarative style, names with module context, function shape, comments only
   where code and tests cannot say it.
 - **Product surface:** UI text from the i18n tables; MCP and REST equivalence; create, read, update and delete.
+- **Clear guidance:** every message the change adds, changes or can now show (`CLAUDE.md` § Rules › Product surface,
+  *Clear guidance*).
 - **Tests:** each fix is proven by a test that fails on the old code; race tests make the race happen; no test
   depends on another or on shared state it leaves behind.
 - **Runtime** (UI, HTTP and authentication changes): the running code under refusals, endings, event order, other
@@ -101,9 +105,12 @@ large PRs draw more review rounds.
 
 ## When to stop
 
-Review findings are fixed when they are correctness, data or contract issues. Once a reviewer's rounds only narrow
-an edge case that the server rules already bound (a duplicate limited by "cannot exceed what remains", a stale
-answer covered by `PATTY.current()`), answer it in the thread with the bound and merge. A recurring class of finding
-is fixed once, in the shell or a shared rule, not per call site.
+Review findings are fixed when they are correctness, data, contract or clear-guidance issues. No stop rule turns a
+clear-guidance finding into a reply: only the maintainer postpones one (`CLAUDE.md` § Rules › Product surface, *Clear
+guidance*).
+
+Once a reviewer's rounds only narrow an edge case that the server rules already bound (a duplicate limited by "cannot
+exceed what remains", a stale answer covered by `PATTY.current()`), answer it in the thread with the bound and merge.
+A recurring class of finding is fixed once, in the shell or a shared rule, not per call site.
 
 An orchestrated branch's own stop rules are in `.claude/skills/patty-orchestrate/SKILL.md` § Stop and report instead.
