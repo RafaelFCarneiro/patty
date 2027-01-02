@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { contract, PATH } from './api-contract.js';
 import { BudgetStatusOutSchema } from '../../../src/wire/out/budgets.js';
 import { BUDGET_STATUS, CARD_TRANSACTION, INCOME_TRANSACTION, TRANSACTION } from './api-examples.js';
@@ -413,7 +413,9 @@ describe('budget.html counts every expense once', () => {
       '—',
       '—',
     ]);
-    expect(html(page.fragment, 'expense-categories-list')).toContain('Reload the page to try again.');
+    for (const list of ['income-categories-list', 'expense-categories-list']) {
+      expect(html(page.fragment, list)).toContain("Could not load this month's figures. Reload the page to try again.");
+    }
     expect(html(page.fragment, 'expense-categories-list')).not.toContain('category-row-container');
     expect(page.fragment.liveCharts()).toEqual([]);
   });
@@ -457,5 +459,59 @@ describe('budget.html counts every expense once', () => {
       { locale },
     );
     expect(page.rows['Food']!.notes).toEqual([expect.stringMatching(COVERAGE_NOTES[key]!)]);
+  });
+});
+
+// A select of the page's markup as a browser has it: it takes only a value it lists.
+const likeASelect = (
+  element: ReturnType<ReturnType<typeof loadFragment>['document']['getElementById']>,
+  listed: number[],
+) => {
+  let chosen = String(listed[0]);
+  element.options = listed.map((value) => ({ value: String(value), textContent: String(value) }));
+  element.appendChild = (option) => void element.options.push(option as unknown as (typeof element.options)[number]);
+  Object.defineProperty(element, 'value', {
+    get: () => chosen,
+    set: (value: string) => {
+      chosen = element.options.some((option) => option.value === value) ? value : '';
+    },
+  });
+};
+
+describe('budget.html opened on a period its lists do not have', () => {
+  const months = Array.from({ length: 12 }, (_, index) => index + 1);
+  const asked = async (search: string) => {
+    const fragment = loadFragment('budget', {
+      beforeRun: (document) => {
+        likeASelect(document.getElementById('month-select'), months);
+        likeASelect(document.getElementById('year-select'), [2025, 2026, 2027]);
+      },
+      search,
+    });
+    const urls: string[] = [];
+    fragment.sandbox.fetch = async (url: string) => {
+      urls.push(url);
+      return { ok: true, json: async () => ({ items: [], categories: [] }) };
+    };
+    await fragment.scope.loadDashboardData();
+    return Object.fromEntries(new URLSearchParams(urls[0]!.split('?')[1]));
+  };
+  const now = new Date();
+  const today = { month: String(now.getMonth() + 1), year: String(now.getFullYear()) };
+
+  it.each([
+    ['a year the list lacks', '?month=3&year=2024', { month: '3', year: '2024' }],
+    ['a month and a year that cannot be', '?month=13&year=1999', today],
+  ])('asks for a real period with %s', async (_case, search, period) => {
+    expect(await asked(search)).toMatchObject(period);
+  });
+
+  it('asks for the current period in a year past the list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2028, 4, 10) });
+    try {
+      expect(await asked('')).toMatchObject({ month: '5', year: '2028' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

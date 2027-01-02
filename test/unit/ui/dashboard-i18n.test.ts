@@ -511,7 +511,7 @@ describe('budget.html follows the PATTY language', () => {
     expect(scope.text.t('header_title')).toBe(table.header_title);
     expect(scope.text.t('reference_label')).toBe(table.reference_label);
     expect(scope.text.fill('kpi_converted_excluded', { n: 2 })).toBe(table.kpi_converted_excluded.replace('{n}', '2'));
-    expect(await errorStateIn(tag)).toContain(table.error_loading_income);
+    expect(await errorStateIn(tag)).toContain(table.error_loading_month);
   });
 
   it('words the header, a label and the error state differently in each language', async () => {
@@ -1118,9 +1118,9 @@ describe('a request that outlives its page keeps that page’s own words', () =>
     await pending;
 
     expect(list.innerHTML).toContain(scope.TRANSLATIONS.pt.loading_incomes);
-    expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_income);
-    expect(list.innerHTML).not.toContain('error_loading_income');
-    expect(scope.text.t('error_loading_income')).toBe(scope.TRANSLATIONS.pt.error_loading_income);
+    expect(list.innerHTML).not.toContain(scope.TRANSLATIONS.pt.error_loading_month);
+    expect(list.innerHTML).not.toContain('error_loading_month');
+    expect(scope.text.t('error_loading_month')).toBe(scope.TRANSLATIONS.pt.error_loading_month);
     expect(scope.categoryLabel(scope.UNCATEGORIZED_KEY)).toBe(scope.TRANSLATIONS.pt.cat_uncategorized);
   });
 });

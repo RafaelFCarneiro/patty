@@ -54,8 +54,7 @@ const TRANSLATIONS = {
         no_incomes_month: "No incomes recorded in this month.",
         no_budgets_period: "No budgets configured for this period.",
         no_txs_period: "No transactions in this period.",
-        error_loading_income: "Could not load the income data. Reload the page to try again.",
-        error_loading_budget: "Could not load the budget data. Reload the page to try again.",
+        error_loading_month: "Could not load this month's figures. Reload the page to try again.",
         chart_lbl_planned: "Planned / Limit",
         chart_lbl_proj_income: "Projected Incomes",
         chart_lbl_budget_exp: "Budgeted Expenses",
@@ -111,8 +110,7 @@ const TRANSLATIONS = {
         no_incomes_month: "Nenhuma receita registrada neste mês.",
         no_budgets_period: "Nenhum orçamento configurado para este período.",
         no_txs_period: "Nenhum lançamento no período.",
-        error_loading_income: "Não foi possível carregar as receitas. Recarregue a página para tentar de novo.",
-        error_loading_budget: "Não foi possível carregar o orçamento. Recarregue a página para tentar de novo.",
+        error_loading_month: "Não foi possível carregar os números deste mês. Recarregue a página para tentar de novo.",
         chart_lbl_planned: "Planejado / Teto",
         chart_lbl_proj_income: "Receitas Projetadas",
         chart_lbl_budget_exp: "Despesa Orçada",
@@ -168,8 +166,7 @@ const TRANSLATIONS = {
         no_incomes_month: "No hay ingresos registrados en este mes.",
         no_budgets_period: "No hay presupuestos configurados para este período.",
         no_txs_period: "Sin transacciones en este período.",
-        error_loading_income: "No se pudieron cargar los ingresos. Recargue la página para intentarlo de nuevo.",
-        error_loading_budget: "No se pudo cargar el presupuesto. Recargue la página para intentarlo de nuevo.",
+        error_loading_month: "No se pudieron cargar las cifras de este mes. Recargue la página para intentarlo de nuevo.",
         chart_lbl_planned: "Planificado / Límite",
         chart_lbl_proj_income: "Ingresos Proyectados",
         chart_lbl_budget_exp: "Gasto Presupuestado",
@@ -191,6 +188,9 @@ const MONTH_KEYS = [
 
 // Map key of transactions without a category: no real category name can equal it, so only the label is translated.
 var UNCATEGORIZED_KEY = '\u0000uncategorized';
+// The years a period may name, as the server takes them.
+var MIN_YEAR = 2000;
+var MAX_YEAR = 2100;
 var TYPE_EXPENSE = 'expense';
 var TYPE_INCOME = 'income';
 var STATUS_EFFECTIVE = 'effective';
@@ -208,15 +208,27 @@ let latestLoad = 0;
 
 // Sync the reference selectors to ?month&year query params (deep links) or today's date, instead
 // of always loading the HTML's static placeholder selection — mirrors pending.html's pattern.
+// A select left empty would ask for a period no reload can fix: an unlisted year is added to the list.
+function selectPeriod(select, value) {
+    if (!select) return;
+    if (!Array.from(select.options).some(option => option.value === value)) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        select.appendChild(option);
+    }
+    select.value = value;
+}
+
 (function initDefaultPeriod() {
     var params = new URLSearchParams(window.location.search);
     var now = new Date();
-    var defaultMonth = parseInt(params.get('month'), 10) || (now.getMonth() + 1);
-    var defaultYear = parseInt(params.get('year'), 10) || now.getFullYear();
-    var monthSelect = document.getElementById('month-select');
-    var yearSelect = document.getElementById('year-select');
-    if (monthSelect) monthSelect.value = String(defaultMonth);
-    if (yearSelect) yearSelect.value = String(defaultYear);
+    var askedFor = (name, min, max, fallback) => {
+        var value = parseInt(params.get(name), 10);
+        return String(value >= min && value <= max ? value : fallback);
+    };
+    selectPeriod(document.getElementById('month-select'), askedFor('month', 1, 12, now.getMonth() + 1));
+    selectPeriod(document.getElementById('year-select'), askedFor('year', MIN_YEAR, MAX_YEAR, now.getFullYear()));
 })();
 
 // Only English capitalizes month names.
@@ -289,7 +301,8 @@ function expenseRows(status, txItems, year) {
     const txsByName = new Map();
     txItems.filter(tx => tx.type === TYPE_EXPENSE).forEach(tx => {
         const name = tx.categoryName || UNCATEGORIZED_KEY;
-        txsByName.set(name, [...(txsByName.get(name) || []), tx]);
+        if (!txsByName.has(name)) txsByName.set(name, []);
+        txsByName.get(name).push(tx);
     });
 
     return [...new Set([...linesByName.keys(), ...txsByName.keys()])].map(name => {
@@ -585,12 +598,12 @@ async function loadDashboardData() {
         incomeListEl.innerHTML = `
             <div class="state-container" style="color: #f43f5e">
                 <i class="fa-solid fa-triangle-exclamation"></i>
-                <div>${text.t('error_loading_income')}</div>
+                <div>${text.t('error_loading_month')}</div>
             </div>`;
         expenseListEl.innerHTML = `
             <div class="state-container" style="color: #f43f5e">
                 <i class="fa-solid fa-triangle-exclamation"></i>
-                <div>${text.t('error_loading_budget')}</div>
+                <div>${text.t('error_loading_month')}</div>
             </div>`;
     }
 }

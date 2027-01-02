@@ -309,6 +309,7 @@ export const loadFragment = (
     locale,
     markup,
     beforeRun,
+    search = '',
   }: {
     baseCurrency?: string;
     sessionStorage?: SessionStorageStub;
@@ -316,6 +317,8 @@ export const loadFragment = (
     markup?: boolean;
     // Called with the page's document before its script first runs.
     beforeRun?: (document: ReturnType<typeof makeStubDocument>) => void;
+    // The query string of the page's address.
+    search?: string;
   } = {},
 ): FragmentSandbox => {
   const markupNodes = markup ? markupNodesOf(markupOf(name)) : [];
@@ -365,7 +368,7 @@ export const loadFragment = (
   };
   if (sessionStorage) sandbox.sessionStorage = sessionStorage;
   sandbox.window = sandbox;
-  sandbox.location = { pathname: `/ui/${name}`, search: '' };
+  sandbox.location = { pathname: `/ui/${name}`, search };
   sandbox.history = { pushState() {}, replaceState() {} };
   sandbox.__appCurrencies = currencyMetadata;
   // The shell's window.PATTY: the language a fragment reads once at render (a BCP-47 tag), current() — a function that
