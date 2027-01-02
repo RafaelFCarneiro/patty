@@ -502,6 +502,8 @@ describe('budget.html opened on a period its lists do not have', () => {
   it.each([
     ['a year the list lacks', '?month=3&year=2024', { month: '3', year: '2024' }],
     ['a month and a year that cannot be', '?month=13&year=1999', today],
+    ['fractions', '?month=1.5&year=2024.5', today],
+    ['trailing text', '?month=3abc&year=2024x', today],
   ])('asks for a real period with %s', async (_case, search, period) => {
     expect(await asked(search)).toMatchObject(period);
   });

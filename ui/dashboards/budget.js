@@ -224,8 +224,8 @@ function selectPeriod(select, value) {
     var params = new URLSearchParams(window.location.search);
     var now = new Date();
     var askedFor = (name, min, max, fallback) => {
-        var value = parseInt(params.get(name), 10);
-        return String(value >= min && value <= max ? value : fallback);
+        var value = Number(params.get(name));
+        return String(Number.isInteger(value) && value >= min && value <= max ? value : fallback);
     };
     selectPeriod(document.getElementById('month-select'), askedFor('month', 1, 12, now.getMonth() + 1));
     selectPeriod(document.getElementById('year-select'), askedFor('year', MIN_YEAR, MAX_YEAR, now.getFullYear()));
