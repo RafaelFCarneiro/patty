@@ -1,4 +1,5 @@
 import * as R from 'remeda';
+import { INVITE_ANOTHER, RESET_BY_INVITE, TAKEN_LOGIN } from '../../models/auth/message.js';
 import { PASSWORD_MIN_LENGTH } from '../../models/auth/password.js';
 import { UserRole } from '../../models/auth/owner.js';
 import {
@@ -70,12 +71,10 @@ const roleForm = (user: UserSummary): string =>
 
 const ROW_LABEL = { reissue: 'Reissue invite', reset: 'Reset password', enable: 'Enable' } as const;
 
-const OTHER_EMAIL = 'or invite another e-mail';
-
 const TAKEN_HINT: Readonly<Record<UserStatus, string>> = {
-  invited: `That person already has a login, not used yet: use “${ROW_LABEL.reissue}” on their row for a new invite, ${OTHER_EMAIL}.`,
-  active: `That person already has a login: use “${ROW_LABEL.reset}” on their row to clear their password, sign them out everywhere and get a new invite, ${OTHER_EMAIL}.`,
-  disabled: `That person already has a login, which is disabled: use “${ROW_LABEL.enable}” on their row, ${OTHER_EMAIL}.`,
+  invited: `${TAKEN_LOGIN.invited}: use “${ROW_LABEL.reissue}” on their row for a new invite, ${INVITE_ANOTHER}.`,
+  active: `${TAKEN_LOGIN.active}: use “${ROW_LABEL.reset}” on their row ${RESET_BY_INVITE}, ${INVITE_ANOTHER}.`,
+  disabled: `${TAKEN_LOGIN.disabled}: use “${ROW_LABEL.enable}” on their row, then “${ROW_LABEL.reissue}” or “${ROW_LABEL.reset}” there if they need a new invite, ${INVITE_ANOTHER}.`,
 };
 const OWN_EMAIL_HINT = 'It is your own: invite another e-mail.';
 

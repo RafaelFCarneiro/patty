@@ -177,7 +177,7 @@ shared money and date formatting.
 - One line per action: when, who, and what. A single change is a sentence with its old and new values; several are
   counts ("120 transactions added, 1 bill edited"). A line opens to its changes, loading more on demand.
 - Filters: who, dates (each can be cleared alone), type of record. Choosing a record's name shows that record's history,
-  with a way back. A name that finds nothing, while nameless browser changes exist, says where those are. Under a type or a record filter, an opened line shows the changes that matched.
+  with a way back. A person's name that finds nothing, while nameless browser changes exist, says where those are. Under a type or a record filter, an opened line shows the changes that matched.
 - The page asks for its own page sizes. Several change events in a row are one read, and reads never overlap. An action
   cleared elsewhere says so when opened.
 - It says that history starts on the day PATTY was updated to a version that records it.

@@ -1,10 +1,19 @@
 import { NPX_COMMAND, PRODUCT_NAME } from '../package.js';
+import type { UserStatus } from './users.js';
 import { PASSWORD_MAX_LENGTH } from './password.js';
 import { TOKEN_ENV_VAR } from './sign-in.js';
 
 /** The terminal route to the same owner claim as `/ui/setup` — shown wherever the setup code is. */
 export const TERMINAL_SETUP_COMMAND = `${NPX_COMMAND} auth setup`;
 export const TERMINAL_SETUP_HINT = `or run \`${TERMINAL_SETUP_COMMAND}\` in a terminal`;
+
+export const TAKEN_LOGIN: Readonly<Record<UserStatus, string>> = {
+  invited: 'That person already has a login, not used yet',
+  active: 'That person already has a login',
+  disabled: 'That person already has a login, which is disabled',
+};
+export const INVITE_ANOTHER = 'or invite another e-mail';
+export const RESET_BY_INVITE = 'to clear their password, sign them out everywhere and get a new invite';
 
 export const AUTH_MESSAGES = {
   invalidCredentials: 'Invalid e-mail or password.',

@@ -233,7 +233,7 @@ describe('invite → claim → login', () => {
           await disableAna(ctx, owner);
         },
       ],
-    ])('when that person is %s: %s', async (_status, button, prepare) => {
+    ])('when that person is %s: %s', async (status, button, prepare) => {
       const { ctx, owner } = await withOwner();
       await prepare(ctx, owner);
 
@@ -242,6 +242,7 @@ describe('invite → claim → login', () => {
       expect(res.statusCode).toBe(409);
       expect(res.body).toContain(`use “${button}” on their row`);
       expect(res.body).toContain('or invite another e-mail.');
+      if (status === 'disabled') expect(res.body).toContain('then “Reissue invite” or “Reset password” there');
       expect(rowOf(res.body)).toContain(`>${button}</button>`);
     });
 

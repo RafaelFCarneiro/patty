@@ -314,6 +314,7 @@ export const firstPageCallers = (
 ): { callers?: CallerView[] } => (cursor === undefined ? { callers: callerViews(callers) } : {});
 
 const UNKNOWN_NAME_HINT = 'No caller has that name: `who` takes one from `callers`.';
+const NO_HISTORY_HINT = 'The history has no changes yet.';
 const OTHER_FILTERS_HINT =
   'That caller made changes, but none match the other filters: widen or leave out some of them.';
 const UNNAMED_BROWSER_HINT = `Newer changes made in the browser carry no name: to see them, use \`via\` \`${PrincipalVia.enum.session}\` without \`who\`.`;
@@ -326,6 +327,7 @@ const isNamed =
     shownName(caller)?.toLowerCase() === who.toLowerCase();
 
 const emptyHints = (callers: readonly HistoryCaller[], who: string): string[] => {
+  if (callers.length === 0) return [NO_HISTORY_HINT];
   const named = callers.filter(isNamed(who));
   const hasUnnamedBrowser = callers.some((caller) => isBrowser(caller) && shownName(caller) === null);
   const mayBeBrowser = named.length === 0 || named.some(isBrowser);

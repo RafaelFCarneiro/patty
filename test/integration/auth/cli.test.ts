@@ -354,6 +354,7 @@ describe('patty auth reset-password for someone who never chose a password', () 
 
     expect(err.join('\n')).toContain('That person has no password to reset.');
     expect(err.join('\n')).toContain('users reissue <e-mail>');
+    expect(err.join('\n')).toContain('If they are disabled, run');
     expect(err.join('\n')).not.toContain('No such user');
   });
 });

@@ -183,6 +183,7 @@ describe('reading filters', () => {
 
     expect(hintFor('nobody')).toMatch(/No caller has that name.*`callers`.*`via` `session`/);
     expect(hintFor('nobody', [muse])).toMatch(/No caller has that name.*`callers`\.$/);
+    expect(hintFor('nobody', [])).toBe('The history has no changes yet.');
     expect(hintFor('muse')).toMatch(/^That caller made changes.*other filters.*them\.$/);
     expect(hintFor('ana')).toMatch(/other filters.*`via` `session`/);
     expect(emptyPageHint({ who: 'nobody', cursor: 'next' }, [], callers)).toEqual({});

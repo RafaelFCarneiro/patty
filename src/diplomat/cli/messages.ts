@@ -35,7 +35,7 @@ const KEY_EXPORT_WRONG_LOGIN =
 
 const FIXED_STOP_MESSAGES = {
   owner_unclaimed: `no administrator has a login yet, so there is no password to ask for: finish setting up ${PRODUCT_NAME} first ${TERMINAL_SETUP_HINT}`,
-  invalid_credentials: `${KEY_EXPORT_WRONG_LOGIN} Too many attempts; ${NOTHING_WRITTEN}. \`${NPX_COMMAND} users list\` shows the administrators, and \`${NPX_COMMAND} auth reset-password --user <e-mail>\` replaces a forgotten password; then run the export again.`,
+  invalid_credentials: `${KEY_EXPORT_WRONG_LOGIN} Too many attempts; ${NOTHING_WRITTEN}. \`${NPX_COMMAND} users list\` shows the administrators, and \`${NPX_COMMAND} auth reset-password --user <e-mail or username>\` replaces a forgotten password; then run the export again.`,
   [EXPORT_DECLINED_CODE]: `not confirmed; ${NOTHING_WRITTEN}`,
 } as const satisfies Record<Exclude<KeyExportStop['code'], typeof USERS_UNREADABLE_CODE>, string>;
 

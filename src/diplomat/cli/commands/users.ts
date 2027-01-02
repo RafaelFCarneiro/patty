@@ -17,8 +17,10 @@ import {
   type Actor,
   type IssuedInvite,
   type UserChange,
-  type UserStatus,
+  type UserSummary,
+  UserStatus,
 } from '../../../models/auth/users.js';
+import { INVITE_ANOTHER, RESET_BY_INVITE, TAKEN_LOGIN } from '../../../models/auth/message.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   InviteOptionsSchema,
@@ -72,15 +74,25 @@ const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], (username: string)
   last_admin: () => 'Make another user an administrator first.',
 };
 
-const OTHER_EMAIL = 'or invite another e-mail';
+type CommandFor = (command: UsersSubcommand) => string;
 
-const TAKEN_HINT: Readonly<Record<UserStatus, (on: (command: string) => string) => string>> = {
-  invited: (on) =>
-    `That person already has a login, not used yet: run ${on('reissue')} for a new invite, ${OTHER_EMAIL}.`,
-  active: (on) =>
-    `That person already has a login: run ${on('reissue')} to clear their password, sign them out everywhere and get a new invite, ${OTHER_EMAIL}.`,
-  disabled: (on) =>
-    `That person already has a login, which is disabled: run ${on('enable')}, then ${on('reissue')} if they need a new invite, ${OTHER_EMAIL}.`,
+const TAKEN_HINT: Readonly<Record<UserStatus, (commandFor: CommandFor) => string>> = {
+  invited: (commandFor) => `${TAKEN_LOGIN.invited}: run ${commandFor('reissue')} for a new invite, ${INVITE_ANOTHER}.`,
+  active: (commandFor) => `${TAKEN_LOGIN.active}: run ${commandFor('reissue')} ${RESET_BY_INVITE}, ${INVITE_ANOTHER}.`,
+  disabled: (commandFor) =>
+    `${TAKEN_LOGIN.disabled}: run ${commandFor('enable')}, then ${commandFor('reissue')} if they need a new invite, ${INVITE_ANOTHER}.`,
+};
+
+const ONLY_ADMIN_HINT = `It is the login of the only administrator: invite another e-mail. For a forgotten password, run \`${NPX_COMMAND} auth reset-password\` with \`--user\` and that e-mail.`;
+
+const isActiveAdmin = (user: UserSummary): boolean =>
+  user.role === UserRole.enum.admin && user.status === UserStatus.enum.active;
+
+const takenHint = (users: readonly UserSummary[], username: string): string | null => {
+  const holder = users.find((user) => user.username === username);
+  if (holder === undefined) return null;
+  if (isActiveAdmin(holder) && users.filter(isActiveAdmin).length === 1) return ONLY_ADMIN_HINT;
+  return TAKEN_HINT[holder.status]((command) => `\`${NPX_COMMAND} users ${command} "${username}"\``);
 };
 
 const refused = (io: CliIo, error: AppError, username?: string): number => {
@@ -107,12 +119,11 @@ const aboutUser = (
     EXIT_FAILURE,
   );
 
-const invitedAgain = async (io: CliIo, shell: Shell, error: AppError, username: string): Promise<number> => {
+const refusedInvite = async (io: CliIo, shell: Shell, error: AppError, username: string): Promise<number> => {
+  if (error.code !== 'username_taken') return refused(io, error, username);
   const users = await listUsers(shell.deps, TERMINAL);
-  const holder = users.unwrapOr([]).find((user) => user.username === username);
-  if (error.code !== 'username_taken' || holder === undefined) return refused(io, error, username);
-  const hint = TAKEN_HINT[holder.status]((command) => `\`${NPX_COMMAND} users ${command} "${username}"\``);
-  return failed(io, `${formatAppError(error)} ${hint}`);
+  const hint = takenHint(users.unwrapOr([]), username);
+  return hint === null ? refused(io, error, username) : failed(io, `${formatAppError(error)} ${hint}`);
 };
 
 const printIssued = (io: CliIo, shell: Shell, issued: IssuedInvite): void => {
@@ -142,7 +153,7 @@ const invite = (positionals: readonly string[], options: InviteOptions, io: CliI
     async (shell) => {
       const input = { username: username.data, role: options.role };
       const issued = await shell.run(() => inviteUser(shell.deps, TERMINAL, input));
-      if (issued.isErr()) return invitedAgain(io, shell, issued.error, input.username);
+      if (issued.isErr()) return refusedInvite(io, shell, issued.error, input.username);
       printIssued(io, shell, issued.value);
       return EXIT_OK;
     },

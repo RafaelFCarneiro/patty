@@ -178,8 +178,9 @@ describe('users invite', () => {
 
     expect(await cli.run('invite', 'OWNER@EXAMPLE.COM')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('username_taken');
-    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users reissue "owner@example.com"`);
-    expect(cli.err.join('\n')).toContain('or invite another e-mail');
+    expect(cli.err.at(-1)).toContain('only administrator: invite another e-mail');
+    expect(cli.err.at(-1)).toContain('auth reset-password');
+    expect(cli.err.at(-1)).not.toContain('users reissue');
     expect(await cli.run('invite', 'aná@example.com')).toBe(EXIT_FAILURE);
     expect(cli.err.at(-1)).toContain(EMAIL_CHARACTERS_MESSAGE);
     expect(await cli.run('invite', 'ana@example')).toBe(EXIT_FAILURE);

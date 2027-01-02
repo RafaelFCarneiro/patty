@@ -62,7 +62,7 @@ const withPromptIo = async <T>(
 const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], string>>> = {
   username_taken: 'Use another e-mail.',
   unknown_user: `${CLI_MESSAGES.findUser}${STDIO_MESSAGES.ownerUnclaimedHint}`,
-  password_not_set: `Run \`${NPX_COMMAND} users reissue <e-mail>\` to give them a new invite: they choose a password with it.`,
+  password_not_set: `Run \`${NPX_COMMAND} users reissue <e-mail>\` with the name you gave: they choose a password with the new invite. If they are disabled, run \`${NPX_COMMAND} users enable <e-mail>\` first.`,
 };
 
 const refused = (io: CliIo, error: AppError): number =>
