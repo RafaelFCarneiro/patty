@@ -6,7 +6,7 @@ import { authErrors } from '../../../models/auth/errors.js';
 import type { ApproveGrantInput, Consent } from '../../../models/auth/grant.js';
 import { AUTH_MESSAGES } from '../../../models/auth/message.js';
 import { CONNECT_CODE_PARAM } from '../../../models/auth/origin.js';
-import { PASSWORD_MAX_LENGTH } from '../../../models/auth/password.js';
+import { isOverPasswordLimit } from '../../../models/auth/password.js';
 import { validation } from '../../../models/error.js';
 import { ConnectDecision, ConnectFormSchema, ConnectQuerySchema, type ConnectForm } from '../../../wire/in/auth.js';
 import { CONNECT_PATH } from '../auth-paths.js';
@@ -115,7 +115,7 @@ const WRONG_PASSWORD: Refusal = { status: STEP_UP_REFUSED_STATUS, error: AUTH_ME
 const PASSWORD_TOO_LONG: Refusal = { status: INVALID_FORM_STATUS, error: AUTH_MESSAGES.passwordTooLong };
 
 const isTooLongToApprove = ({ decision, password = '' }: ConnectForm): boolean =>
-  decision === ConnectDecision.enum.approve && password.length > PASSWORD_MAX_LENGTH;
+  decision === ConnectDecision.enum.approve && isOverPasswordLimit(password);
 
 // The request stays pending: the same consent page again, with the person's choices kept and the password field empty.
 const retryConsent = async (reply: FastifyReply, consent: Consent, input: ApproveGrantInput, refusal: Refusal) =>

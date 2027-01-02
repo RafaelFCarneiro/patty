@@ -438,7 +438,7 @@ It asks for the new password twice, no echo (or `--password-stdin`), then in **o
 
 (For someone who should choose their own password instead, [`users reissue`](#reissue-and-password-resets) clears it and issues an invite.) It prints how many sessions ended and tokens were revoked. A session created by a login in the instant between the command reading the user's sessions and committing is not ended by that run; run it again if the server was busy. Other users' rows are never touched. An unknown `--user` is a
 clear error before any password is asked (`--user` takes the e-mail, or the old username of someone who has not saved
-one); an unclaimed owner is pointed at `auth setup`.
+one); an owner never set up is pointed at `auth setup`, and someone whose password was cleared at `users reissue`.
 
 ## Users, roles and invitations
 

@@ -5,6 +5,9 @@ export const PASSWORD_MIN_LENGTH = 12;
 // Argon2 caps nothing, but an unbounded body is a CPU/memory lever for anyone who can reach /ui/login.
 export const PASSWORD_MAX_LENGTH = 1024;
 
+/** Counts as the schemas do: an emoji is one character. */
+export const isOverPasswordLimit = (password: string): boolean => [...password].length > PASSWORD_MAX_LENGTH;
+
 export const PasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `password must be at least ${PASSWORD_MIN_LENGTH} characters`)

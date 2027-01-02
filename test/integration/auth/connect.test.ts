@@ -553,6 +553,20 @@ describe('POST /ui/connect — approving re-asks the password (step-up)', () => 
     expect((await answerConnect(ctx, cookie, code, { decision: 'deny', password })).statusCode).toBe(200);
   });
 
+  it('measures a password as setup does, where an emoji is one character', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const code = await requestCode(ctx);
+
+    const res = await answerConnect(ctx, cookie, code, {
+      decision: 'approve',
+      password: '😀'.repeat(PASSWORD_MAX_LENGTH),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain(AUTH_MESSAGES.invalidPassword);
+  });
+
   it('denies without a password', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);

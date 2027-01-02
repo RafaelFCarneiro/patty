@@ -54,7 +54,7 @@ const setUp = (
   });
 
 describe('the longest password, in characters that take the most room in a form', () => {
-  const LONGEST = '漢'.repeat(PASSWORD_MAX_LENGTH);
+  const LONGEST = '😀'.repeat(PASSWORD_MAX_LENGTH);
 
   it('is accepted at setup and then signs in', async () => {
     const ctx = await createApp();

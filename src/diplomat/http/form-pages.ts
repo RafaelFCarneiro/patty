@@ -11,8 +11,8 @@ import { HTML_CONTENT_TYPE } from './ui-files.js';
 /** Server-rendered, form-posting pages (the sign-in pages and the token pages): one set of headers and one
  *  urlencoded parser, so no page can be a little less locked down than its neighbour. */
 
-// Urlencoding spends up to nine bytes on a character, and setup posts the password twice.
-const URLENCODED_BYTES_PER_CHARACTER = 9;
+// Urlencoding spends up to twelve bytes on a character, and setup posts the password twice.
+const URLENCODED_BYTES_PER_CHARACTER = 12;
 const OTHER_FIELDS_BYTES = 8 * 1024;
 export const FORM_BODY_LIMIT_BYTES = 2 * PASSWORD_MAX_LENGTH * URLENCODED_BYTES_PER_CHARACTER + OTHER_FIELDS_BYTES;
 

@@ -1,4 +1,4 @@
-import { ok, safeTry, type ResultAsync } from 'neverthrow';
+import { err, ok, safeTry, type Result, type ResultAsync } from 'neverthrow';
 import type { FlowOutcome, Persistable } from '@rfc0/effect-runner';
 import type { AppError } from '../../common/errors.js';
 import { okOr } from '../../common/result.js';
@@ -9,9 +9,14 @@ import { withCredentialsChanged } from '../../logic/auth/users.js';
 import * as persistence from '../../logic/persistence.js';
 import { USER_ENTITY_TAG } from '../../models/auth/entity.js';
 import { authErrors } from '../../models/auth/errors.js';
-import { type ClaimedUserEntity, OWNER_USER_ID } from '../../models/auth/owner.js';
+import { type ClaimedUserEntity, OWNER_USER_ID, type UserEntity } from '../../models/auth/owner.js';
 import type { PasswordReset, ResetPasswordInput } from '../../models/auth/password.js';
 import type { AuthDeps } from '../deps.js';
+
+const withLogin = (user: UserEntity): Result<ClaimedUserEntity, AppError> => {
+  if (user.username === null) return err(authErrors.ownerUnclaimed);
+  return hasCredentials(user) ? ok(user) : err(authErrors.passwordNotSet(user.username));
+};
 
 export const findResetTarget = (
   deps: AuthDeps,
@@ -20,10 +25,9 @@ export const findResetTarget = (
   safeTry(async function* () {
     if (username !== undefined) {
       const named = yield* okOr(await deps.users.findByUsername(username), authErrors.unknownUser(username));
-      return ok(yield* okOr(hasCredentials(named) ? named : null, authErrors.passwordNotSet(username)));
+      return withLogin(named);
     }
-    const owner = await deps.users.findById(OWNER_USER_ID);
-    return ok(yield* okOr(owner !== null && hasCredentials(owner) ? owner : null, authErrors.ownerUnclaimed));
+    return withLogin(yield* okOr(await deps.users.findById(OWNER_USER_ID), authErrors.ownerUnclaimed));
   });
 
 export const resetPassword = (
@@ -32,9 +36,7 @@ export const resetPassword = (
 ): ResultAsync<FlowOutcome<PasswordReset>, AppError> =>
   safeTry(async function* () {
     const found = yield* okOr(await deps.users.findById(input.userId), authErrors.unknownUser(input.userId));
-    const withoutLogin =
-      found.id === OWNER_USER_ID ? authErrors.ownerUnclaimed : authErrors.passwordNotSet(found.username ?? found.id);
-    const user = yield* okOr(hasCredentials(found) ? found : null, withoutLogin);
+    const user = yield* withLogin(found);
 
     const now = deps.clock();
     const ended = endingCredentials(

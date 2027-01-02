@@ -526,7 +526,8 @@ describe('patty auth — the world changing between planning and writing', () =>
 
     expect(await runAuthCommand(['reset-password', '--password-stdin'], io)).toBe(EXIT_FAILURE);
 
-    expect(err.join('\n')).toContain('owner_unclaimed');
+    expect(err.join('\n')).toContain('password_not_set');
+    expect(err.join('\n')).toContain('users reissue');
     expect(out.join('\n')).not.toContain('password was reset');
   });
 });

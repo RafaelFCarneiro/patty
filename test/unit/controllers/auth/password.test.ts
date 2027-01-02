@@ -156,6 +156,13 @@ describe('findResetTarget', () => {
     expect(await errorOf(findResetTarget(depsFor({ users }), 'ana'))).toEqual(authErrors.passwordNotSet('ana'));
   });
 
+  it('tells an owner whose password was cleared, who is recovered by an invite, from one never set up', async () => {
+    const users = [{ ...claimedOwner(), passwordHash: null }];
+    expect(await errorOf(findResetTarget(depsFor({ users }), undefined))).toEqual(
+      authErrors.passwordNotSet(claimedOwner().username!),
+    );
+  });
+
   it.each([
     ['an unclaimed owner', [unclaimedOwner()]],
     ['no owner row', []],
