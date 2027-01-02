@@ -752,7 +752,7 @@ sequenceDiagram
     U->>Hook: GET /ui/budget (cookie)
     Hook->>Hook: the signed-in name is not an e-mail
     Hook-->>U: 303 → /ui/access/email?next=/ui/budget
-    U->>Routes: POST /ui/access/email {email, next} (cookie + same Origin, no password)
+    U->>Routes: POST /ui/access/email {account (who the page was opened for), email, next} (cookie + same Origin, no password)
     Routes->>Ctl: runEffects(save)
     Ctl->>DB: user, live session, e-mail free?
     Ctl-->>DB: persist: check the session, UPDATE the user (name, credentials_changed_at)
