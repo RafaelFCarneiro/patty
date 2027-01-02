@@ -309,7 +309,8 @@ history entries. An older history entry whose stored username looks like an e-ma
 - **A typo at save time** would leave you unsure what to type. `npx @rfc0/patty@latest users list` in the terminal shows
   every login as stored; sign in with what it shows and change it, or run `auth reset-password --user <that>` if the
   password is lost too.
-- **Addresses with accented or other non-ASCII characters, and internationalized (`xn--`) domains, are not accepted yet, and the message says so.**
+- **Addresses with accented or other non-ASCII characters, internationalized (`xn--`) domains, or symbols like `#` and
+  `/` are not accepted yet**, and the message says so.
 
 ## Signing in Claude (stdio)
 

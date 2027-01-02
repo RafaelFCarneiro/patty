@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import { okAsync } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
-import { TAKEN_INVITE_HINT } from '../../../src/diplomat/http/user-pages.js';
 import { EMAIL_CHARACTERS_MESSAGE, EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { createToken } from '../../../src/controllers/auth/access-tokens.js';
 import { resetPassword } from '../../../src/controllers/auth/password.js';
@@ -213,21 +212,46 @@ describe('invite → claim → login', () => {
       const { res } = await invite(ctx, owner, { username: taken });
       expect(res.statusCode, taken).toBe(409);
       expect(res.body).toContain('already in use');
-      expect(res.body).toContain(TAKEN_INVITE_HINT);
     }
     expect(await userRows(ctx)).toHaveLength(2);
   });
 
-  it('names buttons that the row of a taken e-mail has', async () => {
-    const { ctx, owner } = await withOwner();
-    await mustInvite(ctx, owner, { username: 'ana@example.com' });
-    await addUser(ctx, owner, 'bruno@example.com');
+  describe('names a button that the row of the taken e-mail has', () => {
+    const TAKEN = 'ana@example.com';
+    const rowOf = (body: string) => body.split('<tr ').find((row) => row.startsWith(`data-user="${TAKEN}"`)) ?? '';
+    const disableAna = async (ctx: AppContext, owner: string) =>
+      post(ctx, owner, `${USERS_URL}/${await userIdOf(ctx, TAKEN)}/disable`, { password: PASSWORD });
 
-    const { res } = await invite(ctx, owner, { username: 'ana@example.com' });
+    it.each([
+      ['invited', 'Reissue invite', (ctx: AppContext, owner: string) => mustInvite(ctx, owner, { username: TAKEN })],
+      ['active', 'Reset password', (ctx: AppContext, owner: string) => addUser(ctx, owner, TAKEN)],
+      [
+        'disabled',
+        'Enable',
+        async (ctx: AppContext, owner: string) => {
+          await addUser(ctx, owner, TAKEN);
+          await disableAna(ctx, owner);
+        },
+      ],
+    ])('when that person is %s: %s', async (_status, button, prepare) => {
+      const { ctx, owner } = await withOwner();
+      await prepare(ctx, owner);
 
-    for (const [, label] of TAKEN_INVITE_HINT.matchAll(/“([^”]+)”/g)) {
-      expect(res.body).toContain(`<button type="submit" class="token-revoke">${label}</button>`);
-    }
+      const { res } = await invite(ctx, owner, { username: TAKEN });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toContain(`use “${button}” on their row`);
+      expect(res.body).toContain('or invite another e-mail.');
+      expect(rowOf(res.body)).toContain(`>${button}</button>`);
+    });
+
+    it('and none when it is the e-mail of the person inviting', async () => {
+      const { ctx, owner } = await withOwner();
+
+      const { res } = await invite(ctx, owner, { username: 'owner@example.com' });
+
+      expect(res.body).toContain('That e-mail is already in use. It is your own: invite another e-mail.');
+    });
   });
 
   it.each([

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { fromAcceptLanguage } from '../../logic/locale.js';
 import { authErrors } from '../../models/auth/errors.js';
-import { EMAIL_CHARACTERS_MESSAGE, PASSWORD_MAX_LENGTH } from '../../models/auth/password.js';
+import { EMAIL_CHARACTERS_MESSAGE, EMAIL_TOO_LONG_MESSAGE, PASSWORD_MAX_LENGTH } from '../../models/auth/password.js';
 import type { Locale } from '../../models/locale.js';
 import { CSP_HEADER, NO_SNIFF, NO_STORE, REFERRER_POLICY_HEADER, SEVERED_OPENER } from './security-headers.js';
 import { HTML_CONTENT_TYPE } from './ui-files.js';
@@ -24,8 +24,12 @@ const TOO_BIG: ZodError['issues'][number]['code'] = 'too_big';
 export const isPasswordTooLong = ({ issues: [first] }: ZodError): boolean =>
   first?.path[0] === 'password' && first.code === TOO_BIG;
 
-export const hasRefusedCharacters = ({ issues: [first] }: ZodError): boolean =>
-  first?.message === EMAIL_CHARACTERS_MESSAGE;
+const EMAIL_REFUSAL_KEYS: ReadonlyMap<string | undefined, 'emailCharacters' | 'emailTooLong'> = new Map([
+  [EMAIL_CHARACTERS_MESSAGE, 'emailCharacters'],
+  [EMAIL_TOO_LONG_MESSAGE, 'emailTooLong'],
+]);
+
+export const emailRefusalKey = ({ issues: [first] }: ZodError) => EMAIL_REFUSAL_KEYS.get(first?.message);
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 

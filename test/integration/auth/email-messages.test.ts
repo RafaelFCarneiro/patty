@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { bindAuthRunEffects } from '../../../src/composition/auth.js';
+import { inviteUser } from '../../../src/controllers/auth/users.js';
 import { SETUP_PATH } from '../../../src/diplomat/http/auth-paths.js';
 import { EMAIL_TEXT, type EmailTextKey } from '../../../src/diplomat/http/email-text.js';
-import { EMAIL_EXAMPLE } from '../../../src/models/auth/password.js';
+import { EMAIL_EXAMPLE, EMAIL_MAX_LENGTH } from '../../../src/models/auth/password.js';
+import { UserRole } from '../../../src/models/auth/owner.js';
+import { ActorKind } from '../../../src/models/auth/users.js';
 import { Locale } from '../../../src/models/locale.js';
 import type { AppContext } from '../app-builder.js';
 import { callTool, type Actor } from '../tenancy/world.js';
 import {
+  authDepsOf,
   claimOwner,
   codeFrom,
   FORM_HEADERS,
@@ -26,8 +31,10 @@ const REFUSED: Array<[EmailTextKey, string]> = [
   ['invalidEmail', 'ana@example'],
   ['emailCharacters', 'aná@example.com'],
   ['emailCharacters', 'ana@xn--exmple-cua.com'],
+  ['emailCharacters', 'a#b@example.com'],
 ];
 
+const TOO_LONG = `${'a'.repeat(250)}@example.com`;
 const inEveryLanguage = Locale.options.flatMap((locale) =>
   REFUSED.map(([key, email]) => [locale, key, email] as const),
 );
@@ -66,6 +73,15 @@ describe('what the e-mail page says about a refusal', () => {
     expect(errorIn(res.body)).toContain(EMAIL_EXAMPLE);
   });
 
+  it.each(Locale.options)('%s: an address too long says how long one may be', async (locale) => {
+    const { ctx, cookie } = await signedIn(locale);
+
+    const res = await saveEmail(ctx, cookie, { email: TOO_LONG, password: PASSWORD });
+
+    expect([res.statusCode, errorIn(res.body)]).toEqual([422, EMAIL_TEXT[locale].emailTooLong]);
+    expect(errorIn(res.body)).toContain(String(EMAIL_MAX_LENGTH));
+  });
+
   it.each(Locale.options)('%s: an e-mail already in use asks for another one', async (locale) => {
     const { ctx, cookie } = await signedIn(locale);
     await mustInvite(ctx, cookie, { username: 'ana@example.com' });
@@ -93,5 +109,17 @@ describe('what setup says about a refused e-mail', () => {
     const res = await setUp(ctx, email, locale);
 
     expect([res.statusCode, errorIn(res.body)]).toEqual([422, EMAIL_TEXT[locale][key]]);
+  });
+
+  it.each(Locale.options)('%s: an address too long, or already in use', async (locale) => {
+    const ctx = await createApp();
+    const person = { username: 'ana@example.com', role: UserRole.enum.member };
+    const run = bindAuthRunEffects(ctx.authRunEffects);
+    await run(() => inviteUser(authDepsOf(ctx), { kind: ActorKind.enum.terminal }, person));
+
+    const [tooLong, taken] = [await setUp(ctx, TOO_LONG, locale), await setUp(ctx, 'ana@example.com', locale)];
+
+    expect([tooLong.statusCode, errorIn(tooLong.body)]).toEqual([422, EMAIL_TEXT[locale].emailTooLong]);
+    expect([taken.statusCode, errorIn(taken.body)]).toEqual([409, EMAIL_TEXT[locale].emailTaken]);
   });
 });

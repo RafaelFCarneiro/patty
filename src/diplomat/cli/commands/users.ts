@@ -12,7 +12,13 @@ import {
 } from '../../../controllers/auth/users.js';
 import { inviteLink } from '../../../logic/auth/users.js';
 import { UserRole } from '../../../models/auth/owner.js';
-import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../../../models/auth/users.js';
+import {
+  ActorKind,
+  type Actor,
+  type IssuedInvite,
+  type UserChange,
+  type UserStatus,
+} from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   InviteOptionsSchema,
@@ -61,12 +67,20 @@ const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 
 // What each refusal says on this edge, in this edge's vocabulary: the domain's message is neutral.
 const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], (username: string) => string>>> = {
-  user_disabled: (username) => `Run \`${NPX_COMMAND} users enable ${username}\` first.`,
-  username_taken: (username) =>
-    `That person already has a login: run \`${NPX_COMMAND} users reissue ${username}\` for a new invite ` +
-    '(it also clears a password they already chose), or invite another e-mail.',
+  user_disabled: (username) => `Run \`${NPX_COMMAND} users enable "${username}"\` first.`,
   unknown_user: () => CLI_MESSAGES.findUser,
   last_admin: () => 'Make another user an administrator first.',
+};
+
+const OTHER_EMAIL = 'or invite another e-mail';
+
+const TAKEN_HINT: Readonly<Record<UserStatus, (on: (command: string) => string) => string>> = {
+  invited: (on) =>
+    `That person already has a login, not used yet: run ${on('reissue')} for a new invite, ${OTHER_EMAIL}.`,
+  active: (on) =>
+    `That person already has a login: run ${on('reissue')} to clear their password, sign them out everywhere and get a new invite, ${OTHER_EMAIL}.`,
+  disabled: (on) =>
+    `That person already has a login, which is disabled: run ${on('enable')}, then ${on('reissue')} if they need a new invite, ${OTHER_EMAIL}.`,
 };
 
 const refused = (io: CliIo, error: AppError, username?: string): number => {
@@ -92,6 +106,14 @@ const aboutUser = (
     },
     EXIT_FAILURE,
   );
+
+const invitedAgain = async (io: CliIo, shell: Shell, error: AppError, username: string): Promise<number> => {
+  const users = await listUsers(shell.deps, TERMINAL);
+  const holder = users.unwrapOr([]).find((user) => user.username === username);
+  if (error.code !== 'username_taken' || holder === undefined) return refused(io, error, username);
+  const hint = TAKEN_HINT[holder.status]((command) => `\`${NPX_COMMAND} users ${command} "${username}"\``);
+  return failed(io, `${formatAppError(error)} ${hint}`);
+};
 
 const printIssued = (io: CliIo, shell: Shell, issued: IssuedInvite): void => {
   io.out(
@@ -120,7 +142,7 @@ const invite = (positionals: readonly string[], options: InviteOptions, io: CliI
     async (shell) => {
       const input = { username: username.data, role: options.role };
       const issued = await shell.run(() => inviteUser(shell.deps, TERMINAL, input));
-      if (issued.isErr()) return refused(io, issued.error, input.username);
+      if (issued.isErr()) return invitedAgain(io, shell, issued.error, input.username);
       printIssued(io, shell, issued.value);
       return EXIT_OK;
     },

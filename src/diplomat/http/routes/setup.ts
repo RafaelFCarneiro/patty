@@ -27,7 +27,7 @@ import { sessionCookie } from '../cookies.js';
 import {
   addFormParser,
   FORM_BODY_LIMIT_BYTES,
-  hasRefusedCharacters,
+  emailRefusalKey,
   isPasswordTooLong,
   localeOf,
   page,
@@ -80,11 +80,9 @@ const errorKeyOf = (error: AppError): SetupTextKey => ERROR_KEY[error.code] ?? '
 
 const errorText = (locale: Locale, error: AppError): string => setupMessage(locale, errorKeyOf(error));
 
-const fieldErrorKey = (error: z.ZodError): SetupTextKey => {
-  if (hasRefusedCharacters(error)) return 'usernameCharacters';
-  if (isPasswordTooLong(error)) return 'passwordTooLong';
-  return FIELD_ERROR_KEY[String(error.issues[0]?.path[0])] ?? 'tryAgain';
-};
+const fieldErrorKey = (error: z.ZodError): SetupTextKey =>
+  emailRefusalKey(error) ??
+  (isPasswordTooLong(error) ? 'passwordTooLong' : (FIELD_ERROR_KEY[String(error.issues[0]?.path[0])] ?? 'tryAgain'));
 
 const fieldErrorText = (locale: Locale, error: z.ZodError): string => setupMessage(locale, fieldErrorKey(error));
 

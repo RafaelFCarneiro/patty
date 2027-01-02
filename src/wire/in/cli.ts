@@ -2,13 +2,7 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
-import {
-  EMAIL_CHARACTERS_MESSAGE,
-  EMAIL_EXAMPLE,
-  EmailSchema,
-  hasAcceptedCharacters,
-  normalizeUsername,
-} from '../../models/auth/password.js';
+import { EMAIL_EXAMPLE, EMAIL_INVALID_MESSAGE, EmailSchema, normalizeUsername } from '../../models/auth/password.js';
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
@@ -48,13 +42,20 @@ export const EMAIL_REQUIRED_MESSAGES = {
 
 export const EMAIL_NOT_VALID_MESSAGE = `that is not a valid e-mail address; use the format ${EMAIL_EXAMPLE}`;
 
+const terminalWords = (message: string): string =>
+  message === EMAIL_INVALID_MESSAGE ? EMAIL_NOT_VALID_MESSAGE : message;
+
 const newEmailSchema = (required: string) =>
   z
     .string({ error: required })
     .transform(normalizeUsername)
     .pipe(z.string().min(1, required))
-    .pipe(z.string().refine(hasAcceptedCharacters, EMAIL_CHARACTERS_MESSAGE))
-    .pipe(z.string().refine((name) => EmailSchema.safeParse(name).success, EMAIL_NOT_VALID_MESSAGE));
+    .pipe(
+      z.string().superRefine((name, context) => {
+        const [issue] = EmailSchema.safeParse(name).error?.issues ?? [];
+        if (issue) context.addIssue({ code: 'custom', message: terminalWords(issue.message) });
+      }),
+    );
 
 export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);
 export const FlagEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.flag);

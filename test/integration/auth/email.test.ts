@@ -406,14 +406,15 @@ describe('the pages around the switch', () => {
     expect(body).toContain('If you have not added an e-mail yet, use your username.');
   });
 
-  it('asks only for an e-mail where a login is made', async () => {
+  it('sends an e-mail as typed where a login is made, so the page says what is wrong and not the browser', async () => {
     const ctx = await createApp();
     const field = /<input[^>]*name="username"[^>]*>/;
 
     const setup = await ctx.app.inject({ method: 'GET', url: '/ui/setup', headers: { host: LOOPBACK_HOST } });
     const users = await get(ctx, await claimOwner(ctx), USERS_URL);
 
-    for (const { body } of [setup, users]) expect(field.exec(body)?.[0]).toContain('type="email"');
+    for (const { body } of [setup, users]) expect(field.exec(body)?.[0]).toContain('inputmode="email"');
+    for (const { body } of [setup, users]) expect(body).not.toContain('type="email"');
   });
 
   it('says the same on every invite, true with or without an e-mail', async () => {

@@ -313,22 +313,34 @@ export const firstPageCallers = (
   callers: readonly HistoryCaller[],
 ): { callers?: CallerView[] } => (cursor === undefined ? { callers: callerViews(callers) } : {});
 
-const NO_MATCH_HINT = 'No change matches these filters; `who` takes a name from `callers`.';
-const UNNAMED_BROWSER_HINT =
-  'Changes made in the browser carry no name: to see them, use `via` `session` without `who`.';
+const UNKNOWN_NAME_HINT = 'No caller has that name: `who` takes one from `callers`.';
+const OTHER_FILTERS_HINT =
+  'That caller made changes, but none match the other filters: widen or leave out some of them.';
+const UNNAMED_BROWSER_HINT = `Newer changes made in the browser carry no name: to see them, use \`via\` \`${PrincipalVia.enum.session}\` without \`who\`.`;
 
-const isUnnamedBrowser = (caller: HistoryCaller): boolean =>
-  caller.via === PrincipalVia.enum.session && shownName(caller) === null;
+const isBrowser = (caller: HistoryCaller): boolean => caller.via === PrincipalVia.enum.session;
 
-/** A browser change carries no name, so asking for a person's old username finds nothing they did there since. */
+const isNamed =
+  (who: string) =>
+  (caller: HistoryCaller): boolean =>
+    shownName(caller)?.toLowerCase() === who.toLowerCase();
+
+const emptyHints = (callers: readonly HistoryCaller[], who: string): string[] => {
+  const named = callers.filter(isNamed(who));
+  const hasUnnamedBrowser = callers.some((caller) => isBrowser(caller) && shownName(caller) === null);
+  const mayBeBrowser = named.length === 0 || named.some(isBrowser);
+  return [
+    named.length === 0 ? UNKNOWN_NAME_HINT : OTHER_FILTERS_HINT,
+    ...(mayBeBrowser && hasUnnamedBrowser ? [UNNAMED_BROWSER_HINT] : []),
+  ];
+};
+
 export const emptyPageHint = (
   { who, cursor }: Pick<ListChanges, 'who' | 'cursor'>,
   items: readonly ActionView[],
   callers: readonly HistoryCaller[],
-): { hint?: string } => {
-  if (who === undefined || cursor !== undefined || items.length > 0) return {};
-  return { hint: callers.some(isUnnamedBrowser) ? `${NO_MATCH_HINT} ${UNNAMED_BROWSER_HINT}` : NO_MATCH_HINT };
-};
+): { hint?: string } =>
+  who === undefined || cursor !== undefined || items.length > 0 ? {} : { hint: emptyHints(callers, who).join(' ') };
 
 /** A page out of what was read with one to spare, and the cursor after it when there was one more. */
 export const pageOf = <T>(found: readonly T[], limit: number, cursorOf: (last: T) => string) => {

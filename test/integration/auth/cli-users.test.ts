@@ -178,7 +178,7 @@ describe('users invite', () => {
 
     expect(await cli.run('invite', 'OWNER@EXAMPLE.COM')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('username_taken');
-    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users reissue owner@example.com`);
+    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users reissue "owner@example.com"`);
     expect(cli.err.join('\n')).toContain('or invite another e-mail');
     expect(await cli.run('invite', 'aná@example.com')).toBe(EXIT_FAILURE);
     expect(cli.err.at(-1)).toContain(EMAIL_CHARACTERS_MESSAGE);
@@ -190,6 +190,28 @@ describe('users invite', () => {
     expect(await cli.run('invite', 'ana@example.com', 'bob@example.com')).toBe(EXIT_FAILURE);
     expect(await userRows(ctx)).toHaveLength(1);
     expect(await inviteRows(ctx)).toEqual([]);
+  });
+});
+
+describe('users invite with an e-mail someone has', () => {
+  const ANA = 'ana@example.com';
+  const command = (name: string) => `${NPX_COMMAND} users ${name} "${ANA}"`;
+
+  it.each([
+    ['invited', [command('reissue')]],
+    ['active', [command('reissue'), 'clear their password']],
+    ['disabled', [command('enable'), command('reissue')]],
+  ])('names the commands that help when that person is %s', async (status, steps) => {
+    const ctx = await createApp();
+    const owner = await claimOwner(ctx);
+    const cli = harness(ctx);
+    if (status === 'invited') await cli.run('invite', ANA);
+    else await addUser(ctx, owner, ANA);
+    if (status === 'disabled') await cli.run('disable', ANA);
+
+    expect(await cli.run('invite', ANA)).toBe(EXIT_FAILURE);
+
+    for (const step of [...steps, 'or invite another e-mail']) expect(cli.err.at(-1)).toContain(step);
   });
 });
 
@@ -229,7 +251,7 @@ describe('users reissue', () => {
     await cli.run('disable', 'ana@example.com');
 
     expect(await cli.run('reissue', 'ana@example.com')).toBe(EXIT_FAILURE);
-    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users enable ana`);
+    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users enable "ana@example.com"`);
     expect(await cli.run('reissue', 'nobody')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('unknown_user');
   });

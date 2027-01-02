@@ -150,8 +150,11 @@ describe('activity.html lists what changed', () => {
     expect(textOf(fragment, 'activity-state')).toContain(step);
   });
 
-  it('does not point at browser changes when there are none without a name', async () => {
-    const { fragment } = await opened(serving(pageOf([])));
+  it.each([
+    ['there are none without a name', CALLERS],
+    ['the name is a token', [...CALLERS, { via: 'session' }]],
+  ])('does not point at browser changes when %s', async (_why, callers) => {
+    const { fragment } = await opened(serving(pageOf([], { callers })));
 
     element(fragment, 'filter-who').value = JSON.stringify({ who: 'Muse', via: 'token' });
     await fragment.scope.applyFilters();

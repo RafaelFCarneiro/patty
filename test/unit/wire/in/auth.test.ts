@@ -5,6 +5,7 @@ import {
   normalizeUsername,
   EMAIL_CHARACTERS_MESSAGE,
   EMAIL_INVALID_MESSAGE,
+  EMAIL_TOO_LONG_MESSAGE,
 } from '../../../../src/models/auth/password.js';
 import {
   ClaimedCodeEchoSchema,
@@ -132,27 +133,33 @@ describe('SetupFormSchema', () => {
     expect(SetupFormSchema.safeParse({ ...opened, intent: 'launch' }).success).toBe(false);
   });
 
-  it.each([
-    'ana',
-    'ana@example',
-    'ana example@example.com',
-    'ana@@example.com',
-    '<ana@example.com>',
-    `${'a'.repeat(250)}@example.com`,
-  ])('refuses %j, which is not an e-mail', (username) => {
-    const parsed = SetupFormSchema.safeParse({ ...valid, username });
-    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_INVALID_MESSAGE]);
-    expect(EMAIL_INVALID_MESSAGE).toBe('Enter a valid e-mail address, in the format name@example.com.');
-  });
-
-  it.each(['aná@example.com', 'ana@exámple.com', 'ana@xn--exmple-cua.example.com', 'aná', '安娜@example.com'])(
-    'says that the characters of %j are not accepted yet, and the format',
+  it.each(['ana', 'ana@example', 'ana example@example.com', 'ana@@example.com', '<ana@example.com>'])(
+    'refuses %j, which is not an e-mail',
     (username) => {
       const parsed = SetupFormSchema.safeParse({ ...valid, username });
-      expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_CHARACTERS_MESSAGE]);
-      expect(EMAIL_CHARACTERS_MESSAGE).toMatch(/^PATTY does not accept .* accents .* yet\. .*name@example\.com\.$/);
+      expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_INVALID_MESSAGE]);
+      expect(EMAIL_INVALID_MESSAGE).toBe('Enter a valid e-mail address, in the format name@example.com.');
     },
   );
+
+  it.each([
+    'aná@example.com',
+    'ana@exámple.com',
+    'ana@xn--exmple-cua.example.com',
+    'aná',
+    '安娜@example.com',
+    'a#b@example.com',
+  ])('says that the characters of %j are not accepted yet, and the format', (username) => {
+    const parsed = SetupFormSchema.safeParse({ ...valid, username });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_CHARACTERS_MESSAGE]);
+    expect(EMAIL_CHARACTERS_MESSAGE).toMatch(/^PATTY does not accept .* accents.* yet\. .*name@example\.com\.$/);
+  });
+
+  it('says that an address is too long, and how long one may be', () => {
+    const parsed = SetupFormSchema.safeParse({ ...valid, username: `${'a'.repeat(250)}@example.com` });
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_TOO_LONG_MESSAGE]);
+    expect(EMAIL_TOO_LONG_MESSAGE).toContain('at most 254 characters');
+  });
 
   it('validates the NORMALIZED e-mail, so an expanding character cannot slip past the length limit', () => {
     // NFKC turns each 'ﬃ' into 'ffi': the raw value is under the limit, the stored one is not.

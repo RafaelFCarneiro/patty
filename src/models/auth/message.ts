@@ -11,6 +11,7 @@ export const AUTH_MESSAGES = {
   invalidSetupCode: `That setup code is not valid or has expired. Restart ${PRODUCT_NAME} to get a new one.`,
   setupUnavailable: 'Setup has already been completed. Log in instead.',
   unknownUser: 'No such user.',
+  passwordNotSet: 'That person has no password to reset.',
   ownerUnclaimed: `The owner has no login yet. Run \`${TERMINAL_SETUP_COMMAND}\` first.`,
   rateLimited: 'Too many attempts. Wait a few minutes and try again.',
   unauthenticated: 'Authentication required.',

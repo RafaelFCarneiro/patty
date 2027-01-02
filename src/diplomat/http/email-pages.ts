@@ -25,7 +25,7 @@ const textFor =
     escapeHtml(emailText(locale, key, { product: PRODUCT_NAME, ...values }));
 
 const emailField = (label: string): string =>
-  `<label>${label}<input name="email" type="email" autocomplete="username" autocapitalize="none" ` +
+  `<label>${label}<input name="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" ` +
   'spellcheck="false" required autofocus /></label>';
 
 const hidden = (name: string, value: string): string =>

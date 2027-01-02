@@ -106,6 +106,12 @@ describe('resetPassword (ADR-034 §5)', () => {
     expect(error).toEqual(authErrors.unknownUser('nobody'));
   });
 
+  it('tells someone without a password from someone nobody knows', async () => {
+    const users = [claimedOwner(), { ...claimedOwner(), id: 'user-ana', username: 'ana', passwordHash: null }];
+    const error = await errorOf(resetPassword(depsFor({ users }), { username: 'ana', password: NEW_PASSWORD }));
+    expect(error).toEqual(authErrors.passwordNotSet('ana'));
+  });
+
   it.each([
     ['an unclaimed owner', [unclaimedOwner()]],
     ['no owner row', []],

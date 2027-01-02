@@ -32,9 +32,9 @@ const RECORD_TYPES = [
     'transaction', 'account', 'credit_card', 'bill', 'budget', 'tag', 'category', 'recurring_rule', 'investment_event',
     'asset', 'asset_price', 'currency_rate', 'dashboard', 'settings', 'merchant', 'merchant_rule',
 ];
-const VIAS = ['session', 'token', 'stdio', 'owner'];
 const OWNER_VIA = 'owner';
 const BROWSER_VIA = 'session';
+const VIAS = [BROWSER_VIA, 'token', 'stdio', OWNER_VIA];
 const CREATED = 'created';
 const EDITED = 'edited';
 const DELETED = 'deleted';
@@ -602,8 +602,10 @@ function renderRecordTitle() {
 
 function emptyText() {
     if (!hasFilters()) return text.t('empty');
-    const hasUnnamedBrowser = callers.some((caller) => caller.via === BROWSER_VIA && !caller.name);
-    return filters.who && hasUnnamedBrowser
+    const isBrowser = (caller) => caller.via === BROWSER_VIA;
+    const known = callers.filter((caller) => isFilteredCaller(caller));
+    const mayBeBrowser = filters.who && (known.length === 0 || known.some(isBrowser));
+    return mayBeBrowser && callers.some((caller) => isBrowser(caller) && !caller.name)
         ? text.fill('empty_named', { who: text.t('filter_who'), browser: viaText(BROWSER_VIA) })
         : text.t('empty_filtered');
 }
@@ -645,7 +647,7 @@ const TRANSLATIONS = {
         load_error: 'Could not load the activity.',
         empty: 'Nothing yet. Changes to your records will show here.',
         empty_filtered: 'Nothing matches these filters.',
-        empty_named: 'Nothing matches these filters. Changes made in the browser carry no name: to see them, choose “{browser}” in “{who}”.',
+        empty_named: 'Nothing matches these filters. Newer changes made in the browser carry no name: to see them, choose “{browser}” in “{who}”.',
         today: 'Today {time}',
         yesterday: 'Yesterday {time}',
         who_owner: 'On this computer',
@@ -815,7 +817,7 @@ const TRANSLATIONS = {
         load_error: 'Não foi possível carregar a atividade.',
         empty: 'Nada ainda. As alterações nos seus registros aparecem aqui.',
         empty_filtered: 'Nada corresponde a esses filtros.',
-        empty_named: 'Nada corresponde a esses filtros. As alterações feitas no navegador não têm nome: para vê-las, escolha “{browser}” em “{who}”.',
+        empty_named: 'Nada corresponde a esses filtros. As alterações mais novas feitas no navegador não têm nome: para vê-las, escolha “{browser}” em “{who}”.',
         today: 'Hoje {time}',
         yesterday: 'Ontem {time}',
         who_owner: 'Neste computador',
@@ -985,7 +987,7 @@ const TRANSLATIONS = {
         load_error: 'No se pudo cargar la actividad.',
         empty: 'Todavía no hay nada. Los cambios en tus registros aparecen aquí.',
         empty_filtered: 'Nada coincide con estos filtros.',
-        empty_named: 'Nada coincide con estos filtros. Los cambios hechos en el navegador no tienen nombre: para verlos, elige “{browser}” en “{who}”.',
+        empty_named: 'Nada coincide con estos filtros. Los cambios más nuevos hechos en el navegador no tienen nombre: para verlos, elige “{browser}” en “{who}”.',
         today: 'Hoy {time}',
         yesterday: 'Ayer {time}',
         who_owner: 'En este equipo',

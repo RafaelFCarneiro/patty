@@ -8,6 +8,7 @@ export type AuthError =
   | { code: 'invalid_setup_code' }
   | { code: 'setup_unavailable' }
   | { code: 'unknown_user'; username: string }
+  | { code: 'password_not_set'; username: string }
   | { code: 'owner_unclaimed' }
   | { code: 'rate_limited' }
   | { code: 'forbidden_origin'; hint: string }
@@ -34,6 +35,7 @@ export const authErrors = {
   invalidSetupCode: { code: 'invalid_setup_code' } satisfies AuthError,
   setupUnavailable: { code: 'setup_unavailable' } satisfies AuthError,
   unknownUser: (username: string): AuthError => ({ code: 'unknown_user', username }),
+  passwordNotSet: (username: string): AuthError => ({ code: 'password_not_set', username }),
   ownerUnclaimed: { code: 'owner_unclaimed' } satisfies AuthError,
   rateLimited: { code: 'rate_limited' } satisfies AuthError,
   // CSRF (ADR-033 §2): a cookie-authenticated unsafe request whose Origin is not ours.

@@ -171,16 +171,22 @@ describe('reading filters', () => {
     expect(filterOf({ limit: 1 }, CALLERS).callerNames).toBeUndefined();
   });
 
-  it('says what to try instead when a name finds nothing, on the first page only', () => {
-    const unnamed = [...CALLERS, { via: 'session', callerName: null }] as const;
-    const tokensOnly = [{ via: 'token', callerName: 'Muse' }] as const;
+  it('says why a name finds nothing and what to try, on the first page only', () => {
+    const unnamed = { via: 'session', callerName: null } as const;
+    const [muse, ana] = [
+      { via: 'token', callerName: 'Muse' },
+      { via: 'session', callerName: 'ana' },
+    ] as const;
+    const callers = [muse, ana, unnamed];
+    const hintFor = (who: string, among: Parameters<typeof emptyPageHint>[2] = callers) =>
+      emptyPageHint({ who }, [], among).hint;
 
-    expect(emptyPageHint({ who: 'ana' }, [], unnamed).hint).toMatch(
-      /`who` takes a name from `callers`.*`via` `session`/,
-    );
-    expect(emptyPageHint({ who: 'ana' }, [], tokensOnly).hint).toMatch(/`callers`\.$/);
-    expect(emptyPageHint({ who: 'ana', cursor: 'next' }, [], unnamed)).toEqual({});
-    expect(emptyPageHint({}, [], unnamed)).toEqual({});
+    expect(hintFor('nobody')).toMatch(/No caller has that name.*`callers`.*`via` `session`/);
+    expect(hintFor('nobody', [muse])).toMatch(/No caller has that name.*`callers`\.$/);
+    expect(hintFor('muse')).toMatch(/^That caller made changes.*other filters.*them\.$/);
+    expect(hintFor('ana')).toMatch(/other filters.*`via` `session`/);
+    expect(emptyPageHint({ who: 'nobody', cursor: 'next' }, [], callers)).toEqual({});
+    expect(emptyPageHint({}, [], callers)).toEqual({});
   });
 
   it('covers `to` whole, up to the next local midnight', () => {

@@ -41,7 +41,8 @@ export type SetupText = {
   setupUnavailable: string;
   usernameTaken: string;
   usernameInvalid: string;
-  usernameCharacters: string;
+  emailCharacters: string;
+  emailTooLong: string;
   passwordTooShort: string;
   passwordTooLong: string;
   passwordsDiffer: string;
@@ -87,7 +88,8 @@ const EN: SetupText = {
   setupUnavailable: 'Setup has already been completed. Log in instead.',
   usernameTaken: EMAIL_REFUSALS.en.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.en.invalidEmail,
-  usernameCharacters: EMAIL_REFUSALS.en.emailCharacters,
+  emailCharacters: EMAIL_REFUSALS.en.emailCharacters,
+  emailTooLong: EMAIL_REFUSALS.en.emailTooLong,
   passwordTooShort: 'The password needs at least {min} characters.',
   passwordTooLong: 'The password can have at most {max} characters. Choose a shorter one.',
   passwordsDiffer: 'The two passwords are not the same.',
@@ -131,7 +133,8 @@ const PT: SetupText = {
   setupUnavailable: 'A configuração já foi concluída. Faça login.',
   usernameTaken: EMAIL_REFUSALS.pt.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.pt.invalidEmail,
-  usernameCharacters: EMAIL_REFUSALS.pt.emailCharacters,
+  emailCharacters: EMAIL_REFUSALS.pt.emailCharacters,
+  emailTooLong: EMAIL_REFUSALS.pt.emailTooLong,
   passwordTooShort: 'A senha precisa de pelo menos {min} caracteres.',
   passwordTooLong: 'A senha pode ter no máximo {max} caracteres. Escolha uma mais curta.',
   passwordsDiffer: 'As duas senhas não são iguais.',
@@ -176,7 +179,8 @@ const ES: SetupText = {
   setupUnavailable: 'La configuración ya se completó. Inicia sesión.',
   usernameTaken: EMAIL_REFUSALS.es.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.es.invalidEmail,
-  usernameCharacters: EMAIL_REFUSALS.es.emailCharacters,
+  emailCharacters: EMAIL_REFUSALS.es.emailCharacters,
+  emailTooLong: EMAIL_REFUSALS.es.emailTooLong,
   passwordTooShort: 'La contraseña necesita al menos {min} caracteres.',
   passwordTooLong: 'La contraseña puede tener como máximo {max} caracteres. Elige una más corta.',
   passwordsDiffer: 'Las dos contraseñas no son iguales.',

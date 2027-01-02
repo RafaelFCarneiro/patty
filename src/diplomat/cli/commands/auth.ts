@@ -4,7 +4,7 @@ import { formatAppError, type AppError } from '../../../common/errors.js';
 import { claimOwnerLocally, claimRaceWinnerOf, ownerClaimPlan } from '../../../controllers/auth/owner.js';
 import { findResetTarget, resetPassword } from '../../../controllers/auth/password.js';
 import type { PasswordReset } from '../../../models/auth/password.js';
-import { UserStatus } from '../../../models/auth/users.js';
+import { STDIO_MESSAGES } from '../../../models/auth/message.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   AUTH_POSITIONALS,
@@ -61,7 +61,8 @@ const withPromptIo = async <T>(
 
 const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], string>>> = {
   username_taken: 'Use another e-mail.',
-  unknown_user: `${CLI_MESSAGES.findUser} Someone listed as "${UserStatus.enum.invited}" has no password yet: run \`${NPX_COMMAND} users reissue <e-mail>\` for a new invite.`,
+  unknown_user: `${CLI_MESSAGES.findUser}${STDIO_MESSAGES.ownerUnclaimedHint}`,
+  password_not_set: `Run \`${NPX_COMMAND} users reissue <e-mail>\` to give them a new invite: they choose a password with it.`,
 };
 
 const refused = (io: CliIo, error: AppError): number =>

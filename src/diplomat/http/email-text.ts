@@ -1,7 +1,13 @@
 import { BACK_TEXT, PASSWORD_TEXT, RETRY_TEXT } from './form-text.js';
 import { fillText } from './fill-text.js';
 import { AUTH_MESSAGES } from '../../models/auth/message.js';
-import { EMAIL_CHARACTERS_MESSAGE, EMAIL_EXAMPLE, EMAIL_INVALID_MESSAGE } from '../../models/auth/password.js';
+import {
+  EMAIL_CHARACTERS_MESSAGE,
+  EMAIL_EXAMPLE,
+  EMAIL_INVALID_MESSAGE,
+  EMAIL_MAX_LENGTH,
+  EMAIL_TOO_LONG_MESSAGE,
+} from '../../models/auth/password.js';
 import type { Locale } from '../../models/locale.js';
 import { PRODUCT_NAME } from '../../models/package.js';
 
@@ -28,6 +34,7 @@ export type EmailText = {
   alreadySaved: string;
   invalidEmail: string;
   emailCharacters: string;
+  emailTooLong: string;
   emailTaken: string;
   invalidPassword: string;
   passwordTooLong: string;
@@ -38,21 +45,24 @@ export type EmailText = {
 export type EmailTextKey = keyof EmailText;
 
 export const EMAIL_REFUSALS: Readonly<
-  Record<Locale, Pick<EmailText, 'invalidEmail' | 'emailCharacters' | 'emailTaken'>>
+  Record<Locale, Pick<EmailText, 'invalidEmail' | 'emailCharacters' | 'emailTooLong' | 'emailTaken'>>
 > = {
   en: {
     invalidEmail: EMAIL_INVALID_MESSAGE,
     emailCharacters: EMAIL_CHARACTERS_MESSAGE,
+    emailTooLong: EMAIL_TOO_LONG_MESSAGE,
     emailTaken: `${AUTH_MESSAGES.usernameTaken} Use another one.`,
   },
   pt: {
     invalidEmail: `Informe um endereço de e-mail válido, no formato ${EMAIL_EXAMPLE}.`,
-    emailCharacters: `O ${PRODUCT_NAME} ainda não aceita e-mails com acentos ou outros caracteres fora do inglês. Use outro, no formato ${EMAIL_EXAMPLE}.`,
+    emailCharacters: `O ${PRODUCT_NAME} ainda não aceita e-mails com acentos, outros caracteres fora do inglês ou símbolos como # e /. Use outro, no formato ${EMAIL_EXAMPLE}.`,
+    emailTooLong: `Esse endereço de e-mail é longo demais: um endereço tem no máximo ${EMAIL_MAX_LENGTH} caracteres. Use um mais curto.`,
     emailTaken: 'Esse e-mail já está em uso. Use outro.',
   },
   es: {
     invalidEmail: `Introduce una dirección de correo electrónico válida, con el formato ${EMAIL_EXAMPLE}.`,
-    emailCharacters: `${PRODUCT_NAME} todavía no acepta correos electrónicos con acentos u otros caracteres fuera del inglés. Usa otro, con el formato ${EMAIL_EXAMPLE}.`,
+    emailCharacters: `${PRODUCT_NAME} todavía no acepta correos electrónicos con acentos, otros caracteres fuera del inglés o símbolos como # y /. Usa otro, con el formato ${EMAIL_EXAMPLE}.`,
+    emailTooLong: `Esa dirección de correo electrónico es demasiado larga: una dirección tiene como máximo ${EMAIL_MAX_LENGTH} caracteres. Usa una más corta.`,
     emailTaken: 'Ese correo electrónico ya está en uso. Usa otro.',
   },
 };

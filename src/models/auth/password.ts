@@ -14,22 +14,24 @@ export const PasswordSchema = z
  *  normalizes through it, so a `LoginInput`/`ClaimOwnerInput` reaching a controller already holds it. */
 export const normalizeUsername = (raw: string): string => raw.trim().normalize('NFKC').toLowerCase();
 
-const EMAIL_MAX_LENGTH = 254;
+export const EMAIL_MAX_LENGTH = 254;
 export const EMAIL_EXAMPLE = 'name@example.com';
 export const EMAIL_INVALID_MESSAGE = `Enter a valid e-mail address, in the format ${EMAIL_EXAMPLE}.`;
-export const EMAIL_CHARACTERS_MESSAGE = `${PRODUCT_NAME} does not accept e-mail addresses with accents or other non-English characters yet. Use another one, in the format ${EMAIL_EXAMPLE}.`;
+export const EMAIL_CHARACTERS_MESSAGE = `${PRODUCT_NAME} does not accept e-mail addresses with accents, other non-English characters or symbols like # and / yet. Use another one, in the format ${EMAIL_EXAMPLE}.`;
 
-const NON_ASCII = /[^\p{ASCII}]/u;
+export const EMAIL_TOO_LONG_MESSAGE = `That e-mail address is too long: an address has at most ${EMAIL_MAX_LENGTH} characters. Use a shorter one.`;
 
-// A browser's e-mail field rewrites an accented domain to punycode, while the sign-in field sends it as typed: saved
-// that way, the person could never type it back.
+const REFUSED_CHARACTERS = /[^\p{ASCII}]|[!#$%&*/=?^`{|}~]/u;
+
+// An accented domain has a second, punycode spelling. Saved that way, a person who types the accent at sign-in would
+// never match it.
 const hasNoPunycodeLabel = (email: string): boolean =>
   !email
     .slice(email.lastIndexOf('@') + 1)
     .split('.')
     .some((label) => label.startsWith('xn--'));
 
-export const hasAcceptedCharacters = (email: string): boolean => !NON_ASCII.test(email) && hasNoPunycodeLabel(email);
+const hasAcceptedCharacters = (email: string): boolean => !REFUSED_CHARACTERS.test(email) && hasNoPunycodeLabel(email);
 
 /** The login name a new or changed login takes. Looking an existing person up only normalizes: a login made before
  *  e-mails holds a username. */
@@ -40,7 +42,7 @@ export const EmailSchema = z
     z
       .string()
       .refine(hasAcceptedCharacters, EMAIL_CHARACTERS_MESSAGE)
-      .pipe(z.string().max(EMAIL_MAX_LENGTH, EMAIL_INVALID_MESSAGE))
+      .pipe(z.string().max(EMAIL_MAX_LENGTH, EMAIL_TOO_LONG_MESSAGE))
       .pipe(z.email(EMAIL_INVALID_MESSAGE)),
   );
 

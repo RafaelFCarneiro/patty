@@ -39,7 +39,7 @@ import type { AuthRoutesContext } from '../context.js';
 import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
 import { createAttemptLimiter, type AttemptLimiter } from '../rate-limiter.js';
 import { requireAdmin, requireSession } from '../session.js';
-import { renderInvitedPage, renderUsersPage, TAKEN_INVITE_HINT } from '../user-pages.js';
+import { renderInvitedPage, renderUsersPage, takenInviteHint } from '../user-pages.js';
 
 const INVALID_FORM_STATUS = httpStatus(validation([]));
 
@@ -47,7 +47,7 @@ const INVALID_FORM_STATUS = httpStatus(validation([]));
 // own vocabulary (a button on a row), never in the domain's.
 const REFUSAL_MESSAGE: Readonly<Partial<Record<AppError['code'], string>>> = {
   invalid_credentials: AUTH_MESSAGES.invalidPassword,
-  username_taken: `${AUTH_MESSAGES.usernameTaken} ${TAKEN_INVITE_HINT}`,
+  username_taken: AUTH_MESSAGES.usernameTaken,
   cannot_change_self: AUTH_MESSAGES.cannotChangeSelf,
   last_admin: `${AUTH_MESSAGES.lastAdmin} Make another user an administrator first.`,
   user_disabled: `${AUTH_MESSAGES.userDisabled} Use the Enable button on that row.`,
@@ -78,9 +78,16 @@ const showUsers = async (pages: UserPages, req: FastifyRequest, reply: FastifyRe
   return page(reply, status, await renderUsersPage({ users: users.value, cap, error }));
 };
 
-const refused = (pages: UserPages, req: FastifyRequest, reply: FastifyReply, error: AppError) => {
+const hintFor = async ({ ctx }: UserPages, req: FastifyRequest, error: AppError): Promise<string> => {
+  if (error.code !== 'username_taken') return '';
+  const users = await listUsers(ctx.deps, sessionActor(req));
+  const invited = { username: error.username, actingUserId: req.principal!.userId };
+  return users.isOk() ? ` ${takenInviteHint(users.value, invited)}` : '';
+};
+
+const refused = async (pages: UserPages, req: FastifyRequest, reply: FastifyReply, error: AppError) => {
   const { status, message } = refusalOf(error);
-  return showUsers(pages, req, reply, status, message);
+  return showUsers(pages, req, reply, status, message + (await hintFor(pages, req, error)));
 };
 
 /**

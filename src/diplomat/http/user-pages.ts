@@ -68,23 +68,35 @@ const roleForm = (user: UserSummary): string =>
       passwordField(`Your password to change the role of ${nameOf(user)}`),
   );
 
-const REISSUE_LABEL = { invited: 'Reissue invite', active: 'Reset password' } as const;
+const ROW_LABEL = { reissue: 'Reissue invite', reset: 'Reset password', enable: 'Enable' } as const;
 
-/** What to do when the invited e-mail is taken, in the words of the buttons on that person's row. */
-export const TAKEN_INVITE_HINT =
-  `That person already has a login: use “${REISSUE_LABEL.invited}” on their row ` +
-  `(“${REISSUE_LABEL.active}” if they already chose a password), or invite another e-mail.`;
+const OTHER_EMAIL = 'or invite another e-mail';
+
+const TAKEN_HINT: Readonly<Record<UserStatus, string>> = {
+  invited: `That person already has a login, not used yet: use “${ROW_LABEL.reissue}” on their row for a new invite, ${OTHER_EMAIL}.`,
+  active: `That person already has a login: use “${ROW_LABEL.reset}” on their row to clear their password, sign them out everywhere and get a new invite, ${OTHER_EMAIL}.`,
+  disabled: `That person already has a login, which is disabled: use “${ROW_LABEL.enable}” on their row, ${OTHER_EMAIL}.`,
+};
+const OWN_EMAIL_HINT = 'It is your own: invite another e-mail.';
+
+export const takenInviteHint = (
+  users: readonly UserSummary[],
+  { username, actingUserId }: { username: string; actingUserId: string },
+): string => {
+  const holder = R.find(users, (user) => user.username === username);
+  if (holder?.id === actingUserId) return OWN_EMAIL_HINT;
+  return TAKEN_HINT[holder?.status ?? UserStatus.enum.active];
+};
 
 // Typed by the status, so a new status cannot exist without its actions.
 const ACTIONS: Readonly<Record<UserStatus, (user: UserSummary) => string>> = {
   invited: (user) =>
-    stepUpForm(user, UserAction.enum.reissue, REISSUE_LABEL.invited) +
-    stepUpForm(user, UserAction.enum.disable, 'Disable'),
+    stepUpForm(user, UserAction.enum.reissue, ROW_LABEL.reissue) + stepUpForm(user, UserAction.enum.disable, 'Disable'),
   active: (user) =>
     roleForm(user) +
-    stepUpForm(user, UserAction.enum.reissue, REISSUE_LABEL.active) +
+    stepUpForm(user, UserAction.enum.reissue, ROW_LABEL.reset) +
     stepUpForm(user, UserAction.enum.disable, 'Disable'),
-  disabled: (user) => stepUpForm(user, UserAction.enum.enable, 'Enable'),
+  disabled: (user) => stepUpForm(user, UserAction.enum.enable, ROW_LABEL.enable),
 };
 
 const statusCell = (user: UserSummary): string =>

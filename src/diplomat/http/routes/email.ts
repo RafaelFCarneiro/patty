@@ -15,7 +15,7 @@ import type { EmailTextKey } from '../email-text.js';
 import {
   addFormParser,
   FORM_BODY_LIMIT_BYTES,
-  hasRefusedCharacters,
+  emailRefusalKey,
   isPasswordTooLong,
   page,
   STEP_UP_REFUSED_STATUS,
@@ -91,10 +91,8 @@ const saveThrottled = async ({ auth, limiter }: EmailContext, req: FastifyReques
   return saved;
 };
 
-const formErrorKey = (error: ZodError): EmailTextKey => {
-  if (hasRefusedCharacters(error)) return 'emailCharacters';
-  return isPasswordTooLong(error) ? 'passwordTooLong' : 'invalidEmail';
-};
+const formErrorKey = (error: ZodError): EmailTextKey =>
+  emailRefusalKey(error) ?? (isPasswordTooLong(error) ? 'passwordTooLong' : 'invalidEmail');
 
 const submit = (context: EmailContext) => async (req: FastifyRequest, reply: FastifyReply) => {
   const principal = req.principal!;

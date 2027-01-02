@@ -308,7 +308,7 @@ describe('patty auth reset-password', () => {
     expect(exit).toBe(EXIT_FAILURE);
     expect(err.join('\n')).toContain('nobody');
     expect(err.join('\n')).toContain(CLI_MESSAGES.findUser);
-    expect(err.join('\n')).toContain('users reissue <e-mail>');
+    expect(err.join('\n')).toContain('auth setup');
     expect(readPassword).not.toHaveBeenCalled();
     expect((await login(ctx, USERNAME, PASSWORD)).statusCode).toBe(303);
     expect((await status(ctx, { cookie })).statusCode).toBe(200);
@@ -340,6 +340,21 @@ describe('patty auth setup (a lost race)', () => {
 
     expect(await run('setup', '--username', USERNAME, '--password-stdin')).toBe(EXIT_FAILURE);
     expect(err.join('\n')).toContain('setup_unavailable');
+  });
+});
+
+describe('patty auth reset-password for someone who never chose a password', () => {
+  it('says there is none to reset and how to invite them again', async () => {
+    const ctx = await createApp();
+    await claimOwner(ctx);
+    const { io, run, err } = harness(ctx, { stdin: PASSWORD });
+    await runUsersCommand(['invite', 'ana@example.com'], io);
+
+    expect(await run('reset-password', '--user', 'ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain('That person has no password to reset.');
+    expect(err.join('\n')).toContain('users reissue <e-mail>');
+    expect(err.join('\n')).not.toContain('No such user');
   });
 });
 

@@ -19,8 +19,8 @@ export const findResetTarget = (
 ): ResultAsync<ClaimedUserEntity, AppError> =>
   safeTry(async function* () {
     if (username !== undefined) {
-      const named = await deps.users.findByUsername(username);
-      return ok(yield* okOr(named !== null && hasCredentials(named) ? named : null, authErrors.unknownUser(username)));
+      const named = yield* okOr(await deps.users.findByUsername(username), authErrors.unknownUser(username));
+      return ok(yield* okOr(hasCredentials(named) ? named : null, authErrors.passwordNotSet(username)));
     }
     const owner = await deps.users.findById(OWNER_USER_ID);
     return ok(yield* okOr(owner !== null && hasCredentials(owner) ? owner : null, authErrors.ownerUnclaimed));
