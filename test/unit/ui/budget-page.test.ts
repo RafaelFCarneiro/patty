@@ -180,18 +180,18 @@ describe('budget.html over months', () => {
   });
 });
 
-type Limit = { limit: number; spent: number; subCategory?: string; currency?: string };
+type Limit = { limit: number; spent: number; pending?: number; subCategory?: string; currency?: string };
 type Spend = { category: string; amount: number; currency?: string; status?: 'pending' };
 
-const statusLineOf = ({ limit, spent, currency = 'USD', ...line }: Limit, id: string) => ({
+const statusLineOf = ({ limit, spent, pending = 0, currency = 'USD', ...line }: Limit, id: string) => ({
   id,
   currency,
   period: 'monthly' as const,
   kind: 'ongoing' as const,
   limit,
-  effective: { amount: spent, pct: spent / limit },
+  effective: { amount: spent - pending, pct: (spent - pending) / limit },
   committed: { amount: spent, pct: spent / limit },
-  pending: { amount: 0, pct: 0 },
+  pending: { amount: pending, pct: pending / limit },
   remaining: limit - spent,
   ...line,
 });
@@ -205,8 +205,11 @@ const expenseOf = ({ category, amount, currency = 'USD', status }: Spend, index:
   ...(status && { status }),
 });
 
-/** The page over one month's budget lines, by category, and its expenses. */
-const pageOver = async (budgets: Record<string, Limit[]>, expenses: Spend[], locale = 'en-US') => {
+const pageOver = async (
+  budgets: Record<string, Limit[]>,
+  expenses: Spend[],
+  { locale = 'en-US', others = [] as unknown[] } = {},
+) => {
   const status = BudgetStatusOutSchema.parse({
     period: { month: 12, year: 2026 },
     categories: Object.entries(budgets).map(([category, lines]) => ({
@@ -217,7 +220,7 @@ const pageOver = async (budgets: Record<string, Limit[]>, expenses: Spend[], loc
   const fragment = loadFragment('budget', { locale });
   fragment.sandbox.fetch = contract()
     .serve('GET', PATH.budgetStatus, status)
-    .serve('GET', PATH.transactions, { items: expenses.map(expenseOf) }).fetch;
+    .serve('GET', PATH.transactions, { items: [...expenses.map(expenseOf), ...others] }).fetch;
   fragment.document.getElementById('month-select').value = '12';
   fragment.document.getElementById('year-select').value = '2026';
   await fragment.scope.loadDashboardData();
@@ -234,6 +237,9 @@ const pageOver = async (budgets: Record<string, Limit[]>, expenses: Spend[], loc
           pct: /class="cat-pct-label[^"]*">([^<]*)</.exec(row)![1]!,
           over: row.startsWith(' over-budget'),
           notes: notesOf(row),
+          widths: [...row.matchAll(/style="width: ([\d.]+)%"/g)].map((match) => Math.round(Number(match[1]))),
+          titles: [...row.matchAll(/title="[^"$]*(-?\$[\d.,]+)"/g)].map((match) => match[1]),
+          breakdown: [...row.matchAll(/<strong[^>]*>([^<]*)<\/strong>/g)].slice(0, 3).map((match) => match[1]),
         },
       ]),
   );
@@ -251,6 +257,7 @@ const pageOver = async (budgets: Record<string, Limit[]>, expenses: Spend[], loc
     planned: text('kpi-balance-val'),
     compare,
     trendLimit,
+    fragment,
   };
 };
 
@@ -292,11 +299,11 @@ describe('budget.html counts every expense once', () => {
       { category: 'Transport', amount: 200 },
       { category: 'Transport', amount: 250 },
     ]);
-    expect(page.rows['Transport']).toEqual({
+    expect(page.rows['Transport']).toMatchObject({
       amounts: '$450.00 / $300.00',
       pct: '66.7%',
       over: false,
-      notes: ['Only $200.00 is in a sub-category with a limit.'],
+      notes: ['Only $200.00 is in sub-categories with a limit.'],
     });
     expect(page.total).toBe('$450.00');
     expect([page.limit, page.committed, page.planned]).toEqual(['$300.00', '$200.00', '-$300.00']);
@@ -305,10 +312,10 @@ describe('budget.html counts every expense once', () => {
   it('keeps the spending in a currency the category has no budget in', async () => {
     const page = await pageOver({ Health: [{ limit: 500, spent: 50 }] }, [
       { category: 'Health', amount: 50 },
-      { category: 'Health', amount: 70, currency: 'BRL' },
+      { category: 'Health', amount: 700, currency: 'BRL' },
     ]);
-    expect(page.rows['Health']).toMatchObject({ amounts: 'R$70.00 · $50.00 / $500.00', pct: '10.0%', notes: [] });
-    expect(page.total).toBe('R$70.00 / $50.00');
+    expect(page.rows['Health']).toMatchObject({ amounts: 'R$700.00 · $50.00 / $500.00', pct: '10.0%', notes: [] });
+    expect(page.total).toBe('R$700.00 / $50.00');
     expect([page.committed, page.usage]).toEqual(['$50.00', '10.0%']);
   });
 
@@ -330,10 +337,79 @@ describe('budget.html counts every expense once', () => {
     expect(page.total).toBe('R$0.00');
   });
 
+  it('measures the bar and what is left by the covered spending, and lists all of it', async () => {
+    const page = await pageOver({ Transport: [{ limit: 300, spent: 200, pending: 50, subCategory: 'Fuel' }] }, [
+      { category: 'Transport', amount: 150 },
+      { category: 'Transport', amount: 50, status: 'pending' },
+      { category: 'Transport', amount: 100 },
+      { category: 'Leisure', amount: 150 },
+    ]);
+    expect(page.rows['Transport']).toMatchObject({
+      widths: [50, 17],
+      titles: ['$150.00', '$50.00'],
+      breakdown: ['$250.00', '$50.00', '$100.00'],
+    });
+    expect(page.rows['Leisure']!.breakdown).toEqual(['$150.00', '$0.00', '-$150.00']);
+  });
+
+  it('counts only expenses, and orders the rows by all their spending', async () => {
+    const page = await pageOver(
+      { Food: [{ limit: 100, spent: 150, subCategory: 'Restaurants' }] },
+      [
+        { category: 'Leisure', amount: 200 },
+        { category: 'Food', amount: 500 },
+      ],
+      { others: [INCOME_TRANSACTION, { ...TRANSACTION, id: 'tx-transfer', type: 'transfer' }] },
+    );
+    expect(Object.keys(page.rows)).toEqual(['Food', 'Leisure']);
+    expect(page.total).toBe('$700.00');
+    expect(page.rows['Food']!.over).toBe(true);
+  });
+
+  it('notes every currency a sub-category limit covers only partly', async () => {
+    const limit = { limit: 300, spent: 10, subCategory: 'Restaurants' };
+    const page = await pageOver({ Food: [limit, { ...limit, currency: 'BRL' }] }, [
+      { category: 'Food', amount: 20 },
+      { category: 'Food', amount: 30, currency: 'BRL' },
+    ]);
+    expect(page.rows['Food']!.notes).toHaveLength(2);
+  });
+
+  it('charts the currency of the spending in a month with no income and no budget', async () => {
+    const page = await pageOver({}, [{ category: 'Leisure', amount: 150, currency: 'MXN' }]);
+    expect(page.compare).toEqual([150, 0, 0]);
+    await later(20);
+    const trend = page.fragment.charts.find((chart) => chart.type === 'line')!;
+    expect(trend.data.datasets[2]!.data.at(-1)).toBe(150);
+  });
+
+  it.each([
+    ['the first page', 'limit='],
+    ['a later page', 'cursor='],
+  ])('shows an error and no figures when %s of transactions fails', async (_case, failing) => {
+    const page = await pageOver({ Food: [{ limit: 1000, spent: 500 }] }, [{ category: 'Food', amount: 500 }]);
+    const answer = page.fragment.sandbox.fetch;
+    page.fragment.sandbox.fetch = async (url: string) => {
+      if (!url.startsWith(PATH.transactions)) return answer(url);
+      const isFailing = failing === 'limit=' || url.includes(failing);
+      return isFailing
+        ? { ok: false, status: 500 }
+        : { ok: true, json: async () => ({ items: [TRANSACTION], nextCursor: 'next' }) };
+    };
+
+    await page.fragment.scope.loadDashboardData();
+
+    const text = (id: string) => page.fragment.document.getElementById(id).textContent;
+    expect([text('expense-categories-total'), text('kpi-budget-comm-val')]).toEqual(['—', '—']);
+    expect(html(page.fragment, 'expense-categories-list')).toContain('Reload the page to try again.');
+    expect(html(page.fragment, 'expense-categories-list')).not.toContain('category-row-container');
+    expect(page.fragment.liveCharts()).toEqual([]);
+  });
+
   const COVERAGE_NOTES: Record<string, RegExp> = {
-    en: /^Only .*200.* is in a sub-category with a limit\.$/,
-    pt: /^Só .*200.* está em uma subcategoria com limite\.$/,
-    es: /^Solo .*200.* está en una subcategoría con límite\.$/,
+    en: /^Only .*200.* is in sub-categories with a limit\.$/,
+    pt: /^Só .*200.* está em subcategorias com limite\.$/,
+    es: /^Solo .*200.* está en subcategorías con límite\.$/,
   };
 
   it.each(LANGUAGES)('says in %s what a sub-category limit covers', async (locale, key) => {
@@ -343,7 +419,7 @@ describe('budget.html counts every expense once', () => {
         { category: 'Food', amount: 200 },
         { category: 'Food', amount: 100 },
       ],
-      locale,
+      { locale },
     );
     expect(page.rows['Food']!.notes).toEqual([expect.stringMatching(COVERAGE_NOTES[key]!)]);
   });

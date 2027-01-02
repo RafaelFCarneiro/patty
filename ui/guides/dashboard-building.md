@@ -89,6 +89,9 @@ const rows = res.body.items;
      (`date >= from AND date < to`), so a hand-built `to` set to the
      month's last day silently drops every transaction dated on it. If you genuinely need an arbitrary range, `to` is the day *after* the last day
      you want included (a month is `[YYYY-MM-01, first-of-next-month)`, December → next year's `-01-01`).
+   `get_budget_status` lines overlap: a sub-category's limit and spending are also part of its category's. Within a
+   currency, count a sub-category line only when its category has no line of its own, and take total spending from
+   transactions, never from the lines.
 2. **Discover the user's perspective — ask in personal-finance terms, not layout terms.** Different users
    (and the same user in a different financial moment) care about different views. If it isn't already clear,
    offer the common perspectives below (2–4 targeted questions max, with your recommendation) instead of a

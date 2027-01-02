@@ -34,7 +34,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
         cat_no_limit: "No Limit",
-        note_limit_covers: "Only {amount} is in a sub-category with a limit.",
+        note_limit_covers: "Only {amount} is in sub-categories with a limit.",
         note_only_in: "only in {month}",
         note_until: "until {month}",
         note_month_year: "{month} {year}",
@@ -54,8 +54,8 @@ const TRANSLATIONS = {
         no_incomes_month: "No incomes recorded in this month.",
         no_budgets_period: "No budgets configured for this period.",
         no_txs_period: "No transactions in this period.",
-        error_loading_income: "Error loading income data.",
-        error_loading_budget: "Error loading budget data.",
+        error_loading_income: "Could not load the income data. Reload the page to try again.",
+        error_loading_budget: "Could not load the budget data. Reload the page to try again.",
         chart_lbl_planned: "Planned / Limit",
         chart_lbl_committed: "Currently Committed",
         chart_lbl_proj_income: "Projected Incomes",
@@ -91,7 +91,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
         cat_no_limit: "Sem Limite",
-        note_limit_covers: "Só {amount} está em uma subcategoria com limite.",
+        note_limit_covers: "Só {amount} está em subcategorias com limite.",
         note_only_in: "só em {month}",
         note_until: "até {month}",
         note_month_year: "{month} de {year}",
@@ -111,8 +111,8 @@ const TRANSLATIONS = {
         no_incomes_month: "Nenhuma receita registrada neste mês.",
         no_budgets_period: "Nenhum orçamento configurado para este período.",
         no_txs_period: "Nenhum lançamento no período.",
-        error_loading_income: "Erro ao carregar dados de receita.",
-        error_loading_budget: "Erro ao carregar dados de orçamento.",
+        error_loading_income: "Não foi possível carregar as receitas. Recarregue a página para tentar de novo.",
+        error_loading_budget: "Não foi possível carregar o orçamento. Recarregue a página para tentar de novo.",
         chart_lbl_planned: "Planejado / Teto",
         chart_lbl_committed: "Comprometido Atual",
         chart_lbl_proj_income: "Receitas Projetadas",
@@ -148,7 +148,7 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
         cat_no_limit: "Sin Límite",
-        note_limit_covers: "Solo {amount} está en una subcategoría con límite.",
+        note_limit_covers: "Solo {amount} está en subcategorías con límite.",
         note_only_in: "solo en {month}",
         note_until: "hasta {month}",
         note_month_year: "{month} de {year}",
@@ -168,8 +168,8 @@ const TRANSLATIONS = {
         no_incomes_month: "No hay ingresos registrados en este mes.",
         no_budgets_period: "No hay presupuestos configurados para este período.",
         no_txs_period: "Sin transacciones en este período.",
-        error_loading_income: "Error al cargar datos de ingresos.",
-        error_loading_budget: "Error al cargar datos de presupuesto.",
+        error_loading_income: "No se pudieron cargar los ingresos. Recargue la página para intentarlo de nuevo.",
+        error_loading_budget: "No se pudo cargar el presupuesto. Recargue la página para intentarlo de nuevo.",
         chart_lbl_planned: "Planificado / Límite",
         chart_lbl_committed: "Comprometido Actual",
         chart_lbl_proj_income: "Ingresos Proyectados",
@@ -191,6 +191,13 @@ const MONTH_KEYS = [
 
 // Map key of transactions without a category: no real category name can equal it, so only the label is translated.
 var UNCATEGORIZED_KEY = '\u0000uncategorized';
+var TYPE_EXPENSE = 'expense';
+var STATUS_EFFECTIVE = 'effective';
+// Every figure the page computes, blanked when a load fails so that none stays from before.
+var FIGURE_IDS = [
+    'kpi-income-val', 'kpi-income-eff', 'kpi-income-pend', 'kpi-budget-limit-val', 'kpi-budget-comm-val',
+    'kpi-budget-pct-val', 'kpi-balance-val', 'income-categories-total', 'expense-categories-total'
+];
 var compareChart = null;
 var trendChart = null;
 var currentDisplayCurrency = '';
@@ -241,10 +248,9 @@ function countedLines(lines) {
     return lines.filter(line => !line.subCategory || !withCategoryLimit.has(line.currency));
 }
 
-// A category's limit, and the spending that limit covers.
 function coverageOf(lines) {
     const counted = countedLines(lines);
-    const sum = (amountOf) => sumByCurrency(counted, line => line.currency, line => Number(amountOf(line)) || 0);
+    const sum = (amountOf) => sumByCurrency(counted, line => line.currency, amountOf);
     return {
         limit: sum(line => line.limit),
         committed: sum(line => line.committed?.amount),
@@ -258,18 +264,18 @@ function statusGroups(status) {
     return status && Array.isArray(status.categories) ? status.categories : [];
 }
 
-// What was spent, each expense once; a currency with a limit and no expense yet reads as zero.
 function spendingOf(txs, limit) {
-    const zeros = Object.fromEntries(Object.keys(limit).map(currency => [currency, 0]));
+    const currencies = [...Object.keys(limit), ...txs.map(tx => tx.currency)];
+    const zeros = Object.fromEntries(currencies.map(currency => [currency, 0]));
     const sum = (items) => mergeCurrencyMaps(zeros, sumByCurrency(items, tx => tx.currency, tx => tx.amount));
     return {
         committed: sum(txs),
-        effective: sum(txs.filter(tx => tx.status === 'effective')),
-        pending: sum(txs.filter(tx => tx.status !== 'effective'))
+        effective: sum(txs.filter(tx => tx.status === STATUS_EFFECTIVE)),
+        pending: sum(txs.filter(tx => tx.status !== STATUS_EFFECTIVE))
     };
 }
 
-function noteLines(lines, year) {
+function lineNotes(lines, year) {
     return lines.map(line => {
         const sameTarget = lines.filter(other => other.subCategory === line.subCategory);
         const severalCurrencies = new Set(sameTarget.map(other => other.currency)).size > 1;
@@ -277,11 +283,10 @@ function noteLines(lines, year) {
     }).filter(Boolean);
 }
 
-// One row per category that has a budget or an expense in the month.
 function expenseRows(status, txItems, year) {
     const linesByName = new Map(statusGroups(status).map(group => [group.category, group.lines || []]));
     const txsByName = new Map();
-    txItems.filter(tx => tx.type === 'expense').forEach(tx => {
+    txItems.filter(tx => tx.type === TYPE_EXPENSE).forEach(tx => {
         const name = tx.categoryName || UNCATEGORIZED_KEY;
         txsByName.set(name, [...(txsByName.get(name) || []), tx]);
     });
@@ -295,19 +300,27 @@ function expenseRows(status, txItems, year) {
         const remaining = hasLimit
             ? covered.remaining
             : Object.fromEntries(Object.entries(spent.committed).map(([currency, amount]) => [currency, -amount]));
-        return { name, limit: covered.limit, covered, spent, remaining, notes: noteLines(lines, year), txs };
+        const withCategoryLimit = new Set(lines.filter(line => !line.subCategory).map(line => line.currency));
+        const subOnly = Object.keys(covered.limit).filter(currency => !withCategoryLimit.has(currency));
+        return { name, hasLimit, subOnly, covered, spent, remaining, notes: lineNotes(lines, year), txs };
     });
 }
 
-// Says how much of a row's spending its limit covers, when that is not all of it.
 function coverageNotes(row) {
-    return Object.keys(row.limit)
-        .map(currency => [
-            formatCurrency(valueIn(row.covered.committed, currency), currency),
-            formatCurrency(valueIn(row.spent.committed, currency), currency)
-        ])
-        .filter(([covered, spent]) => covered !== spent)
-        .map(([covered]) => text.fill('note_limit_covers', { amount: covered }));
+    return row.subOnly
+        .map(currency => {
+            const covered = valueIn(row.covered.committed, currency);
+            const spent = valueIn(row.spent.committed, currency);
+            const amount = formatCurrency(covered, currency);
+            const isPart = covered < spent && amount !== formatCurrency(spent, currency);
+            return isPart ? text.fill('note_limit_covers', { amount }) : null;
+        })
+        .filter(Boolean);
+}
+
+// A chart reads one currency: one of the income or the limits, and with neither, one of the spending.
+function chartCurrencyOf(incomeAndLimits, spending) {
+    return primaryCurrencyOf(Object.keys(incomeAndLimits).length ? incomeAndLimits : spending);
 }
 
 function categoryLabel(catName) {
@@ -386,42 +399,49 @@ async function fetchBudgetStatus(month, year, displayCurrency) {
     }
 }
 
+// A page that cannot be read fails the load: a partial list would show as a smaller total.
 async function fetchAllTransactionsForMonth(year, month) {
     let items = [];
     let cursor = null;
 
-    try {
-        while (true) {
-            const params = new URLSearchParams({
-                month: String(month),
-                year: String(year),
-                sort: 'date',
-                dir: 'desc'
-            });
-            if (cursor) params.set('cursor', cursor);
+    while (true) {
+        const params = new URLSearchParams({
+            month: String(month),
+            year: String(year),
+            sort: 'date',
+            dir: 'desc'
+        });
+        if (cursor) params.set('cursor', cursor);
 
-            const res = await fetch(`/api/transactions?${params.toString()}`);
-            if (!res.ok) break;
-            const data = await res.json();
-            
-            if (data && Array.isArray(data.items)) {
-                items = items.concat(data.items);
-                if (data.nextCursor) {
-                    cursor = data.nextCursor;
-                } else {
-                    break;
-                }
-            } else if (Array.isArray(data)) {
-                items = data;
-                break;
+        const res = await fetch(`/api/transactions?${params.toString()}`);
+        if (!res.ok) throw new Error(`transactions answered ${res.status}`);
+        const data = await res.json();
+
+        if (data && Array.isArray(data.items)) {
+            items = items.concat(data.items);
+            if (data.nextCursor) {
+                cursor = data.nextCursor;
             } else {
                 break;
             }
+        } else if (Array.isArray(data)) {
+            items = data;
+            break;
+        } else {
+            break;
         }
-    } catch (err) {
-        console.error('Error fetching transactions:', err);
     }
     return items;
+}
+
+function clearFigures() {
+    FIGURE_IDS.forEach(id => { document.getElementById(id).textContent = '—'; });
+    document.getElementById('kpi-balance-card').classList.remove('negative');
+    renderConvertedTotal(null);
+    if (compareChart) compareChart.destroy();
+    if (trendChart) trendChart.destroy();
+    compareChart = null;
+    trendChart = null;
 }
 
 // Loads can overlap (a month change, a live update): only the latest one still on screen writes into the page.
@@ -495,7 +515,7 @@ async function loadDashboardData() {
         const totalExpense = totalOf(row => row.spent.committed);
         const totalExpenseEffective = totalOf(row => row.spent.effective);
         const totalExpensePending = totalOf(row => row.spent.pending);
-        const totalBudgetLimit = totalOf(row => row.limit);
+        const totalBudgetLimit = totalOf(row => row.covered.limit);
         const totalBudgetCommitted = totalOf(row => row.covered.committed);
 
         // Render KPI Cards
@@ -545,8 +565,7 @@ async function loadDashboardData() {
 
         // Render Charts — Chart.js needs single numeric series, so pick ONE real currency (never a
         // converted/blended total; the KPI cards above already show every currency correctly).
-        const planned = mergeCurrencyMaps(totalIncome, totalBudgetLimit);
-        const compareChartCurrency = primaryCurrencyOf(Object.keys(planned).length ? planned : totalExpense);
+        const compareChartCurrency = chartCurrencyOf(mergeCurrencyMaps(totalIncome, totalBudgetLimit), totalExpense);
         renderMonthlyCompareChart({
             currency: compareChartCurrency,
             effIncome: valueIn(incomeTotalEff, compareChartCurrency),
@@ -556,11 +575,12 @@ async function loadDashboardData() {
             pendExpense: valueIn(totalExpensePending, compareChartCurrency),
             coveredExpense: valueIn(totalBudgetCommitted, compareChartCurrency)
         });
-        renderTrendChart(year, month, isLatest);
+        renderTrendChart(year, month, isLatest).catch(err => console.error('Error loading the trend chart:', err));
 
     } catch (err) {
         console.error('Error loading budget dashboard:', err);
         if (!isLatest()) return;
+        clearFigures();
         incomeListEl.innerHTML = `
             <div class="state-container" style="color: #f43f5e">
                 <i class="fa-solid fa-triangle-exclamation"></i>
@@ -666,7 +686,7 @@ function renderIncomeCategories(incomeCats, totalIncome) {
 
 function renderExpenseBudgetCategories(rows) {
     const listEl = document.getElementById('expense-categories-list');
-    const sizeOf = (row) => magnitudeOf(row.spent.committed) || magnitudeOf(row.limit);
+    const sizeOf = (row) => magnitudeOf(row.spent.committed) || magnitudeOf(row.covered.limit);
     const sortedRows = [...rows].sort((a, b) => sizeOf(b) - sizeOf(a));
 
     if (sortedRows.length === 0) {
@@ -680,12 +700,13 @@ function renderExpenseBudgetCategories(rows) {
 
     let html = '';
     sortedRows.forEach((data, idx) => {
-        const hasLimit = Object.values(data.limit).some(v => v > 0);
+        const { hasLimit } = data;
+        const barAmounts = hasLimit ? data.covered : data.spent;
         // A displayed pct/over-budget flag/progress bar can only read one real currency's own
         // limit-vs-committed — never a blended total across currencies (formatMultiCurrency below
         // still shows every currency correctly as text).
-        const rowCurrency = primaryCurrencyOf(hasLimit ? data.limit : data.spent.committed);
-        const rowLimit = valueIn(data.limit, rowCurrency);
+        const rowCurrency = primaryCurrencyOf(hasLimit ? data.covered.limit : data.spent.committed);
+        const rowLimit = valueIn(data.covered.limit, rowCurrency);
         const rowCommitted = valueIn(data.covered.committed, rowCurrency);
         const rowRemaining = valueIn(data.remaining, rowCurrency);
         const isOver = rowLimit > 0 && rowCommitted > rowLimit;
@@ -709,7 +730,7 @@ function renderExpenseBudgetCategories(rows) {
         else if (pctUsed > 80) barClass = 'budget-warn';
 
         const rowId = `exp-cat-${idx}`;
-        const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.limit)}` : '';
+        const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.covered.limit)}` : '';
         // Beside a limit, "/" separates spent from limit, so several spent currencies take another mark.
         const valLabel = `${formatMultiCurrency(data.spent.committed, hasLimit ? ' · ' : undefined)} ${limitStr}`;
         const notes = [...coverageNotes(data), ...data.notes].map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
@@ -729,8 +750,8 @@ function renderExpenseBudgetCategories(rows) {
                     </div>
                     ${notes}
                     <div class="proportion-bar-container">
-                        <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(hasLimit ? data.covered.effective : data.spent.effective)}"></div>
-                        <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(hasLimit ? data.covered.pending : data.spent.pending)}"></div>
+                        <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(barAmounts.effective)}"></div>
+                        <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(barAmounts.pending)}"></div>
                     </div>
                     <div class="cat-breakdown-text">
                         <span>${text.t('kpi_effective')} <strong>${formatMultiCurrency(data.spent.effective)}</strong></span>
@@ -982,7 +1003,10 @@ async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
 
     // A line chart needs a single numeric series, so pick ONE real currency (never a
     // converted/blended total) — weekly figures below only include that currency's own transactions.
-    const trendCurrency = primaryCurrencyOf(mergeCurrencyMaps(monthlyLimitByCurrency, monthlyIncomeByCurrency));
+    const monthlyExpenseByCurrency = sumByCurrency(
+        txs.filter(tx => tx.type === TYPE_EXPENSE), tx => tx.currency, tx => tx.amount);
+    const trendCurrency = chartCurrencyOf(
+        mergeCurrencyMaps(monthlyLimitByCurrency, monthlyIncomeByCurrency), monthlyExpenseByCurrency);
     const totalMonthlyLimit = valueIn(monthlyLimitByCurrency, trendCurrency);
 
     const labels = ["1"];
