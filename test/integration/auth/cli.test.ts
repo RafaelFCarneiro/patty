@@ -532,6 +532,17 @@ describe('patty auth — the world changing between planning and writing', () =>
 });
 
 describe('the terminal and e-mail logins', () => {
+  it('says how to give an e-mail that starts with two dashes, instead of that it is missing', async () => {
+    const ctx = await createApp();
+    const { run, err } = harness(ctx, { stdin: PASSWORD });
+
+    expect(await run('setup', '--username', '--ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain("use '--username=-XYZ'");
+    expect(err.join('\n')).not.toContain('ana@example.com');
+    expect(await run('setup', '--username=--ana@example.com', '--password-stdin')).toBe(EXIT_OK);
+  });
+
   it('does not set up a new login with a name that is not an e-mail, and does not repeat it', async () => {
     const ctx = await createApp();
     const { run, err } = harness(ctx, { stdin: PASSWORD });

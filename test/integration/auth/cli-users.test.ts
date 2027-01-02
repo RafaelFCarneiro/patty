@@ -179,7 +179,7 @@ describe('users invite', () => {
     expect(await cli.run('invite', 'OWNER@EXAMPLE.COM')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('username_taken');
     expect(cli.err.at(-1)).toContain('only administrator: invite another e-mail');
-    expect(cli.err.at(-1)).toContain('auth reset-password');
+    expect(cli.err.at(-1)).toContain('auth reset-password --user="owner@example.com"');
     expect(cli.err.at(-1)).not.toContain('users reissue');
     expect(await cli.run('invite', 'aná@example.com')).toBe(EXIT_FAILURE);
     expect(cli.err.at(-1)).toContain(EMAIL_CHARACTERS_MESSAGE);
@@ -230,6 +230,21 @@ describe('users invite, when the holder of the e-mail is gone by the time it is 
     expect(await runUsersCommand(['invite', 'ana@example.com'], { ...cli.io, openShell })).toBe(EXIT_FAILURE);
 
     expect(cli.err.at(-1)).toContain('Try the same e-mail again, or invite another one.');
+  });
+});
+
+describe('a login that starts with a dash', () => {
+  it('is named in the suggested command so that the command works as printed', async () => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+    await cli.run('invite', '--', '-ana@example.com');
+    await cli.run('disable', '--', '-ana@example.com');
+    expect(await cli.run('reissue', '--', '-ana@example.com')).toBe(EXIT_FAILURE);
+
+    const suggested = /users (enable.*?)`/.exec(cli.err.at(-1) ?? '')?.[1] ?? '';
+
+    expect(await cli.run(...suggested.replaceAll('"', '').split(' '))).toBe(EXIT_OK);
+    expect(cli.out.at(-1)).toContain('Enabled "-ana@example.com"');
   });
 });
 

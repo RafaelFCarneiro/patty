@@ -5,6 +5,7 @@ import { EXPORT_DECLINED_CODE, USERS_UNREADABLE_CODE, type KeyExportStop } from 
 import { KeyImportRefusal } from '../../models/key-import.js';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from '../../models/package.js';
 import { INVITE_PATH } from '../../models/auth/origin.js';
+import type { UsersSubcommand } from '../../wire/in/cli.js';
 import type { PasswordReset } from '../../models/auth/password.js';
 import type { IssuedInvite, RevokedCredentials, UserSummary } from '../../models/auth/users.js';
 
@@ -44,6 +45,10 @@ const keyExportStopMessage = (stop: KeyExportStop): string =>
 
 const endedCredentials = (revoked: RevokedCredentials): string =>
   `sessions ended: ${revoked.sessionsEnded}, tokens and sign-ins revoked: ${revoked.tokensRevoked}`;
+
+/** A login can start with a dash, which the command line takes for an option unless `--` comes before it. */
+export const usersCommand = (command: UsersSubcommand, username: string): string =>
+  `\`${NPX_COMMAND} users ${command} ${username.startsWith('-') ? '-- ' : ''}"${username}"\``;
 
 /** What the command line says to the person who ran it. */
 export const CLI_MESSAGES = {

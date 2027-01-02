@@ -41,7 +41,7 @@ import {
   type CliIo,
   type Shell,
 } from '../io.js';
-import { CLI_MESSAGES } from '../messages.js';
+import { CLI_MESSAGES, usersCommand } from '../messages.js';
 import { PROMPT_MESSAGES } from '../prompt.js';
 
 export const USERS_HELP = `
@@ -69,7 +69,7 @@ const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 
 // What each refusal says on this edge, in this edge's vocabulary: the domain's message is neutral.
 const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], (username: string) => string>>> = {
-  user_disabled: (username) => `Run \`${NPX_COMMAND} users enable "${username}"\` first.`,
+  user_disabled: (username) => `Run ${usersCommand('enable', username)} first.`,
   unknown_user: () => CLI_MESSAGES.findUser,
   last_admin: () => 'Make another user an administrator first.',
 };
@@ -83,7 +83,8 @@ const TAKEN_HINT: Readonly<Record<UserStatus, (commandFor: CommandFor) => string
     `${TAKEN_LOGIN.disabled}: run ${commandFor('enable')}, then ${commandFor('reissue')} if they need a new invite, ${INVITE_ANOTHER}.`,
 };
 
-const ONLY_ADMIN_HINT = `It is the login of the only administrator: invite another e-mail. For a forgotten password, run \`${NPX_COMMAND} auth reset-password\` with \`--user\` and that e-mail.`;
+const onlyAdminHint = (username: string): string =>
+  `It is the login of the only administrator: invite another e-mail. For a forgotten password, run \`${NPX_COMMAND} auth reset-password --user="${username}"\`.`;
 
 const isActiveAdmin = (user: UserSummary): boolean =>
   user.role === UserRole.enum.admin && user.status === UserStatus.enum.active;
@@ -91,8 +92,8 @@ const isActiveAdmin = (user: UserSummary): boolean =>
 const takenHint = (users: readonly UserSummary[], username: string): string => {
   const holder = users.find((user) => user.username === username);
   if (holder === undefined) return LOGIN_JUST_CHANGED;
-  if (isActiveAdmin(holder) && users.filter(isActiveAdmin).length === 1) return ONLY_ADMIN_HINT;
-  return TAKEN_HINT[holder.status]((command) => `\`${NPX_COMMAND} users ${command} "${username}"\``);
+  if (isActiveAdmin(holder) && users.filter(isActiveAdmin).length === 1) return onlyAdminHint(username);
+  return TAKEN_HINT[holder.status]((command) => usersCommand(command, username));
 };
 
 const refused = (io: CliIo, error: AppError, username?: string): number => {

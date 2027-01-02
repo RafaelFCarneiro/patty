@@ -28,7 +28,7 @@ import {
   type CliIo,
   type ParsedFlags,
 } from '../io.js';
-import { CLI_MESSAGES } from '../messages.js';
+import { CLI_MESSAGES, usersCommand } from '../messages.js';
 import { collectNewCredentials, collectNewPassword, type PromptIo } from '../prompt.js';
 
 export const AUTH_HELP = `
@@ -59,7 +59,7 @@ const withPromptIo = async <T>(
 };
 
 const reissueHint = (username: string): string =>
-  `Run \`${NPX_COMMAND} users reissue "${username}"\`: they choose a password with the new invite. If they are disabled, run \`${NPX_COMMAND} users enable "${username}"\` first.`;
+  `Run ${usersCommand('reissue', username)}: they choose a password with the new invite. If they are disabled, run ${usersCommand('enable', username)} first.`;
 
 const refusalHint = (error: AppError): string | null => {
   if (error.code === 'username_taken') return 'Use another e-mail.';
@@ -130,8 +130,9 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
 const CLAIM_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, [USERNAME_FLAG]: { type: 'string' } } as const;
 const RESET_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, user: { type: 'string' } } as const;
 
+const LOOKS_LIKE_FLAG = /^--(?!.*@)/;
 const isMissingValue = (args: readonly string[], flag: string): boolean =>
-  args.some((arg, index) => arg === `--${flag}` && (args[index + 1] ?? '--').startsWith('--'));
+  args.some((arg, index) => arg === `--${flag}` && LOOKS_LIKE_FLAG.test(args[index + 1] ?? '--'));
 
 export const parseClaimFlags = <T>(
   args: readonly string[],
