@@ -257,7 +257,7 @@ takes the port over later, it prints a new code then, which replaces the old one
 docker compose logs patty        # Docker
 ```
 
-- Open `/ui/setup`, enter the code, enter your **e-mail** and choose a **password** (at least 12 characters, no other
+- Open `/ui/setup`, enter the code, enter your **e-mail** and choose a **password** (12 to 1,024 characters, no other
   rules — a long passphrase is best). You are logged in straight away. The page and the banner both also name the
   terminal route, [`auth setup`](#first-setup): a stdio-spawned process's stderr lands in the client's log files, where
   the code is hard to find.
@@ -471,7 +471,7 @@ valid for **72 hours** and for a single use. Send them privately: whoever opens 
 
 ### Claiming an invite
 
-The link opens **`/ui/access/invite?code=…`** (two segments under `/ui/access`, like the token and user pages, so it can never shadow a dashboard — the one-segment `/ui/:name` namespace) (the code may also be typed in): the page shows the form for the invite code and a password (at least 12 characters, no other rules —
+The link opens **`/ui/access/invite?code=…`** (two segments under `/ui/access`, like the token and user pages, so it can never shadow a dashboard — the one-segment `/ui/:name` namespace) (the code may also be typed in): the page shows the form for the invite code and a password (12 to 1,024 characters, no other rules —
 the same as `/ui/setup`). Claiming **updates the row the invite created** (it sets the password and stamps the first login), spends the invite, and starts a session, so the person
 **lands signed in**.
 

@@ -516,6 +516,7 @@ describe('POST /ui/connect — approving re-asks the password (step-up)', () => 
       /<input[^>]*type="password"[^>]*name="password"|<input[^>]*name="password"[^>]*type="password"/,
     );
     expect(res.body).toContain('autocomplete="current-password"');
+    expect(res.body).not.toContain('maxlength');
     expect(res.body).not.toMatch(/name="password"[^>]*value=/);
     expect(res.headers.location).toBeUndefined();
 

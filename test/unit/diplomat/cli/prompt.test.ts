@@ -8,7 +8,7 @@ import {
   type PromptIo,
 } from '../../../../src/diplomat/cli/prompt.js';
 import { invalidAnswer, promptEnded, type PromptEnded, type Terminal } from '../../../../src/diplomat/cli/terminal.js';
-import { PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../../../src/models/auth/password.js';
 import { EMAIL_NOT_VALID_MESSAGE, EMAIL_REQUIRED_MESSAGES } from '../../../../src/wire/in/cli.js';
 
 const GOOD_PASSWORD = 'correct horse battery staple';
@@ -145,6 +145,14 @@ describe('collectNewCredentials without a terminal', () => {
       invalidAnswer(`password must be at least ${PASSWORD_MIN_LENGTH} characters`),
     );
     expect(io.readPasswordFromStdin).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a piped password is too long and what to do', async () => {
+    const io = ioFor(null, 'x'.repeat(PASSWORD_MAX_LENGTH + 1));
+    const result = await collectNewCredentials(io, { passwordStdin: true, username: 'ana@example.com' });
+    expect(result._unsafeUnwrapErr()).toEqual(
+      invalidAnswer(`password must be at most ${PASSWORD_MAX_LENGTH} characters; choose a shorter one`),
+    );
   });
 
   it('rejects a --username that is not an e-mail before reading anything, and says so', async () => {

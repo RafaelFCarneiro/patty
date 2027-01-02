@@ -493,7 +493,7 @@ sequenceDiagram
         R-->>P: consent page (CSP, no-store): client name, code, warning, access, duration, Approve / Deny
     end
     P->>R: POST /ui/connect {code, decision, access, duration, password (approve only)} (cookie + same Origin)
-    R->>G: runEffects(approveGrant | denyGrant) — session principal only; approve re-asks the password (step-up), a wrong or missing one leaves the grant pending
+    R->>G: runEffects(approveGrant | denyGrant) — session principal only; approve re-asks the password (step-up), a wrong, missing or too long one leaves the grant pending
     G->>DB: UPDATE grant → approved (approver = this session's user, scopes, duration, approved_at) | denied
 
     loop every 2 s, and on each gated call
@@ -675,7 +675,7 @@ sequenceDiagram
     P->>I: GET /ui/access/invite?code=ABCD-... (public)
     I-->>P: form with the code prefilled - Referrer-Policy strict-origin, CSP, no-store
     P->>I: POST /ui/access/invite {code, password}
-    I->>I: hook - if the browser declared an Origin it must be ours. zod - password at least 12. Limiter per address, and per address and code
+    I->>I: hook - if the browser declared an Origin it must be ours. zod - password of 12 to 1,024 characters. Limiter per address, and per address and code
     I->>Run: runEffects(claimInvite)
     Run->>Ctl: run the flow
     Ctl->>DB: invite by sha256 of the normalized code - unused and unexpired? user unclaimed and not disabled?

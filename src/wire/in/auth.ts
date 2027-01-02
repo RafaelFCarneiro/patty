@@ -131,7 +131,8 @@ export const ConnectFormSchema = z.object({
   decision: ConnectDecision,
   access: TokenAccess,
   duration: SignInDuration,
-  // Only an approval needs it; the controller refuses an absent one like a wrong one, and the route one too long.
+  // Only an approval needs it; the controller refuses an absent one like a wrong one. No length limit here: the route
+  // refuses a too-long one and shows the consent page again.
   [CONNECT_PASSWORD_PARAM]: z.string().optional(),
 });
 export type ConnectForm = z.infer<typeof ConnectFormSchema>;

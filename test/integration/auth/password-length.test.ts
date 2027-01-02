@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMAIL_PATH } from '../../../src/diplomat/http/auth-paths.js';
+import { EMAIL_PATH, HISTORY_CLEARING_PATH, SETUP_PATH, TOKENS_PATH } from '../../../src/diplomat/http/auth-paths.js';
 import { EMAIL_TEXT } from '../../../src/diplomat/http/email-text.js';
 import { HISTORY_TEXT } from '../../../src/diplomat/http/history-text.js';
 import { setupMessage } from '../../../src/diplomat/http/setup-pages.js';
@@ -19,13 +19,12 @@ import {
   useAuthApp,
   USERNAME,
 } from './helpers.js';
-import { addUser, claim, get, mustInvite, post, saveEmail, USERS_URL, userRows } from './user-helpers.js';
+import { addUser, claim, get, loginAs, mustInvite, post, saveEmail, USERS_URL, userRows } from './user-helpers.js';
 
 const createApp = useAuthApp();
 
 const TOO_LONG = 'x'.repeat(PASSWORD_MAX_LENGTH + 1);
 const LIMIT = String(PASSWORD_MAX_LENGTH);
-const HISTORY = '/ui/access/history';
 
 const errorIn = (body: string): string => /class="auth-error"[^>]*>([^<]*)</.exec(body)?.[1] ?? '';
 
@@ -39,6 +38,25 @@ const speak = async (ctx: AppContext, cookie: string, locale: Locale) => {
   const { token } = await mintToken(ctx, cookie);
   await callTool(ctx.app, { token } as Actor, 'set_locale', { locale, source: 'explicit' });
 };
+
+const setUp = (ctx: AppContext, password: string, headers: Record<string, string> = {}) =>
+  ctx.app.inject({
+    method: 'POST',
+    url: SETUP_PATH,
+    headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, ...headers },
+    payload: formBody({ code: codeFrom(ctx.announced), username: USERNAME, password, passwordConfirm: password }),
+  });
+
+describe('the longest password, in characters that take the most room in a form', () => {
+  const LONGEST = '漢'.repeat(PASSWORD_MAX_LENGTH);
+
+  it('is accepted at setup and then signs in', async () => {
+    const ctx = await createApp();
+
+    expect((await setUp(ctx, LONGEST)).statusCode).toBe(303);
+    expect((await loginAs(ctx, USERNAME, LONGEST)).statusCode).toBe(303);
+  });
+});
 
 describe('a password longer than any password can be', () => {
   it.each(Locale.options)('is named as what is wrong on the e-mail page, not the e-mail (%s)', async (locale) => {
@@ -64,21 +82,15 @@ describe('a password longer than any password can be', () => {
     await speak(ctx, cookie, locale);
     const [, account = ''] = /name="account" value="([^"]+)"/.exec((await get(ctx, cookie, EMAIL_PATH)).body) ?? [];
 
-    const res = await post(ctx, cookie, HISTORY, { account, upTo: '1', password: TOO_LONG });
+    const res = await post(ctx, cookie, HISTORY_CLEARING_PATH, { account, upTo: '1', password: TOO_LONG });
 
     expect([res.statusCode, errorIn(res.body)]).toEqual([422, HISTORY_TEXT[locale].passwordTooLong]);
   });
 
   it.each(Locale.options)('is not called too short at setup (%s)', async (locale) => {
     const ctx = await createApp();
-    const fields = { code: codeFrom(ctx.announced), username: USERNAME, password: TOO_LONG, passwordConfirm: TOO_LONG };
 
-    const res = await ctx.app.inject({
-      method: 'POST',
-      url: '/ui/setup',
-      headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, 'accept-language': locale },
-      payload: formBody(fields),
-    });
+    const res = await setUp(ctx, TOO_LONG, { 'accept-language': locale });
 
     expect([res.statusCode, errorIn(res.body)]).toEqual([422, setupMessage(locale, 'passwordTooLong')]);
     expect(errorIn(res.body)).toContain(LIMIT);
@@ -90,7 +102,10 @@ describe('a password longer than any password can be', () => {
 
     const res = await claim(ctx, code, TOO_LONG);
 
-    expect([res.statusCode, errorIn(res.body)]).toEqual([422, `password must be at most ${LIMIT} characters`]);
+    expect([res.statusCode, errorIn(res.body)]).toEqual([
+      422,
+      `password must be at most ${LIMIT} characters; choose a shorter one`,
+    ]);
     expect((await claim(ctx, code)).statusCode).toBe(303);
   });
 
@@ -98,7 +113,7 @@ describe('a password longer than any password can be', () => {
     const { ctx, cookie } = await signedIn();
     const { userId } = await addUser(ctx, cookie, 'ana@example.com');
     const forms: Array<[string, Record<string, string>]> = [
-      ['/ui/access/tokens', { name: 'x', access: 'read', expiry: '30' }],
+      [TOKENS_PATH, { name: 'x', access: 'read', expiry: '30' }],
       [USERS_URL, { username: 'bruno@example.com', role: 'member' }],
       [`${USERS_URL}/${userId}/reissue`, {}],
       [`${USERS_URL}/${userId}/disable`, {}],

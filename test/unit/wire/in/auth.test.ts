@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AUTH_MESSAGES } from '../../../../src/models/auth/message.js';
 import { DEFAULT_LANDING_PATH } from '../../../../src/models/auth/origin.js';
 import { normalizeUsername, EMAIL_INVALID_MESSAGE } from '../../../../src/models/auth/password.js';
 import {
@@ -239,7 +240,8 @@ describe('the user-management forms', () => {
     expect(ClaimInviteFormSchema.safeParse({ code: 'ABCD', password: 'short' }).success).toBe(false);
     expect(ClaimInviteFormSchema.safeParse({ code: 'ABCD', password: 'a'.repeat(12) }).success).toBe(true);
     expect(ClaimInviteFormSchema.safeParse({ code: '', password: PASSWORD }).success).toBe(false);
-    expect(ClaimInviteFormSchema.safeParse({ code: 'x'.repeat(65), password: PASSWORD }).success).toBe(false);
+    const longCode = ClaimInviteFormSchema.safeParse({ code: 'x'.repeat(65), password: PASSWORD });
+    expect(longCode.error?.issues.map((issue) => issue.message)).toEqual([AUTH_MESSAGES.invalidInvite]);
   });
 
   it('echoes back only what a person could have typed into the code field', () => {

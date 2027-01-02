@@ -7,7 +7,7 @@ export const PASSWORD_MAX_LENGTH = 1024;
 export const PasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `password must be at least ${PASSWORD_MIN_LENGTH} characters`)
-  .max(PASSWORD_MAX_LENGTH, `password must be at most ${PASSWORD_MAX_LENGTH} characters`);
+  .max(PASSWORD_MAX_LENGTH, `password must be at most ${PASSWORD_MAX_LENGTH} characters; choose a shorter one`);
 
 /** Stored form of a login name — what makes the UNIQUE index case-insensitive. Every schema that accepts one
  *  normalizes through it, so a `LoginInput`/`ClaimOwnerInput` reaching a controller already holds it. */
