@@ -16,7 +16,6 @@ import { ActorKind, type Actor, type IssuedInvite, type UserChange } from '../..
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   InviteOptionsSchema,
-  EMAIL_REQUIRED_MESSAGES,
   InviteEmailSchema,
   TargetUsernameSchema,
   USERS_POSITIONALS,
@@ -35,6 +34,7 @@ import {
   type Shell,
 } from '../io.js';
 import { CLI_MESSAGES } from '../messages.js';
+import { PROMPT_MESSAGES } from '../prompt.js';
 
 export const USERS_HELP = `
 Usage: ${NPX_COMMAND} users <command>
@@ -110,7 +110,7 @@ const list = (io: CliIo): Promise<number> =>
 const invite = (positionals: readonly string[], options: InviteOptions, io: CliIo): Promise<number> => {
   const username = InviteEmailSchema.safeParse(positionals[0]);
   if (!username.success)
-    return Promise.resolve(exitCodeOf(fail(io, username.error.issues[0]?.message ?? EMAIL_REQUIRED_MESSAGES.invite)));
+    return Promise.resolve(exitCodeOf(fail(io, username.error.issues[0]?.message ?? PROMPT_MESSAGES.invalidAnswer)));
   return withShell(
     io,
     async (shell) => {

@@ -34,8 +34,8 @@ import {
   USERNAME_FLAG,
   type SetupOptions,
 } from '../../../wire/in/cli.js';
-import { EXIT_FAILURE, EXIT_OK, exitCodeOf, fail, parseClaimFlags, type CliIo } from '../io.js';
-import { ensureOwnerClaimed } from './auth.js';
+import { EXIT_FAILURE, EXIT_OK, exitCodeOf, fail, type CliIo } from '../io.js';
+import { ensureOwnerClaimed, parseClaimFlags } from './auth.js';
 import { offerSignIn } from './login.js';
 
 const SETUP_FLAGS = {
@@ -128,7 +128,7 @@ const setupCommand = (tool: string, flag: string): string => `${NPX_COMMAND} set
 /** What `setup` says. The help text is also printed for `patty setup` with no tool. */
 export const SETUP_MESSAGES = {
   help: `
-Usage: ${NPX_COMMAND} setup <tool> [--username <e-mail>] [--${PASSWORD_STDIN_FLAG}] [--profile <name>]
+Usage: ${NPX_COMMAND} setup <tool> [--${USERNAME_FLAG} <e-mail>] [--${PASSWORD_STDIN_FLAG}] [--profile <name>]
        ${NPX_COMMAND} setup <tool> --${DEMO_FLAG} | --${REMOVE_DEMO_FLAG}
        ${NPX_COMMAND} setup <tool> --${REMOVE_SKILLS_FLAG} | --${REMOVE_CONFIG_FLAG}
 
@@ -148,7 +148,7 @@ ${PRODUCT_NAME} requires a login. The first time, setup asks you for the owner's
 safe: an owner that already has a login is left alone.
 
 Options:
-  --username <e-mail>
+  --${USERNAME_FLAG} <e-mail>
                      the owner's e-mail (required with --${PASSWORD_STDIN_FLAG})
   --${PASSWORD_STDIN_FLAG}   read the password from stdin instead of asking — for scripted installs
   --profile <name>   sign this client in as a separate profile (adds ${PROFILE_ENV_VAR} to its config); default: ${DEFAULT_PROFILE}.

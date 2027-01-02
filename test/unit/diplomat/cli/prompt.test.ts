@@ -134,6 +134,7 @@ describe('collectNewCredentials without a terminal', () => {
     const io = ioFor(null, GOOD_PASSWORD);
     const result = await collectNewCredentials(io, { passwordStdin: true });
     expect(result._unsafeUnwrapErr()).toEqual(invalidAnswer(PROMPT_MESSAGES.usernameRequiredWithStdin));
+    expect(PROMPT_MESSAGES.usernameRequiredWithStdin).toContain(EMAIL_REQUIRED_MESSAGES.flag);
     expect(io.readPasswordFromStdin).not.toHaveBeenCalled();
   });
 

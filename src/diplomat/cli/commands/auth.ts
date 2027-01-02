@@ -1,3 +1,5 @@
+import type { ParseArgsConfig } from 'node:util';
+import type { ZodType } from 'zod';
 import { formatAppError } from '../../../common/errors.js';
 import { claimOwnerLocally, claimRaceWinnerOf, ownerClaimPlan } from '../../../controllers/auth/owner.js';
 import { findResetTarget, resetPassword } from '../../../controllers/auth/password.js';
@@ -7,6 +9,7 @@ import {
   AUTH_POSITIONALS,
   AuthSubcommand,
   ClaimOptionsSchema,
+  EMAIL_REQUIRED_MESSAGES,
   PASSWORD_STDIN_FLAG,
   ResetOptionsSchema,
   USERNAME_FLAG,
@@ -20,10 +23,10 @@ import {
   exitCodeOfPrompt,
   fail,
   failed,
-  parseClaimFlags,
   parseFlags,
   withShell,
   type CliIo,
+  type ParsedFlags,
 } from '../io.js';
 import { CLI_MESSAGES } from '../messages.js';
 import { collectNewCredentials, collectNewPassword, type PromptIo } from '../prompt.js';
@@ -36,7 +39,7 @@ Commands:
   reset-password   Choose a new password and end every session and access token of that user
 
 Options:
-  --username <e-mail>  (setup) the owner's e-mail — required with --${PASSWORD_STDIN_FLAG}
+  --${USERNAME_FLAG} <e-mail>  (setup) the owner's e-mail — required with --${PASSWORD_STDIN_FLAG}
   --user <e-mail>      (reset-password) whose password, by e-mail (or username, if they have not added one);
                        default: the owner
   --${PASSWORD_STDIN_FLAG}   read the password from stdin instead of asking (scripted installs; stdin must not be a terminal)
@@ -114,6 +117,19 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
 
 const CLAIM_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, [USERNAME_FLAG]: { type: 'string' } } as const;
 const RESET_FLAGS = { [PASSWORD_STDIN_FLAG]: { type: 'boolean' }, user: { type: 'string' } } as const;
+
+const isMissingValue = (args: readonly string[], flag: string): boolean =>
+  args.some((arg, index) => arg === `--${flag}` && (args[index + 1] ?? '--').startsWith('--'));
+
+export const parseClaimFlags = <T>(
+  args: readonly string[],
+  flags: ParseArgsConfig['options'],
+  schema: ZodType<T, unknown>,
+  maxPositionals: number,
+): ParsedFlags<T> =>
+  isMissingValue(args, USERNAME_FLAG)
+    ? { error: EMAIL_REQUIRED_MESSAGES.flag }
+    : parseFlags(args, flags, schema, maxPositionals);
 
 export const parseClaimArgs = (args: readonly string[], maxPositionals: number) =>
   parseClaimFlags(args, CLAIM_FLAGS, ClaimOptionsSchema, maxPositionals);

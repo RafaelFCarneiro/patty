@@ -16,7 +16,7 @@ import type { ExportedRowCounts, StagedCopy } from '../../models/export.js';
 import type { KeySources } from '../../models/key-import.js';
 import { databaseAheadMessage, type DatabaseAhead } from '../../models/database.js';
 import type { DemoFailure, DemoPrepared } from '../../models/demo/core.js';
-import { EMAIL_REQUIRED_MESSAGES, USERNAME_FLAG, type DemoOptions } from '../../wire/in/cli.js';
+import type { DemoOptions } from '../../wire/in/cli.js';
 import { CLI_MESSAGES } from './messages.js';
 import { isPromptEnded, PROMPT_MESSAGES, type PromptFailure } from './prompt.js';
 import { PROMPT_ABORTED_MESSAGE, PromptEnd, type Terminal } from './terminal.js';
@@ -156,7 +156,7 @@ export const refuseUnknownSubcommand = (io: CliIo, group: string, name: string, 
 
 export const exitCodeOf = (succeeded: boolean): number => (succeeded ? EXIT_OK : EXIT_FAILURE);
 
-type ParsedFlags<T> = { positionals: string[]; options: T } | { error: string };
+export type ParsedFlags<T> = { positionals: string[]; options: T } | { error: string };
 
 export const parseFlags = <T>(
   args: readonly string[],
@@ -176,17 +176,3 @@ export const parseFlags = <T>(
     return { error: reasonOf(cause) };
   }
 };
-
-const isMissingValue = (args: readonly string[], flag: string): boolean =>
-  args.some((arg, index) => arg === `--${flag}` && (args[index + 1] ?? '-').startsWith('-'));
-
-/** `parseFlags` for a command that can create the owner's login: a bare `--username` says an e-mail is required. */
-export const parseClaimFlags = <T>(
-  args: readonly string[],
-  options: ParseArgsConfig['options'],
-  schema: ZodType<T, unknown>,
-  maxPositionals: number,
-): ParsedFlags<T> =>
-  isMissingValue(args, USERNAME_FLAG)
-    ? { error: EMAIL_REQUIRED_MESSAGES.flag }
-    : parseFlags(args, options, schema, maxPositionals);

@@ -35,7 +35,6 @@ export const USERNAME_FLAG = 'username';
 const EMAIL_EXAMPLE = 'name@example.com';
 const emailRequired = (example: string): string => `an e-mail is required, for example: ${example}`;
 
-/** Said when a new login's e-mail was not given, with what to type in each place that takes one. */
 export const EMAIL_REQUIRED_MESSAGES = {
   prompt: emailRequired(EMAIL_EXAMPLE),
   flag: emailRequired(`--${USERNAME_FLAG} ${EMAIL_EXAMPLE}`),
@@ -51,7 +50,6 @@ const newEmailSchema = (required: string) =>
     .pipe(z.string().min(1, required))
     .pipe(z.string().refine((name) => EmailSchema.safeParse(name).success, EMAIL_NOT_VALID_MESSAGE));
 
-/** The e-mail of a login being created: typed at the prompt, given to `--username`, or named by `users invite`. */
 export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);
 export const FlagEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.flag);
 export const InviteEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.invite);

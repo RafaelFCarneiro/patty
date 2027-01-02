@@ -353,6 +353,7 @@ describe('patty auth (arguments)', () => {
     [['setup', '--username'], EMAIL_REQUIRED_MESSAGES.flag],
     [['setup', '--username', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
     [['setup', '--username', '  ', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
+    [['setup', '--username', '-', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
     [['setup', '--username', 'a b', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
     [['reset-password', '--username', 'x'], 'username'],
     [['reset-password', 'ana@example.com'], 'unexpected argument "ana@example.com"'],
@@ -499,7 +500,6 @@ describe('the terminal and e-mail logins', () => {
     const exit = await runSetupCommand(['some-client', ...args], { ...io, clients: { find: () => client } });
 
     expect(exit).toBe(EXIT_FAILURE);
-
     expect(err).toEqual([CLI_MESSAGES.failure(message)]);
     expect((await ownerRows(ctx))[0]).toMatchObject({ username: null, password_hash: null });
   });
