@@ -10,6 +10,7 @@ import {
 } from '../../models/auth/origin.js';
 import { UserRole } from '../../models/auth/owner.js';
 import { SignInCap } from '../../models/auth/users.js';
+import { AUTH_MESSAGES } from '../../models/auth/message.js';
 import { PASSWORD_MAX_LENGTH, PasswordSchema, EmailSchema, normalizeUsername } from '../../models/auth/password.js';
 import {
   CLIENT_NAME_MAX_LENGTH,
@@ -102,10 +103,17 @@ export const NextQuerySchema = z.object({ next: NextPathSchema });
 
 /** `POST /ui/access/tokens`: what the token form submits. */
 export const CreateTokenFormSchema = z.object({
-  name: z.string().trim().min(1, 'Give the token a name.').max(TOKEN_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Give the token a name.')
+    .max(TOKEN_NAME_MAX_LENGTH, `A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters.`),
   access: TokenAccess,
   expiry: TokenExpiry,
-  password: z.string().min(1, 'Enter your password to create a token.').max(PASSWORD_MAX_LENGTH),
+  password: z
+    .string()
+    .min(1, 'Enter your password to create a token.')
+    .max(PASSWORD_MAX_LENGTH, AUTH_MESSAGES.passwordTooLong),
 });
 export type CreateTokenForm = z.infer<typeof CreateTokenFormSchema>;
 
@@ -123,8 +131,8 @@ export const ConnectFormSchema = z.object({
   decision: ConnectDecision,
   access: TokenAccess,
   duration: SignInDuration,
-  // Only an approval needs it; the controller refuses an absent one like a wrong one.
-  [CONNECT_PASSWORD_PARAM]: z.string().max(PASSWORD_MAX_LENGTH).optional(),
+  // Only an approval needs it; the controller refuses an absent one like a wrong one, and the route one too long.
+  [CONNECT_PASSWORD_PARAM]: z.string().optional(),
 });
 export type ConnectForm = z.infer<typeof ConnectFormSchema>;
 
@@ -150,7 +158,10 @@ export const clientInfoOf = (raw: unknown): ClientInfo =>
     version: UNKNOWN_CLIENT_VERSION,
   }).parse(raw ?? {});
 
-const STEP_UP_PASSWORD = z.string().min(1, 'Enter your password to confirm.').max(PASSWORD_MAX_LENGTH);
+const STEP_UP_PASSWORD = z
+  .string()
+  .min(1, 'Enter your password to confirm.')
+  .max(PASSWORD_MAX_LENGTH, AUTH_MESSAGES.passwordTooLong);
 
 /** `POST /ui/access/users`: invite a new user. */
 export const InviteUserFormSchema = z.object({ username: EmailSchema, role: UserRole, password: STEP_UP_PASSWORD });
@@ -196,6 +207,6 @@ export const ClaimedCodeEchoSchema = z
 
 /** `POST /ui/access/invite`: the invited person's code and chosen password. */
 export const ClaimInviteFormSchema = z.object({
-  code: z.string().min(1, 'Enter your invite code.').max(INVITE_CODE_INPUT_MAX_LENGTH),
+  code: z.string().min(1, 'Enter your invite code.').max(INVITE_CODE_INPUT_MAX_LENGTH, AUTH_MESSAGES.invalidInvite),
   password: PasswordSchema,
 });

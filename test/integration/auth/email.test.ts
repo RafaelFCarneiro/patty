@@ -416,6 +416,26 @@ describe('the pages around the switch', () => {
     for (const { body } of [setup, users]) expect(field.exec(body)?.[0]).toContain('type="email"');
   });
 
+  it('says the same on every invite, true with or without an e-mail', async () => {
+    const ctx = await createApp();
+    const admin = await claimOwner(ctx);
+    const withUsername = await invite(ctx, admin, { username: 'bruno@example.com' });
+    await useOldUsername(ctx, 'bruno@example.com', 'bruno');
+    const withEmail = await invite(ctx, admin, { username: 'ana@example.com' });
+
+    const [first, second] = await Promise.all(
+      [withUsername, withEmail].map(async ({ code }) => {
+        const url = `/ui/access/invite?code=${code}`;
+        const { body } = await ctx.app.inject({ method: 'GET', url, headers: { host: LOOPBACK_HOST } });
+        return body.replace(code, '').replace(/\s+/g, ' ');
+      }),
+    );
+
+    expect(first).toBe(second);
+    expect(first).toContain('If your login has no e-mail yet, PATTY asks for one next.');
+    expect(first).not.toContain('already set');
+  });
+
   it('keeps the event stream open to a person who still has to add an e-mail', async () => {
     const { ctx, before } = await oldInstance();
     await ctx.app.listen({ port: 0, host: '127.0.0.1' });

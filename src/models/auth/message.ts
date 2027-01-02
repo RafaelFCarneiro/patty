@@ -1,4 +1,5 @@
 import { NPX_COMMAND, PRODUCT_NAME } from '../package.js';
+import { PASSWORD_MAX_LENGTH } from './password.js';
 import { TOKEN_ENV_VAR } from './sign-in.js';
 
 /** The terminal route to the same owner claim as `/ui/setup` — shown wherever the setup code is. */
@@ -19,6 +20,7 @@ export const AUTH_MESSAGES = {
   tryAgain: 'Could not complete the request. Try again.',
   invalidToken: 'The access token is invalid, expired or revoked.',
   invalidPassword: 'That password is not correct.',
+  passwordTooLong: `That password is too long: a password has at most ${PASSWORD_MAX_LENGTH} characters. Enter your password again.`,
   insufficientScope: 'The access token does not grant the scope this operation needs.',
   unknownToken: 'No such access token.',
   sessionRequired: 'Access tokens can only be managed from a signed-in browser session.',

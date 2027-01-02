@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodError } from 'zod';
 import { httpStatus, type AppError } from '../../../common/errors.js';
 import * as historyController from '../../../controllers/history.js';
 import { scopedFor, type Tenancy } from '../../../controllers/deps.js';
@@ -8,7 +9,13 @@ import { validation } from '../../../models/error.js';
 import { ClearHistoryFormSchema } from '../../../wire/in/history.js';
 import { HISTORY_CLEARING_PATH, SEE_OTHER } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
-import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
+import {
+  addFormParser,
+  FORM_BODY_LIMIT_BYTES,
+  isPasswordTooLong,
+  page,
+  STEP_UP_REFUSED_STATUS,
+} from '../form-pages.js';
 import { renderHistoryClearingPage } from '../history-pages.js';
 import type { HistoryTextKey } from '../history-text.js';
 import { createAttemptLimiter, type AttemptLimiter } from '../rate-limiter.js';
@@ -43,12 +50,17 @@ const refusalOf = (error: AppError): Refusal =>
     ? { status: STEP_UP_REFUSED_STATUS, error: 'invalidPassword' }
     : { status: httpStatus(error), error: 'tryAgain' };
 
+const formRefusalOf = (error: ZodError): Refusal => ({
+  status: INVALID_FORM_STATUS,
+  error: isPasswordTooLong(error) ? 'passwordTooLong' : 'tryAgain',
+});
+
 const submit = (context: ClearingContext) => async (req: FastifyRequest, reply: FastifyReply) => {
   const { auth, tenancy, limiter } = context;
   const principal = req.principal!;
   const { userId } = principal;
   const parsed = ClearHistoryFormSchema.safeParse(req.body);
-  if (!parsed.success) return show(context, reply, principal, { status: INVALID_FORM_STATUS, error: 'tryAgain' });
+  if (!parsed.success) return show(context, reply, principal, formRefusalOf(parsed.error));
   if (limiter.isLimited(req.ip, userId)) {
     return show(context, reply, principal, { status: RATE_LIMITED_STATUS, error: 'rateLimited' });
   }

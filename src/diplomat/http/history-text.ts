@@ -1,4 +1,4 @@
-import { BACK_TEXT, RETRY_TEXT } from './form-text.js';
+import { BACK_TEXT, PASSWORD_TEXT, RETRY_TEXT } from './form-text.js';
 import { fillText } from './fill-text.js';
 import type { Locale } from '../../models/locale.js';
 
@@ -19,6 +19,7 @@ export type HistoryText = {
   submit: string;
   back: string;
   invalidPassword: string;
+  passwordTooLong: string;
   rateLimited: string;
   tryAgain: string;
 };
@@ -40,6 +41,7 @@ const EN: HistoryText = {
   submit: 'Clear the history',
   ...BACK_TEXT.en,
   invalidPassword: 'That password is not right. Nothing was removed.',
+  ...PASSWORD_TEXT.en,
   ...RETRY_TEXT.en,
 };
 
@@ -58,6 +60,7 @@ const PT: HistoryText = {
   submit: 'Apagar o histórico',
   ...BACK_TEXT.pt,
   invalidPassword: 'Essa senha não está certa. Nada foi removido.',
+  ...PASSWORD_TEXT.pt,
   ...RETRY_TEXT.pt,
 };
 
@@ -76,6 +79,7 @@ const ES: HistoryText = {
   submit: 'Borrar el historial',
   ...BACK_TEXT.es,
   invalidPassword: 'Esa contraseña no es correcta. No se eliminó nada.',
+  ...PASSWORD_TEXT.es,
   ...RETRY_TEXT.es,
 };
 

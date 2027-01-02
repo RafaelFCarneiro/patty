@@ -24,7 +24,14 @@ import {
 import { LOGIN_PATH, SEE_OTHER, SETUP_PATH } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { sessionCookie } from '../cookies.js';
-import { addFormParser, FORM_BODY_LIMIT_BYTES, localeOf, page, SCRIPTED_PAGE_HEADERS } from '../form-pages.js';
+import {
+  addFormParser,
+  FORM_BODY_LIMIT_BYTES,
+  isPasswordTooLong,
+  localeOf,
+  page,
+  SCRIPTED_PAGE_HEADERS,
+} from '../form-pages.js';
 import {
   createAttemptLimiter,
   createRateLimiter,
@@ -72,8 +79,10 @@ const errorKeyOf = (error: AppError): SetupTextKey => ERROR_KEY[error.code] ?? '
 
 const errorText = (locale: Locale, error: AppError): string => setupMessage(locale, errorKeyOf(error));
 
-const fieldErrorText = (locale: Locale, error: z.ZodError): string =>
-  setupMessage(locale, FIELD_ERROR_KEY[String(error.issues[0]?.path[0])] ?? 'tryAgain');
+const fieldErrorKey = (error: z.ZodError): SetupTextKey =>
+  isPasswordTooLong(error) ? 'passwordTooLong' : (FIELD_ERROR_KEY[String(error.issues[0]?.path[0])] ?? 'tryAgain');
+
+const fieldErrorText = (locale: Locale, error: z.ZodError): string => setupMessage(locale, fieldErrorKey(error));
 
 const show = async (reply: FastifyReply, status: number, view: SetupView) =>
   page(reply, status, await renderSetupPage(view), SCRIPTED_PAGE_HEADERS);

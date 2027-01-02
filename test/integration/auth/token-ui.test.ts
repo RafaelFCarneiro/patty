@@ -3,7 +3,7 @@ import { accessTokens } from '../../../src/diplomat/db/schema.js';
 import { describe, expect, it } from 'vitest';
 import { AuthMode } from '../../../src/models/auth/mode.js';
 import { OWNER_USER_ID } from '../../../src/models/auth/owner.js';
-import { TokenAccess } from '../../../src/models/auth/token.js';
+import { TOKEN_NAME_MAX_LENGTH, TokenAccess } from '../../../src/models/auth/token.js';
 import { CreateTokenFormSchema } from '../../../src/wire/in/auth.js';
 import {
   authDepsOf,
@@ -138,6 +138,26 @@ describe('/ui/access/tokens', () => {
       expect(body).not.toContain('<script>alert');
       expect(body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     }
+  });
+
+  it('says how long a token name can be', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/ui/access/tokens',
+      headers: browserHeaders(cookie),
+      payload: formBody({
+        password: PASSWORD,
+        name: 'x'.repeat(TOKEN_NAME_MAX_LENGTH + 1),
+        access: 'read',
+        expiry: '30',
+      }),
+    });
+    expect([res.statusCode, res.body]).toEqual([
+      422,
+      expect.stringContaining(`A token name has at most ${TOKEN_NAME_MAX_LENGTH} characters.`),
+    ]);
   });
 
   it('rejects a bad form with 422 and creates nothing', async () => {

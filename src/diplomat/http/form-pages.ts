@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus } from '../../common/errors.js';
 import { fromAcceptLanguage } from '../../logic/locale.js';
@@ -13,6 +14,12 @@ export const FORM_BODY_LIMIT_BYTES = 8 * 1024;
 
 // A wrong step-up password is a refused action inside a valid session, not a missing credential.
 export const STEP_UP_REFUSED_STATUS = httpStatus(authErrors.sessionRequired);
+
+const TOO_BIG: ZodError['issues'][number]['code'] = 'too_big';
+
+/** Whether the first thing wrong with a form is a `password` longer than any password can be. */
+export const isPasswordTooLong = ({ issues: [first] }: ZodError): boolean =>
+  first?.path[0] === 'password' && first.code === TOO_BIG;
 
 const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 

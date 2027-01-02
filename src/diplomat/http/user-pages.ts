@@ -86,7 +86,7 @@ const statusCell = (user: UserSummary): string =>
 
 const row = (user: UserSummary): string =>
   `<tr data-user="${escapeHtml(nameOf(user))}">` +
-  `<td>${escapeHtml(nameOf(user))}</td>` +
+  `<td class="user-name">${escapeHtml(nameOf(user))}</td>` +
   `<td>${user.role}</td>` +
   `<td class="user-status-${user.status}">${statusCell(user)}</td>` +
   `<td>${when(user.createdAt)}</td>` +

@@ -42,6 +42,7 @@ export type SetupText = {
   usernameTaken: string;
   usernameInvalid: string;
   passwordTooShort: string;
+  passwordTooLong: string;
   passwordsDiffer: string;
   invalidGrant: string;
   rateLimited: string;
@@ -86,6 +87,7 @@ const EN: SetupText = {
   usernameTaken: EMAIL_REFUSALS.en.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.en.invalidEmail,
   passwordTooShort: 'The password needs at least {min} characters.',
+  passwordTooLong: 'The password can have at most {max} characters. Choose a shorter one.',
   passwordsDiffer: 'The two passwords are not the same.',
   invalidGrant: 'This sign-in request has expired or was already answered. Your login can still be created.',
   ...RETRY_TEXT.en,
@@ -128,6 +130,7 @@ const PT: SetupText = {
   usernameTaken: EMAIL_REFUSALS.pt.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.pt.invalidEmail,
   passwordTooShort: 'A senha precisa de pelo menos {min} caracteres.',
+  passwordTooLong: 'A senha pode ter no máximo {max} caracteres. Escolha uma mais curta.',
   passwordsDiffer: 'As duas senhas não são iguais.',
   invalidGrant: 'Este pedido de conexão expirou ou já foi respondido. Seu login ainda pode ser criado.',
   ...RETRY_TEXT.pt,
@@ -171,6 +174,7 @@ const ES: SetupText = {
   usernameTaken: EMAIL_REFUSALS.es.emailTaken,
   usernameInvalid: EMAIL_REFUSALS.es.invalidEmail,
   passwordTooShort: 'La contraseña necesita al menos {min} caracteres.',
+  passwordTooLong: 'La contraseña puede tener como máximo {max} caracteres. Elige una más corta.',
   passwordsDiffer: 'Las dos contraseñas no son iguales.',
   invalidGrant: 'Esta solicitud de conexión caducó o ya fue respondida. Tu acceso aún se puede crear.',
   ...RETRY_TEXT.es,

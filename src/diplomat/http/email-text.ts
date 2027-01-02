@@ -1,4 +1,4 @@
-import { BACK_TEXT, RETRY_TEXT } from './form-text.js';
+import { BACK_TEXT, PASSWORD_TEXT, RETRY_TEXT } from './form-text.js';
 import { fillText } from './fill-text.js';
 import { AUTH_MESSAGES } from '../../models/auth/message.js';
 import { EMAIL_INVALID_MESSAGE } from '../../models/auth/password.js';
@@ -28,6 +28,7 @@ export type EmailText = {
   invalidEmail: string;
   emailTaken: string;
   invalidPassword: string;
+  passwordTooLong: string;
   rateLimited: string;
   tryAgain: string;
 };
@@ -60,6 +61,7 @@ const EN: EmailText = {
   logOut: 'Log out',
   ...EMAIL_REFUSALS.en,
   invalidPassword: 'That password is not right. Nothing was changed.',
+  ...PASSWORD_TEXT.en,
   ...RETRY_TEXT.en,
   anotherAccount:
     'That page was opened by another account. Nothing was changed; this one is for the account signed in now.',
@@ -84,6 +86,7 @@ const PT: EmailText = {
   logOut: 'Sair',
   ...EMAIL_REFUSALS.pt,
   invalidPassword: 'Essa senha não está certa. Nada foi alterado.',
+  ...PASSWORD_TEXT.pt,
   ...RETRY_TEXT.pt,
   anotherAccount: 'Essa página foi aberta por outra conta. Nada foi alterado; esta é da conta conectada agora.',
   alreadySaved: 'Seu e-mail já foi salvo. Para alterá-lo, informe também sua senha.',
@@ -108,6 +111,7 @@ const ES: EmailText = {
   logOut: 'Cerrar sesión',
   ...EMAIL_REFUSALS.es,
   invalidPassword: 'Esa contraseña no es correcta. No se cambió nada.',
+  ...PASSWORD_TEXT.es,
   ...RETRY_TEXT.es,
   anotherAccount: 'Esa página se abrió con otra cuenta. No se cambió nada; esta es de la cuenta conectada ahora.',
   alreadySaved: 'Tu correo electrónico ya estaba guardado. Para cambiarlo, introduce también tu contraseña.',

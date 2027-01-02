@@ -11,7 +11,13 @@ import { EMAIL_PATH, SEE_OTHER } from '../auth-paths.js';
 import type { AuthRoutesContext } from '../context.js';
 import { renderEmailPage } from '../email-pages.js';
 import type { EmailTextKey } from '../email-text.js';
-import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
+import {
+  addFormParser,
+  FORM_BODY_LIMIT_BYTES,
+  isPasswordTooLong,
+  page,
+  STEP_UP_REFUSED_STATUS,
+} from '../form-pages.js';
 import { createAttemptLimiter, type AttemptLimiter } from '../rate-limiter.js';
 import { replyError } from '../respond.js';
 import { requireSession } from '../session.js';
@@ -89,7 +95,10 @@ const submit = (context: EmailContext) => async (req: FastifyRequest, reply: Fas
   const next = account === principal.userId ? posted : undefined;
   const refuse = (shown: Shown) => show(context, reply, principal, { ...shown, next });
   const parsed = EmailFormSchema.safeParse(req.body);
-  if (!parsed.success) return refuse({ status: INVALID_FORM_STATUS, error: 'invalidEmail' });
+  if (!parsed.success) {
+    const error = isPasswordTooLong(parsed.error) ? 'passwordTooLong' : 'invalidEmail';
+    return refuse({ status: INVALID_FORM_STATUS, error });
+  }
   if (context.limiter.isLimited(req.ip, principal.userId)) {
     return refuse({ status: RATE_LIMITED_STATUS, error: 'rateLimited' });
   }
