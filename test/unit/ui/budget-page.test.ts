@@ -244,9 +244,7 @@ const pageOver = async (
       ]),
   );
   const compare = fragment.charts.find((chart) => chart.type === 'bar')!.data.datasets.map((set) => set.data[1]);
-  const trendLimit = () => {
-    return fragment.charts.find((chart) => chart.type === 'line')!.data.datasets[1]!.data[0];
-  };
+  const trendLimit = () => fragment.charts.find((chart) => chart.type === 'line')!.data.datasets[1]!.data[0];
   return {
     rows,
     total: text('expense-categories-total'),
@@ -381,6 +379,14 @@ describe('budget.html counts every expense once', () => {
     expect(trend.data.datasets[2]!.data.at(-1)).toBe(150);
   });
 
+  it("charts the trend in the income's currency when no budget sets one", async () => {
+    const page = await pageOver({}, [{ category: 'Leisure', amount: 150, currency: 'MXN' }], {
+      others: [INCOME_TRANSACTION],
+    });
+    const trend = page.fragment.charts.find((chart) => chart.type === 'line')!;
+    expect(trend.data.datasets[0]!.data.at(-1)).toBe(INCOME_TRANSACTION.amount);
+  });
+
   const refused = async () => ({ ok: false, status: 500 });
   const pageThenRefused = async (url: string) =>
     url.includes('cursor=') ? refused() : { ok: true, json: async () => ({ items: [], nextCursor: 'next' }) };
@@ -419,19 +425,19 @@ describe('budget.html counts every expense once', () => {
     expect(urls.filter((url) => url.startsWith(PATH.transactions))).toHaveLength(2);
   });
 
-  const COMPARE_LABELS: Record<string, [string, string]> = {
-    en: ['Expenses', 'Budgeted Expenses'],
-    pt: ['Despesas', 'Despesa Orçada'],
-    es: ['Gastos', 'Gasto Presupuestado'],
+  const COMPARE_LABELS: Record<string, [string, string, string]> = {
+    en: ['Expenses', 'Budgeted Expenses', 'Monthly Comparison (Incomes vs Expenses)'],
+    pt: ['Despesas', 'Despesa Orçada', 'Comparativo Mensal (Receitas x Despesas)'],
+    es: ['Gastos', 'Gasto Presupuestado', 'Comparativo Mensual (Ingresos vs Gastos)'],
   };
 
   it.each(LANGUAGES)('names the bar for all expenses apart from the limit line, in %s', async (locale, key) => {
     const page = await pageOver({}, [{ category: 'Leisure', amount: 150 }], { locale });
     const chartOf = (type: string) => page.fragment.charts.find((chart) => chart.type === type)!.data;
-    const [bar, line] = COMPARE_LABELS[key]!;
+    const [bar, line, title] = COMPARE_LABELS[key]!;
     expect(chartOf('bar').labels[1]).toBe(bar);
     expect(chartOf('line').datasets[1]!.label).toBe(line);
-    expect(page.fragment.scope.text.t('chart_compare_title')).not.toMatch(/Budget|Orçamento|Presupuesto/);
+    expect(page.fragment.scope.text.t('chart_compare_title')).toBe(title);
   });
 
   const COVERAGE_NOTES: Record<string, RegExp> = {

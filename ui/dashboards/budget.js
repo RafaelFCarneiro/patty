@@ -195,6 +195,7 @@ const MONTH_KEYS = [
 // Map key of transactions without a category: no real category name can equal it, so only the label is translated.
 var UNCATEGORIZED_KEY = '\u0000uncategorized';
 var TYPE_EXPENSE = 'expense';
+var TYPE_INCOME = 'income';
 var STATUS_EFFECTIVE = 'effective';
 // Every figure the page computes, blanked when a load fails so that none stays from before.
 var FIGURE_IDS = [
@@ -477,7 +478,7 @@ async function loadDashboardData() {
         const incomeCats = {};
 
         txItems.forEach(tx => {
-            if (tx.type === 'income') {
+            if (tx.type === TYPE_INCOME) {
                 const amt = Number(tx.amount) || 0;
                 const curr = tx.currency || DEFAULT_CURRENCY;
                 const catName = tx.categoryName || UNCATEGORIZED_KEY;
@@ -489,7 +490,7 @@ async function loadDashboardData() {
                 incomeCats[catName].txs.push(tx);
                 addMultiCurrency(incomeCats[catName].total, curr, amt);
                 
-                if (tx.status === 'effective') {
+                if (tx.status === STATUS_EFFECTIVE) {
                     addMultiCurrency(incomeTotalEff, curr, amt);
                     addMultiCurrency(incomeCats[catName].effective, curr, amt);
                 } else {
@@ -778,7 +779,7 @@ function renderTransactionsTable(txs) {
 
     let rows = '';
     txs.forEach(tx => {
-        const isEff = tx.status === 'effective';
+        const isEff = tx.status === STATUS_EFFECTIVE;
         const dateStr = tx.date ? tx.date.split('-').reverse().join('/') : '-';
         const valStr = formatCurrency(tx.amount, tx.currency || DEFAULT_CURRENCY);
 
@@ -790,8 +791,8 @@ function renderTransactionsTable(txs) {
                 <td>
                     <i class="fa-solid ${isEff ? 'fa-circle-check tx-status-icon effective' : 'fa-clock tx-status-icon pending'}" title="${isEff ? text.t('status_effective') : text.t('status_pending')}"></i>
                 </td>
-                <td style="font-weight: 600; text-align: right; color: ${tx.type === 'income' ? 'var(--income-color,#10b981)' : 'var(--expense-color,#f43f5e)'}">
-                    ${tx.type === 'expense' ? '-' : '+'}${valStr}
+                <td style="font-weight: 600; text-align: right; color: ${tx.type === TYPE_INCOME ? 'var(--income-color,#10b981)' : 'var(--expense-color,#f43f5e)'}">
+                    ${tx.type === TYPE_EXPENSE ? '-' : '+'}${valStr}
                 </td>
             </tr>`;
     });
@@ -1020,11 +1021,11 @@ function renderTrendChart(selectedYear, selectedMonth, { limit, income, expense,
         });
 
         const weeklyIncome = weekTxs
-            .filter(t => t.type === 'income')
+            .filter(t => t.type === TYPE_INCOME)
             .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
 
         const weeklyActualExpense = weekTxs
-            .filter(t => t.type === 'expense')
+            .filter(t => t.type === TYPE_EXPENSE)
             .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
 
         accumIncome += weeklyIncome;
