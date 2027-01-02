@@ -872,7 +872,7 @@ snapshots the database next to itself with SQLite's own `VACUUM INTO`:
 - Guessing credentials online (argon2id, rate limits, one generic error, constant-time unknown-user path).
 - Someone claiming an exposed fresh instance before you (the setup code lives only in your logs).
 - A leaked database file or backup yielding passwords or sessions (only hashes are stored; the database is encrypted).
-- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite or connect link, also inside a `next` parameter; passwords, tokens and codes are never
+- Credentials in logs (cookies, `Set-Cookie` and `Authorization` are redacted, and so is the `code` query parameter of an invite or connect link and the `who` filter of the history, which can be an e-mail, also inside a `next` parameter; passwords, tokens and codes are never
   logged — the one deliberate exception is the setup code's single log line).
 - A leaked database yielding usable access tokens (only SHA-256 is stored; the plaintext is shown once).
 - A read-only token doing anything but reading (REST route scope, MCP tool scope checked at the edge and again in the tool).

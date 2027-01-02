@@ -162,6 +162,24 @@ describe('the server log', () => {
     expect(log()).not.toMatch(/@example\.com|%40example/i);
   });
 
+  it('holds no e-mail typed as a filter of the history, also on the way through the sign-in page', async () => {
+    const ctx = await createApp();
+    const cookie = await claimOwner(ctx);
+    const { app, log } = await logged(ctx);
+    const get = (url: string, session: string) =>
+      app.inject({ method: 'GET', url, headers: { host: LOOPBACK_HOST, cookie: session } });
+    const activity = '/ui/activity?who=ana%40example.com';
+
+    const read = await get('/api/changes?who=ana%40example.com', cookie);
+    const held = await get(activity, '');
+    const signIn = await get(String(held.headers.location), '');
+
+    expect([read, held, signIn].map((res) => res.statusCode)).toEqual([200, 303, 200]);
+    expect(String(held.headers.location)).toContain('example.com');
+    expect(log()).toContain('/api/changes?who=');
+    expect(log()).not.toMatch(/example\.com/i);
+  });
+
   it('holds no connect code carried through the held redirect, the add form and the sign-in page', async () => {
     const ctx = await createApp();
     const cookie = await claimOwner(ctx);

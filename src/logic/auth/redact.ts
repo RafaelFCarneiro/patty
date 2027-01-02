@@ -4,7 +4,7 @@ import {
   NAME_VALUE_SEPARATOR,
   NESTED_URL_PARAMS,
   REDACTED,
-  SECRET_QUERY_PARAMS,
+  REDACTED_QUERY_PARAMS,
 } from '../../models/auth/redact.js';
 
 // A failed statement's message lists its bound values from this line to its end.
@@ -66,7 +66,7 @@ const redactedNestedUrl = (value: string, depth: number): string => {
 
 const redactedPair = (pair: string, depth: number): string => {
   if (!pair.includes(NAME_VALUE_SEPARATOR)) return pair;
-  if (SECRET_QUERY_PARAMS.includes(nameOf(pair))) return withValue(pair, REDACTED);
+  if (REDACTED_QUERY_PARAMS.includes(nameOf(pair))) return withValue(pair, REDACTED);
   if (!NESTED_URL_PARAMS.includes(nameOf(pair))) return pair;
   return withValue(pair, redactedNestedUrl(pair.slice(pair.indexOf(NAME_VALUE_SEPARATOR) + 1), depth));
 };

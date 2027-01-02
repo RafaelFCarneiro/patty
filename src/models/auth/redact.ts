@@ -1,6 +1,10 @@
+import type { ListChanges } from '../history.js';
 import { INVITE_CODE_PARAM, NEXT_PARAM } from './origin.js';
 
-export const SECRET_QUERY_PARAMS: readonly string[] = [INVITE_CODE_PARAM];
+// A caller's name can be an e-mail.
+const CALLER_PARAM = 'who' satisfies keyof ListChanges;
+
+export const REDACTED_QUERY_PARAMS: readonly string[] = [INVITE_CODE_PARAM, CALLER_PARAM];
 
 export const NESTED_URL_PARAMS: readonly string[] = [NEXT_PARAM];
 

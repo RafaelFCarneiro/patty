@@ -9,12 +9,12 @@ import {
   MAX_LOGGED_CAUSES,
   MAX_NESTED_URLS,
   REDACTED,
-  SECRET_QUERY_PARAMS,
+  REDACTED_QUERY_PARAMS,
 } from '../../../../src/models/auth/redact.js';
 
 describe('redactSecretQuery', () => {
   it('names the invite code parameter as a secret', () => {
-    expect(SECRET_QUERY_PARAMS).toContain('code');
+    expect(REDACTED_QUERY_PARAMS).toContain('code');
   });
 
   it.each([
@@ -25,6 +25,7 @@ describe('redactSecretQuery', () => {
     ['/ui/access/invite?code=', `/ui/access/invite?code=${REDACTED}`],
     ['/ui/access/invite?%63ode=SECRET', `/ui/access/invite?%63ode=${REDACTED}`],
     ['/ui/access/invite?x=1&%43%6F%64%65=SECRET&y=2', `/ui/access/invite?x=1&%43%6F%64%65=${REDACTED}&y=2`],
+    ['/api/changes?who=ana%40example.com&limit=5', `/api/changes?who=${REDACTED}&limit=5`],
     ['/ui/access/invite?code=a&code=b', `/ui/access/invite?code=${REDACTED}&code=${REDACTED}`],
   ])('redacts the value in %s', (url, expected) => {
     expect(redactSecretQuery(url)).toBe(expected);
