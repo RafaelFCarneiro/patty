@@ -14,7 +14,6 @@ import {
   type Terminal,
 } from '../../../../../src/diplomat/cli/terminal.js';
 import { KEY_EXPORT_CONFIRMATION_ANSWER, STEP_UP_RETRY_DELAY_MS } from '../../../../../src/models/auth/key-export.js';
-import { AUTH_MESSAGES } from '../../../../../src/models/auth/message.js';
 import type { UserEntity } from '../../../../../src/models/auth/owner.js';
 import { PRIVATE_FILE_MODE } from '../../../../../src/models/export.js';
 import { unusedDemo } from '../../../fixtures/demo.js';
@@ -186,7 +185,7 @@ describe('key export step-up', () => {
     expect(exit).toBe(EXIT_OK);
     expect(readFileSync(keyFile(), 'utf8')).toBe(`${KEY}\n`);
     expect(waits).toEqual([STEP_UP_RETRY_DELAY_MS]);
-    expect(told[0]).toBe(AUTH_MESSAGES.invalidCredentials);
+    expect(told[0]).toBe(CLI_MESSAGES.keyExportWrongLogin);
   });
 
   it('stops after the allowed attempts, pausing between them, with nothing written', async () => {
@@ -198,6 +197,10 @@ describe('key export step-up', () => {
     expect(verifyPassword).toHaveBeenCalledTimes(MAX_PROMPT_ATTEMPTS);
     expect(asked).not.toContain(PROMPT_MESSAGES.exportConfirmation);
     expect(err_).toEqual([CLI_MESSAGES.failure(CLI_MESSAGES.keyExportStopped({ code: 'invalid_credentials' }))]);
+    expect(err_[0]).toContain('not the login of an active administrator');
+    expect(err_[0]).toContain('nothing was written');
+    expect(err_[0]).toContain('users list');
+    expect(err_[0]).toContain('auth reset-password');
   });
 
   it.each([
@@ -213,7 +216,7 @@ describe('key export step-up', () => {
       secret: attempts.map(() => password),
     });
     expect(exit).toBe(EXIT_FAILURE);
-    expect(told).toEqual(Array.from({ length: MAX_PROMPT_ATTEMPTS - 1 }, () => AUTH_MESSAGES.invalidCredentials));
+    expect(told).toEqual(Array.from({ length: MAX_PROMPT_ATTEMPTS - 1 }, () => CLI_MESSAGES.keyExportWrongLogin));
     expect(err_).toEqual([CLI_MESSAGES.failure(CLI_MESSAGES.keyExportStopped({ code: 'invalid_credentials' }))]);
     expect(verifyPassword).toHaveBeenCalledTimes(MAX_PROMPT_ATTEMPTS);
     expect(existsSync(keyFile())).toBe(false);

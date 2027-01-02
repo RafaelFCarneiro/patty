@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { httpStatus, type AppError } from '../../../common/errors.js';
 import * as emailController from '../../../controllers/auth/email.js';
@@ -14,6 +15,7 @@ import type { EmailTextKey } from '../email-text.js';
 import {
   addFormParser,
   FORM_BODY_LIMIT_BYTES,
+  hasRefusedCharacters,
   isPasswordTooLong,
   page,
   STEP_UP_REFUSED_STATUS,
@@ -89,6 +91,11 @@ const saveThrottled = async ({ auth, limiter }: EmailContext, req: FastifyReques
   return saved;
 };
 
+const formErrorKey = (error: ZodError): EmailTextKey => {
+  if (hasRefusedCharacters(error)) return 'emailCharacters';
+  return isPasswordTooLong(error) ? 'passwordTooLong' : 'invalidEmail';
+};
+
 const submit = (context: EmailContext) => async (req: FastifyRequest, reply: FastifyReply) => {
   const principal = req.principal!;
   const { account, next: posted } = EmailContextSchema.parse(req.body);
@@ -96,8 +103,7 @@ const submit = (context: EmailContext) => async (req: FastifyRequest, reply: Fas
   const refuse = (shown: Shown) => show(context, reply, principal, { ...shown, next });
   const parsed = EmailFormSchema.safeParse(req.body);
   if (!parsed.success) {
-    const error = isPasswordTooLong(parsed.error) ? 'passwordTooLong' : 'invalidEmail';
-    return refuse({ status: INVALID_FORM_STATUS, error });
+    return refuse({ status: INVALID_FORM_STATUS, error: formErrorKey(parsed.error) });
   }
   if (context.limiter.isLimited(req.ip, principal.userId)) {
     return refuse({ status: RATE_LIMITED_STATUS, error: 'rateLimited' });

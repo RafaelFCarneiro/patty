@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import { okAsync } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { bindAuthRunEffects } from '../../../src/composition/auth.js';
+import { TAKEN_INVITE_HINT } from '../../../src/diplomat/http/user-pages.js';
+import { EMAIL_CHARACTERS_MESSAGE, EMAIL_INVALID_MESSAGE } from '../../../src/models/auth/password.js';
 import { createToken } from '../../../src/controllers/auth/access-tokens.js';
 import { resetPassword } from '../../../src/controllers/auth/password.js';
 import { approveGrant, redeemGrant, startGrant } from '../../../src/controllers/auth/grants.js';
@@ -211,8 +213,33 @@ describe('invite → claim → login', () => {
       const { res } = await invite(ctx, owner, { username: taken });
       expect(res.statusCode, taken).toBe(409);
       expect(res.body).toContain('already in use');
+      expect(res.body).toContain(TAKEN_INVITE_HINT);
     }
     expect(await userRows(ctx)).toHaveLength(2);
+  });
+
+  it('names buttons that the row of a taken e-mail has', async () => {
+    const { ctx, owner } = await withOwner();
+    await mustInvite(ctx, owner, { username: 'ana@example.com' });
+    await addUser(ctx, owner, 'bruno@example.com');
+
+    const { res } = await invite(ctx, owner, { username: 'ana@example.com' });
+
+    for (const [, label] of TAKEN_INVITE_HINT.matchAll(/“([^”]+)”/g)) {
+      expect(res.body).toContain(`<button type="submit" class="token-revoke">${label}</button>`);
+    }
+  });
+
+  it.each([
+    ['ana@example', EMAIL_INVALID_MESSAGE],
+    ['aná@example.com', EMAIL_CHARACTERS_MESSAGE],
+  ])('refuses to invite %j, saying why', async (username, message) => {
+    const { ctx, owner } = await withOwner();
+
+    const { res } = await invite(ctx, owner, { username });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain(message);
   });
 
   it('answers a concurrent invite of one username with the ordinary taken page, not a database error', async () => {
@@ -275,7 +302,7 @@ describe('the owner cannot be claimed into a name another user holds', () => {
     });
 
     expect(res.statusCode).toBe(409);
-    expect(res.body).toContain('already in use');
+    expect(res.body).toContain('already in use. Use another one.');
     expect((await userRow(ctx, 'ana@example.com'))?.password_hash).toBeNull();
     expect((await userRows(ctx)).filter((row) => row.username === null)).toHaveLength(1); // the owner, still unclaimed
   });

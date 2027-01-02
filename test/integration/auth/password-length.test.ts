@@ -16,6 +16,7 @@ import {
   LOOPBACK_HOST,
   LOOPBACK_ORIGIN,
   mintToken,
+  PASSWORD,
   useAuthApp,
   USERNAME,
 } from './helpers.js';
@@ -39,12 +40,17 @@ const speak = async (ctx: AppContext, cookie: string, locale: Locale) => {
   await callTool(ctx.app, { token } as Actor, 'set_locale', { locale, source: 'explicit' });
 };
 
-const setUp = (ctx: AppContext, password: string, headers: Record<string, string> = {}) =>
+const setUp = (
+  ctx: AppContext,
+  password: string,
+  headers: Record<string, string> = {},
+  passwordConfirm: string = password,
+) =>
   ctx.app.inject({
     method: 'POST',
     url: SETUP_PATH,
     headers: { ...FORM_HEADERS, host: LOOPBACK_HOST, origin: LOOPBACK_ORIGIN, ...headers },
-    payload: formBody({ code: codeFrom(ctx.announced), username: USERNAME, password, passwordConfirm: password }),
+    payload: formBody({ code: codeFrom(ctx.announced), username: USERNAME, password, passwordConfirm }),
   });
 
 describe('the longest password, in characters that take the most room in a form', () => {
@@ -95,6 +101,17 @@ describe('a password longer than any password can be', () => {
     expect([res.statusCode, errorIn(res.body)]).toEqual([422, setupMessage(locale, 'passwordTooLong')]);
     expect(errorIn(res.body)).toContain(LIMIT);
   });
+
+  it.each(Locale.options)(
+    'is only a mismatch at setup when just the repeated one is that long (%s)',
+    async (locale) => {
+      const ctx = await createApp();
+
+      const res = await setUp(ctx, PASSWORD, { 'accept-language': locale }, TOO_LONG);
+
+      expect([res.statusCode, errorIn(res.body)]).toEqual([422, setupMessage(locale, 'passwordsDiffer')]);
+    },
+  );
 
   it('is named when claiming an invite, which stays usable', async () => {
     const { ctx, cookie } = await signedIn();

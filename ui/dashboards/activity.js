@@ -34,6 +34,7 @@ const RECORD_TYPES = [
 ];
 const VIAS = ['session', 'token', 'stdio', 'owner'];
 const OWNER_VIA = 'owner';
+const BROWSER_VIA = 'session';
 const CREATED = 'created';
 const EDITED = 'edited';
 const DELETED = 'deleted';
@@ -599,12 +600,20 @@ function renderRecordTitle() {
     document.getElementById('activity-record-title').textContent = text.fill('record_history', { name });
 }
 
+function emptyText() {
+    if (!hasFilters()) return text.t('empty');
+    const hasUnnamedBrowser = callers.some((caller) => caller.via === BROWSER_VIA && !caller.name);
+    return filters.who && hasUnnamedBrowser
+        ? text.fill('empty_named', { who: text.t('filter_who'), browser: viaText(BROWSER_VIA) })
+        : text.t('empty_filtered');
+}
+
 function render() {
     renderFilters();
     renderRecordTitle();
     listElement.innerHTML = actions.map(actionHtml).join('');
     olderButton.hidden = nextCursor === null;
-    showState(actions.length > 0 ? '' : text.t(hasFilters() ? 'empty_filtered' : 'empty'));
+    showState(actions.length > 0 ? '' : emptyText());
 }
 
 const TRANSLATIONS = {
@@ -636,6 +645,7 @@ const TRANSLATIONS = {
         load_error: 'Could not load the activity.',
         empty: 'Nothing yet. Changes to your records will show here.',
         empty_filtered: 'Nothing matches these filters.',
+        empty_named: 'Nothing matches these filters. Changes made in the browser carry no name: to see them, choose “{browser}” in “{who}”.',
         today: 'Today {time}',
         yesterday: 'Yesterday {time}',
         who_owner: 'On this computer',
@@ -805,6 +815,7 @@ const TRANSLATIONS = {
         load_error: 'Não foi possível carregar a atividade.',
         empty: 'Nada ainda. As alterações nos seus registros aparecem aqui.',
         empty_filtered: 'Nada corresponde a esses filtros.',
+        empty_named: 'Nada corresponde a esses filtros. As alterações feitas no navegador não têm nome: para vê-las, escolha “{browser}” em “{who}”.',
         today: 'Hoje {time}',
         yesterday: 'Ontem {time}',
         who_owner: 'Neste computador',
@@ -974,6 +985,7 @@ const TRANSLATIONS = {
         load_error: 'No se pudo cargar la actividad.',
         empty: 'Todavía no hay nada. Los cambios en tus registros aparecen aquí.',
         empty_filtered: 'Nada coincide con estos filtros.',
+        empty_named: 'Nada coincide con estos filtros. Los cambios hechos en el navegador no tienen nombre: para verlos, elige “{browser}” en “{who}”.',
         today: 'Hoy {time}',
         yesterday: 'Ayer {time}',
         who_owner: 'En este equipo',

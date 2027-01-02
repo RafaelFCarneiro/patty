@@ -92,7 +92,13 @@ describe('the change history', () => {
       ]);
     }
     for (const page of byName.pages) expect(page.items.map((item) => item.caller.name)).toEqual(['ana']);
-    for (const page of byEmail.pages) expect(page.items).toEqual([]);
+    for (const page of byEmail.pages) {
+      expect(page.items).toEqual([]);
+      expect(page.hint).toContain('carry no name');
+      expect(page.callers).toContainEqual({ via: 'session' });
+    }
+    for (const page of [...all.pages, ...byName.pages]) expect(page.hint).toBeUndefined();
+    expect(byEmail.text).not.toContain('ana@example.com');
   });
 });
 

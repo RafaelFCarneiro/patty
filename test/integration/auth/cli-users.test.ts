@@ -5,9 +5,11 @@ import { bindAuthRunEffects } from '../../../src/composition/auth.js';
 import { runCli } from '../../../src/diplomat/cli/commands.js';
 import { EXIT_FAILURE, EXIT_OK, type CliIo } from '../../../src/diplomat/cli/io.js';
 import { runUsersCommand, USERS_HELP } from '../../../src/diplomat/cli/commands/users.js';
+import { CLI_MESSAGES } from '../../../src/diplomat/cli/messages.js';
 import { INVITE_PATH } from '../../../src/models/auth/origin.js';
 import { DEFAULT_PROFILE } from '../../../src/models/auth/sign-in.js';
 import { NPX_COMMAND } from '../../../src/models/package.js';
+import { EMAIL_CHARACTERS_MESSAGE } from '../../../src/models/auth/password.js';
 import { EMAIL_NOT_VALID_MESSAGE, EMAIL_REQUIRED_MESSAGES } from '../../../src/wire/in/cli.js';
 import type { AppContext } from '../app-builder.js';
 import { authDepsOf, bearer, claimOwner, LOOPBACK_ORIGIN, sessionCookieOf, useAuthApp } from './helpers.js';
@@ -23,6 +25,7 @@ import {
   userRow,
   userRows,
   USERS_URL,
+  saveEmail,
   useOldUsername,
 } from './user-helpers.js';
 import { unusedExporter, unusedImporter } from '../../unit/fixtures/exporter.js';
@@ -175,6 +178,10 @@ describe('users invite', () => {
 
     expect(await cli.run('invite', 'OWNER@EXAMPLE.COM')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('username_taken');
+    expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users reissue owner@example.com`);
+    expect(cli.err.join('\n')).toContain('or invite another e-mail');
+    expect(await cli.run('invite', 'aná@example.com')).toBe(EXIT_FAILURE);
+    expect(cli.err.at(-1)).toContain(EMAIL_CHARACTERS_MESSAGE);
     expect(await cli.run('invite', 'ana@example')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain(EMAIL_NOT_VALID_MESSAGE);
     expect(cli.err.join('\n')).not.toContain('ana@example');
@@ -225,6 +232,21 @@ describe('users reissue', () => {
     expect(cli.err.join('\n')).toContain(`${NPX_COMMAND} users enable ana`);
     expect(await cli.run('reissue', 'nobody')).toBe(EXIT_FAILURE);
     expect(cli.err.join('\n')).toContain('unknown_user');
+  });
+
+  it('says where the new name is once an e-mail has replaced the username', async () => {
+    const ctx = await createApp();
+    const owner = await claimOwner(ctx);
+    const ana = await addUser(ctx, owner, 'placeholder@example.com');
+    await useOldUsername(ctx, 'placeholder@example.com', 'ana');
+    await saveEmail(ctx, ana.cookie, { email: 'ana@example.com' });
+    const cli = harness(ctx);
+
+    expect(await cli.run('disable', 'ana')).toBe(EXIT_FAILURE);
+
+    expect(cli.err.join('\n')).toContain('unknown_user');
+    expect(cli.err.join('\n')).toContain(CLI_MESSAGES.findUser);
+    expect(CLI_MESSAGES.findUser).toContain(`${NPX_COMMAND} users list`);
   });
 });
 

@@ -2,7 +2,13 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { LoginDuration } from '../../models/auth/grant.js';
 import { UserRole } from '../../models/auth/owner.js';
-import { EmailSchema, normalizeUsername } from '../../models/auth/password.js';
+import {
+  EMAIL_CHARACTERS_MESSAGE,
+  EMAIL_EXAMPLE,
+  EmailSchema,
+  hasAcceptedCharacters,
+  normalizeUsername,
+} from '../../models/auth/password.js';
 import { DEFAULT_PROFILE, ProfileSchema } from '../../models/auth/sign-in.js';
 import { TokenAccess } from '../../models/auth/token.js';
 import { DemoCountry } from '../../models/demo/core.js';
@@ -32,7 +38,6 @@ const PATH_MAX_LENGTH = 4096;
 
 export const USERNAME_FLAG = 'username';
 
-const EMAIL_EXAMPLE = 'name@example.com';
 const emailRequired = (example: string): string => `an e-mail is required, for example: ${example}`;
 
 export const EMAIL_REQUIRED_MESSAGES = {
@@ -48,6 +53,7 @@ const newEmailSchema = (required: string) =>
     .string({ error: required })
     .transform(normalizeUsername)
     .pipe(z.string().min(1, required))
+    .pipe(z.string().refine(hasAcceptedCharacters, EMAIL_CHARACTERS_MESSAGE))
     .pipe(z.string().refine((name) => EmailSchema.safeParse(name).success, EMAIL_NOT_VALID_MESSAGE));
 
 export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);

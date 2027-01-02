@@ -62,6 +62,10 @@ const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 // What each refusal says on this edge, in this edge's vocabulary: the domain's message is neutral.
 const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], (username: string) => string>>> = {
   user_disabled: (username) => `Run \`${NPX_COMMAND} users enable ${username}\` first.`,
+  username_taken: (username) =>
+    `That person already has a login: run \`${NPX_COMMAND} users reissue ${username}\` for a new invite ` +
+    '(it also clears a password they already chose), or invite another e-mail.',
+  unknown_user: () => CLI_MESSAGES.findUser,
   last_admin: () => 'Make another user an administrator first.',
 };
 
@@ -84,7 +88,7 @@ const aboutUser = (
       const named = TargetUsernameSchema.safeParse(rawUsername);
       if (!named.success) return exitCodeOf(fail(io, NEEDS_NAME));
       const userId = await resolveUserId(shell.deps, named.data);
-      return userId.isErr() ? refused(io, userId.error) : work(shell, userId.value, named.data);
+      return userId.isErr() ? refused(io, userId.error, named.data) : work(shell, userId.value, named.data);
     },
     EXIT_FAILURE,
   );
@@ -116,7 +120,7 @@ const invite = (positionals: readonly string[], options: InviteOptions, io: CliI
     async (shell) => {
       const input = { username: username.data, role: options.role };
       const issued = await shell.run(() => inviteUser(shell.deps, TERMINAL, input));
-      if (issued.isErr()) return refused(io, issued.error);
+      if (issued.isErr()) return refused(io, issued.error, input.username);
       printIssued(io, shell, issued.value);
       return EXIT_OK;
     },

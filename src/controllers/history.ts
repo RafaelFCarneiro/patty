@@ -66,7 +66,11 @@ export const list = (deps: Deps, input: ListChanges): ResultAsync<HistoryPage, A
     const read = action
       ? yield* readAction(deps, { ...input, action }, filter)
       : yield* listActions(deps, input, filter);
-    return ok({ ...read, ...historyLogic.firstPageCallers(input, callers) });
+    return ok({
+      ...read,
+      ...historyLogic.firstPageCallers(input, callers),
+      ...historyLogic.emptyPageHint(input, read.items, callers),
+    });
   });
 
 export const clearingNotice = async (

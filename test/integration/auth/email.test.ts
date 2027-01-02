@@ -494,7 +494,7 @@ describe('a new login', () => {
     const res = await post(ctx, admin, USERS_URL, { username: 'bruno', role: 'member', password: PASSWORD });
 
     expect(res.statusCode).toBe(422);
-    expect(res.body).toContain('Enter a valid e-mail address.');
+    expect(res.body).toContain('Enter a valid e-mail address, in the format name@example.com.');
     expect(await userRows(ctx)).toHaveLength(1);
   });
 });

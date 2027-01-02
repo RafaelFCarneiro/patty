@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PRODUCT_NAME } from '../package.js';
 
 export const PASSWORD_MIN_LENGTH = 12;
 // Argon2 caps nothing, but an unbounded body is a CPU/memory lever for anyone who can reach /ui/login.
@@ -14,7 +15,11 @@ export const PasswordSchema = z
 export const normalizeUsername = (raw: string): string => raw.trim().normalize('NFKC').toLowerCase();
 
 const EMAIL_MAX_LENGTH = 254;
-export const EMAIL_INVALID_MESSAGE = 'Enter a valid e-mail address.';
+export const EMAIL_EXAMPLE = 'name@example.com';
+export const EMAIL_INVALID_MESSAGE = `Enter a valid e-mail address, in the format ${EMAIL_EXAMPLE}.`;
+export const EMAIL_CHARACTERS_MESSAGE = `${PRODUCT_NAME} does not accept e-mail addresses with accents or other non-English characters yet. Use another one, in the format ${EMAIL_EXAMPLE}.`;
+
+const NON_ASCII = /[^\p{ASCII}]/u;
 
 // A browser's e-mail field rewrites an accented domain to punycode, while the sign-in field sends it as typed: saved
 // that way, the person could never type it back.
@@ -24,6 +29,8 @@ const hasNoPunycodeLabel = (email: string): boolean =>
     .split('.')
     .some((label) => label.startsWith('xn--'));
 
+export const hasAcceptedCharacters = (email: string): boolean => !NON_ASCII.test(email) && hasNoPunycodeLabel(email);
+
 /** The login name a new or changed login takes. Looking an existing person up only normalizes: a login made before
  *  e-mails holds a username. */
 export const EmailSchema = z
@@ -32,9 +39,9 @@ export const EmailSchema = z
   .pipe(
     z
       .string()
-      .max(EMAIL_MAX_LENGTH, EMAIL_INVALID_MESSAGE)
-      .pipe(z.email(EMAIL_INVALID_MESSAGE))
-      .refine(hasNoPunycodeLabel, EMAIL_INVALID_MESSAGE),
+      .refine(hasAcceptedCharacters, EMAIL_CHARACTERS_MESSAGE)
+      .pipe(z.string().max(EMAIL_MAX_LENGTH, EMAIL_INVALID_MESSAGE))
+      .pipe(z.email(EMAIL_INVALID_MESSAGE)),
   );
 
 /** `username` is already normalized (`normalizeUsername`) — the schemas that produce these inputs do it. */

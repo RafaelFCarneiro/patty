@@ -17,6 +17,8 @@ import { PROMPT_MESSAGES } from '../../../src/diplomat/cli/prompt.js';
 import { accessTokens, sessions, users } from '../../../src/diplomat/db/schema.js';
 import { OWNER_USER_ID, UserRole } from '../../../src/models/auth/owner.js';
 import { DEFAULT_PROFILE } from '../../../src/models/auth/sign-in.js';
+import { EMAIL_CHARACTERS_MESSAGE } from '../../../src/models/auth/password.js';
+import { runUsersCommand } from '../../../src/diplomat/cli/commands/users.js';
 import type { AppContext } from '../app-builder.js';
 import {
   authDepsOf,
@@ -305,6 +307,8 @@ describe('patty auth reset-password', () => {
 
     expect(exit).toBe(EXIT_FAILURE);
     expect(err.join('\n')).toContain('nobody');
+    expect(err.join('\n')).toContain(CLI_MESSAGES.findUser);
+    expect(err.join('\n')).toContain('users reissue <e-mail>');
     expect(readPassword).not.toHaveBeenCalled();
     expect((await login(ctx, USERNAME, PASSWORD)).statusCode).toBe(303);
     expect((await status(ctx, { cookie })).statusCode).toBe(200);
@@ -339,6 +343,20 @@ describe('patty auth setup (a lost race)', () => {
   });
 });
 
+describe('patty auth setup with an e-mail someone invited already holds', () => {
+  it('asks for another e-mail and leaves the owner unclaimed', async () => {
+    const ctx = await createApp();
+    const { io, run, err } = harness(ctx, { stdin: PASSWORD });
+    await runUsersCommand(['invite', 'ana@example.com'], io);
+
+    expect(await run('setup', '--username', 'ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain('username_taken');
+    expect(err.join('\n')).toContain('Use another e-mail.');
+    expect((await ownerRows(ctx))[0]).toMatchObject({ username: null, password_hash: null });
+  });
+});
+
 describe('patty auth (arguments)', () => {
   it('prints the help for no subcommand and exits 0', async () => {
     const ctx = await createApp();
@@ -355,6 +373,7 @@ describe('patty auth (arguments)', () => {
     [['setup', '--username', '  ', '--password-stdin'], EMAIL_REQUIRED_MESSAGES.flag],
     [['setup', '--username', '-', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
     [['setup', '--username', 'a b', '--password-stdin'], EMAIL_NOT_VALID_MESSAGE],
+    [['setup', '--username', 'aná@example.com', '--password-stdin'], EMAIL_CHARACTERS_MESSAGE],
     [['reset-password', '--username', 'x'], 'username'],
     [['reset-password', 'ana@example.com'], 'unexpected argument "ana@example.com"'],
     [['setup', 'claude-code'], 'unexpected argument "claude-code"'],

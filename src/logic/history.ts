@@ -313,6 +313,23 @@ export const firstPageCallers = (
   callers: readonly HistoryCaller[],
 ): { callers?: CallerView[] } => (cursor === undefined ? { callers: callerViews(callers) } : {});
 
+const NO_MATCH_HINT = 'No change matches these filters; `who` takes a name from `callers`.';
+const UNNAMED_BROWSER_HINT =
+  'Changes made in the browser carry no name: to see them, use `via` `session` without `who`.';
+
+const isUnnamedBrowser = (caller: HistoryCaller): boolean =>
+  caller.via === PrincipalVia.enum.session && shownName(caller) === null;
+
+/** A browser change carries no name, so asking for a person's old username finds nothing they did there since. */
+export const emptyPageHint = (
+  { who, cursor }: Pick<ListChanges, 'who' | 'cursor'>,
+  items: readonly ActionView[],
+  callers: readonly HistoryCaller[],
+): { hint?: string } => {
+  if (who === undefined || cursor !== undefined || items.length > 0) return {};
+  return { hint: callers.some(isUnnamedBrowser) ? `${NO_MATCH_HINT} ${UNNAMED_BROWSER_HINT}` : NO_MATCH_HINT };
+};
+
 /** A page out of what was read with one to spare, and the cursor after it when there was one more. */
 export const pageOf = <T>(found: readonly T[], limit: number, cursorOf: (last: T) => string) => {
   const items = found.slice(0, limit);

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH_MESSAGES } from '../../../../src/models/auth/message.js';
 import { DEFAULT_LANDING_PATH } from '../../../../src/models/auth/origin.js';
-import { normalizeUsername, EMAIL_INVALID_MESSAGE } from '../../../../src/models/auth/password.js';
+import {
+  normalizeUsername,
+  EMAIL_CHARACTERS_MESSAGE,
+  EMAIL_INVALID_MESSAGE,
+} from '../../../../src/models/auth/password.js';
 import {
   ClaimedCodeEchoSchema,
   ClaimInviteFormSchema,
@@ -134,13 +138,21 @@ describe('SetupFormSchema', () => {
     'ana example@example.com',
     'ana@@example.com',
     '<ana@example.com>',
-    'aná@example.com',
-    'ana@xn--exmple-cua.example.com',
     `${'a'.repeat(250)}@example.com`,
   ])('refuses %j, which is not an e-mail', (username) => {
     const parsed = SetupFormSchema.safeParse({ ...valid, username });
-    expect(parsed.error?.issues.map((issue) => issue.message)).toContain(EMAIL_INVALID_MESSAGE);
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_INVALID_MESSAGE]);
+    expect(EMAIL_INVALID_MESSAGE).toBe('Enter a valid e-mail address, in the format name@example.com.');
   });
+
+  it.each(['aná@example.com', 'ana@exámple.com', 'ana@xn--exmple-cua.example.com', 'aná', '安娜@example.com'])(
+    'says that the characters of %j are not accepted yet, and the format',
+    (username) => {
+      const parsed = SetupFormSchema.safeParse({ ...valid, username });
+      expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([EMAIL_CHARACTERS_MESSAGE]);
+      expect(EMAIL_CHARACTERS_MESSAGE).toMatch(/^PATTY does not accept .* accents .* yet\. .*name@example\.com\.$/);
+    },
+  );
 
   it('validates the NORMALIZED e-mail, so an expanding character cannot slip past the length limit', () => {
     // NFKC turns each 'ﬃ' into 'ffi': the raw value is under the limit, the stored one is not.

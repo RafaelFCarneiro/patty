@@ -518,7 +518,8 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
   the meantime says that it is no longer in the history.
 - **Filters**: who (from the answer's `callers`), from and to days, record type. Choosing a record's name shows that
   record's history, with a way back to the filters it left. The filters are kept in the page's address; a caller named
-  there and not in `callers` stays chosen. Each day can be cleared alone.
+  there and not in `callers` stays chosen. Each day can be cleared alone. A name that finds nothing
+  while the browser's nameless changes exist says where to find those.
 - **Live update**: any write is activity, so it has no tag list. Events in a row are one read of the first page, made
   once they pause (at the latest 2 seconds after the first), never two at once. Every read of the page is given up when
   not answered in 15 seconds. If that page differs from what is on screen (an action is new, has grown or is gone), it

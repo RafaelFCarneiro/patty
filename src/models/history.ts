@@ -386,6 +386,7 @@ export type ActionView = z.infer<typeof ActionViewSchema>;
 export const HistoryPageSchema = z.object({
   items: z.array(ActionViewSchema).describe('Newest first'),
   callers: z.array(CallerViewSchema).optional().describe('First page only: who can be filtered by'),
+  hint: z.string().optional().describe('Only when `who` was given and nothing matched: what to try instead'),
   nextCursor: z.string().optional().describe('Opaque cursor for the next page; absent on the last page'),
 });
 export type HistoryPage = z.infer<typeof HistoryPageSchema>;

@@ -13,6 +13,7 @@ import {
   USERS_POSITIONALS,
   UsersSubcommand,
 } from '../../../../src/wire/in/cli.js';
+import { EMAIL_CHARACTERS_MESSAGE } from '../../../../src/models/auth/password.js';
 
 describe('ClaimOptionsSchema', () => {
   it('defaults to asking for the password, with no username', () => {
@@ -50,10 +51,16 @@ describe('the e-mail of a login being created', () => {
   });
 
   it.each(places)('$place: a wrong e-mail is not valid, with the format and not what was typed', ({ schema }) => {
-    const typed = ['ana', 'ana@example', 'ana@xn--exmple-cua.com', `${'a'.repeat(300)}@example.com`];
+    const typed = ['ana', 'ana@example', `${'a'.repeat(300)}@example.com`];
     const messages = typed.map((given) => schema.safeParse(given).error?.issues.map((issue) => issue.message));
     expect(messages).toEqual(typed.map(() => [EMAIL_NOT_VALID_MESSAGE]));
     expect(EMAIL_NOT_VALID_MESSAGE).toBe('that is not a valid e-mail address; use the format name@example.com');
+  });
+
+  it.each(places)('$place: an accent, or the form a browser gives it, is named as not accepted yet', ({ schema }) => {
+    const typed = ['aná@example.com', 'ana@exámple.com', 'ana@xn--exmple-cua.com'];
+    const messages = typed.map((given) => schema.safeParse(given).error?.issues.map((issue) => issue.message));
+    expect(messages).toEqual(typed.map(() => [EMAIL_CHARACTERS_MESSAGE]));
   });
 });
 

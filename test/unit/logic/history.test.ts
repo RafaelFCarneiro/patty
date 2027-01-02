@@ -10,6 +10,7 @@ import {
   changeKeyOf,
   differenceOf,
   filterOf,
+  emptyPageHint,
   firstPageCallers,
   pageOf,
   namesMatching,
@@ -168,6 +169,18 @@ describe('reading filters', () => {
   it('filters by no name at all when none matches, and not by name when none is asked', () => {
     expect(filterOf({ who: 'nobody', limit: 1 }, CALLERS).callerNames).toEqual([]);
     expect(filterOf({ limit: 1 }, CALLERS).callerNames).toBeUndefined();
+  });
+
+  it('says what to try instead when a name finds nothing, on the first page only', () => {
+    const unnamed = [...CALLERS, { via: 'session', callerName: null }] as const;
+    const tokensOnly = [{ via: 'token', callerName: 'Muse' }] as const;
+
+    expect(emptyPageHint({ who: 'ana' }, [], unnamed).hint).toMatch(
+      /`who` takes a name from `callers`.*`via` `session`/,
+    );
+    expect(emptyPageHint({ who: 'ana' }, [], tokensOnly).hint).toMatch(/`callers`\.$/);
+    expect(emptyPageHint({ who: 'ana', cursor: 'next' }, [], unnamed)).toEqual({});
+    expect(emptyPageHint({}, [], unnamed)).toEqual({});
   });
 
   it('covers `to` whole, up to the next local midnight', () => {

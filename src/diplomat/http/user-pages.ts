@@ -68,13 +68,21 @@ const roleForm = (user: UserSummary): string =>
       passwordField(`Your password to change the role of ${nameOf(user)}`),
   );
 
+const REISSUE_LABEL = { invited: 'Reissue invite', active: 'Reset password' } as const;
+
+/** What to do when the invited e-mail is taken, in the words of the buttons on that person's row. */
+export const TAKEN_INVITE_HINT =
+  `That person already has a login: use “${REISSUE_LABEL.invited}” on their row ` +
+  `(“${REISSUE_LABEL.active}” if they already chose a password), or invite another e-mail.`;
+
 // Typed by the status, so a new status cannot exist without its actions.
 const ACTIONS: Readonly<Record<UserStatus, (user: UserSummary) => string>> = {
   invited: (user) =>
-    stepUpForm(user, UserAction.enum.reissue, 'Reissue invite') + stepUpForm(user, UserAction.enum.disable, 'Disable'),
+    stepUpForm(user, UserAction.enum.reissue, REISSUE_LABEL.invited) +
+    stepUpForm(user, UserAction.enum.disable, 'Disable'),
   active: (user) =>
     roleForm(user) +
-    stepUpForm(user, UserAction.enum.reissue, 'Reset password') +
+    stepUpForm(user, UserAction.enum.reissue, REISSUE_LABEL.active) +
     stepUpForm(user, UserAction.enum.disable, 'Disable'),
   disabled: (user) => stepUpForm(user, UserAction.enum.enable, 'Enable'),
 };

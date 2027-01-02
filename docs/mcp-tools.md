@@ -811,6 +811,9 @@ Arguments, all optional:
 }
 ```
 
+When `who` finds nothing, the first page also has a `hint`: `who` takes a name from `callers`, and, when there are any,
+that changes made in the browser carry no name (`via: "session"` without `who` lists them).
+
 - One action is one tool call or request that changed something. A duplicate, a preview, a refusal and an edit without
   a difference leave none. `counts` leave out details (changes made on the way, such as a learned merchant; marked
   `detail: true`) unless there is nothing else.

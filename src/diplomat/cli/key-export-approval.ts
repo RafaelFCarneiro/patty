@@ -8,7 +8,6 @@ import {
   type KeyExportError,
   type KeyExportStop,
 } from '../../models/auth/key-export.js';
-import { AUTH_MESSAGES } from '../../models/auth/message.js';
 import { CLI_MESSAGES } from './messages.js';
 import { exitCodeOfPrompt, failed, type CliIo } from './io.js';
 import { askAdminCredentials, askExportConfirmation, MAX_PROMPT_ATTEMPTS, type PromptFailure } from './prompt.js';
@@ -32,7 +31,7 @@ const askUntilConfirmed = (context: StepUpContext, attemptsLeft: number): Result
     .map(() => undefined)
     .orElse((failure: KeyExportFailure) => {
       if (!isWrongAnswer(failure) || attemptsLeft <= 1) return errAsync(failure);
-      context.terminal.tell(AUTH_MESSAGES.invalidCredentials);
+      context.terminal.tell(CLI_MESSAGES.keyExportWrongLogin);
       return ResultAsync.fromSafePromise(context.pause()).andThen(() => askUntilConfirmed(context, attemptsLeft - 1));
     });
 

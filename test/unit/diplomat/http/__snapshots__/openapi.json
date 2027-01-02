@@ -34825,6 +34825,10 @@
                       },
                       "description": "First page only: who can be filtered by"
                     },
+                    "hint": {
+                      "type": "string",
+                      "description": "Only when `who` was given and nothing matched: what to try instead"
+                    },
                     "nextCursor": {
                       "type": "string",
                       "description": "Opaque cursor for the next page; absent on the last page"

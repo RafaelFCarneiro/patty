@@ -39,7 +39,7 @@ import type { AuthRoutesContext } from '../context.js';
 import { addFormParser, FORM_BODY_LIMIT_BYTES, page, STEP_UP_REFUSED_STATUS } from '../form-pages.js';
 import { createAttemptLimiter, type AttemptLimiter } from '../rate-limiter.js';
 import { requireAdmin, requireSession } from '../session.js';
-import { renderInvitedPage, renderUsersPage } from '../user-pages.js';
+import { renderInvitedPage, renderUsersPage, TAKEN_INVITE_HINT } from '../user-pages.js';
 
 const INVALID_FORM_STATUS = httpStatus(validation([]));
 
@@ -47,7 +47,7 @@ const INVALID_FORM_STATUS = httpStatus(validation([]));
 // own vocabulary (a button on a row), never in the domain's.
 const REFUSAL_MESSAGE: Readonly<Partial<Record<AppError['code'], string>>> = {
   invalid_credentials: AUTH_MESSAGES.invalidPassword,
-  username_taken: AUTH_MESSAGES.usernameTaken,
+  username_taken: `${AUTH_MESSAGES.usernameTaken} ${TAKEN_INVITE_HINT}`,
   cannot_change_self: AUTH_MESSAGES.cannotChangeSelf,
   last_admin: `${AUTH_MESSAGES.lastAdmin} Make another user an administrator first.`,
   user_disabled: `${AUTH_MESSAGES.userDisabled} Use the Enable button on that row.`,

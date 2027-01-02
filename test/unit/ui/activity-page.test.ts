@@ -135,6 +135,30 @@ describe('activity.html lists what changed', () => {
     expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
   });
 
+  it.each([
+    ['en-US', 'Nothing matches these filters.', 'choose “Signed in on the web” in “Who”.'],
+    ['pt-BR', 'Nada corresponde a esses filtros.', 'escolha “Login no navegador” em “Quem”.'],
+    ['es', 'Nada coincide con estos filtros.', 'elige “Sesión en el navegador” en “Quién”.'],
+  ])('says where browser changes are when a name finds nothing (%s)', async (locale, nothing, step) => {
+    const callers = [{ via: 'session' }, { via: 'session', name: 'ana' }];
+    const { fragment } = await opened(serving(pageOf([], { callers })), locale);
+
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'ana', via: 'session' });
+    await fragment.scope.applyFilters();
+
+    expect(textOf(fragment, 'activity-state')).toContain(nothing);
+    expect(textOf(fragment, 'activity-state')).toContain(step);
+  });
+
+  it('does not point at browser changes when there are none without a name', async () => {
+    const { fragment } = await opened(serving(pageOf([])));
+
+    element(fragment, 'filter-who').value = JSON.stringify({ who: 'Muse', via: 'token' });
+    await fragment.scope.applyFilters();
+
+    expect(textOf(fragment, 'activity-state')).toBe('Nothing matches these filters.');
+  });
+
   it('shows why a load was refused', async () => {
     const api = contract().refuse('GET', PATH.changes, STATUS.unprocessable, validation(['bad cursor']));
     const { fragment } = await opened(api);

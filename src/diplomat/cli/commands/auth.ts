@@ -1,9 +1,10 @@
 import type { ParseArgsConfig } from 'node:util';
 import type { ZodType } from 'zod';
-import { formatAppError } from '../../../common/errors.js';
+import { formatAppError, type AppError } from '../../../common/errors.js';
 import { claimOwnerLocally, claimRaceWinnerOf, ownerClaimPlan } from '../../../controllers/auth/owner.js';
 import { findResetTarget, resetPassword } from '../../../controllers/auth/password.js';
 import type { PasswordReset } from '../../../models/auth/password.js';
+import { UserStatus } from '../../../models/auth/users.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   AUTH_POSITIONALS,
@@ -58,6 +59,14 @@ const withPromptIo = async <T>(
   }
 };
 
+const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], string>>> = {
+  username_taken: 'Use another e-mail.',
+  unknown_user: `${CLI_MESSAGES.findUser} Someone listed as "${UserStatus.enum.invited}" has no password yet: run \`${NPX_COMMAND} users reissue <e-mail>\` for a new invite.`,
+};
+
+const refused = (io: CliIo, error: AppError): number =>
+  failed(io, [formatAppError(error), REFUSAL_HINT[error.code]].filter(Boolean).join(' '));
+
 export const ensureOwnerClaimed = (io: CliIo, options: ClaimOptions): Promise<number> =>
   withShell(
     io,
@@ -81,7 +90,7 @@ export const ensureOwnerClaimed = (io: CliIo, options: ClaimOptions): Promise<nu
         io.out(CLI_MESSAGES.alreadyClaimed(winner.username));
         return EXIT_OK;
       }
-      return failed(io, formatAppError(claimed.error));
+      return refused(io, claimed.error);
     },
     EXIT_FAILURE,
   );
@@ -97,7 +106,7 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
     io,
     async (shell) => {
       const target = await findResetTarget(shell.deps, options.user);
-      if (target.isErr()) return failed(io, formatAppError(target.error));
+      if (target.isErr()) return refused(io, target.error);
 
       const password = await withPromptIo(io, options, (promptIo) => {
         promptIo.terminal?.tell(CLI_MESSAGES.resetting(target.value.username));
@@ -108,7 +117,7 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
       const reset = await shell.run(() =>
         resetPassword(shell.deps, { username: options.user, password: password.value }),
       );
-      if (reset.isErr()) return failed(io, formatAppError(reset.error));
+      if (reset.isErr()) return refused(io, reset.error);
       reportReset(io, reset.value);
       return EXIT_OK;
     },
