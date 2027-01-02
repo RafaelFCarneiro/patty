@@ -185,7 +185,7 @@ sequenceDiagram
         Cli-->>Op: clear error on stderr, exit 1 — no password asked
     else found
         Op->>Cli: new password (twice, no echo) or --password-stdin
-        Cli->>Ctl: runEffects(resetPassword)
+        Cli->>Ctl: runEffects(resetPassword) with the id found, not the name: an e-mail can change hands meanwhile
         Ctl->>DB: that user's sessions and live access tokens
         Ctl-->>Run: persist: UPDATE user (hash) + DELETE each session + UPDATE each live token (revoked_at)
         Run->>DB: one transaction, versioned

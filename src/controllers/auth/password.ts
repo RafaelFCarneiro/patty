@@ -31,7 +31,10 @@ export const resetPassword = (
   input: ResetPasswordInput,
 ): ResultAsync<FlowOutcome<PasswordReset>, AppError> =>
   safeTry(async function* () {
-    const user = yield* findResetTarget(deps, input.username);
+    const found = yield* okOr(await deps.users.findById(input.userId), authErrors.unknownUser(input.userId));
+    const withoutLogin =
+      found.id === OWNER_USER_ID ? authErrors.ownerUnclaimed : authErrors.passwordNotSet(found.username ?? found.id);
+    const user = yield* okOr(hasCredentials(found) ? found : null, withoutLogin);
 
     const now = deps.clock();
     const ended = endingCredentials(

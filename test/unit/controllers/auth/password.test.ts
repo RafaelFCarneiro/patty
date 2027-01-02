@@ -32,7 +32,9 @@ describe('resetPassword (ADR-034 §5)', () => {
         tokenRow({ id: 't2', tokenHash: 'sha(ptk_T2)', expiresAt: '2030-01-01T00:00:00.000Z' }),
       ],
     });
-    const { persist, response } = await outcomeOf(resetPassword(deps, { password: NEW_PASSWORD }));
+    const { persist, response } = await outcomeOf(
+      resetPassword(deps, { userId: OWNER_USER_ID, password: NEW_PASSWORD }),
+    );
 
     expect(opsOf(persist)).toEqual([
       `${PersistOp.enum.update}:${USER_ENTITY_TAG}`,
@@ -58,7 +60,9 @@ describe('resetPassword (ADR-034 §5)', () => {
       sessions: [sessionRow({ id: 'mine' }), sessionRow({ id: 'theirs', userId: OTHER_USER_ID, tokenHash: 'sha(X)' })],
       tokens: [tokenRow({ id: 'mine' }), tokenRow({ id: 'theirs', userId: OTHER_USER_ID, tokenHash: 'sha(ptk_X)' })],
     });
-    const { persist, response } = await outcomeOf(resetPassword(deps, { password: NEW_PASSWORD }));
+    const { persist, response } = await outcomeOf(
+      resetPassword(deps, { userId: OWNER_USER_ID, password: NEW_PASSWORD }),
+    );
 
     const touchedIds = (persist as Array<Persistable & { model?: { id: string }; id?: string }>).map(
       (p) => p.model?.id ?? p.id,
@@ -69,7 +73,9 @@ describe('resetPassword (ADR-034 §5)', () => {
 
   it('resets the named user, not the owner', async () => {
     const deps = depsFor({ users: [claimedOwner(), otherUser()] });
-    const { persist, response } = await outcomeOf(resetPassword(deps, { username: 'ana', password: NEW_PASSWORD }));
+    const { persist, response } = await outcomeOf(
+      resetPassword(deps, { userId: OTHER_USER_ID, password: NEW_PASSWORD }),
+    );
     expect(persist).toHaveLength(1);
     expect(persist[0]).toMatchObject({
       model: { id: OTHER_USER_ID, username: 'ana', passwordHash: fakeHash(NEW_PASSWORD), version: 3 },
@@ -81,7 +87,10 @@ describe('resetPassword (ADR-034 §5)', () => {
     const expired = tokenRow({ expiresAt: new Date(NOW.getTime() - 1).toISOString() });
     const live = tokenRow({ id: 't2', tokenHash: 'sha(ptk_T2)', expiresAt: new Date(NOW.getTime() + 1).toISOString() });
     const { persist, response } = await outcomeOf(
-      resetPassword(depsFor({ users: [claimedOwner()], tokens: [expired, live] }), { password: NEW_PASSWORD }),
+      resetPassword(depsFor({ users: [claimedOwner()], tokens: [expired, live] }), {
+        userId: OWNER_USER_ID,
+        password: NEW_PASSWORD,
+      }),
     );
     const revokedIds = (persist as Array<Persistable & { model: { id: string } }>)
       .filter((p) => p.entity === ACCESS_TOKEN_ENTITY_TAG)
@@ -93,37 +102,37 @@ describe('resetPassword (ADR-034 §5)', () => {
   it('keeps already-revoked tokens as they are and does not count them', async () => {
     const revoked = tokenRow({ revokedAt: '2026-10-01T00:00:00.000Z' });
     const { persist, response } = await outcomeOf(
-      resetPassword(depsFor({ users: [claimedOwner()], tokens: [revoked] }), { password: NEW_PASSWORD }),
+      resetPassword(depsFor({ users: [claimedOwner()], tokens: [revoked] }), {
+        userId: OWNER_USER_ID,
+        password: NEW_PASSWORD,
+      }),
     );
     expect(opsOf(persist)).toEqual([`${PersistOp.enum.update}:${USER_ENTITY_TAG}`]);
     expect(response.tokensRevoked).toBe(0);
   });
 
-  it('answers unknown_user for a name nobody holds, writing nothing', async () => {
-    const error = await errorOf(
-      resetPassword(depsFor({ users: [claimedOwner()] }), { username: 'nobody', password: NEW_PASSWORD }),
+  it('stays with the person it was given, whoever holds their old name by then', async () => {
+    const renamed = { ...otherUser(), username: 'ana@example.com' };
+    const successor = { ...otherUser(), id: 'user-successor' };
+    const deps = depsFor({ users: [claimedOwner(), renamed, successor] });
+
+    const { persist, response } = await outcomeOf(
+      resetPassword(deps, { userId: OTHER_USER_ID, password: NEW_PASSWORD }),
     );
-    expect(error).toEqual(authErrors.unknownUser('nobody'));
+
+    expect(response.username).toBe('ana@example.com');
+    expect(persist[0]).toMatchObject({ model: { id: OTHER_USER_ID } });
   });
 
-  it('tells someone without a password from someone nobody knows', async () => {
-    const users = [claimedOwner(), { ...claimedOwner(), id: 'user-ana', username: 'ana', passwordHash: null }];
-    const error = await errorOf(resetPassword(depsFor({ users }), { username: 'ana', password: NEW_PASSWORD }));
+  it('refuses a person whose password was cleared meanwhile', async () => {
+    const users = [claimedOwner(), { ...otherUser(), passwordHash: null }];
+    const error = await errorOf(resetPassword(depsFor({ users }), { userId: OTHER_USER_ID, password: NEW_PASSWORD }));
     expect(error).toEqual(authErrors.passwordNotSet('ana'));
-  });
-
-  it.each([
-    ['an unclaimed owner', [unclaimedOwner()]],
-    ['no owner row', []],
-  ])('points the default target at `auth setup` when there is %s', async (_label, users) => {
-    expect(await errorOf(resetPassword(depsFor({ users }), { password: NEW_PASSWORD }))).toEqual(
-      authErrors.ownerUnclaimed,
-    );
   });
 
   it('does not hash a password for a user it cannot find', async () => {
     const hashPassword = vi.spyOn(secrets, 'hashPassword');
-    await errorOf(resetPassword(depsFor(), { username: 'nobody', password: NEW_PASSWORD }));
+    await errorOf(resetPassword(depsFor(), { userId: 'nobody', password: NEW_PASSWORD }));
     expect(hashPassword).not.toHaveBeenCalled();
     hashPassword.mockRestore();
   });
@@ -134,5 +143,23 @@ describe('findResetTarget', () => {
     const deps = depsFor({ users: [claimedOwner(), otherUser()] });
     expect((await findResetTarget(deps, undefined))._unsafeUnwrap().id).toBe(OWNER_USER_ID);
     expect((await findResetTarget(deps, 'ana'))._unsafeUnwrap().id).toBe(OTHER_USER_ID);
+  });
+
+  it('answers unknown_user for a name nobody holds', async () => {
+    expect(await errorOf(findResetTarget(depsFor({ users: [claimedOwner()] }), 'nobody'))).toEqual(
+      authErrors.unknownUser('nobody'),
+    );
+  });
+
+  it('tells someone without a password from someone nobody knows', async () => {
+    const users = [claimedOwner(), { ...otherUser(), passwordHash: null }];
+    expect(await errorOf(findResetTarget(depsFor({ users }), 'ana'))).toEqual(authErrors.passwordNotSet('ana'));
+  });
+
+  it.each([
+    ['an unclaimed owner', [unclaimedOwner()]],
+    ['no owner row', []],
+  ])('points the default target at `auth setup` when there is %s', async (_label, users) => {
+    expect(await errorOf(findResetTarget(depsFor({ users }), undefined))).toEqual(authErrors.ownerUnclaimed);
   });
 });

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 import { describe, expect, it, vi } from 'vitest';
 import { AUTH_HELP, parseClaimArgs, runAuthCommand } from '../../../src/diplomat/cli/commands/auth.js';
@@ -296,6 +296,58 @@ describe('patty auth reset-password', () => {
     expect((await login(ctx, USERNAME, PASSWORD)).statusCode).toBe(303);
   });
 
+  it('resets the person named, even if someone else takes their e-mail while the password is typed', async () => {
+    const { ctx } = await world();
+    const { io, out } = harness(ctx);
+    const reassign = async () => {
+      const [ana] = await ctx.db.select().from(users).where(eq(users.id, 'user-ana'));
+      await ctx.db.update(users).set({ username: 'ana.new@example.com' }).where(eq(users.id, 'user-ana'));
+      await ctx.db.insert(users).values({ ...ana!, id: 'user-bruno' });
+      return NEW_PASSWORD;
+    };
+
+    const exit = await runAuthCommand(['reset-password', '--user', 'ana@example.com', '--password-stdin'], {
+      ...io,
+      readPasswordFromStdin: reassign,
+    });
+
+    expect(exit).toBe(EXIT_OK);
+    expect(out[0]).toContain('ana.new@example.com');
+    const [bruno] = await ctx.db.select().from(users).where(eq(users.id, 'user-bruno'));
+    expect(bruno?.passwordHash).toBe('not-a-real-hash');
+    expect((await login(ctx, 'ana.new@example.com', NEW_PASSWORD)).statusCode).toBe(303);
+  });
+
+  it('names the login as it is now when it was renamed and cleared during the prompt', async () => {
+    const { ctx } = await world();
+    const { io, err } = harness(ctx);
+    const reissued = async () => {
+      await ctx.db
+        .update(users)
+        .set({ username: 'ana.new@example.com', passwordHash: null })
+        .where(eq(users.id, 'user-ana'));
+      return NEW_PASSWORD;
+    };
+
+    const exit = await runAuthCommand(['reset-password', '--user', 'ana@example.com', '--password-stdin'], {
+      ...io,
+      readPasswordFromStdin: reissued,
+    });
+
+    expect(exit).toBe(EXIT_FAILURE);
+    expect(err.join('\n')).toContain('users reissue "ana.new@example.com"');
+    expect(err.join('\n')).not.toContain('ana@example.com');
+  });
+
+  it('takes a name of any length as an unknown user', async () => {
+    const { ctx } = await world();
+    const { run, err } = harness(ctx);
+
+    expect(await run('reset-password', '--user', 'a'.repeat(300), '--password-stdin')).toBe(EXIT_FAILURE);
+
+    expect(err.join('\n')).toContain(CLI_MESSAGES.findUser);
+  });
+
   it('answers a clear error for an unknown user — before reading a password — and changes nothing', async () => {
     const { ctx, cookie } = await world();
     const readPassword = vi.fn(async () => NEW_PASSWORD);
@@ -353,7 +405,7 @@ describe('patty auth reset-password for someone who never chose a password', () 
     expect(await run('reset-password', '--user', 'ana@example.com', '--password-stdin')).toBe(EXIT_FAILURE);
 
     expect(err.join('\n')).toContain('That person has no password to reset.');
-    expect(err.join('\n')).toContain('users reissue <e-mail>');
+    expect(err.join('\n')).toContain('users reissue "ana@example.com"');
     expect(err.join('\n')).toContain('If they are disabled, run');
     expect(err.join('\n')).not.toContain('No such user');
   });

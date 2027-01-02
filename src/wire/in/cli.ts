@@ -27,7 +27,6 @@ export type CliCommand = z.infer<typeof CliCommand>;
 export const AuthSubcommand = z.enum(['setup', 'reset-password']);
 export type AuthSubcommand = z.infer<typeof AuthSubcommand>;
 
-const OPTION_MAX_LENGTH = 256;
 const PATH_MAX_LENGTH = 4096;
 
 export const USERNAME_FLAG = 'username';
@@ -61,10 +60,9 @@ export const PromptEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.prompt);
 export const FlagEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.flag);
 export const InviteEmailSchema = newEmailSchema(EMAIL_REQUIRED_MESSAGES.invite);
 
-const loginNameSchema = (empty?: { error: string }) =>
-  z.string().transform(normalizeUsername).pipe(z.string().min(1, empty).max(OPTION_MAX_LENGTH));
-
-const flagNameSchema = (flag: string) => loginNameSchema({ error: `--${flag} must not be empty` });
+/** A person named on the command line is only normalized, at any length: an unknown name is a clear "no such user". */
+const targetNameSchema = (required?: string) =>
+  z.string().transform(normalizeUsername).pipe(z.string().min(1, required));
 
 /** Whether it is an e-mail is checked only when a login is created: on a claimed owner, setup ignores it. */
 const ClaimNameSchema = z
@@ -81,11 +79,10 @@ export const ClaimOptionsSchema = z
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], username: flags.username }));
 export type ClaimOptions = z.infer<typeof ClaimOptionsSchema>;
 
-/** `--user` is only normalized: an unknown name is a clear "no such user", not a validation failure. */
 export const ResetOptionsSchema = z
   .object({
     [PASSWORD_STDIN_FLAG]: z.boolean().default(false),
-    user: flagNameSchema('user').optional(),
+    user: targetNameSchema('--user must not be empty').optional(),
   })
   .transform((flags) => ({ passwordStdin: flags[PASSWORD_STDIN_FLAG], user: flags.user }));
 export type ResetOptions = z.infer<typeof ResetOptionsSchema>;
@@ -194,8 +191,7 @@ export const InviteOptionsSchema = z
   .transform((flags) => ({ role: flags.admin ? UserRole.enum.admin : UserRole.enum.member }));
 export type InviteOptions = z.infer<typeof InviteOptionsSchema>;
 
-/** A person named on the command line is only normalized: an unknown name is a clear "no such user". */
-export const TargetUsernameSchema = loginNameSchema();
+export const TargetUsernameSchema = targetNameSchema();
 
 export const KeySubcommand = z.enum(['export', 'import']);
 export type KeySubcommand = z.infer<typeof KeySubcommand>;

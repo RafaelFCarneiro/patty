@@ -4,7 +4,6 @@ import { formatAppError, type AppError } from '../../../common/errors.js';
 import { claimOwnerLocally, claimRaceWinnerOf, ownerClaimPlan } from '../../../controllers/auth/owner.js';
 import { findResetTarget, resetPassword } from '../../../controllers/auth/password.js';
 import type { PasswordReset } from '../../../models/auth/password.js';
-import { STDIO_MESSAGES } from '../../../models/auth/message.js';
 import { NPX_COMMAND } from '../../../models/package.js';
 import {
   AUTH_POSITIONALS,
@@ -59,14 +58,17 @@ const withPromptIo = async <T>(
   }
 };
 
-const REFUSAL_HINT: Readonly<Partial<Record<AppError['code'], string>>> = {
-  username_taken: 'Use another e-mail.',
-  unknown_user: `${CLI_MESSAGES.findUser}${STDIO_MESSAGES.ownerUnclaimedHint}`,
-  password_not_set: `Run \`${NPX_COMMAND} users reissue <e-mail>\` with the name you gave: they choose a password with the new invite. If they are disabled, run \`${NPX_COMMAND} users enable <e-mail>\` first.`,
+const reissueHint = (username: string): string =>
+  `Run \`${NPX_COMMAND} users reissue "${username}"\`: they choose a password with the new invite. If they are disabled, run \`${NPX_COMMAND} users enable "${username}"\` first.`;
+
+const refusalHint = (error: AppError): string | null => {
+  if (error.code === 'username_taken') return 'Use another e-mail.';
+  if (error.code === 'unknown_user') return CLI_MESSAGES.findUser;
+  return error.code === 'password_not_set' ? reissueHint(error.username) : null;
 };
 
 const refused = (io: CliIo, error: AppError): number =>
-  failed(io, [formatAppError(error), REFUSAL_HINT[error.code]].filter(Boolean).join(' '));
+  failed(io, [formatAppError(error), refusalHint(error)].filter(Boolean).join(' '));
 
 export const ensureOwnerClaimed = (io: CliIo, options: ClaimOptions): Promise<number> =>
   withShell(
@@ -116,7 +118,7 @@ const resetUserPassword = (io: CliIo, options: ResetOptions): Promise<number> =>
       if (password.isErr()) return exitCodeOfPrompt(io, password.error);
 
       const reset = await shell.run(() =>
-        resetPassword(shell.deps, { username: options.user, password: password.value }),
+        resetPassword(shell.deps, { userId: target.value.id, password: password.value }),
       );
       if (reset.isErr()) return refused(io, reset.error);
       reportReset(io, reset.value);

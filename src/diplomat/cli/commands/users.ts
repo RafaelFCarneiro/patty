@@ -63,7 +63,7 @@ password by claiming the invite; users are disabled, never deleted, and the inst
 `.trimStart();
 
 // The terminal is the trusted local operator: it holds the database key, so it has no session, no user and no step-up.
-const NEEDS_NAME = 'an e-mail (or username) is required';
+const NEEDS_NAME = `an e-mail (or username) is required. ${CLI_MESSAGES.findUser}`;
 
 const TERMINAL: Actor = { kind: ActorKind.enum.terminal };
 

@@ -48,7 +48,7 @@ export const safeNextPath = (raw: string | undefined): string => {
 const NextPathSchema = z.string().optional().catch(undefined).transform(safeNextPath);
 
 export const LoginFormSchema = z.object({
-  username: z.string().min(1).max(LOGIN_FIELD_MAX_LENGTH).transform(normalizeUsername),
+  username: z.string().transform(normalizeUsername).pipe(z.string().min(1).max(LOGIN_FIELD_MAX_LENGTH)),
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
   next: NextPathSchema,
 });

@@ -216,6 +216,28 @@ describe('users invite with an e-mail someone has', () => {
   });
 });
 
+describe('a command about a person, without saying who', () => {
+  it.each([['reissue'], ['disable'], ['enable']])('users %s says where to find the name', async (command) => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+
+    expect(await cli.run(command)).toBe(EXIT_FAILURE);
+
+    expect(cli.err.at(-1)).toContain('an e-mail (or username) is required');
+    expect(cli.err.at(-1)).toContain(CLI_MESSAGES.findUser);
+    expect(cli.err.at(-1)).toContain('auth setup');
+  });
+
+  it('a name of any length that nobody has is no such user', async () => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+
+    expect(await cli.run('reissue', 'a'.repeat(300))).toBe(EXIT_FAILURE);
+
+    expect(cli.err.at(-1)).toContain(CLI_MESSAGES.findUser);
+  });
+});
+
 describe('users reissue', () => {
   it('prints a new invite, and for a claimed user ends everything they hold', async () => {
     const ctx = await createApp();

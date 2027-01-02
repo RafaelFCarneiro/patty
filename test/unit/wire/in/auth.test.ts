@@ -75,6 +75,24 @@ describe('LoginFormSchema', () => {
     });
   });
 
+  it.each([
+    ['padded with spaces', `  ${'a'.repeat(242)}@example.com  `],
+    ['with far more spaces than letters', 'ana@example.com'.padEnd(2000)],
+  ])('takes every e-mail setup takes, typed the same way: %s', (_label, typed) => {
+    const setup = SetupFormSchema.safeParse({
+      code: 'ABCD',
+      username: typed,
+      password: 'a long enough passphrase',
+      passwordConfirm: 'a long enough passphrase',
+    });
+    expect(setup.data?.username).toBeDefined();
+    expect(LoginFormSchema.safeParse({ username: typed, password: 'x' }).data?.username).toBe(setup.data?.username);
+  });
+
+  it('bounds the size of the name', () => {
+    expect(LoginFormSchema.safeParse({ username: 'a'.repeat(2000), password: 'x' }).success).toBe(false);
+  });
+
   it('turns an off-site next into the default rather than failing the form', () => {
     expect(LoginFormSchema.parse({ username: 'a', password: 'x', next: '//evil.example' }).next).toBe(
       DEFAULT_LANDING_PATH,

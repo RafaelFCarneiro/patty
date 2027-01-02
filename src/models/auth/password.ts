@@ -51,7 +51,6 @@ export type LoginInput = { username: string; password: string };
 export type ClaimOwnerLocallyInput = { username: string; password: string };
 export type ClaimOwnerInput = ClaimOwnerLocallyInput & { code: string };
 
-/** `username` absent means the owner. */
-export type ResetPasswordInput = { username?: string; password: string };
+export type ResetPasswordInput = { userId: string; password: string };
 
 export type PasswordReset = { username: string; sessionsEnded: number; tokensRevoked: number };

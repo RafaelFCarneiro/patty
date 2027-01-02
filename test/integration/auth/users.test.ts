@@ -887,7 +887,7 @@ describe('a revocation cannot miss a credential issued while it was reading', ()
 
     const reset = await run(() =>
       resetPassword(withTokenList(deps, hook.read), {
-        username: 'ana@example.com',
+        userId: ana.userId,
         password: 'a brand new passphrase',
       }),
     );
@@ -998,9 +998,7 @@ describe('a password reset ends every way in, approved sign-in requests included
     const anaSession = await sessionPrincipalFor(ctx, ana.userId);
     (await run(() => approveGrant(deps, anaSession, approval)))._unsafeUnwrap();
 
-    const reset = await run(() =>
-      resetPassword(deps, { username: 'ana@example.com', password: 'a brand new passphrase' }),
-    );
+    const reset = await run(() => resetPassword(deps, { userId: ana.userId, password: 'a brand new passphrase' }));
 
     expect(reset.isOk()).toBe(true);
     expect(await ctx.db.all(sql`SELECT status FROM client_grants`)).toEqual([{ status: GrantStatus.enum.expired }]);
@@ -1046,9 +1044,7 @@ describe('a request authorized before a change to its author cannot outlive that
 
     const stale = (await approveGrant(deps, principal, input))._unsafeUnwrap();
     expect(
-      (
-        await run(() => resetPassword(deps, { username: 'ana@example.com', password: 'a brand new passphrase' }))
-      ).isOk(),
+      (await run(() => resetPassword(deps, { userId: ana.userId, password: 'a brand new passphrase' }))).isOk(),
     ).toBe(true);
     expect(await ctx.db.all(sql`SELECT id FROM sessions WHERE user_id = ${ana.userId}`)).toEqual([]);
     let first = true;

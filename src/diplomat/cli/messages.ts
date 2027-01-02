@@ -1,6 +1,6 @@
 import { PRIVATE_FILE_MODE, type ExportedRowCounts } from '../../models/export.js';
 import { DB_KEY_KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE } from '../../models/auth/sign-in.js';
-import { TERMINAL_SETUP_HINT } from '../../models/auth/message.js';
+import { STDIO_MESSAGES, TERMINAL_SETUP_HINT } from '../../models/auth/message.js';
 import { EXPORT_DECLINED_CODE, USERS_UNREADABLE_CODE, type KeyExportStop } from '../../models/auth/key-export.js';
 import { KeyImportRefusal } from '../../models/key-import.js';
 import { LOG_PREFIX, NPX_COMMAND, PRODUCT_NAME } from '../../models/package.js';
@@ -55,7 +55,7 @@ export const CLI_MESSAGES = {
   tokensRevoked: (count: number) => `Access tokens revoked: ${count}`,
   resetting: (username: string) => `Choose a new password for "${username}".`,
   noUsers: 'No users.',
-  findUser: `Run \`${NPX_COMMAND} users list\` to see the name each person signs in with: once they add an e-mail, it replaces their username.`,
+  findUser: `Run \`${NPX_COMMAND} users list\` to see the name each person signs in with: once they add an e-mail, it replaces their username.${STDIO_MESSAGES.ownerUnclaimedHint}`,
   userRow: (user: UserSummary) =>
     [
       (user.username ?? '(not set up yet)').padEnd(24),
