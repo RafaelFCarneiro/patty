@@ -249,7 +249,7 @@ describe('a login that starts with a dash', () => {
 });
 
 describe('a command about a person, without saying who', () => {
-  it.each([['reissue'], ['disable'], ['enable']])('users %s says where to find the name', async (command) => {
+  it.each([['reissue'], ['disable'], ['enable'], ['role']])('users %s says where to find the name', async (command) => {
     const ctx = await createApp();
     const cli = harness(ctx);
 
@@ -258,6 +258,16 @@ describe('a command about a person, without saying who', () => {
     expect(cli.err.at(-1)).toContain('an e-mail (or username) is required');
     expect(cli.err.at(-1)).toContain(CLI_MESSAGES.findUser);
     expect(cli.err.at(-1)).toContain('auth setup');
+  });
+
+  it('users role with only a role says that the name comes first, and where to find it', async () => {
+    const ctx = await createApp();
+    const cli = harness(ctx);
+
+    expect(await cli.run('role', 'admin')).toBe(EXIT_FAILURE);
+
+    expect(cli.err.at(-1)).toContain('a role is required after the e-mail (or username)');
+    expect(cli.err.at(-1)).toContain(CLI_MESSAGES.findUser);
   });
 
   it('a name of any length that nobody has is no such user', async () => {
