@@ -39,6 +39,7 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 5. **Naming and single responsibility**.
 6. **Tests ship in the same change**: every behavior change (`logic/`, `controllers/`, `adapters/`, repos, MCP tools) adds or updates tests for success and expected failure. The PR lists each behavior change → its test.
 7. **Docs in the same change**: the docs named in the map below; a change to this file's rules or Definition of Done is mirrored into `.github/copilot-instructions.md`.
+8. **Clear guidance** (Rules › Product surface): every message the change adds, changes or can now show, terminal included, against the three points there.
 
 **Independent verification (feature-sized changes).** After a green gate, run `/patty-review` (the verifier agents in `.claude/agents/`: architecture, quality, tests, product surface, docs; runtime when the diff touches `ui/`, `src/diplomat/http/` or authentication) and fix what it finds before pushing. Feature-sized means any of: an MCP tool added or changed; a schema or migration touched; an ADR or design doc added or revised; a diff across layers or about five or more files. Single-file fixes need only the inline pass. Before handing back, list the deviations from the prompt or design and the known limits left open.
 
@@ -62,6 +63,7 @@ npm run lint && npm run typecheck && npm run test:all && npm run build && npm ru
 - Every visible UI text comes from the dashboard's or shell's i18n table (en, pt, es), never written in one language; the guard test (`test/unit/ui/dashboard-i18n.test.ts`) enforces it.
 - A feature or domain ships with MCP and REST equivalence: each tool has its REST route (and the reverse), so a dashboard can be built for it. A deliberate exception (a session-only flow, an agent-only workflow) is named in `docs/architecture.md` § Tool surface.
 - A domain offers create, read, update and delete. An exception (an append-only history, an engine-managed table) is stated in the feature design with the reason.
+- **Clear guidance is part of the feature.** Every refusal, warning and empty answer, on the pages, tools, REST API and terminal, says what is wrong and what to do next, for a person and for an AI. It is **blocking** when a message the change adds, changes or can now show (1) does not say what is wrong, or says something untrue; (2) does not say the next step, when there is one; or (3) makes the AI call again for something PATTY already knew. **Not blocking**, these three only: taste (the message passes the three points and someone prefers other words); vague on purpose for security (a sign-in answer that must not say whether an e-mail exists, a secret that must not be repeated); an old message the change neither touches nor can newly show, which is listed for the maintainer, who decides. **Only the maintainer postpones a blocking one**: no implementer, reviewer, triage, orchestrator or planner may call it minor, a nit, a wording matter, a known limit, bounded or out of scope, or defer it.
 
 ### Writes: functional core, imperative shell
 
