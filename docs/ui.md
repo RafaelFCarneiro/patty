@@ -132,7 +132,10 @@ import.meta.url))`), the same pattern bootstrap uses for `drizzle/`, so it works
   one — `accounts.html` reads `get_account_balances`'s `consolidatedNetWorth` (`{ baseCurrency, total,
   excluded }`) as-is, no `displayCurrency` param needed; `budget.html` requests `get_budget_status` with
   `?displayCurrency=<baseCurrency>` and reads its `converted` block (`{ displayCurrency, total, stale, asOf,
-  excluded }`, Feature Design 021). A fragment flags an old quote from the API's own flags, never by comparing `asOf` dates (a fiat rate or market price ages by weekday hours, holidays not covered): `priceStale` is "cotação antiga" and `rateStale` "câmbio antigo" on a position or holdings block, `stale` either one (`ui/guides/dashboard-building.md`). `overview.html` follows `accounts.html`'s pattern: its own
+  excluded }`, Feature Design 021). `budget.html` shows the limits of the month on screen, with a note under a category
+  for each line whose budget has an end ("only in December" for a one-month temporary one, otherwise "until June", with
+  the year when it is not the one on screen); a note names the sub-category, and the currency when its target has more
+  than one. A fragment flags an old quote from the API's own flags, never by comparing `asOf` dates (a fiat rate or market price ages by weekday hours, holidays not covered): `priceStale` is "cotação antiga" and `rateStale` "câmbio antigo" on a position or holdings block, `stale` either one (`ui/guides/dashboard-building.md`). `overview.html` follows `accounts.html`'s pattern: its own
   `/api/accounts/balances` call already returns `consolidatedNetWorth`, so the "Net worth (home currency)"
   badge on the Bank Accounts widget needs no extra fetch — same `window.PATTY.formatMoney(total, baseCurrency)` +
   excluded-count note rendering, with an "n.a." fallback when the field is absent (e.g. the balances fetch
@@ -521,6 +524,7 @@ baseline fragment, and self-check (fragment not full page; no embedded data; sam
   not answered in 15 seconds. If that page differs from what is on screen (an action is new, has grown or is gone), it
   replaces the list while no line is open and no older page was loaded or is being read, and otherwise offers it with a
   button, so nothing the person opened is lost.
+- **Months**: a budget's start and end months are written as the month's name and the year in the person's language.
 - **Numbers**: a unit price and a unit cost keep up to 8 digits after the point, other amounts their currency's own.
 - It says that history starts on the day PATTY was updated to a version that records it, and links to
   `/ui/access/history` to clear it (not with sign-in off, where that page does not exist).

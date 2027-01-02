@@ -14,6 +14,7 @@ const REMEDY_TOOL = {
   delete_account_transaction: ToolName.enum.delete_account_transaction,
   delete_card_transaction: ToolName.enum.delete_card_transaction,
   delete_account: ToolName.enum.delete_account,
+  create_budget: ToolName.enum.create_budget,
   delete_budget: ToolName.enum.delete_budget,
   delete_category: ToolName.enum.delete_category,
   delete_sub_category: ToolName.enum.delete_sub_category,

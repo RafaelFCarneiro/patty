@@ -5,7 +5,7 @@ import { RECORDED_ENTITIES } from '../../../src/diplomat/db/history/entities.js'
 import { AccountType } from '../../../src/models/account.js';
 import { PrincipalVia } from '../../../src/models/auth/principal.js';
 import { BillStatus } from '../../../src/models/bill.js';
-import { BudgetPeriod } from '../../../src/models/budget.js';
+import { BudgetKind, BudgetPeriod } from '../../../src/models/budget.js';
 import { CategoryKind } from '../../../src/models/category.js';
 import { validation } from '../../../src/models/error.js';
 import { HistoryChangeKind, HistoryField, HistoryRecordType, SnapshotKind } from '../../../src/models/history.js';
@@ -1106,7 +1106,7 @@ describe('activity.html words', () => {
     ['type', [...AccountType.options, ...TransactionType.options, ...InvestmentEventType.options]],
     ['status', [...TransactionStatus.options, ...BillStatus.options]],
     ['period', [...BudgetPeriod.options, ...RecurringPeriod.options]],
-    ['kind', CategoryKind.options],
+    ['kind', [...CategoryKind.options, ...BudgetKind.options]],
     ['assetClass', AssetClass.options],
     ['pricing', AssetPricing.options],
     ['language', Locale.options],
@@ -1125,6 +1125,7 @@ describe('activity.html words', () => {
     ...HistoryRecordType.options.flatMap((type) => [`record_${type}_one`, `record_${type}_many`]),
     ...HistoryChangeKind.options.flatMap((change) => [`change_${change}`, `count_${change}`]),
     ...HistoryField.options.map((field) => `field_${field}`),
+    'field_budget_kind',
     ...PrincipalVia.options.map((via) => `via_${via}`),
     ...MODEL_ENUMS.flatMap(([field, values]) => values.map((value) => `value_${field}_${value}`)),
     ...columnEnums,
@@ -1159,5 +1160,54 @@ describe('activity.html words', () => {
     const { fragment } = await opened(serving(pageOf([action()])), tag);
 
     expect(list(fragment)).toContain(sentence);
+  });
+
+  it.each(['pt-BR', 'es'])('keeps a category’s word for its kind and gives a budget its own in %s', async (tag) => {
+    const label = async (type: string, value: string) => {
+      const made = action({
+        counts: [{ type, change: 'created', count: 1 }],
+        changes: [{ type, id: 'r-1', label: 'Food', change: 'created', fields: [{ field: 'kind', to: value }] }],
+      });
+      const { fragment } = await opened(serving(pageOf([made])), tag);
+      await fragment.scope.toggleAction('act-1');
+      return list(fragment);
+    };
+
+    expect(await label('category', CategoryKind.enum.expense)).toMatch(/\bUso\b/);
+    const budget = await label('budget', BudgetKind.enum.temporary);
+    expect(budget).toMatch(/\bTipo\b/);
+    expect(budget).not.toMatch(/\bUso\b/);
+  });
+
+  const budgetChange = (change: string, fields: unknown[]) =>
+    action({
+      counts: [{ type: 'budget', change, count: 1 }],
+      changes: [{ type: 'budget', id: 'b-1', label: 'Food', change, currency: 'BRL', fields }],
+    });
+
+  it.each([
+    ['en-US', 'until: — → August 2026', 'From September 2026 Until December 2026 Kind Temporary', 'Ongoing'],
+    ['pt-BR', 'até: — → agosto de 2026', 'Desde setembro de 2026 Até dezembro de 2026 Tipo Temporário', 'Contínuo'],
+    ['es', 'hasta: — → agosto de 2026', 'Desde septiembre de 2026 Hasta diciembre de 2026 Tipo Temporal', 'Continuo'],
+  ])('words a budget’s months and kind in %s', async (tag, ended, temporary, ongoing) => {
+    const edit = budgetChange('edited', [{ field: 'endMonth', to: '2026-08' }]);
+    const { fragment } = await opened(serving(pageOf([edit])), tag);
+    expect(list(fragment)).toContain(ended);
+
+    const fields = (kind: string) => [
+      { field: 'startMonth', to: '2026-09' },
+      { field: 'endMonth', to: '2026-12' },
+      { field: 'kind', to: kind },
+    ];
+    for (const [kind, words] of [
+      [BudgetKind.enum.temporary, temporary],
+      [BudgetKind.enum.ongoing, ongoing],
+    ] as const) {
+      const made = await opened(serving(pageOf([budgetChange('created', fields(kind))])), tag);
+      await made.fragment.scope.toggleAction('act-1');
+      expect(list(made.fragment)).toContain(words);
+      expect(list(made.fragment)).not.toMatch(/2026-(09|12)/);
+      expect(made.api.violations()).toEqual([]);
+    }
   });
 });

@@ -151,6 +151,7 @@ export const BUDGET_STATUS = BudgetStatusOutSchema.parse({
           currency: ACCOUNT.currency,
           limit: 100,
           period: 'monthly',
+          kind: 'ongoing',
           category: CATEGORY.name,
           effective: MEASURE(TRANSACTION.amount, 100),
           committed: MEASURE(42.5, 100),

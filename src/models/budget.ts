@@ -3,11 +3,24 @@ import { ConfirmationValue, type Deletion } from './deletion.js';
 import { SUB_CATEGORY_DESCRIPTION, type CategoryKind } from './category.js';
 import { Id } from './id.js';
 import { CurrencyCode } from './money.js';
+import { InputYearMonth, YearMonth } from './date.js';
 import { withPersistenceMeta } from '@rfc0/effect-runner';
-import type { NotFound, ValidationError } from './error.js';
+import { validationWithRemedy, type NotFound, type ValidationError } from './error.js';
+import { Remedy } from './remedy.js';
 
 export const BudgetPeriod = z.enum(['monthly']);
 export type BudgetPeriod = z.infer<typeof BudgetPeriod>;
+
+export const BudgetKind = z.enum(['ongoing', 'temporary']);
+export type BudgetKind = z.infer<typeof BudgetKind>;
+
+// What the NOT NULL month columns hold for "since always" and "no end": neither is a month, and they sort before and
+// after every month. Models, answers and pages leave the field out instead.
+export const SINCE_ALWAYS_MONTH = '0000-00';
+export const NO_END_MONTH = '9999-99';
+
+export const BudgetMonthStatus = z.enum(['upcoming', 'active', 'ended']);
+export type BudgetMonthStatus = z.infer<typeof BudgetMonthStatus>;
 
 // Entity tag for this aggregate's `Persistable`s.
 export const BUDGET_ENTITY_TAG = 'budget';
@@ -22,6 +35,9 @@ export const BudgetSchema = z.object({
   ),
   limit: z.number().positive().describe('Spending limit for the period, full units of currency'),
   period: BudgetPeriod.describe('How often the limit applies; monthly is the only period for now'),
+  kind: BudgetKind.describe('temporary: created with an end month; wins over ongoing in a month both cover'),
+  startMonth: YearMonth.optional().describe('First month it applies (YYYY-MM); absent: since always'),
+  endMonth: YearMonth.optional().describe('Last month it applies (YYYY-MM); absent: no end'),
 });
 export type Budget = z.infer<typeof BudgetSchema>;
 
@@ -41,6 +57,11 @@ export const BudgetViewSchema = BudgetSchema.omit({ categoryId: true }).extend({
 });
 export type BudgetView = z.infer<typeof BudgetViewSchema>;
 
+export const BudgetListItemSchema = BudgetViewSchema.extend({
+  status: BudgetMonthStatus.describe('Whether it applies this month, later or no longer'),
+});
+export type BudgetListItem = z.infer<typeof BudgetListItemSchema>;
+
 /** A resolved budgeted node — enough to guard eligibility and build a `BudgetView`; never persisted itself. */
 export type BudgetTarget = { id: string; category: string; subCategory?: string; kind: CategoryKind };
 
@@ -56,7 +77,37 @@ export type BudgetTargetRow = {
   parentNames: Record<string, string> | null;
 };
 
-export type BudgetViewInput = Pick<Budget, 'id' | 'currency' | 'limit' | 'period'> & BudgetTargetRow;
+export type BudgetViewInput = Pick<
+  Budget,
+  'id' | 'currency' | 'limit' | 'period' | 'kind' | 'startMonth' | 'endMonth'
+> &
+  BudgetTargetRow;
+
+export type MonthSpan = Pick<Budget, 'startMonth' | 'endMonth'>;
+
+export type NewBudgetFacts = {
+  id: string;
+  input: CreateBudget;
+  target: Pick<BudgetTarget, 'id' | 'category' | 'subCategory'>;
+  startMonth: YearMonth;
+  siblings: readonly BudgetEntity[];
+};
+
+export type BudgetUpdateFacts = {
+  existing: BudgetEntity;
+  input: UpdateBudget;
+  target: Pick<BudgetTarget, 'category' | 'subCategory'>;
+  fromMonth: YearMonth;
+  newId: string;
+  siblings: readonly BudgetEntity[];
+};
+
+export type BudgetChange = {
+  checked: readonly BudgetEntity[];
+  updated: readonly BudgetEntity[];
+  inserted: readonly Budget[];
+  answer: Budget;
+};
 
 // `.describe()` is domain information. Defaults split by intent: integrity defaults live here
 // (`period` is required — a real value the domain always needs); quality-of-life convenience
@@ -76,13 +127,20 @@ export const CreateBudgetSchema = z.object({
   currency: CurrencyCode.describe('Currency this limit is denominated in and measured against'),
   limit: z.number().positive().describe('Spending limit for the period, full units of currency'),
   period: BudgetPeriod.describe('How often the limit applies'),
+  startMonth: InputYearMonth.optional().describe('First month, YYYY-MM (default: this month)'),
+  endMonth: InputYearMonth.optional().describe('Last month, YYYY-MM; omit for no end'),
 });
 export type CreateBudget = z.infer<typeof CreateBudgetSchema>;
 
 export const UpdateBudgetSchema = z.object({
   id: Id.describe('Budget id, from create_budget or list_budgets'),
   limit: z.number().positive().optional().describe('New spending limit'),
+  fromMonth: InputYearMonth.optional().describe('Month the new limit starts, YYYY-MM (default: this month)'),
   period: BudgetPeriod.optional().describe('New period'),
+  startMonth: InputYearMonth.optional().describe('New first month, YYYY-MM'),
+  endMonth: InputYearMonth.nullable()
+    .optional()
+    .describe('New last month, YYYY-MM; null removes the end (ongoing only)'),
 });
 export type UpdateBudget = z.infer<typeof UpdateBudgetSchema>;
 
@@ -140,24 +198,43 @@ export type BudgetError =
   | NotFound<'budget'>
   | ValidationError
   | { code: 'not_expense_category'; category: string }
-  | { code: 'duplicate_budget'; category: string; subCategory?: string; currency: CurrencyCode; period: BudgetPeriod };
+  | ({
+      code: 'duplicate_budget';
+      category: string;
+      subCategory?: string;
+      currency: CurrencyCode;
+      period: BudgetPeriod;
+    } & Pick<Budget, 'id' | 'startMonth' | 'endMonth'>);
+
+const validation = (issue: string): BudgetError => ({ code: 'validation', issues: [issue] });
 
 export const budgetErrors = {
-  targetRequired: {
-    code: 'validation',
-    issues: ['exactly one of category or subCategory is required'],
-  } satisfies BudgetError,
+  targetRequired: validation('exactly one of category or subCategory is required'),
+  endBeforeStart: validation('endMonth must not be before startMonth'),
+  fromMonthWithoutLimit: validation('fromMonth says when a new limit starts: give the limit too'),
+  temporaryNeedsEnd: validationWithRemedy(
+    'a budget created with an end month keeps one: for a limit with no end, create a budget without endMonth',
+    Remedy.enum.create_budget,
+  ),
+  endsBefore: (endMonth: YearMonth): BudgetError =>
+    validation(
+      `this budget ends in ${endMonth}, so a new limit cannot start after it; another budget may cover the later months`,
+    ),
   notExpenseCategory: (category: string): BudgetError => ({ code: 'not_expense_category', category }),
   duplicate: (
     target: { category: string; subCategory?: string },
     currency: CurrencyCode,
     period: BudgetPeriod,
+    { id, startMonth, endMonth }: Pick<Budget, 'id' | 'startMonth' | 'endMonth'>,
   ): BudgetError => ({
     code: 'duplicate_budget',
     category: target.category,
     subCategory: target.subCategory,
     currency,
     period,
+    id,
+    ...(startMonth !== undefined && { startMonth }),
+    ...(endMonth !== undefined && { endMonth }),
   }),
 };
 
@@ -170,4 +247,7 @@ export const DeleteBudgetInputSchema = z.strictObject({
   confirmation: ConfirmationValue.optional(),
 });
 export type DeleteBudgetInput = z.infer<typeof DeleteBudgetInputSchema>;
-export type BudgetDeletion = Deletion<BudgetView, { deleted: boolean }>;
+export const DeleteBudgetResultSchema = z.object({
+  deleted: z.boolean().describe('False when there was no budget with this id'),
+});
+export type BudgetDeletion = Deletion<BudgetView, z.infer<typeof DeleteBudgetResultSchema>>;

@@ -1,7 +1,7 @@
 import { errAsync, ok, ResultAsync, safeTry } from 'neverthrow';
 import type { AppError } from '../common/errors.js';
 import { guard } from '../common/result.js';
-import { budgetedCommittedByCurrency } from '../logic/budget.js';
+import { budgetedCommittedByCurrency, pickForMonth, unendedTargets } from '../logic/budget.js';
 import {
   currentSpendByCurrency,
   merchantSpendByCurrency,
@@ -13,7 +13,15 @@ import {
 } from '../logic/correlations.js';
 import { consolidateInCurrency } from '../logic/currency-rate.js';
 import { decimalsLookup } from '../logic/money.js';
-import { baselineRange, hasPeriod, lookbackFrom, periodRange, toIsoDate } from '../logic/period.js';
+import {
+  baselineRange,
+  hasPeriod,
+  lookbackFrom,
+  periodRange,
+  toIsoDate,
+  toYearMonth,
+  yearMonthOf,
+} from '../logic/period.js';
 import type { ConvertedTotal, CurrencyAmount } from '../models/currency-rate.js';
 import {
   findCorrelationsErrors,
@@ -93,11 +101,12 @@ const budgetFit: AnalysisHandler = (deps, input, locale, decimalsFor) =>
     yield* guard(hasPeriod(input), findCorrelationsErrors.missingPeriod(input.analysis));
     const period = resolvePeriod(input);
     const { baselineFrom, currentFrom, currentTo } = resolveWindows(period, input.baselineMonths);
-    const [budgets, windowedSpend, shiftRows] = await Promise.all([
+    const [rows, windowedSpend, shiftRows] = await Promise.all([
       deps.budgets.list(),
       deps.transactions.spendByCategoryWindowed(baselineFrom, currentFrom, currentTo),
       deps.correlations.spendingShifts(baselineFrom, currentFrom, currentTo),
     ]);
+    const budgets = pickForMonth(rows, yearMonthOf(period));
     const budgeted = shapeBudgetFitLines(
       budgets,
       windowedSpend,
@@ -107,7 +116,8 @@ const budgetFit: AnalysisHandler = (deps, input, locale, decimalsFor) =>
       locale,
       decimalsFor,
     );
-    const unbudgeted = shapeUnbudgetedSpend(shiftRows, budgeted, input.baselineMonths, locale, decimalsFor);
+    const covered = [...budgeted, ...unendedTargets(rows, toYearMonth(deps.clock()), locale)];
+    const unbudgeted = shapeUnbudgetedSpend(shiftRows, covered, input.baselineMonths, locale, decimalsFor);
     const result = {
       analysis: FindCorrelationsAnalysis.enum.budget_fit,
       month: period.month,

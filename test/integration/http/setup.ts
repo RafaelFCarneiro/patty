@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll } from 'vitest';
 import { STATUS } from '../../../src/common/errors.js';
-import type { Deps, RunEffects } from '../../../src/controllers/deps.js';
 import { buildApp, type AppContext } from '../app-builder.js';
 
 type Inject = (opts: InjectOptions) => Promise<LightMyRequestResponse>;
@@ -35,10 +34,6 @@ export const setupHttpTest = () => {
 
   const inject = (opts: InjectOptions): Promise<LightMyRequestResponse> => ctx!.app.inject(opts);
   const injectDelete = (opts: InjectOptions): Promise<LightMyRequestResponse> => confirmDelete(inject, opts);
-  // Only needed by domains with no REST write route to seed fixtures through (e.g. budgets,
-  // whose create/update/delete tools stay MCP-only) — every other test seeds via `inject` alone.
-  const getDeps = (): Deps => ctx!.deps;
-  const getRunEffects = (): RunEffects => ctx!.runEffects;
   const setClock = (clock: () => Date): (() => void) => ctx!.setClock(clock);
-  return { inject, injectDelete, getDeps, getRunEffects, setClock };
+  return { inject, injectDelete, setClock };
 };

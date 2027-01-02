@@ -17,16 +17,22 @@ export const INTERNAL = 'internal';
 
 export type ColumnRule =
   | typeof INTERNAL
-  | { kind: typeof SnapshotKind.enum.scalar; field: HistoryField }
-  | { kind: typeof SnapshotKind.enum.content; field: HistoryField }
-  | { kind: typeof SnapshotKind.enum.reference; field: HistoryField; named: Named };
+  | ({ absentAs?: string } & (
+      | { kind: typeof SnapshotKind.enum.scalar; field: HistoryField }
+      | { kind: typeof SnapshotKind.enum.content; field: HistoryField }
+      | { kind: typeof SnapshotKind.enum.reference; field: HistoryField; named: Named }
+    ));
 
 /** Every column of a table, so a new one does not compile until someone says what history makes of it. */
 export type TableRules<Table extends SQLiteTable> = Record<keyof Table['_']['columns'], ColumnRule>;
 
 export type RecordedTable = { table: SQLiteTable; rules: Readonly<Record<string, ColumnRule>> };
 
-export const shown = (field: HistoryField): ColumnRule => ({ kind: SnapshotKind.enum.scalar, field });
+export const shown = (field: HistoryField, absentAs?: string): ColumnRule => ({
+  kind: SnapshotKind.enum.scalar,
+  field,
+  absentAs,
+});
 
 export const refers = (field: HistoryField, named: Named): ColumnRule => ({
   kind: SnapshotKind.enum.reference,
@@ -51,7 +57,8 @@ const valueOf = async (
     : { kind: SnapshotKind.enum.scalar, value: HistoryScalar.parse(stored) };
 };
 
-const isEmpty = (stored: unknown): boolean => stored === null || stored === undefined || stored === '';
+const isEmpty = (rule: Exclude<ColumnRule, typeof INTERNAL>, stored: unknown): boolean =>
+  stored === null || stored === undefined || stored === '' || stored === rule.absentAs;
 
 export const valuesOf = async (
   tx: Tx,
@@ -61,7 +68,7 @@ export const valuesOf = async (
 ): Promise<SnapshotValues> => {
   const values: SnapshotValues = {};
   for (const [column, rule] of Object.entries(rules)) {
-    if (rule === INTERNAL || isEmpty(row[column])) continue;
+    if (rule === INTERNAL || isEmpty(rule, row[column])) continue;
     values[rule.field] = await valueOf(tx, userId, rule, row[column]);
   }
   return values;

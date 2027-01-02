@@ -573,7 +573,7 @@ describe('budget.html follows the PATTY language', () => {
       const { sandbox, scope, charts, supersede } = loadFragment('budget', { locale: 'en-US' });
       const requested: string[] = [];
       sandbox.fetch = answerAfter(requested);
-      const pending = scope.renderTrendChart(2026, 6);
+      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
       supersede();
       await pending;
       expect(requested).toEqual([expect.stringContaining('/api/budgets/status')]);
@@ -585,7 +585,7 @@ describe('budget.html follows the PATTY language', () => {
       const requested: string[] = [];
       sandbox.fetch = answerAfter(requested);
       const replacement = { destroy() {} };
-      const pending = scope.renderTrendChart(2026, 6);
+      const pending = scope.renderTrendChart(2026, 6, sandbox.PATTY.current());
       await later(30);
       supersede();
       scope.trendChart = replacement;

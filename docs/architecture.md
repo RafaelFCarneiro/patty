@@ -223,8 +223,11 @@ bills               (id PK, credit_card_id FK, month, year, close_date, due_date
                      status: open|closed|paid, user_id, version —
                      UNIQUE(credit_card_id, month, year))
 budgets             (id PK, category_id FK→categories — the budgeted node itself, a top-level
-                     category or sub-category, limit_amount, currency FK, period: monthly, user_id, version —
-                     UNIQUE(user_id, category_id, currency, period); Feature Design 015 phase 1)
+                     category or sub-category, limit_amount, currency FK, period: monthly,
+                     kind: ongoing|temporary DEFAULT ongoing, start_month DEFAULT '0000-00' (since always),
+                     end_month DEFAULT '9999-99' (no end) — both YYYY-MM, user_id, version —
+                     UNIQUE(user_id, category_id, currency, period, kind, start_month, end_month);
+                     Feature Designs 015 and 030)
 transactions        (id PK, description, amount, type: expense|income|transfer,
                      status: pending|effective DEFAULT effective,
                      date, currency, source: mcp|rest|import, idempotency_key,
@@ -438,18 +441,34 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     `amount`/`date` on a transfer or bill-payment transaction (`isTransfer`, `logic/transaction.ts` — core-visible
     via `type === 'transfer'`, ADR-002); a plain status-only confirm of one is still allowed, since it makes no
     date claim of its own.
-21. **Budgets are keyed by (target, currency, period) — no cross-currency total, no rollover**
-    (Feature Design 015, the first entity built entirely on the FC/IS write path from scratch
+21. **A month has at most one budget per (target, currency, period) — no cross-currency total, no rollover**
+    (Feature Designs 015 and 030; 015 is the first entity built entirely on the FC/IS write path from scratch
     rather than migrated). A budget's `category_id` is the budgeted node's own id — a top-level
-    category or sub-category, both rows in `categories` — so `UNIQUE(category_id, currency,
-    period)` needs no nullable discriminator; measurement can still tell top from sub via the
+    category or sub-category, both rows in `categories` — so the unique key needs no nullable
+    discriminator; measurement can still tell top from sub via the
     target's own `parent_id`. Only an expense-eligible category may be budgeted (`kind` is
     `expense` or `both`; a pure `income`-kind target is rejected, `budgetErrors.notExpenseCategory`)
     — a budget caps spending. Each period is measured independently; there is no unused-budget
     carryover. `create_budget`/`update_budget`/`delete_budget`/`list_budgets` (phase 1) manage the
-    limits themselves. **The measurement invariant (phase 2, `get_budget_status(month, year)`,
-    revised by Feature Design 020 from effective-only to effective+committed, and by ADR-028 from a
-    fused repo join to controller-orchestrated correlation):** `transactionsRepo.spendByCategory`
+    limits themselves. **Months:** a budget applies from `start_month` to `end_month`, both inclusive; the NOT NULL
+    columns hold `SINCE_ALWAYS_MONTH` and `NO_END_MONTH` (`models/budget.ts`), which only the schema default, the
+    adapter, the row decoder and the history's column rules know — a model, answer, stored change or page leaves the
+    field out. `kind` is fixed at creation (`temporary` when created with an end month), never derived from the end.
+    **The month rule** (`pickForMonth`, `logic/budget.ts`) picks, among the budgets of one target, currency and period
+    that cover the month: temporary before ongoing, then the latest start, then the earliest end (no end last);
+    `get_budget_status` and `budget_fit` apply it first. **A new limit keeps the past:** from `fromMonth` (default: the
+    current month on this computer) it changes a budget starting then or later in place, and otherwise ends it the month
+    before and inserts one of the same kind carrying on to the old end, in one batch; `fromMonth` after the end is
+    refused. **Ongoing budgets of one target do not overlap:** a create ends the running one the month before and is
+    refused (`duplicate_budget`) when one starting that month or later overlaps; a temporary one is a duplicate only of
+    exactly the same months; an update never ends another budget, and is refused when it moves an end past that of a
+    budget of its kind starting the same month, which would change the limit of months they share. A
+    `duplicate_budget` names the budget in the way and its months. A create at the same moment as another create, or as a change that removes or moves the end of a budget
+    that ends before the new one starts, can leave two ongoing budgets overlapping; the month rule still picks one per
+    month. `list_budgets` reports each budget's `status` (`upcoming`, `active`, `ended`) against the current month.
+    **The measurement invariant (phase 2, `get_budget_status(month, year)`, revised by Feature Design 020 from
+    effective-only to effective+committed, and by ADR-028 from a fused repo join to controller-orchestrated
+    correlation):** `transactionsRepo.spendByCategory`
     owns one aggregation over **its own** dimensions — `type = 'expense'`, dated in the month, split
     by `currency`/`category_id`/`subcategory_id`, with two conditional sums per row: **`effective`**
     (`status = 'effective'`, cleared spend) and **`pending`** (`status = 'pending'`) — one query, one
@@ -495,9 +514,9 @@ Seed data (currencies, categories, merchant rules) lives in `src/diplomat/db/see
     `logic/correlations.ts`'s `shapeBudgetFitLines`, which reuses `logic/budget.ts`'s
     `isSubCategoryRow`/`resolveTargetNames`/`matchesTarget` (exported for this one reason) rather
     than re-deriving the same top-level-rollup/sub-category-match rule a second time — one matching
-    rule, two consumers. The `budgeted`/`unbudgeted` response contract is unchanged; `unbudgeted`
-    still reuses `correlationsRepo.spendingShifts` (a category-only, budget-unaware read — out of
-    ADR-028's scope).
+    rule, two consumers. `unbudgeted` leaves out every category and currency with a budget in the
+    reference month, this month or later, and reuses `correlationsRepo.spendingShifts` (a category-only, budget-unaware
+    read — out of ADR-028's scope).
 
 23. **The owner is created by migration and claimed — never created — by setup; every other user is created by an invite, and only by an invite.**
     Migration `0018_auth_identity` inserts one `users` row (`OWNER_USER_ID`, role `admin`, no e-mail, no
@@ -904,20 +923,21 @@ the MCP tools run (`createAccount`, `createCreditCard`, `addAccountExpense`/`Inc
 `payBill`/`revertBillPayment`, `createRecurring`/`applyDueRecurring`, `createBudget`, `createTag`, `setExchangeRate`,
 `setLocale`/`setBaseCurrency`) with one runner and the clock set to each step's date (`min(date, today)`); a handler table
 `satisfies` a mapped type over `DemoStepKind`, so a new kind without a handler fails typecheck. There is no demo-only
-write path and no raw SQL: bills, idempotency keys, classification and merchant learning behave as in real use. Rules the
-plan encodes: budgets are sized against the last full month's spend (some blown, some comfortable); every bill whose due
-date has passed is paid, the secondary card's latest is paid and then reverted (so it ends `closed`), the rest stay
-`open`; the trip is untagged, spans five categories and four funding sources, and names its destination in each
-description; salary, rent and subscriptions are recurring rules materialized last; items dated after today are
-`pending`. `seedDemo` marks the database first (`controllers/instance.ts`'s `markDemoInstance`, an `instance_settings`
-update run through the auth runner), fills it, and as its very last step records completion (`completeDemoSeed`, the same
-kind of update, writing `demo_seeded_at` and `demo_country`). It returns a `DemoSeedReport` whose `status` (`DemoSeedStatus`) comes from the
-pure `logic/demo/plan.ts`'s `demoSeedStart(facts)`: `seeded` (it ran), `present` (a demo with the completion marker: running it
-again adds nothing), `interrupted` (a demo with data but no marker — a seed that stopped partway; nothing is written) or
-`not_demo` (a database that holds data and is not marked a demo; nothing is written). An empty database, marked or not,
-is `fresh` and seeded. A failing step is the `Err` track (`demoErrors.stepFailed`). `adapters/demo.ts` composes every
-entity's `outcomeToDb`, applied once per flow, as `adapters/auth.ts` does for the identity flows. `logic/demo/plan.ts` also
-holds `resolveDemoCountry`, the OS-locale → country default (`es-CO` → `co`, `es` → `mx`, `pt` → `br`, else `us`).
+write path and no raw SQL: bills, idempotency keys, classification and merchant learning behave as in real use. Rules
+the plan encodes: budgets start with the data and are sized against the last full month's spend (some blown, some
+comfortable); every bill whose due date has passed is paid, the secondary card's latest is paid and then reverted (so it
+ends `closed`), the rest stay `open`; the trip is untagged, spans five categories and four funding sources, and names
+its destination in each description; salary, rent and subscriptions are recurring rules materialized last; items dated
+after today are `pending`. `seedDemo` marks the database first (`controllers/instance.ts`'s `markDemoInstance`, an
+`instance_settings` update run through the auth runner), fills it, and as its very last step records completion
+(`completeDemoSeed`, the same kind of update, writing `demo_seeded_at` and `demo_country`). It returns a
+`DemoSeedReport` whose `status` (`DemoSeedStatus`) comes from the pure `logic/demo/plan.ts`'s `demoSeedStart(facts)`:
+`seeded` (it ran), `present` (a demo with the completion marker: running it again adds nothing), `interrupted` (a demo
+with data but no marker — a seed that stopped partway; nothing is written) or `not_demo` (a database that holds data and
+is not marked a demo; nothing is written). An empty database, marked or not, is `fresh` and seeded. A failing step is
+the `Err` track (`demoErrors.stepFailed`). `adapters/demo.ts` composes every entity's `outcomeToDb`, applied once per
+flow, as `adapters/auth.ts` does for the identity flows. `logic/demo/plan.ts` also holds `resolveDemoCountry`, the
+OS-locale → country default (`es-CO` → `co`, `es` → `mx`, `pt` → `br`, else `us`).
 
 **The `demo` command** (Feature Design 022 §1–§3; `diplomat/cli/commands/demo.ts`, the `DemoShell` port in `diplomat/cli/io.ts`,
 `composition/demo/shell.ts`). The constants are `models/demo/core.ts`'s `DEMO_DB_KEY` (a fixed, published 64-hex key: the data is fake
@@ -959,7 +979,7 @@ write the `patty` entry, claim an owner, sign in or open a database; the flags e
 
 ## Tool surface
 
-77 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — `list_budgets`/`get_budget_status` (Feature Design 015) now have REST parity (`GET /api/budgets`, `GET /api/budgets/status`); `create_budget`/`update_budget`/`delete_budget` and `find_correlations` (Feature Design 016) are MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
+77 MCP tools (contract: `docs/mcp-tools.md`), most mirrored as REST routes, both thin over the same controllers — the budget tools (Feature Designs 015 and 030) have full REST parity (`GET`/`POST /api/budgets`, `GET /api/budgets/status`, `PATCH`/`DELETE /api/budgets/:id`); `find_correlations` (Feature Design 016) is MCP-only for now, no REST mirror yet. `set/list_exchange_rates` and `set_base_currency` (ADR-026 Phase 2) have full REST parity (`GET`/`POST /api/exchange-rates`, `POST /api/exchange-rates/bulk`, `GET /api/preferences`, `POST /api/settings/base-currency`). The holdings tools (Feature Design 023 steps 1 and 2: `register_asset`, `list_assets`, `update_asset`, `delete_asset`, `set_asset_prices`, `delete_asset_price`, `open_position`, `buy_asset`, `sell_asset`, `record_split`, `record_dividend`, `list_investment_events`, `update_investment_event`, `delete_investment_event`, `get_portfolio`) have REST reads for `get_portfolio`, `list_assets` and `list_investment_events` (`GET /api/portfolio`, `/api/assets`, `/api/investment-events`, Feature Design 024) and REST writes for every write: the openings and trades (`POST /api/investment-events/open`, `/buy`, `/sell`, `/split`, `POST /api/dividends`), editing or deleting an event (`PATCH` and `DELETE /api/investment-events/:id`), and the catalog and its prices (`POST /api/assets`, `PATCH`/`DELETE /api/assets/:asset`, `POST /api/asset-prices/bulk`, `DELETE /api/assets/:asset/prices/:asOf`). **Exchange rates have no delete, on purpose:** there is one stored rate per pair and setting it again overwrites it, so a wrong rate can always be corrected. **Tools are the one surface every client gets** (Feature Design 024): anything offered as a prompt, resource or skill is also reachable through a tool — `get_workflow` for the prompts, `get_api_contract` for `patty://openapi`, `list_*` for each data resource (`list_currencies` and `list_top_merchants` exist for that), `get_dashboard_guide` for the dashboard skill, whose `SKILL.md` is a pointer (the `patty` plugin carries the pointers, Feature Design 026; `setup claude-code --config` installs them). `diplomat/mcp/tool-paths.ts` is the table and a unit test walks the registered prompts and resources against it. Client connections: `docs/mcp-clients.md`.
 
 **Change history** (Feature Design 031): `list_changes` and `GET /api/changes` are one controller. It is the exception to create, read, update and delete: rows are created only by the recorder as a result of another write (invariant 26), there is no update (history that can be edited is not history), and the only delete removes all of it, by the person, at `/ui/access/history` (session only, the password asked again): never a tool or an `/api` route, like tokens and users. That write checks the session and the account that asked (read-version checks, so a sign-out, disable or password change in between refuses it) and removes one `history` persistable naming the number of the last change the page counted, applied by `historyClearingApplier` (`diplomat/db/repos/history.ts`: the person's changes up to it, then their actions left with none), registered beside the recorded appliers and outside the recorder, with the session and user appliers there as check-only (they refuse to write): `history` is not a `DomainEntityTag`, so clearing is not itself recorded.
 
@@ -1045,13 +1065,13 @@ consume (§ OpenAPI contract), and `registerRoutes` mounts it, the UI shell/asse
 **Edges own their vocabulary; domain errors are edge-neutral.** A domain error never names a tool, a route or a CLI
 command. When the fix for a rejected call is another operation, the error carries `remedy: Remedy` (`models/remedy.ts`,
 a zod enum of domain operations: `pay_bill`, `revert_bill_payment`, `create_`/`update_`/`delete_credit_card`,
-`update_`/`delete_account_transaction`, `update_`/`delete_card_transaction`) beside a neutral message (one constant per
-message, in the model); `formatAppError` stays neutral. Each edge translates at its reply: `diplomat/mcp/remedy.ts`
-holds a `satisfies Record<Remedy, ToolName>` table and answers `error.hint = "use <tool>"`; `diplomat/http/remedy.ts`
-holds a `satisfies Record<Remedy, { method, path }>` table that the route definitions themselves spread
-(`...REMEDY_ROUTE.pay_bill`, so each path is typed once) and `replyError` answers `error.hint = "use <METHOD /route>"`.
-The mechanism (`withRemedyHint`, `common/errors.ts`) drops `remedy` and adds `hint`; an error without a remedy is
-untouched. A new remedy fails typecheck until both edges map it.
+`update_`/`delete_account_transaction`, `update_`/`delete_card_transaction`, `create_budget`, and a delete per entity)
+beside a neutral message (one constant per message, in the model); `formatAppError` stays neutral. Each edge translates
+at its reply: `diplomat/mcp/remedy.ts` holds a `satisfies Record<Remedy, ToolName>` table and answers `error.hint = "use
+<tool>"`; `diplomat/http/remedy.ts` holds a `satisfies Record<Remedy, { method, path }>` table that the route
+definitions themselves spread (`...REMEDY_ROUTE.pay_bill`, so each path is typed once) and `replyError` answers
+`error.hint = "use <METHOD /route>"`. The mechanism (`withRemedyHint`, `common/errors.ts`) drops `remedy` and adds
+`hint`; an error without a remedy is untouched. A new remedy fails typecheck until both edges map it.
 
 **Contract snapshots.** `test/unit/diplomat/http/__snapshots__/openapi.json` (the whole OpenAPI document) and
 `test/unit/diplomat/mcp/__snapshots__/surface.json` (`tools/list`, resources, templates, prompts) pin the edge's

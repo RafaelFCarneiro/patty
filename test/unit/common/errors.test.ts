@@ -162,6 +162,21 @@ describe('formatAppError / httpStatus exhaustiveness', () => {
     },
   );
 
+  it.each([
+    [{ startMonth: '2026-01', endMonth: '2026-06' }, 'from 2026-01, to 2026-06'],
+    [{}, 'since always, no end'],
+  ])('formatAppError names the budget a duplicate_budget collides with: %o', (months, words) => {
+    const err: AppError = {
+      code: 'duplicate_budget',
+      category: 'Food',
+      currency: 'BRL',
+      period: 'monthly',
+      id: 'budget-9',
+      ...months,
+    };
+    expect(formatAppError(err)).toBe(`duplicate_budget: Food (BRL, monthly): budget budget-9, ${words}`);
+  });
+
   it('formatAppError names both reference counts of an in_use asset', () => {
     const err: AppError = {
       code: 'in_use',

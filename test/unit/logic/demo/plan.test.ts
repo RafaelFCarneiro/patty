@@ -58,6 +58,11 @@ describe('planDemo — determinism', () => {
 });
 
 describe('planDemo — budgets in the pack’s currency', () => {
+  it('starts every budget in the month the data starts', () => {
+    const budgets = ofKind(planFor(DemoCountry.enum.br), K.budget);
+    expect(budgets.map((step) => step.input.startMonth)).toEqual(budgets.map((step) => step.date.slice(0, 7)));
+  });
+
   it('Brazil sizes the shopping budget without the Conta Global’s dollar purchases', () => {
     const plan = planFor(DemoCountry.enum.br);
     const global = DEMO_PACKS[DemoCountry.enum.br].global!.name;

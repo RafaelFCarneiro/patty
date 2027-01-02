@@ -34,6 +34,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Incomes by Category",
         panel_expense_budget_title: "Expenses vs Budget by Category",
         cat_no_limit: "No Limit",
+        note_only_in: "only in {month}",
+        note_until: "until {month}",
+        note_month_year: "{month} {year}",
         week: "Week",
         day_label: "Day",
         to_range: "to",
@@ -87,6 +90,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Receitas por Categoria",
         panel_expense_budget_title: "Despesas vs Orçamento por Categoria",
         cat_no_limit: "Sem Limite",
+        note_only_in: "só em {month}",
+        note_until: "até {month}",
+        note_month_year: "{month} de {year}",
         week: "Semana",
         day_label: "Dia",
         to_range: "a",
@@ -140,6 +146,9 @@ const TRANSLATIONS = {
         panel_income_cat_title: "Ingresos por Categoría",
         panel_expense_budget_title: "Gastos vs Presupuesto por Categoría",
         cat_no_limit: "Sin Límite",
+        note_only_in: "solo en {month}",
+        note_until: "hasta {month}",
+        note_month_year: "{month} de {year}",
         week: "Semana",
         day_label: "Día",
         to_range: "a",
@@ -172,6 +181,11 @@ const TRANSLATIONS = {
 
 const text = window.PATTY.i18n(TRANSLATIONS);
 
+const MONTH_KEYS = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december'
+];
+
 // Map key of transactions without a category: no real category name can equal it, so only the label is translated.
 var UNCATEGORIZED_KEY = '\u0000uncategorized';
 var compareChart = null;
@@ -179,6 +193,7 @@ var trendChart = null;
 var currentDisplayCurrency = '';
 // True once the person picks a currency; until then the selection follows the base currency.
 var displayCurrencyChosen = false;
+let latestLoad = 0;
 
 // Sync the reference selectors to ?month&year query params (deep links) or today's date, instead
 // of always loading the HTML's static placeholder selection — mirrors pending.html's pattern.
@@ -192,6 +207,23 @@ var displayCurrencyChosen = false;
     if (monthSelect) monthSelect.value = String(defaultMonth);
     if (yearSelect) yearSelect.value = String(defaultYear);
 })();
+
+// Only English capitalizes month names.
+function monthLabel(yearMonth, yearOnScreen) {
+    const [year, month] = yearMonth.split('-').map(Number);
+    const listed = text.t(MONTH_KEYS[month - 1]);
+    const locale = window.PATTY.locale;
+    const name = locale.startsWith('en') ? listed : listed.toLocaleLowerCase(locale);
+    return year === yearOnScreen ? name : text.fill('note_month_year', { month: name, year });
+}
+
+function lineNote(line, yearOnScreen, currency) {
+    if (!line.endMonth) return null;
+    const onlyOne = line.kind === 'temporary' && line.startMonth === line.endMonth;
+    const note = text.fill(onlyOne ? 'note_only_in' : 'note_until', { month: monthLabel(line.endMonth, yearOnScreen) });
+    const subject = line.subCategory && currency ? `${line.subCategory} (${currency})` : line.subCategory || currency;
+    return subject ? `${subject}: ${note}` : note;
+}
 
 function categoryLabel(catName) {
     return catName === UNCATEGORIZED_KEY ? text.t('cat_uncategorized') : catName;
@@ -307,11 +339,14 @@ async function fetchAllTransactionsForMonth(year, month) {
     return items;
 }
 
+// Loads can overlap (a month change, a live update): only the latest one still on screen writes into the page.
 async function loadDashboardData() {
     const month = parseInt(document.getElementById('month-select').value);
     const year = parseInt(document.getElementById('year-select').value);
 
     const isActiveFragment = window.PATTY.current();
+    const load = ++latestLoad;
+    const isLatest = () => isActiveFragment() && load === latestLoad;
     const incomeListEl = document.getElementById('income-categories-list');
     const expenseListEl = document.getElementById('expense-categories-list');
 
@@ -331,7 +366,7 @@ async function loadDashboardData() {
             fetchBudgetStatus(month, year, currentDisplayCurrency),
             fetchAllTransactionsForMonth(year, month)
         ]);
-        if (!isActiveFragment()) return;
+        if (!isLatest()) return;
 
         // Calculate Income totals and categories
         const incomeTotalEff = {};
@@ -403,9 +438,15 @@ async function loadDashboardData() {
                             effective: {},
                             pending: {},
                             remaining: {},
+                            notes: [],
                             txs: []
                         };
                     }
+
+                    const sameTarget = lines.filter(other => other.subCategory === line.subCategory);
+                    const severalCurrencies = new Set(sameTarget.map(other => other.currency)).size > 1;
+                    const note = lineNote(line, year, severalCurrencies ? line.currency : null);
+                    if (note) budgetCategoryMap[catName].notes.push(note);
 
                     addMultiCurrency(budgetCategoryMap[catName].limit, curr, limit);
                     addMultiCurrency(budgetCategoryMap[catName].committed, curr, committed);
@@ -430,6 +471,7 @@ async function loadDashboardData() {
                         effective: {},
                         pending: {},
                         remaining: {},
+                        notes: [],
                         txs: []
                     };
                 }
@@ -505,11 +547,11 @@ async function loadDashboardData() {
             effExpense: valueIn(totalBudgetEffective, compareChartCurrency),
             pendExpense: valueIn(totalBudgetPending, compareChartCurrency)
         });
-        renderTrendChart(year, month);
+        renderTrendChart(year, month, isLatest);
 
     } catch (err) {
         console.error('Error loading budget dashboard:', err);
-        if (!isActiveFragment()) return;
+        if (!isLatest()) return;
         incomeListEl.innerHTML = `
             <div class="state-container" style="color: #f43f5e">
                 <i class="fa-solid fa-triangle-exclamation"></i>
@@ -664,6 +706,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
         const hasLimit = Object.values(data.limit).some(v => v > 0);
         const limitStr = hasLimit ? `/ ${formatMultiCurrency(data.limit)}` : '';
         const valLabel = `${formatMultiCurrency(data.committed)} ${limitStr}`;
+        const notes = data.notes.map(note => `<div class="cat-note">${window.PATTY.escapeHtml(note)}</div>`).join('');
         const pctLabel = hasLimit ? pctUsed.toFixed(1) + '%' : text.t('cat_no_limit');
 
         html += `
@@ -678,6 +721,7 @@ function renderExpenseBudgetCategories(budgetCategoryMap) {
                             <span class="cat-pct-label ${isOver ? 'over' : ''}">${pctLabel}</span>
                         </div>
                     </div>
+                    ${notes}
                     <div class="proportion-bar-container">
                         <div class="bar-segment ${barClass}-eff" style="width: ${hasLimit ? effPct : 0}%" title="${text.t('kpi_effective')} ${formatMultiCurrency(data.effective)}"></div>
                         <div class="bar-segment ${barClass}-pend" style="width: ${hasLimit ? pendPct : 0}%" title="${text.t('kpi_pending')} ${formatMultiCurrency(data.pending)}"></div>
@@ -904,10 +948,9 @@ function renderMonthlyCompareChart(data) {
     });
 }
 
-async function renderTrendChart(selectedYear, selectedMonth) {
+async function renderTrendChart(selectedYear, selectedMonth, isLatest) {
     const ctx = document.getElementById('trendChart');
     if (!ctx) return;
-    const isActiveFragment = window.PATTY.current();
 
     if (trendChart) {
         trendChart.destroy();
@@ -919,7 +962,7 @@ async function renderTrendChart(selectedYear, selectedMonth) {
 
     // Fetch budget status for the selected month to get the monthly budget limit, per currency
     const bStatus = await fetchBudgetStatus(selectedMonth, selectedYear);
-    if (!isActiveFragment()) return;
+    if (!isLatest()) return;
     const monthlyLimitByCurrency = {};
     if (bStatus && Array.isArray(bStatus.categories)) {
         bStatus.categories.forEach(cg => {
@@ -931,7 +974,7 @@ async function renderTrendChart(selectedYear, selectedMonth) {
 
     // Fetch all transactions for the selected month
     const txs = await fetchAllTransactionsForMonth(selectedYear, selectedMonth);
-    if (!isActiveFragment()) return;
+    if (!isLatest()) return;
     const monthlyIncomeByCurrency = {};
     txs.forEach(tx => {
         if (tx.type === 'income') addMultiCurrency(monthlyIncomeByCurrency, tx.currency, Number(tx.amount) || 0);

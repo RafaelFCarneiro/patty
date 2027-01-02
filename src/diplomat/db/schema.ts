@@ -17,7 +17,7 @@ import { DEFAULT_SIGN_IN_CAP, SignInCap } from '../../models/auth/users.js';
 import { PrincipalVia } from '../../models/auth/principal.js';
 import { AccessTokenKind, type TokenAccess } from '../../models/auth/token.js';
 import { AssetClass, AssetPricing } from '../../models/investment/asset.js';
-import { BudgetPeriod } from '../../models/budget.js';
+import { BudgetKind, BudgetPeriod, NO_END_MONTH, SINCE_ALWAYS_MONTH } from '../../models/budget.js';
 import { DemoCountry } from '../../models/demo/core.js';
 import { DashboardSource } from '../../models/dashboard.js';
 import { HistoryChangeKind, HistoryRecordType } from '../../models/history.js';
@@ -281,10 +281,25 @@ export const budgets = sqliteTable(
     period: text('period', { enum: columnValues(BudgetPeriod.options) })
       .notNull()
       .default(BudgetPeriod.enum.monthly),
+    kind: text('kind', { enum: columnValues(BudgetKind.options) })
+      .notNull()
+      .default(BudgetKind.enum.ongoing),
+    startMonth: text('start_month').notNull().default(SINCE_ALWAYS_MONTH),
+    endMonth: text('end_month').notNull().default(NO_END_MONTH),
     version: integer('version').notNull().default(0),
     userId: ownerColumn(),
   },
-  (t) => [uniqueIndex('budgets_user_category_currency_period').on(t.userId, t.categoryId, t.currency, t.period)],
+  (t) => [
+    uniqueIndex('budgets_user_target_months').on(
+      t.userId,
+      t.categoryId,
+      t.currency,
+      t.period,
+      t.kind,
+      t.startMonth,
+      t.endMonth,
+    ),
+  ],
 );
 
 // The instance-wide singleton; preferences live in user_settings. `max_sign_in_duration` is the longest a stdio

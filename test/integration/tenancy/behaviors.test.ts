@@ -152,6 +152,49 @@ describe('what PATTY has learned is the learner’s own', () => {
   });
 });
 
+describe('two people with budgets on the same shared category', () => {
+  // Its own database: B's create here ends B's seeded Food budget.
+  let tmpDir: string;
+  let ctx: AppContext;
+  let a: Actor;
+  let b: Actor;
+
+  beforeAll(async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'patty-tenancy-budgets-'));
+    ctx = await buildApp({ dbPath: join(tmpDir, 'test.db'), auth: {} });
+    await ctx.app.ready();
+    ({ a, b } = await seedTwoUsers(ctx));
+  });
+
+  afterAll(async () => {
+    await ctx.app.close();
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const budgetsOf = async (actor: Actor) =>
+    (await callTool(ctx.app, actor, 'list_budgets')).payload as Array<{ id: string; currency: string; limit: number }>;
+
+  it('one creates and raises from a past start without touching the other’s, whose id is unknown', async () => {
+    const before = await budgetsOf(a);
+
+    const created = await callTool(ctx.app, b, 'create_budget', {
+      category: 'Food',
+      currency: 'USD',
+      limit: 42,
+      startMonth: '2026-01',
+    });
+    expect(created.failed, created.text).toBe(false);
+    const { id } = created.payload as { id: string };
+    const raised = await callTool(ctx.app, b, 'update_budget', { id, limit: 43, fromMonth: '2026-06' });
+
+    expect(raised.failed, raised.text).toBe(false);
+    expect((await budgetsOf(b)).map((budget) => budget.limit)).toEqual(expect.arrayContaining([42, 43]));
+    const stolen = await callTool(ctx.app, b, 'update_budget', { id: WORLD_A.budget.id, limit: 1 });
+    expect(stolen.text).toContain('unknown_budget');
+    expect(await budgetsOf(a)).toEqual(before);
+  });
+});
+
 describe('language and base currency are each person’s own', () => {
   const prefs = async (actor: Actor) => bodyOf(await callTool(ctx.app, actor, 'get_preferences'));
 

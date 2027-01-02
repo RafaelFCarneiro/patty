@@ -6,6 +6,7 @@ import { jsonError } from '../../../../src/diplomat/mcp/respond.js';
 import { toolScopesOf } from '../../../../src/diplomat/mcp/scopes.js';
 import { buildMcpServer } from '../../../../src/diplomat/mcp/server.js';
 import { accountErrors } from '../../../../src/models/account.js';
+import { budgetErrors } from '../../../../src/models/budget.js';
 import { cardErrors } from '../../../../src/models/credit-card.js';
 import { Remedy } from '../../../../src/models/remedy.js';
 import { transactionErrors } from '../../../../src/models/transaction.js';
@@ -27,6 +28,10 @@ describe('MCP remedy translation', () => {
     expect(remedyHint(Remedy.enum.pay_bill)).toBe('use pay_bill');
     expect(remedyHint(Remedy.enum.update_card_transaction)).toBe('use update_card_transaction');
     expect(remedyHint(Remedy.enum.delete_account_transaction)).toBe('use delete_account_transaction');
+  });
+
+  it('hints a refused removal of a temporary budget’s end with the budget create tool', () => {
+    expect(replyBody(budgetErrors.temporaryNeedsEnd).error).toMatchObject({ hint: 'use create_budget' });
   });
 
   it('replies with a hint instead of the remedy, leaving the neutral message untouched', () => {

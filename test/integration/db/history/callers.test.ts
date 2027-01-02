@@ -43,6 +43,24 @@ describe('callers', () => {
     expect(theirs.changes.map((change) => change.label.name)).toEqual(['from-rest']);
   });
 
+  it('records a budget written over REST under its caller, both halves of a raise in one action', async () => {
+    const body = { category: 'Food', currency: 'USD', limit: 100, startMonth: '2026-01' };
+    const created = await callRoute(ctx.app, b, 'POST', '/api/budgets', body);
+    const { id } = created.payload as { id: string };
+    const before = await storedHistory(ctx.db, b.world.userId);
+
+    const raise = { limit: 150, fromMonth: '2026-09' };
+    const raised = await callRoute(ctx.app, b, 'PATCH', `/api/budgets/${id}`, raise);
+
+    expect(raised.failed).toBe(false);
+    const after = await storedHistory(ctx.db, b.world.userId);
+    const known = new Set(before.actions.map((action) => action.id));
+    const actions = after.actions.filter((action) => !known.has(action.id));
+    expect(actions).toEqual([expect.objectContaining({ via: 'token', callerName: "B's token" })]);
+    const changes = after.changes.filter((change) => change.actionId === actions[0]!.id);
+    expect(changes.map((change) => change.change).sort()).toEqual(['created', 'edited']);
+  });
+
   it('keeps the name a token had when it is later renamed and revoked', async () => {
     const reader = `ptk_reader${'x'.repeat(40)}`;
     const [token] = await ctx.db.select().from(accessTokens).where(eq(accessTokens.id, 'pat-A'));
