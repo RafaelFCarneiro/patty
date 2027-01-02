@@ -26,7 +26,7 @@ describe('MCP integration > budgets read surface locale', () => {
     await callTool(client, { name: 'set_locale', args: { locale: 'en', source: 'explicit' } });
     const budget = (await callTool(client, {
       name: 'create_budget',
-      args: { category: 'Food', currency: 'BRL', limit: 500 },
+      args: { category: 'Food', currency: 'BRL', limit: 500, startMonth: '2026-01' },
     })) as Budget;
     ensure(budget.id, 'budget id missing');
     budgetId = budget.id;
@@ -67,7 +67,11 @@ describe('MCP integration > budgets read surface locale', () => {
 
   it('update_budget response follows the resolved locale too', async () => {
     await callTool(client, { name: 'set_locale', args: { locale: 'es', source: 'explicit' } });
-    const updated = (await callTool(client, { name: 'update_budget', args: { id: budgetId, limit: 600 } })) as Budget;
+    const updated = (await callTool(client, {
+      name: 'update_budget',
+      args: { id: budgetId, limit: 600, fromMonth: '2026-01' },
+    })) as Budget;
+    expect(updated.id).toBe(budgetId);
     expect(updated.category).toBe('Alimentación');
   });
 });

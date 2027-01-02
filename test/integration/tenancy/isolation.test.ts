@@ -706,6 +706,17 @@ const ROUTE_CASES: Record<string, RouteCase | RouteCase[]> = {
     status: 200,
     expected: scoped([FOOD_FOR_B]),
   },
+  'POST /api/budgets': {
+    call: () => ({ url: '/api/budgets', body: { category: 'Food', currency: 'BRL', limit: 10 } }),
+    status: 201,
+    expected: own,
+  },
+  'PATCH /api/budgets/:id': {
+    call: (a) => ({ url: `/api/budgets/${a.budget.id}`, body: { limit: 1 } }),
+    status: 404,
+    expected: notFound('unknown_budget'),
+  },
+  'DELETE /api/budgets/:id': { call: (a) => ({ url: `/api/budgets/${a.budget.id}` }), status: 200, expected: noop },
 };
 
 const RESOURCE_CASES: Record<string, { contains: string[]; omits: string[] }> = {

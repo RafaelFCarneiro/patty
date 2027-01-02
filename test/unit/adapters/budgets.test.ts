@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BUDGET_ENTITY_TAG, BudgetPeriod, type BudgetEntity } from '../../../src/models/budget.js';
+import {
+  BUDGET_ENTITY_TAG,
+  BudgetKind,
+  BudgetPeriod,
+  NO_END_MONTH,
+  SINCE_ALWAYS_MONTH,
+  type BudgetEntity,
+} from '../../../src/models/budget.js';
 import { CurrencyCode } from '../../../src/models/money.js';
 import { INITIAL_VERSION, PersistOp, type Persistable } from '@rfc0/effect-runner';
-import type { BudgetRow } from '../../../src/wire/db/budgets.js';
+import { BudgetViewRowSchema, type BudgetRow } from '../../../src/wire/db/budgets.js';
 import * as budgetAdapters from '../../../src/adapters/budgets.js';
 
 const row: BudgetRow = {
@@ -11,6 +18,9 @@ const row: BudgetRow = {
   currency: CurrencyCode.enum.BRL,
   limitAmount: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
+  startMonth: '0000-00',
+  endMonth: '9999-99',
   version: 3,
 };
 
@@ -22,6 +32,7 @@ describe('dbToModel', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
     });
   });
 });
@@ -34,6 +45,7 @@ describe('dbToEntity', () => {
       currency: CurrencyCode.enum.BRL,
       limit: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
       version: 3,
     });
   });
@@ -45,6 +57,7 @@ const entity: BudgetEntity = {
   currency: CurrencyCode.enum.BRL,
   limit: 500,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   version: 3,
 };
 
@@ -56,8 +69,51 @@ describe('modelToDb', () => {
       currency: CurrencyCode.enum.BRL,
       limitAmount: 500,
       period: BudgetPeriod.enum.monthly,
+      kind: BudgetKind.enum.ongoing,
+      startMonth: '0000-00',
+      endMonth: '9999-99',
       version: 3,
     });
+  });
+});
+
+describe('month columns', () => {
+  it('turns the stored sentinels into absent months and back', () => {
+    const model = budgetAdapters.dbToModel(row);
+    expect(model).not.toHaveProperty('startMonth');
+    expect(model).not.toHaveProperty('endMonth');
+    expect(budgetAdapters.modelToDb({ ...model, version: 3 })).toEqual(row);
+  });
+
+  it('keeps real months both ways', () => {
+    const stored: BudgetRow = { ...row, kind: BudgetKind.enum.temporary, startMonth: '2026-12', endMonth: '2027-01' };
+    const model = budgetAdapters.dbToEntity(stored);
+    expect(model).toMatchObject({ kind: BudgetKind.enum.temporary, startMonth: '2026-12', endMonth: '2027-01' });
+    expect(budgetAdapters.modelToDb(model)).toEqual(stored);
+  });
+});
+
+describe('BudgetViewRowSchema', () => {
+  const read = {
+    id: 'budget-1',
+    currency: CurrencyCode.enum.BRL,
+    limit_amount: 500,
+    period: BudgetPeriod.enum.monthly,
+    kind: BudgetKind.enum.ongoing,
+    start_month: SINCE_ALWAYS_MONTH,
+    end_month: NO_END_MONTH,
+    target_id: 'cat-food',
+    node_name: 'Food',
+    node_parent_id: null,
+    parent_name: null,
+    version: 1,
+  };
+
+  it('decodes a month or its column’s sentinel, and nothing else', () => {
+    expect(BudgetViewRowSchema.safeParse(read).success).toBe(true);
+    expect(BudgetViewRowSchema.safeParse({ ...read, start_month: '2026-13' }).success).toBe(false);
+    expect(BudgetViewRowSchema.safeParse({ ...read, start_month: NO_END_MONTH }).success).toBe(false);
+    expect(BudgetViewRowSchema.safeParse({ ...read, end_month: SINCE_ALWAYS_MONTH }).success).toBe(false);
   });
 });
 
@@ -72,6 +128,7 @@ describe('persistableToDb (budgets) — model→row adaptation lives at the dipl
         currency: CurrencyCode.enum.BRL,
         limit: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
       },
     };
     expect(budgetAdapters.persistableToDb(p)).toEqual({
@@ -83,6 +140,9 @@ describe('persistableToDb (budgets) — model→row adaptation lives at the dipl
         currency: CurrencyCode.enum.BRL,
         limitAmount: 500,
         period: BudgetPeriod.enum.monthly,
+        kind: BudgetKind.enum.ongoing,
+        startMonth: '0000-00',
+        endMonth: '9999-99',
         version: INITIAL_VERSION,
       },
     });

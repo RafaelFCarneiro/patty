@@ -11,6 +11,8 @@ invariants (Feature Design 001; `docs/architecture.md`).
 > **Two sequential PRs**, each its own branch off `main`: `feat/budgets-crud` (Phase 1) →
 > `feat/budget-status` (Phase 2).
 
+**Amended by Feature Design 030** (`030-budget-months.md`): a budget has a start month and an optional end month.
+
 ## Context
 
 Spending can be aggregated (`aggregate_spending`, `get_spending_summary`) but there's no notion of a **limit** to

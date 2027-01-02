@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findCorrelations } from '../../../src/controllers/correlations.js';
 import type { Deps } from '../../../src/controllers/deps.js';
 import { CategoryKind, type Category } from '../../../src/models/category.js';
-import { BudgetPeriod } from '../../../src/models/budget.js';
+import { BudgetKind, BudgetPeriod } from '../../../src/models/budget.js';
 import type { CurrencyRate } from '../../../src/models/currency-rate.js';
 import { FindCorrelationsAnalysis, type ResolvedFindCorrelations } from '../../../src/models/correlations.js';
 import { Locale } from '../../../src/models/locale.js';
@@ -248,6 +248,7 @@ const budgetViewRow = (overrides: Partial<BudgetViewRow> = {}): BudgetViewRow =>
   currency: CurrencyCode.enum.BRL,
   limit: 300,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   targetId: 'cat-food',
   nodeName: 'Food',
   nodeParentId: null,

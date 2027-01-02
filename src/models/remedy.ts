@@ -16,6 +16,7 @@ export const Remedy = z.enum([
   'delete_account_transaction',
   'delete_card_transaction',
   'delete_account',
+  'create_budget',
   'delete_budget',
   'delete_category',
   'delete_sub_category',

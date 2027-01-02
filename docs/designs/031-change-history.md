@@ -96,7 +96,7 @@ runEffectsFor(principal)(flow)
 | `account` | `account` | name | A card's internal account is a detail |
 | `creditCard` | `credit_card` | name | |
 | `bill` | `bill` | card name and cycle | Creating one is a detail: it happens on the way to a purchase |
-| `budget` | `budget` | category name | |
+| `budget` | `budget` | category name | Kind and months (Feature Design 030) are fields: a raise that splits a budget is one action with both |
 | `tag` | `tag` | name | Its transactions are part of the snapshot, so a delete names them |
 | `category` | `category` | name | Its own learned merchants are part of the snapshot, so a delete names them |
 | `recurring` | `recurring_rule` | description | |
@@ -111,6 +111,10 @@ The entity tags above are today's constants; the code uses the constants, never 
 
 **Details.** A detail is shown when the action is opened and never leads it. A batch whose only differences are learned
 merchants is not recorded: nothing the person would recognise changed. Any other batch with only details is recorded.
+
+**A missing month.** A budget's month columns are NOT NULL and hold a named sentinel for "since always" and "no end".
+A column rule can say which stored value means none (`shown(field, absentAs)`): such a column is left out, like an empty
+one, so a sentinel is never stored in history, answered or shown.
 
 **Internal fields**, never in history: versions, idempotency keys, owner ids, classification method and confidence, raw
 input, a transaction's `source`, a dashboard's `updatedAt`, `source` and `path`, an account's `cashBeforeHoldings`, the

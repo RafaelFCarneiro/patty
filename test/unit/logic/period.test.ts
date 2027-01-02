@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addDays,
   assertExclusivePeriodOrRange,
@@ -13,6 +13,10 @@ import {
   periodBounds,
   periodRange,
   resolveDateRange,
+  yearMonthOfDate,
+  previousMonth,
+  toYearMonth,
+  yearMonthOf,
 } from '../../../src/logic/period.js';
 
 describe('periodRange', () => {
@@ -251,5 +255,29 @@ describe('latestDate', () => {
     expect(latestDate('2026-11-18', '2026-12-01')).toBe('2026-12-01');
     expect(latestDate('2026-12-01', '2026-11-18')).toBe('2026-12-01');
     expect(latestDate('2026-11-18', '2026-11-18')).toBe('2026-11-18');
+  });
+});
+
+describe('year months', () => {
+  it('writes a period and a date as YYYY-MM', () => {
+    expect(yearMonthOf({ month: 3, year: 2026 })).toBe('2026-03');
+    expect(yearMonthOfDate('2026-03-31')).toBe('2026-03');
+  });
+
+  it('steps back a month, across a year too', () => {
+    expect(previousMonth('2026-03')).toBe('2026-02');
+    expect(previousMonth('2026-01')).toBe('2025-12');
+  });
+
+  it.each([
+    ['east of UTC, just after midnight on the 1st', 'Pacific/Kiritimati', [2026, 0, 1, 0, 0]],
+    ['west of UTC, just before midnight on the 31st', 'Pacific/Honolulu', [2026, 0, 31, 23, 59]],
+  ] as const)('takes this computer’s month, never UTC’s: %s', (_case, zone, [year, month, day, hour, minute]) => {
+    vi.stubEnv('TZ', zone);
+    try {
+      expect(toYearMonth(new Date(year, month, day, hour, minute))).toBe('2026-01');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

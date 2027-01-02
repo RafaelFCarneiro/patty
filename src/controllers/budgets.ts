@@ -5,17 +5,21 @@ import { guard, okOr } from '../common/result.js';
 import { localizeCategoryName } from '../logic/category.js';
 import {
   budgetedCommittedByCurrency,
+  pickForMonth,
   groupStatusByCategory,
   hasCategory,
   hasExactlyOneTarget,
   hasSubCategory,
   isExpenseEligible,
-  rowsToViews,
+  planCreate,
+  planUpdate,
+  rowsToListItems,
+  toPersist,
   toView,
 } from '../logic/budget.js';
 import { consolidateInCurrency } from '../logic/currency-rate.js';
 import { decimalsLookup } from '../logic/money.js';
-import { periodRange } from '../logic/period.js';
+import { periodRange, toYearMonth, yearMonthOf } from '../logic/period.js';
 import * as persistence from '../logic/persistence.js';
 import type { Period } from '../models/date.js';
 import { DeleteTarget } from '../models/deletion.js';
@@ -23,8 +27,7 @@ import { previewOrDelete } from './deletion.js';
 import {
   budgetErrors,
   BUDGET_ENTITY_TAG,
-  type Budget,
-  type BudgetEntity,
+  type BudgetListItem,
   type BudgetTarget,
   type BudgetView,
   type CreateBudget,
@@ -90,37 +93,35 @@ export const createBudget = (deps: Deps, input: CreateBudget): ResultAsync<FlowO
       budgetErrors.notExpenseCategory(target.subCategory ?? target.category),
     );
 
-    yield* guard(
-      !(await deps.budgets.findByTarget(target.id, input.currency, input.period)),
-      budgetErrors.duplicate(target, input.currency, input.period),
-    );
-
-    const budget: Budget = {
+    const change = yield* planCreate({
       id: deps.newId(),
-      categoryId: target.id,
-      currency: input.currency,
-      limit: input.limit,
-      period: input.period,
-    };
-    const persist = [persistence.insert({ entity: BUDGET_ENTITY_TAG, model: budget })];
-    return ok({ persist, response: toView(budget, target) });
+      input,
+      target,
+      startMonth: input.startMonth ?? toYearMonth(deps.clock()),
+      siblings: await deps.budgets.listByTarget(target.id, input.currency, input.period),
+    });
+    return ok({ persist: toPersist(change), response: toView(change.answer, target) });
   });
 
 export const updateBudget = (deps: Deps, input: UpdateBudget): ResultAsync<FlowOutcome<BudgetView>, AppError> =>
   safeTry(async function* () {
-    const existing = yield* okOr(await deps.budgets.findById(input.id), notFound('budget', input.id, []));
-    const entity: BudgetEntity = {
-      ...existing,
-      limit: input.limit ?? existing.limit,
-      period: input.period ?? existing.period,
-    };
-    const persist = R.isDeepEqual(entity, existing)
-      ? []
-      : [persistence.update({ entity: BUDGET_ENTITY_TAG, model: entity })];
-
-    const locale = await deps.locale();
-    const target = yield* describeCategoryTarget(deps, existing.categoryId, locale);
-    return ok({ persist, response: toView(entity, target) });
+    const missing = notFound('budget', input.id, []);
+    const found = yield* okOr(await deps.budgets.findById(input.id), missing);
+    const target = yield* describeCategoryTarget(deps, found.categoryId, await deps.locale());
+    const siblings = await deps.budgets.listByTarget(found.categoryId, found.currency, found.period);
+    const existing = yield* okOr(
+      R.find(siblings, (sibling) => sibling.id === found.id),
+      missing,
+    );
+    const change = yield* planUpdate({
+      existing,
+      input,
+      target,
+      fromMonth: input.fromMonth ?? toYearMonth(deps.clock()),
+      newId: deps.newId(),
+      siblings,
+    });
+    return ok({ persist: toPersist(change), response: toView(change.answer, target) });
   });
 
 export const deleteBudget = (
@@ -145,9 +146,9 @@ export const deleteBudget = (
     return ok(deletion);
   });
 
-export const listBudgets = async (deps: Deps): Promise<BudgetView[]> =>
+export const listBudgets = async (deps: Deps): Promise<BudgetListItem[]> =>
   R.pipe(await Promise.all([deps.budgets.list(), deps.locale()] as const), ([rows, locale]) =>
-    rowsToViews(rows, locale),
+    rowsToListItems(rows, locale, toYearMonth(deps.clock())),
   );
 
 export const getBudgetStatus = async (
@@ -157,11 +158,12 @@ export const getBudgetStatus = async (
 ): Promise<BudgetStatusOut> => {
   const period: Period = { month: periodInput.month, year: periodInput.year };
   const { from, to } = periodRange(period);
-  const [budgets, spend, locale] = await Promise.all([
+  const [rows, spend, locale] = await Promise.all([
     deps.budgets.list(),
     deps.transactions.spendByCategory(from, to),
     deps.locale(),
   ] as const);
+  const budgets = pickForMonth(rows, yearMonthOf(period));
   const categories = groupStatusByCategory(budgets, spend, locale);
   if (!displayCurrency) return { period, categories };
 

@@ -80,6 +80,9 @@ const LOOKUP_FORMATTERS = {
   unknown_investment_event: formatCandidates,
 };
 
+const formatMonths = ({ startMonth, endMonth }: { startMonth?: string; endMonth?: string }): string =>
+  `${startMonth ? `from ${startMonth}` : 'since always'}, ${endMonth ? `to ${endMonth}` : 'no end'}`;
+
 const DOMAIN_FORMATTERS = {
   validation: (e) => withCode(e.code, e.issues.join(', ')),
   category_kind_mismatch: formatHint,
@@ -89,7 +92,11 @@ const DOMAIN_FORMATTERS = {
   unknown_bill: (e) => withCode(e.code, `${e.card} ${e.year}-${String(e.month).padStart(2, '0')}`),
   not_expense_category: (e) => withCode(e.code, `"${e.category}" is not an expense-eligible category`),
   duplicate_budget: (e) =>
-    withCode(e.code, `${e.category}${e.subCategory ? `/${e.subCategory}` : ''} (${e.currency}, ${e.period})`),
+    withCode(
+      e.code,
+      `${e.category}${e.subCategory ? `/${e.subCategory}` : ''} (${e.currency}, ${e.period}): ` +
+        `budget ${e.id}, ${formatMonths(e)}`,
+    ),
   conflict: formatMessage('concurrent update, please retry'),
 } satisfies Formatters<
   | 'validation'
@@ -215,9 +222,8 @@ export type HintedError = WithoutRemedy<AppError> & { hint?: string };
  * Where an error's `remedy` (a domain operation) becomes words: each edge passes the function that names that
  * operation in its own vocabulary, so the domain never has to.
  */
-export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string | undefined): HintedError => {
+export const withRemedyHint = (error: AppError, hintFor: (remedy: Remedy) => string): HintedError => {
   if (!('remedy' in error) || error.remedy === undefined) return error;
   const { remedy, ...rest } = error;
-  const hint = hintFor(remedy);
-  return hint === undefined ? rest : { ...rest, hint };
+  return { ...rest, hint: hintFor(remedy) };
 };

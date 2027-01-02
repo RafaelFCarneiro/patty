@@ -3,6 +3,7 @@ import { documentationContext } from '../../../../src/diplomat/http/context.js';
 import { remedyHint, remedyRoute, withRouteHint } from '../../../../src/diplomat/http/remedy.js';
 import { buildRouteDefinitions } from '../../../../src/diplomat/http/routes.js';
 import { accountErrors } from '../../../../src/models/account.js';
+import { budgetErrors } from '../../../../src/models/budget.js';
 import { cardErrors } from '../../../../src/models/credit-card.js';
 import { ConfirmationErrorCode, confirmationError, DeleteTarget } from '../../../../src/models/deletion.js';
 import { notFound } from '../../../../src/models/error.js';
@@ -12,22 +13,14 @@ import { transactionErrors } from '../../../../src/models/transaction.js';
 const routes = buildRouteDefinitions(documentationContext('0.0.0-test'));
 
 describe('REST remedy translation', () => {
-  it.each(Remedy.options.filter((remedy) => remedy !== Remedy.enum.delete_budget))(
-    '%s maps to a route that is actually defined',
-    (remedy) => {
-      const [method, path] = (remedyRoute(remedy) ?? '').split(' ') as [string, string];
-      expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
-    },
-  );
+  it.each(Remedy.options)('%s maps to a route that is actually defined', (remedy) => {
+    const [method, path] = remedyRoute(remedy).split(' ') as [string, string];
+    expect(routes.some((route) => route.method.toUpperCase() === method && route.path === path)).toBe(true);
+  });
 
-  it('names no route for an operation REST does not offer, and drops its remedy from the body', () => {
-    expect(remedyRoute(Remedy.enum.delete_budget)).toBeUndefined();
-    const body = withRouteHint(
-      confirmationError(ConfirmationErrorCode.enum.confirmation_expired, DeleteTarget.enum.budget),
-    );
-    expect(body).not.toHaveProperty('remedy');
-    expect(body).not.toHaveProperty('hint');
-    expect(body).toMatchObject({ code: ConfirmationErrorCode.enum.confirmation_expired });
+  it('hints a refused budget confirmation with the budget delete route', () => {
+    const error = confirmationError(ConfirmationErrorCode.enum.confirmation_expired, DeleteTarget.enum.budget);
+    expect(withRouteHint(error)).toMatchObject({ hint: 'use DELETE /api/budgets/:id' });
   });
 
   it('names the route that performs the operation', () => {
@@ -52,6 +45,10 @@ describe('REST remedy translation', () => {
     expect(withRouteHint(accountErrors.creditRejected(Remedy.enum.create_credit_card))).toMatchObject({
       hint: 'use POST /api/credit-cards',
     });
+  });
+
+  it('hints a refused removal of a temporary budget’s end with the budget create route', () => {
+    expect(withRouteHint(budgetErrors.temporaryNeedsEnd)).toMatchObject({ hint: 'use POST /api/budgets' });
   });
 
   it('leaves an error without a remedy exactly as it was', () => {

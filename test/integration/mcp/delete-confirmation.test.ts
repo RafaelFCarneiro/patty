@@ -61,8 +61,8 @@ type DeleteCase = {
   table: string;
   /** Creates one record to delete; answers the delete's arguments. */
   seed: (label: string) => Promise<Args>;
-  /** The REST route of the same delete, for the seeded arguments; none for an MCP-only delete. */
-  rest?: (args: Args) => { method: 'DELETE' | 'POST'; url: string; payload?: Args };
+  /** The REST route of the same delete, for the seeded arguments. */
+  rest: (args: Args) => { method: 'DELETE' | 'POST'; url: string; payload?: Args };
 };
 
 const at = (path: string, key: string) => (args: Args) => ({
@@ -127,6 +127,7 @@ const CASES: DeleteCase[] = [
   },
   {
     tool: 'delete_budget',
+    rest: at('/api/budgets', 'id'),
     table: 'budgets',
     seed: async (label) => {
       await ok('create_category', { name: `Budgeted ${label}`, kind: 'expense' });
@@ -336,9 +337,8 @@ describe.each(CASES)('$tool is confirmed by its own preview', ({ tool, table, se
 });
 
 const PRECONDITION_REQUIRED = 428;
-const REST_CASES = CASES.flatMap(({ tool, table, seed, rest }) => (rest ? [{ tool, table, seed, rest }] : []));
 
-describe.each(REST_CASES)('the REST route of $tool', ({ tool, table, seed, rest }) => {
+describe.each(CASES)('the REST route of $tool', ({ tool, table, seed, rest }) => {
   it('answers 428 with the preview until the request carries its confirmation, then deletes', async () => {
     const request = rest(await seed(`${tool}-rest`));
     const inject = (extra: Args) =>

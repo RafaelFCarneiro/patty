@@ -45,6 +45,7 @@ const UNIT_PRICE_FIELDS = ['price', 'unitCost'];
 const NUMBER_FIELDS = ['quantity', 'rate', 'ratioFrom', 'ratioTo'];
 const DAY_FIELDS = ['date', 'closeDate', 'dueDate', 'nextDue'];
 const INSTANT_FIELDS = ['asOf'];
+const YEAR_MONTH_FIELDS = ['startMonth', 'endMonth'];
 const ENUM_FIELDS = ['type', 'status', 'period', 'kind', 'assetClass', 'pricing', 'language'];
 // What names a new or deleted record on its line, the first ones it has.
 const MAIN_FIELDS = [
@@ -441,10 +442,17 @@ function labelText(change) {
     return [kind, change.label, at].filter(Boolean).join(' ');
 }
 
-function enumText(field, value) {
-    const key = `value_${field}_${value}`;
+function textOr(key, fallback) {
     const word = text.t(key);
-    return word === key ? String(value) : word;
+    return word === key ? fallback() : word;
+}
+
+function enumText(field, value) {
+    return textOr(`value_${field}_${value}`, () => String(value));
+}
+
+function fieldLabel(change, field) {
+    return textOr(`field_${change.type}_${field}`, () => text.t(`field_${field}`));
 }
 
 // The two sides of an edit that also changed the currency are each in their own.
@@ -456,6 +464,10 @@ function currencyOf(change, side) {
 function monthText(month) {
     const day = `${MONTH_NAMING_YEAR}-${String(month).padStart(2, '0')}-${MONTH_NAMING_DAY}`;
     return window.PATTY.formatDate(day, { month: 'long' });
+}
+
+function yearMonthText(yearMonth) {
+    return window.PATTY.formatDate(`${yearMonth}-${MONTH_NAMING_DAY}`, { month: 'long', year: 'numeric' });
 }
 
 function valueText(change, entry, side) {
@@ -474,6 +486,7 @@ function valueText(change, entry, side) {
     if (DAY_FIELDS.includes(field)) return window.PATTY.formatDate(value);
     if (INSTANT_FIELDS.includes(field)) return window.PATTY.formatDateTime(value);
     if (field === 'month') return monthText(value);
+    if (YEAR_MONTH_FIELDS.includes(field)) return yearMonthText(value);
     if (ENUM_FIELDS.includes(field)) return enumText(field, value);
     return String(value);
 }
@@ -497,7 +510,7 @@ function fieldText(change, entry) {
 
 function lineFields(change) {
     if (change.change === EDITED) {
-        const named = (entry) => `${text.t(`field_${entry.field}`).toLowerCase()}: ${fieldText(change, entry)}`;
+        const named = (entry) => `${fieldLabel(change, entry.field).toLowerCase()}: ${fieldText(change, entry)}`;
         // "content changed" already names its field.
         return change.fields.map((entry) => (entry.contentChanged ? fieldText(change, entry) : named(entry)));
     }
@@ -545,7 +558,7 @@ function summaryHtml(action) {
 function changeHtml(change) {
     const badge = change.detail ? ` <span class="activity-badge">${escapeHtml(text.t('badge_detail'))}</span>` : '';
     const fields = change.fields
-        .map((entry) => `<dt>${escapeHtml(text.t(`field_${entry.field}`))}</dt><dd>${escapeHtml(fieldText(change, entry))}</dd>`)
+        .map((entry) => `<dt>${escapeHtml(fieldLabel(change, entry.field))}</dt><dd>${escapeHtml(fieldText(change, entry))}</dd>`)
         .join('');
     return `<div class="activity-change">${headingHtml(change)}${badge}<dl class="activity-fields">${fields}</dl></div>`;
 }
@@ -680,6 +693,7 @@ const TRANSLATIONS = {
         field_asset: 'Asset',
         field_assetClass: 'Asset class',
         field_bill: 'Bill',
+        field_budget_kind: 'Kind',
         field_cashAccount: 'Cash account',
         field_category: 'Category',
         field_closeDate: 'Closing date',
@@ -691,6 +705,7 @@ const TRANSLATIONS = {
         field_description: 'Description',
         field_dueDate: 'Due date',
         field_dueDay: 'Due day',
+        field_endMonth: 'Until',
         field_exchange: 'Exchange',
         field_fees: 'Fees',
         field_from: 'From currency',
@@ -715,6 +730,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Split ratio from',
         field_ratioTo: 'Split ratio to',
         field_source: 'Source',
+        field_startMonth: 'From',
         field_status: 'Status',
         field_subCategory: 'Subcategory',
         field_symbol: 'Symbol',
@@ -748,6 +764,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Expenses',
         value_kind_income: 'Income',
         value_kind_both: 'Expenses and income',
+        value_kind_ongoing: 'Ongoing',
+        value_kind_temporary: 'Temporary',
         value_assetClass_stock: 'Stock',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'REIT',
@@ -844,6 +862,7 @@ const TRANSLATIONS = {
         field_asset: 'Ativo',
         field_assetClass: 'Classe do ativo',
         field_bill: 'Fatura',
+        field_budget_kind: 'Tipo',
         field_cashAccount: 'Conta do dinheiro',
         field_category: 'Categoria',
         field_closeDate: 'Data de fechamento',
@@ -855,6 +874,7 @@ const TRANSLATIONS = {
         field_description: 'Descrição',
         field_dueDate: 'Vencimento',
         field_dueDay: 'Dia de vencimento',
+        field_endMonth: 'Até',
         field_exchange: 'Bolsa',
         field_fees: 'Taxas',
         field_from: 'Moeda de origem',
@@ -879,6 +899,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Proporção: de',
         field_ratioTo: 'Proporção: para',
         field_source: 'Fonte',
+        field_startMonth: 'Desde',
         field_status: 'Situação',
         field_subCategory: 'Subcategoria',
         field_symbol: 'Símbolo',
@@ -912,6 +933,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Despesas',
         value_kind_income: 'Receitas',
         value_kind_both: 'Despesas e receitas',
+        value_kind_ongoing: 'Contínuo',
+        value_kind_temporary: 'Temporário',
         value_assetClass_stock: 'Ação',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'Fundo imobiliário (REIT)',
@@ -1008,6 +1031,7 @@ const TRANSLATIONS = {
         field_asset: 'Activo',
         field_assetClass: 'Clase de activo',
         field_bill: 'Factura',
+        field_budget_kind: 'Tipo',
         field_cashAccount: 'Cuenta del dinero',
         field_category: 'Categoría',
         field_closeDate: 'Fecha de cierre',
@@ -1019,6 +1043,7 @@ const TRANSLATIONS = {
         field_description: 'Descripción',
         field_dueDate: 'Vencimiento',
         field_dueDay: 'Día de vencimiento',
+        field_endMonth: 'Hasta',
         field_exchange: 'Bolsa',
         field_fees: 'Comisiones',
         field_from: 'Moneda de origen',
@@ -1043,6 +1068,7 @@ const TRANSLATIONS = {
         field_ratioFrom: 'Proporción: de',
         field_ratioTo: 'Proporción: a',
         field_source: 'Fuente',
+        field_startMonth: 'Desde',
         field_status: 'Estado',
         field_subCategory: 'Subcategoría',
         field_symbol: 'Símbolo',
@@ -1076,6 +1102,8 @@ const TRANSLATIONS = {
         value_kind_expense: 'Gastos',
         value_kind_income: 'Ingresos',
         value_kind_both: 'Gastos e ingresos',
+        value_kind_ongoing: 'Continuo',
+        value_kind_temporary: 'Temporal',
         value_assetClass_stock: 'Acción',
         value_assetClass_etf: 'ETF',
         value_assetClass_reit: 'Fondo inmobiliario (REIT)',

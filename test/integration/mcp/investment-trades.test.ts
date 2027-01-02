@@ -157,14 +157,18 @@ describe('MCP integration > buy, sell, split and dividends (Feature Design 023 s
 
   it('keeps trades out of transactions, summaries and budgets', async () => {
     await broker('TB Quiet');
-    const budget = (await tool('create_budget', { category: 'Investments', currency: 'USD', limit: 100 })) as {
-      id: string;
-    };
+    const budget = (await tool('create_budget', {
+      category: 'Investments',
+      currency: 'USD',
+      limit: 100,
+      startMonth: '2024-02',
+    })) as { id: string };
     const before = {
       summary: await tool('get_spending_summary', PERIOD),
       budget: await tool('get_budget_status', PERIOD),
       transactions: await searchTransactions(client, { from: D(1), to: D(29) }),
     };
+    expect(before.budget).toMatchObject({ categories: [{ category: 'Investments', lines: [{ id: budget.id }] }] });
     await buy({ account: 'TB Quiet', asset: 'TRDA', quantity: 3, price: 10, date: D(6) });
     await sell({ account: 'TB Quiet', asset: 'TRDA', quantity: 1, price: 12, date: D(7) });
     await tool('record_split', { account: 'TB Quiet', asset: 'TRDA', ratioFrom: 1, ratioTo: 2, date: D(8) });

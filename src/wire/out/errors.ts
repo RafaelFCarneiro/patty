@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { BudgetPeriod } from '../../models/budget.js';
 import { ConfirmationErrorCode } from '../../models/deletion.js';
+import { CurrencyCode } from '../../models/money.js';
 
 // Wire shape of `{ error: AppError }` responses. `common/errors.ts` owns the AppError union and
 // its httpStatus mapping (every code resolves to exactly one of 404 / 409 / 422) — but that
@@ -49,6 +51,19 @@ const GenericValidationErrorOut = z.object({
 // concurrency failure (ADR-021); no business payload, by design.
 const VersionConflictErrorOut = z.object({ code: z.literal('conflict') });
 
+const DuplicateBudgetErrorOut = z.object({
+  code: z.literal('duplicate_budget'),
+  category: z.string(),
+  subCategory: z.string().optional(),
+  currency: CurrencyCode,
+  period: BudgetPeriod,
+  id: z.string().describe('The budget already there'),
+  startMonth: z.string().optional().describe('Its first month; absent: since always'),
+  endMonth: z.string().optional().describe('Its last month; absent: no end'),
+});
+
+const NotExpenseCategoryErrorOut = z.object({ code: z.literal('not_expense_category'), category: z.string() });
+
 // category_kind_mismatch has its own shape (models/transaction.ts) — only reachable from
 // create/update transaction.
 const CategoryKindMismatchErrorOut = z.object({
@@ -77,6 +92,7 @@ export const ConflictErrorOut = z.object({
   error: z.union([
     ResolutionErrorOut,
     DuplicateNameErrorOut,
+    DuplicateBudgetErrorOut,
     InUseErrorOut,
     VersionConflictErrorOut,
     RecordChangedErrorOut,
@@ -85,6 +101,11 @@ export const ConflictErrorOut = z.object({
 export type ConflictErrorOut = z.infer<typeof ConflictErrorOut>;
 
 export const ValidationErrorOut = z.object({
-  error: z.union([GenericValidationErrorOut, CategoryKindMismatchErrorOut, ConfirmationRefusedErrorOut]),
+  error: z.union([
+    GenericValidationErrorOut,
+    CategoryKindMismatchErrorOut,
+    NotExpenseCategoryErrorOut,
+    ConfirmationRefusedErrorOut,
+  ]),
 });
 export type ValidationErrorOut = z.infer<typeof ValidationErrorOut>;

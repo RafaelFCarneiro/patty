@@ -295,6 +295,11 @@ describe.each(COUNTRIES)('seeded demo — %s', (country) => {
     expect(remaining.some((left) => left > 0)).toBe(true);
   });
 
+  it('starts its budgets with its data, so no earlier month has one', async () => {
+    const budgets = await owner().deps.budgets.list();
+    expect(new Set(budgets.map((budget) => budget.startMonth))).toEqual(new Set(['2026-06']));
+  });
+
   it('has pending future items and cleared history', async () => {
     expect(await count('transactions', `status = '${TransactionStatus.enum.pending}' AND date > '2026-10-26'`)).toBe(
       pack.pending.length,

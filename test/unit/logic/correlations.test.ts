@@ -9,7 +9,7 @@ import {
   shapeSpendingShifts,
   shapeUnbudgetedSpend,
 } from '../../../src/logic/correlations.js';
-import { BudgetPeriod, type BudgetViewInput } from '../../../src/models/budget.js';
+import { BudgetKind, BudgetPeriod, type BudgetViewInput } from '../../../src/models/budget.js';
 import type {
   BudgetFitLine,
   CategoryConcentration,
@@ -45,6 +45,7 @@ const budget = (overrides: Partial<BudgetViewInput> = {}): BudgetViewInput => ({
   currency: CurrencyCode.enum.BRL,
   limit: 300,
   period: BudgetPeriod.enum.monthly,
+  kind: BudgetKind.enum.ongoing,
   targetId: 'cat-food',
   nodeName: 'Food',
   nodeParentId: null,
